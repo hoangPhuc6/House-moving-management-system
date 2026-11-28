@@ -1,0 +1,212 @@
+package com.example.house_moving_service.modules.pricing.engine;
+
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
+import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
+import com.example.house_moving_service.modules.pricing.engine.model.PriceBook;
+import com.example.house_moving_service.modules.pricing.engine.model.PriceBook.ServicePrice;
+import com.example.house_moving_service.modules.pricing.engine.model.PriceBook.Tier;
+import com.example.house_moving_service.modules.pricing.engine.model.PriceBook.VehiclePrice;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.OffCatalogItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
+import com.example.house_moving_service.modules.pricing.enums.QuoteItemCategory;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Đơn mẫu BK-2026-0001 trong đặc tả "Mô tả cơ sở dữ liệu v3" (mục "Đơn hàng mẫu dùng xuyên suốt tài liệu"
+ * và bảng quotation_items). Mọi số ở đây chép đúng từ đặc tả, không tự tính lại.
+ *
+ * <p>Dùng chung cho các test của engine tính giá: đầu vào của đơn, đơn giá trong bảng giá mẫu,
+ * và kết quả mong đợi của báo giá v1, v2.
+ */
+public final class SampleOrder {
+
+    private SampleOrder() {
+    }
+
+    // ---------- Đầu vào (căn cứ báo giá trên quotations) ----------
+
+    /** Km điểm đi → điểm đến, dùng tính bậc giá xe. */
+    public static final BigDecimal DISTANCE_KM = new BigDecimal("14");
+    /** Km bãi xe → điểm đi. */
+    public static final BigDecimal DEPOT_TO_PICKUP_KM = new BigDecimal("6");
+    /** Km bãi xe → điểm đến (bán kính 20 km nên vượt 4 km). */
+    public static final BigDecimal DEPOT_TO_DROPOFF_KM = new BigDecimal("24");
+    /** 1 xe tải 2 tấn. */
+    public static final String VEHICLE_TYPE_NAME = "Xe tải 2 tấn";
+    public static final BigDecimal VEHICLE_CAPACITY_TONS = new BigDecimal("2.00");
+    public static final int VEHICLE_QUANTITY = 1;
+    /** Tổng số người đi, gồm tài xế. */
+    public static final int WORKERS = 3;
+    public static final BigDecimal ESTIMATED_HOURS = new BigDecimal("5");
+    /** Số lầu khiêng bộ: điểm đi 2 (nhà phố không thang máy), điểm đến 0 (chung cư có thang máy). */
+    public static final int FLOORS_FROM = 2;
+    public static final int FLOORS_TO = 0;
+    /** Độ dài hẻm khiêng bộ (m). */
+    public static final int ALLEY_FROM_M = 0;
+    public static final int ALLEY_TO_M = 0;
+    /** Vật tư và dịch vụ thêm khách chọn (tên đúng như trong bảng giá mẫu). */
+    public static final String CARTON_MEDIUM = "Thùng carton 60x40x40 (vừa)";
+    public static final int CARTON_MEDIUM_QTY = 10;
+    public static final String TAPE = "Băng keo đóng gói";
+    public static final int TAPE_QTY = 2;
+    public static final String ASSEMBLY_WARDROBE_BED = "Tháo lắp tủ / giường";
+    public static final int ASSEMBLY_QTY = 2;
+
+    // ---------- Bảng giá mẫu đặc tả dùng (phải khớp V2__seed.sql) ----------
+
+    public static final BigDecimal SERVICE_RADIUS_KM = new BigDecimal("20");
+    public static final BigDecimal DEPOSIT_PERCENT = new BigDecimal("20");
+    public static final BigDecimal LABOR_INCLUDED_HOURS = new BigDecimal("4");
+    public static final BigDecimal TWO_TON_MIN_FARE = new BigDecimal("150000");
+    public static final BigDecimal TWO_TON_OUT_OF_AREA_PER_KM = new BigDecimal("7000");
+    /** Bậc giá xe 2 tấn: 0–10 km 30.000, 10–30 km 20.000, từ 30 km 15.000. */
+    public static final BigDecimal TWO_TON_TIER_1 = new BigDecimal("30000");
+    public static final BigDecimal TWO_TON_TIER_2 = new BigDecimal("20000");
+    public static final BigDecimal TWO_TON_TIER_3 = new BigDecimal("15000");
+    public static final BigDecimal LABOR_PRICE = new BigDecimal("350000");
+    public static final BigDecimal LABOR_OVERTIME_PRICE = new BigDecimal("80000");
+    public static final BigDecimal STAIRS_PRICE = new BigDecimal("100000");
+    public static final BigDecimal CARTON_MEDIUM_PRICE = new BigDecimal("25000");
+    public static final BigDecimal TAPE_PRICE = new BigDecimal("15000");
+    public static final BigDecimal ASSEMBLY_PRICE = new BigDecimal("150000");
+
+    // ---------- Kết quả mong đợi ----------
+
+    /** Một dòng báo giá mong đợi, đúng các cột của quotation_items. */
+    public record ExpectedLine(
+            String category,
+            String serviceCode,
+            String itemName,
+            BigDecimal quantity,
+            BigDecimal unitPrice,
+            BigDecimal lineAmount,
+            boolean isOffCatalog,
+            String note
+    ) {
+    }
+
+    private static ExpectedLine line(String category, String serviceCode, String itemName,
+                                     String quantity, String unitPrice, String lineAmount,
+                                     boolean isOffCatalog, String note) {
+        return new ExpectedLine(category, serviceCode, itemName, new BigDecimal(quantity),
+                new BigDecimal(unitPrice), new BigDecimal(lineAmount), isOffCatalog, note);
+    }
+
+    /** 8 dòng của báo giá v1, đúng thứ tự trong đặc tả. */
+    public static List<ExpectedLine> v1Lines() {
+        return List.of(
+                line("VEHICLE", null, "Xe tải 2 tấn", "1", "380000", "380000", false,
+                        "14 km: 10 × 30.000 + 4 × 20.000"),
+                line("OUT_OF_AREA", null, "Phí ngoài vùng, xe tải 2 tấn", "4", "7000", "28000", false,
+                        "Điểm đến cách bãi 24 km, vượt 4 km"),
+                line("LABOR", "LABOR", "Nhân viên bốc xếp", "3", "350000", "1050000", false,
+                        "Đã gồm 4 giờ"),
+                line("LABOR", "LABOR_OVERTIME", "Ngoài giờ bốc xếp", "3", "80000", "240000", false,
+                        "3 người × 1 giờ (dự kiến 5h)"),
+                line("SURCHARGE", "SURCHARGE_STAIRS", "Phụ phí lầu thang bộ", "2", "100000", "200000", false,
+                        "Điểm đi 2 lầu"),
+                line("MATERIAL", null, CARTON_MEDIUM, "10", "25000", "250000", false, null),
+                line("MATERIAL", null, TAPE, "2", "15000", "30000", false, null),
+                line("SERVICE", null, ASSEMBLY_WARDROBE_BED, "2", "150000", "300000", false,
+                        "Tủ 3 cánh + giường 1m8"));
+    }
+
+    public static final BigDecimal V1_AMOUNT = new BigDecimal("2478000");
+    public static final BigDecimal V1_DEPOSIT = new BigDecimal("495600");
+
+    /** Dòng phát sinh ở hiện trường: tủ lạnh không có trong khảo sát, nhập tay ngoài bảng giá. */
+    public static final ExpectedLine FRIDGE = line("SURCHARGE", null, "Thêm tủ lạnh 2 cánh", "1", "120000", "120000", true,
+            "Không có trong khảo sát, khiêng 2 lầu");
+
+    /** Báo giá v2 = toàn bộ 8 dòng của v1 + dòng tủ lạnh. */
+    public static List<ExpectedLine> v2Lines() {
+        List<ExpectedLine> lines = new ArrayList<>(v1Lines());
+        lines.add(FRIDGE);
+        return List.copyOf(lines);
+    }
+
+    public static final BigDecimal V2_AMOUNT = new BigDecimal("2598000");
+    /** v2 gửi sau khi khách đã cọc nên giữ nguyên số cọc của v1. */
+    public static final BigDecimal V2_DEPOSIT = V1_DEPOSIT;
+
+    // ---------- Đầu vào và bảng giá dựng bằng kiểu của engine ----------
+
+    /** Id dùng trong bảng giá mẫu dựng tay (không phải id trong DB). */
+    public static final int TWO_TON_ID = 2;
+    public static final int LABOR_ID = 1;
+    public static final int LABOR_OVERTIME_ID = 2;
+    public static final int WAIT_FEE_ID = 3;
+    public static final int STAIRS_ID = 4;
+    public static final int DEEP_ALLEY_ID = 5;
+    public static final int CARTON_MEDIUM_ID = 7;
+    public static final int TAPE_ID = 9;
+    public static final int ASSEMBLY_ID = 11;
+
+    /** Bảng giá mẫu đúng số trong đặc tả (và V2__seed.sql). */
+    public static PriceBook priceBook() {
+        PricingSettingsSnapshot settings = PricingSettingsSnapshot.builder()
+                .depotAddress("120 Cộng Hòa, Phường Tân Bình, TP. Hồ Chí Minh")
+                .depotLat(new BigDecimal("10.8016000")).depotLng(new BigDecimal("106.6527000"))
+                .serviceRadiusKm(SERVICE_RADIUS_KM).depositPercent(DEPOSIT_PERCENT)
+                .laborIncludedHours(LABOR_INCLUDED_HOURS).overtimeBlockMinutes(30).waitFreeMinutes(30)
+                .rescheduleLockHours(12).customerFaultForfeitPercent(new BigDecimal("50"))
+                .quoteValidHours(24).claimWindowHours(48).freeSurveyRadiusKm(BigDecimal.TEN)
+                .build();
+        List<ServicePrice> services = List.of(
+                new ServicePrice(LABOR_ID, "LABOR", "Nhân viên bốc xếp", "người", LABOR_PRICE, ServiceTypeCode.LABOR, true),
+                new ServicePrice(LABOR_OVERTIME_ID, "LABOR_OVERTIME", "Ngoài giờ bốc xếp", "người·giờ", LABOR_OVERTIME_PRICE, ServiceTypeCode.LABOR, true),
+                new ServicePrice(WAIT_FEE_ID, "WAIT_FEE", "Phí chờ khách", "giờ", new BigDecimal("150000"), ServiceTypeCode.SURCHARGE, true),
+                new ServicePrice(STAIRS_ID, "SURCHARGE_STAIRS", "Phụ phí lầu (không thang máy)", "lầu", STAIRS_PRICE, ServiceTypeCode.SURCHARGE, true),
+                new ServicePrice(DEEP_ALLEY_ID, "SURCHARGE_DEEP_ALLEY", "Phụ phí hẻm (trung chuyển)", "đoạn 50m", new BigDecimal("80000"), ServiceTypeCode.SURCHARGE, true),
+                new ServicePrice(CARTON_MEDIUM_ID, null, CARTON_MEDIUM, "thùng", CARTON_MEDIUM_PRICE, ServiceTypeCode.PACKING, true),
+                new ServicePrice(TAPE_ID, null, TAPE, "cuộn", TAPE_PRICE, ServiceTypeCode.PACKING, true),
+                new ServicePrice(ASSEMBLY_ID, null, ASSEMBLY_WARDROBE_BED, "món", ASSEMBLY_PRICE, ServiceTypeCode.ASSEMBLY, true));
+        VehiclePrice twoTon = new VehiclePrice(TWO_TON_ID, VEHICLE_TYPE_NAME, TWO_TON_MIN_FARE,
+                TWO_TON_OUT_OF_AREA_PER_KM, 4, true, List.of(
+                new Tier(BigDecimal.ZERO, BigDecimal.TEN, TWO_TON_TIER_1),
+                new Tier(BigDecimal.TEN, new BigDecimal("30"), TWO_TON_TIER_2),
+                new Tier(new BigDecimal("30"), null, TWO_TON_TIER_3)));
+        return PriceBook.of(settings, services, List.of(twoTon));
+    }
+
+    /** Đầu vào báo giá v1 (sau buổi video call, khách chưa cọc). */
+    public static PricingInput v1Input() {
+        return baseInput().build();
+    }
+
+    /** Đầu vào báo giá v2: thêm khoản tủ lạnh ngoài bảng giá, giữ số cọc đã đóng của v1. */
+    public static PricingInput v2Input() {
+        return baseInput()
+                .offCatalog(List.of(new OffCatalogItem(FRIDGE.itemName(), QuoteItemCategory.SURCHARGE, "món",
+                        FRIDGE.quantity(), FRIDGE.unitPrice(), FRIDGE.note())))
+                .lockedDeposit(V1_DEPOSIT)
+                .build();
+    }
+
+    private static PricingInput.PricingInputBuilder baseInput() {
+        return PricingInput.builder()
+                .distanceKm(DISTANCE_KM)
+                .depotToPickupKm(DEPOT_TO_PICKUP_KM)
+                .depotToDropoffKm(DEPOT_TO_DROPOFF_KM)
+                .vehicles(List.of(new VehicleItem(TWO_TON_ID, VEHICLE_QUANTITY)))
+                .workers(WORKERS)
+                .estimatedHours(ESTIMATED_HOURS)
+                .floorsFrom(FLOORS_FROM).floorsTo(FLOORS_TO)
+                .alleyFromM(ALLEY_FROM_M).alleyToM(ALLEY_TO_M)
+                .materials(List.of(
+                        new ServiceItem(CARTON_MEDIUM_ID, new BigDecimal(CARTON_MEDIUM_QTY)),
+                        new ServiceItem(TAPE_ID, new BigDecimal(TAPE_QTY))))
+                .extras(List.of(new ServiceItem(ASSEMBLY_ID, new BigDecimal(ASSEMBLY_QTY), "Tủ 3 cánh + giường 1m8")));
+    }
+
+    /** Cọc = tổng × % cọc, làm tròn theo đồng. */
+    public static BigDecimal deposit(BigDecimal amount) {
+        return amount.multiply(DEPOSIT_PERCENT).divide(new BigDecimal("100"), 0, RoundingMode.HALF_UP);
+    }
+}

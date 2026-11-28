@@ -183,8 +183,14 @@ public final class SampleOrder {
     /** Đầu vào báo giá v2: thêm khoản tủ lạnh ngoài bảng giá, giữ số cọc đã đóng của v1. */
     public static PricingInput v2Input() {
         return baseInput()
-                .offCatalog(List.of(new OffCatalogItem(FRIDGE.itemName(), QuoteItemCategory.SURCHARGE, "món",
-                        FRIDGE.quantity(), FRIDGE.unitPrice(), FRIDGE.note())))
+                .offCatalog(List.of(OffCatalogItem.builder()
+                        .name(FRIDGE.itemName())
+                        .category(QuoteItemCategory.SURCHARGE)
+                        .unit("món")
+                        .quantity(FRIDGE.quantity())
+                        .unitPrice(FRIDGE.unitPrice())
+                        .note(FRIDGE.note())
+                        .build()))
                 .lockedDeposit(V1_DEPOSIT)
                 .build();
     }

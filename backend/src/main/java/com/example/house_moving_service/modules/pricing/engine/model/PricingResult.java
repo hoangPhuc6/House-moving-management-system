@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.pricing.engine.model;
 
 import com.example.house_moving_service.modules.pricing.enums.QuoteItemCategory;
+import lombok.Builder;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.List;
  * @param depositRequired tiền cọc: số cọc giữ nguyên nếu có, ngược lại finalAmount × % cọc
  * @param basis           căn cứ báo giá (số đã làm tròn), lưu vào quotations
  */
+@Builder
 public record PricingResult(
         List<Line> lines,
         BigDecimal amount,
@@ -39,6 +41,7 @@ public record PricingResult(
      * @param isOffCatalog  khoản nhập tay ngoài bảng giá (luôn có note)
      * @param note          diễn giải cách tính, ví dụ "14 km: 10 × 30.000 + 4 × 20.000"
      */
+    @Builder
     public record Line(
             QuoteItemCategory category,
             Integer vehicleTypeId,
@@ -59,6 +62,7 @@ public record PricingResult(
      *
      * @param serviceRadiusKm bán kính phục vụ lúc tính (chụp lại, bảng giá đổi sau không ảnh hưởng)
      */
+    @Builder
     public record Basis(
             BigDecimal distanceKm,
             BigDecimal depotToPickupKm,

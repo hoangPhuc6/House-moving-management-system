@@ -72,6 +72,7 @@ public record PricingInput(
     }
 
     /** Khoản ngoài bảng giá. Bắt buộc có note để giải thích (engine kiểm tra). */
+    @Builder
     public record OffCatalogItem(
             String name,
             QuoteItemCategory category,

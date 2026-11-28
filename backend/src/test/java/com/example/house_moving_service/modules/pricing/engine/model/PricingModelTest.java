@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -102,17 +103,25 @@ class PricingModelTest {
     @Test
     @DisplayName("PricingResult: có đủ cột của quotation_items; danh sách dòng không sửa được")
     void result_shape() {
-        PricingResult.Line line = new PricingResult.Line(QuoteItemCategory.VEHICLE, 2, null, "Xe tải 2 tấn", "xe",
-                BigDecimal.ONE, new BigDecimal("380000"), new BigDecimal("380000"), false, "14 km: 10 × 30.000 + 4 × 20.000");
-        PricingResult.Basis basis = new PricingResult.Basis(new BigDecimal("14"), new BigDecimal("6"), new BigDecimal("24"),
-                new BigDecimal("20"), 3, new BigDecimal("5"), 2, 0, 0, 0);
+        PricingResult.Line line = PricingResult.Line.builder()
+                .category(QuoteItemCategory.VEHICLE).vehicleTypeId(2).itemName("Xe tải 2 tấn").unit("xe")
+                .quantity(BigDecimal.ONE).unitPrice(new BigDecimal("380000")).lineAmount(new BigDecimal("380000"))
+                .note("14 km: 10 × 30.000 + 4 × 20.000").build();
+        PricingResult.Basis basis = PricingResult.Basis.builder()
+                .distanceKm(new BigDecimal("14")).depotToPickupKm(new BigDecimal("6")).depotToDropoffKm(new BigDecimal("24"))
+                .serviceRadiusKm(new BigDecimal("20")).workers(3).estimatedHours(new BigDecimal("5"))
+                .floorsFrom(2).floorsTo(0).alleyFromM(0).alleyToM(0).build();
         List<PricingResult.Line> lines = new ArrayList<>(List.of(line));
-        PricingResult result = new PricingResult(lines, new BigDecimal("380000"), BigDecimal.ZERO,
-                new BigDecimal("380000"), new BigDecimal("76000"), basis);
+        PricingResult result = PricingResult.builder()
+                .lines(lines).amount(new BigDecimal("380000")).discountAmount(BigDecimal.ZERO)
+                .finalAmount(new BigDecimal("380000")).depositRequired(new BigDecimal("76000")).basis(basis).build();
 
         lines.clear();
         assertEquals(1, result.lines().size());
         assertThrows(UnsupportedOperationException.class, () -> result.lines().add(line));
         assertEquals(new BigDecimal("20"), result.basis().serviceRadiusKm());
+        // Builder không truyền thì boolean mặc định false, Integer mặc định null
+        assertFalse(line.isOffCatalog());
+        assertNull(line.serviceId());
     }
 }

@@ -1,8 +1,32 @@
-# Dịch vụ chạy kèm backend khi phát triển trên máy. Hiện chỉ có MinIO (lưu tệp đính kèm khảo sát).
-# Chạy:   docker compose up -d minio      (trong thư mục backend)
-# Dừng:   docker compose stop minio
-# Docker Compose tự đọc file .env cùng thư mục, nên tài khoản MinIO dùng chung biến với backend.
+# Dịch vụ chạy kèm backend khi phát triển trên máy (chạy các lệnh trong thư mục backend).
+# Docker Compose tự đọc file .env cùng thư mục, nên các dịch vụ dùng chung biến với backend.
+#
+#   Chỉ chạy DB:              docker compose up -d postgres
+#   Chạy DB + MinIO:          docker compose up -d postgres minio
+#   Chạy cả backend:          docker compose up -d --build
+#   Xem log backend:          docker compose logs -f backend
+#   Dừng tất cả:              docker compose down
+#   Xóa sạch DB để Flyway chạy lại từ V1:   docker compose down -v
+
 services:
+  postgres:
+    image: postgres:17.11
+    container_name: house-moving-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-house_moving_db}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   minio:
     image: cgr.dev/chainguard/minio:latest
     container_name: house-moving-minio
@@ -15,8 +39,37 @@ services:
       - "9000:9000"   # API: backend gọi vào (MINIO_ENDPOINT)
       - "9001:9001"   # Trang quản trị: http://localhost:9001
     volumes:
-      - minio-data:/data  
+      - minio-data:/data
+    restart: unless-stopped
+
+  backend:
+    build: .
+    image: house-moving-backend:local
+    container_name: house-moving-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Mọi biến trong backend/.env (JWT, MinIO, MAP_API_KEY...) đều truyền vào container.
+    # Biến nào không có trong .env thì app dùng giá trị mặc định trong application.yml.
+    env_file:
+      - path: .env
+        required: false
+    # Các biến dưới đây ghi đè .env vì trong container phải khác khi chạy trên máy
+    environment:
+      SERVER_PORT: 8080
+      # Trong mạng compose, backend gọi DB và MinIO theo tên dịch vụ
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-house_moving_db}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      MINIO_ENDPOINT: http://minio:9000
+      # application.yml không có giá trị mặc định cho biến này, nên luôn truyền (để trống được)
+      MAP_API_KEY: ${MAP_API_KEY:-}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
     restart: unless-stopped
 
 volumes:
+  postgres-data:
   minio-data:

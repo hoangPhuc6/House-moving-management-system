@@ -4,14 +4,16 @@
 -- Không gán id cứng: các bảng tham chiếu nhau qua mã (code), tên hoặc tải trọng xe.
 --
 -- Các phần:
---   1. Bảng giá (M2): pricing_settings, service_types, services, vehicle_types,
+--   1. Bảng giá: pricing_settings, service_types, services, vehicle_types,
 --      vehicle_price_tiers, inventory_items
---   2. Dữ liệu dùng chung (tài khoản, vai trò, khung giờ khảo sát...): bổ sung ở M2-14
+--   2. Dữ liệu nền dùng chung: vai trò, tài khoản, khách, nhân viên, kỹ năng,
+--      khung giờ khảo sát, xe
+-- Đơn mẫu BK-2026-0001 đi trọn vòng đời sẽ là migration riêng sau khi các module xong.
 -- =============================================================================
 
 
 -- =============================================================================
--- 1. BẢNG GIÁ (M2)
+-- 1. BẢNG GIÁ
 -- =============================================================================
 
 -- 1.1 Cấu hình quy tắc giá: chỉ 1 dòng, id = 1
@@ -103,3 +105,85 @@ JOIN "services" s ON s."name" = v.service_name AND s."code" IS NULL;
 INSERT INTO "inventory_items" ("service_id", "name", "unit", "kind", "stock", "min_stock", "is_active", "created_at") VALUES
   (NULL, 'Xe đẩy hàng',    'chiếc', 'TOOL',  8,  4, true, now()),
   (NULL, 'Dây chằng hàng', 'sợi',   'TOOL', 20, 10, true, now());
+
+
+-- =============================================================================
+-- 2. DỮ LIỆU NỀN DÙNG CHUNG
+-- Tên, email, mã nhân viên, kỹ năng theo đơn mẫu trong đặc tả.
+-- Mật khẩu chung của mọi tài khoản mẫu (chỉ dùng cho môi trường dev): Password@123
+-- (giữ nguyên như seed cũ để mọi người đăng nhập như trước)
+-- =============================================================================
+
+-- 2.1 Vai trò (dữ liệu cố định)
+INSERT INTO "roles" ("code", "name", "description", "is_active") VALUES
+  ('ADMIN',       'Quản trị viên',  'Quản lý bảng giá, tài khoản, xác nhận thanh toán, duyệt hoàn cọc và khiếu nại', true),
+  ('COORDINATOR', 'Điều phối viên', 'Phân khảo sát, lập báo giá gói chỉ thuê xe, gán xe và đội',                       true),
+  ('STAFF',       'Nhân viên',      'Khảo sát, lập báo giá, vận chuyển; trưởng nhóm lập báo giá phát sinh',            true),
+  ('CUSTOMER',    'Khách hàng',     'Đặt đơn, gửi ảnh khảo sát, chấp nhận báo giá, thanh toán',                        true);
+
+-- 2.2 Tài khoản
+INSERT INTO "users" ("email", "password", "full_name", "phone_number", "email_verified", "is_active", "created_at", "updated_at") VALUES
+  ('lan.nguyen@gmail.com',  '$2a$10$jJf.2.0DsZfRwblfX8qkCOlFY26GF3ofKWP7xGAfUMtD9tZrU7WPS', 'Nguyễn Thị Lan',   '0912345678', true, true, now(), now()),
+  ('hung.tv@moveflow.vn',   '$2a$10$jJf.2.0DsZfRwblfX8qkCOlFY26GF3ofKWP7xGAfUMtD9tZrU7WPS', 'Trần Văn Hùng',    '0903111222', true, true, now(), now()),
+  ('chau.lm@moveflow.vn',   '$2a$10$jJf.2.0DsZfRwblfX8qkCOlFY26GF3ofKWP7xGAfUMtD9tZrU7WPS', 'Lê Minh Châu',     '0903222333', true, true, now(), now()),
+  ('trang.pt@moveflow.vn',  '$2a$10$jJf.2.0DsZfRwblfX8qkCOlFY26GF3ofKWP7xGAfUMtD9tZrU7WPS', 'Phạm Thu Trang',   '0903333444', true, true, now(), now()),
+  ('thinh.nd@moveflow.vn',  '$2a$10$jJf.2.0DsZfRwblfX8qkCOlFY26GF3ofKWP7xGAfUMtD9tZrU7WPS', 'Nguyễn Đức Thịnh', '0903444555', true, true, now(), now()),
+  ('khoi.pm@moveflow.vn',   '$2a$10$jJf.2.0DsZfRwblfX8qkCOlFY26GF3ofKWP7xGAfUMtD9tZrU7WPS', 'Phan Minh Khôi',   '0903555666', true, true, now(), now());
+
+-- 2.3 Gán vai trò
+INSERT INTO "user_roles" ("user_id", "role_id", "assigned_at")
+SELECT u."id", r."id", now()
+FROM (VALUES
+  ('lan.nguyen@gmail.com', 'CUSTOMER'),
+  ('hung.tv@moveflow.vn',  'STAFF'),
+  ('chau.lm@moveflow.vn',  'COORDINATOR'),
+  ('trang.pt@moveflow.vn', 'ADMIN'),
+  ('thinh.nd@moveflow.vn', 'STAFF'),
+  ('khoi.pm@moveflow.vn',  'STAFF')
+) AS v(email, role_code)
+JOIN "users" u ON u."email" = v.email
+JOIN "roles" r ON r."code" = v.role_code;
+
+-- 2.4 Hồ sơ khách
+INSERT INTO "customers" ("user_id", "customer_code", "birthday", "created_at")
+SELECT u."id", 'KH-000123', DATE '1990-04-12', now()
+FROM "users" u WHERE u."email" = 'lan.nguyen@gmail.com';
+
+-- 2.5 Hồ sơ nhân viên vận chuyển (Điều phối và Admin không có hồ sơ staff)
+INSERT INTO "staff" ("user_id", "staff_code", "full_name", "phone_number", "hire_date", "work_status", "license_class", "license_expires_at", "note", "created_at", "updated_at")
+SELECT u."id", v.staff_code, u."full_name", u."phone_number", v.hire_date, 'ACTIVE', v.license_class, v.license_expires_at, v.note, now(), now()
+FROM (VALUES
+  ('hung.tv@moveflow.vn',  'NV-014', DATE '2024-03-01', 'C',  DATE '2029-05-10', 'Thạo đường khu Thủ Đức'),
+  ('thinh.nd@moveflow.vn', 'NV-015', DATE '2024-08-15', NULL, NULL,              NULL),
+  ('khoi.pm@moveflow.vn',  'NV-016', DATE '2025-01-10', NULL, NULL,              'Tháo lắp nội thất gỗ, máy lạnh')
+) AS v(email, staff_code, hire_date, license_class, license_expires_at, note)
+JOIN "users" u ON u."email" = v.email;
+
+-- 2.6 Kỹ năng: Hùng lái xe + bốc xếp; Thịnh bốc xếp; Khôi bốc xếp + tháo lắp
+INSERT INTO "staff_skills" ("staff_id", "skill")
+SELECT s."id", v.skill
+FROM (VALUES
+  ('NV-014', 'DRIVE'),
+  ('NV-014', 'LOAD'),
+  ('NV-015', 'LOAD'),
+  ('NV-016', 'LOAD'),
+  ('NV-016', 'ASSEMBLY')
+) AS v(staff_code, skill)
+JOIN "staff" s ON s."staff_code" = v.staff_code;
+
+-- 2.7 Khung giờ hẹn khảo sát
+INSERT INTO "survey_time_slots" ("label", "start_time", "end_time", "is_active") VALUES
+  ('Sáng',  TIME '08:30', TIME '11:30', true),
+  ('Chiều', TIME '13:30', TIME '16:30', true),
+  ('Tối',   TIME '17:30', TIME '19:30', true);
+
+-- 2.8 Xe: 51C-123.45 theo đặc tả, các xe còn lại là số mẫu (đủ mỗi loại ít nhất 1 xe)
+INSERT INTO "vehicles" ("license_plate", "vehicle_type_id", "status", "note", "created_at", "updated_at")
+SELECT v.license_plate, vt."id", 'ACTIVE', v.note, now(), now()
+FROM (VALUES
+  ('51D-456.78', 1.25, 'Thùng kín'),
+  ('51C-123.45', 2.00, 'Thùng kín, có bửng nâng'),
+  ('51C-234.56', 2.00, 'Thùng kín'),
+  ('51C-345.67', 5.00, 'Thùng kín, có bửng nâng')
+) AS v(license_plate, capacity_tons, note)
+JOIN "vehicle_types" vt ON vt."capacity_tons" = v.capacity_tons;

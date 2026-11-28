@@ -7,12 +7,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 @Repository
 public interface VehiclePriceTierRepository extends JpaRepository<VehiclePriceTier, Integer> {
 
     List<VehiclePriceTier> findAllByVehicleTypeIdOrderByFromKmAsc(Integer vehicleTypeId);
+
+    /** Bậc của nhiều loại xe trong 1 câu truy vấn (tránh mỗi loại xe một câu). */
+    List<VehiclePriceTier> findAllByVehicleTypeIdInOrderByFromKmAsc(Collection<Integer> vehicleTypeIds);
 
     /**
      * Xóa ngay bằng một câu DELETE, không đợi flush.

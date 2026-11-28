@@ -41,13 +41,14 @@ class ServiceCatalogControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/services - Authenticated customer returns active services list (200 OK)")
+    @DisplayName("GET /api/v1/services - Khách đã đăng nhập nhận danh sách dịch vụ đang hoạt động, có đơn vị tính (200 OK)")
     void getActiveCatalog_FlatList_Success() throws Exception {
         List<ServiceResponse> list = List.of(
                 ServiceResponse.builder()
                         .id(1)
-                        .name("Cước xe tải 1.5 tấn")
-                        .basePrice(new BigDecimal("500000.00"))
+                        .name("Thùng carton vừa")
+                        .unit("thùng")
+                        .basePrice(new BigDecimal("25000.00"))
                         .isActive(true)
                         .build()
         );
@@ -60,7 +61,9 @@ class ServiceCatalogControllerTest {
                 .andExpect(jsonPath("$.code").value(1000))
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(1))
-                .andExpect(jsonPath("$.data[0].name").value("Cước xe tải 1.5 tấn"));
+                .andExpect(jsonPath("$.data[0].name").value("Thùng carton vừa"))
+                .andExpect(jsonPath("$.data[0].unit").value("thùng"))
+                .andExpect(jsonPath("$.data[0].isActive").value(true));
     }
 
     @Test
@@ -75,6 +78,7 @@ class ServiceCatalogControllerTest {
                                 ServiceResponse.builder()
                                         .id(1)
                                         .name("Xe 1.5 tấn")
+                                        .unit("chuyến")
                                         .basePrice(new BigDecimal("500000.00"))
                                         .isActive(true)
                                         .build()
@@ -90,7 +94,8 @@ class ServiceCatalogControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1000))
                 .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].services.length()").value(1));
+                .andExpect(jsonPath("$.data[0].services.length()").value(1))
+                .andExpect(jsonPath("$.data[0].services[0].unit").value("chuyến"));
     }
 
     @Test

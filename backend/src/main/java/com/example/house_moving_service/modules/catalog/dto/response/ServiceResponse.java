@@ -1,6 +1,5 @@
 package com.example.house_moving_service.modules.catalog.dto.response;
 
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -22,8 +21,9 @@ public class ServiceResponse {
     private String serviceTypeName;
     private String name;
     private String description;
+    private String unit;
     private BigDecimal basePrice;
-    private ServiceStatus status;
+    private Boolean isActive;
 
     // Mã dịch vụ hệ thống tự cộng (phụ phí); null với dịch vụ thường
     private String code;

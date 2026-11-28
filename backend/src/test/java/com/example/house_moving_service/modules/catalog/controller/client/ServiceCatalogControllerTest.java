@@ -2,7 +2,6 @@ package com.example.house_moving_service.modules.catalog.controller.client;
 
 import com.example.house_moving_service.modules.catalog.dto.response.ServiceResponse;
 import com.example.house_moving_service.modules.catalog.dto.response.ServiceTypeResponse;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.catalog.service.ServiceCatalogService;
@@ -49,7 +48,7 @@ class ServiceCatalogControllerTest {
                         .id(1)
                         .name("Cước xe tải 1.5 tấn")
                         .basePrice(new BigDecimal("500000.00"))
-                        .status(ServiceStatus.ACTIVE)
+                        .isActive(true)
                         .build()
         );
 
@@ -77,7 +76,7 @@ class ServiceCatalogControllerTest {
                                         .id(1)
                                         .name("Xe 1.5 tấn")
                                         .basePrice(new BigDecimal("500000.00"))
-                                        .status(ServiceStatus.ACTIVE)
+                                        .isActive(true)
                                         .build()
                         ))
                         .build()
@@ -101,7 +100,7 @@ class ServiceCatalogControllerTest {
                 .id(1)
                 .name("Xe tải 1.5 tấn")
                 .basePrice(new BigDecimal("500000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .isActive(true)
                 .build();
 
         when(serviceCatalogService.getActiveServiceById(1)).thenReturn(response);

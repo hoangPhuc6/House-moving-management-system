@@ -4,7 +4,6 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.pricing.config.PricingProperties;
@@ -178,7 +177,7 @@ public class PricingEngine {
     }
 
     private static boolean isActive(Service service) {
-        return service.getStatus() == ServiceStatus.ACTIVE && Boolean.TRUE.equals(service.getServiceType().getIsActive());
+        return Boolean.TRUE.equals(service.getIsActive()) && Boolean.TRUE.equals(service.getServiceType().getIsActive());
     }
 
     private Optional<Service> findActiveSystemService(String code) {

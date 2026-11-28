@@ -4,7 +4,6 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.scheduling.config.SurchargeProperties;
 import com.example.house_moving_service.modules.scheduling.enums.SurchargeType;
@@ -51,7 +50,7 @@ public class SurchargePricingResolver {
                             "loại " + type + " tự lấy dịch vụ theo mã, không gửi serviceId");
                 }
                 Service service = serviceLookupService.findByCode(type.getSystemServiceCode())
-                        .filter(s -> s.getStatus() == ServiceStatus.ACTIVE)
+                        .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
                         .orElseThrow(() -> new AppException(ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID,
                                 "dịch vụ hệ thống " + type.getSystemServiceCode() + " không có hoặc đã ngừng hoạt động"));
                 yield new Pricing(service, service.getBasePrice());
@@ -133,7 +132,7 @@ public class SurchargePricingResolver {
             throw new AppException(ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID, "dịch vụ #" + serviceId + " không tồn tại");
         }
         Service service = found.get(0);
-        if (service.getStatus() != ServiceStatus.ACTIVE
+        if (!Boolean.TRUE.equals(service.getIsActive())
                 || service.getServiceType() == null
                 || !Boolean.TRUE.equals(service.getServiceType().getIsActive())) {
             throw new AppException(ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID, "dịch vụ #" + serviceId + " đã ngừng hoạt động");

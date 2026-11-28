@@ -18,7 +18,6 @@ import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.voucher.enums.DiscountType;
 import com.example.house_moving_service.common.enums.PropertyType;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
@@ -114,8 +113,8 @@ class BookingRepositoryTest {
         truckService = serviceRepository.save(Service.builder()
                 .serviceType(serviceType)
                 .name("Xe tải 2 Tấn")
-                .basePrice(new BigDecimal("600000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .unit("lần").basePrice(new BigDecimal("600000.00"))
+                .isActive(true)
                 .build());
 
         // Tạo Voucher

@@ -2,7 +2,6 @@ package com.example.house_moving_service.modules.pricing.controller;
 
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.catalog.entity.Service;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
@@ -124,10 +123,10 @@ class PricingEstimateIntegrationTest {
     @DisplayName("Dịch vụ bổ sung (nhân công, vật tư) cộng đúng nhóm phí")
     void additionalServices() throws Exception {
         Service labor = serviceRepository.findAll().stream()
-                .filter(s -> s.getServiceType().getId() == 2 && s.getCode() == null && s.getStatus() == ServiceStatus.ACTIVE)
+                .filter(s -> s.getServiceType().getId() == 2 && s.getCode() == null && Boolean.TRUE.equals(s.getIsActive()))
                 .findFirst().orElseThrow();
         Service material = serviceRepository.findAll().stream()
-                .filter(s -> s.getServiceType().getId() == 4 && s.getCode() == null && s.getStatus() == ServiceStatus.ACTIVE)
+                .filter(s -> s.getServiceType().getId() == 4 && s.getCode() == null && Boolean.TRUE.equals(s.getIsActive()))
                 .findFirst().orElseThrow();
         String items = "[{\"serviceId\":%d,\"quantity\":1},{\"serviceId\":%d,\"quantity\":2},{\"serviceId\":%d,\"quantity\":10}]"
                 .formatted(truck.getId(), labor.getId(), material.getId());
@@ -160,7 +159,7 @@ class PricingEstimateIntegrationTest {
     @Test
     @DisplayName("Dịch vụ đã ngừng hoạt động không dùng được cho đơn mới → ERR_SERVICE_INACTIVE")
     void inactiveService() throws Exception {
-        truck.setStatus(ServiceStatus.INACTIVE);
+        truck.setIsActive(false);
         serviceRepository.saveAndFlush(truck);
 
         estimate(body(inThreeDays(), "8", 0, false, 0,

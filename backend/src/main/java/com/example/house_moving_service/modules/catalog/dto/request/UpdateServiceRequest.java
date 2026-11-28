@@ -29,9 +29,15 @@ public class UpdateServiceRequest {
 
     private String description;
 
+    @NotBlank(message = "Đơn vị tính không được để trống")
+    @Size(max = 50, message = "Đơn vị tính không được vượt quá 50 ký tự")
+    private String unit;
+
     @NotNull(message = "Đơn giá cơ sở không được để trống")
     @DecimalMin(value = "0.0", inclusive = false, message = "Đơn giá cơ sở phải lớn hơn 0")
     @Digits(integer = 10, fraction = 2, message = "Đơn giá cơ sở không hợp lệ (tối đa 2 chữ số thập phân)")
     private BigDecimal basePrice;
-}
 
+    // Mã dịch vụ hệ thống chỉ gán bằng migration. Không bắt buộc gửi; gửi khác mã hiện có thì bị từ chối
+    private String code;
+}

@@ -3,7 +3,6 @@ package com.example.house_moving_service.modules.catalog.repository;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,8 +34,8 @@ class ServiceRepositoryTest {
     private EntityManager entityManager;
 
     @Test
-    @DisplayName("findAllByIdInAndStatus: Lấy đúng các dịch vụ ACTIVE và nạp eager ServiceType trong 1 query")
-    void testFindAllByIdInAndStatus_success() {
+    @DisplayName("findAllByIdInAndIsActive: Lấy đúng các dịch vụ đang hoạt động và nạp eager ServiceType trong 1 query")
+    void testFindAllByIdInAndIsActive_success() {
         // Given
         ServiceType serviceType = seededType(ServiceTypeCode.LABOR);
 
@@ -44,30 +43,30 @@ class ServiceRepositoryTest {
                 .serviceType(serviceType)
                 .name("Xe tải 1.5T test")
                 .description("Gói cơ bản")
-                .basePrice(new BigDecimal("500000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .unit("lần").basePrice(new BigDecimal("500000.00"))
+                .isActive(true)
                 .build());
 
         Service inactiveService = serviceRepository.save(Service.builder()
                 .serviceType(serviceType)
                 .name("Xe tải 2.5T test ngừng cung cấp")
                 .description("Ngừng hoạt động")
-                .basePrice(new BigDecimal("700000.00"))
-                .status(ServiceStatus.INACTIVE)
+                .unit("lần").basePrice(new BigDecimal("700000.00"))
+                .isActive(false)
                 .build());
 
         Service activeService2 = serviceRepository.save(Service.builder()
                 .serviceType(serviceType)
                 .name("Xe tải 5T test")
                 .description("Gói xe tải lớn")
-                .basePrice(new BigDecimal("1200000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .unit("lần").basePrice(new BigDecimal("1200000.00"))
+                .isActive(true)
                 .build());
 
         List<Integer> queryIds = List.of(activeService1.getId(), inactiveService.getId(), activeService2.getId());
 
         // When
-        List<Service> results = serviceRepository.findAllByIdInAndStatus(queryIds, ServiceStatus.ACTIVE);
+        List<Service> results = serviceRepository.findAllByIdInAndIsActive(queryIds, true);
 
         // Then
         assertNotNull(results);
@@ -86,44 +85,44 @@ class ServiceRepositoryTest {
     }
 
     @Test
-    @DisplayName("findAllByStatus: Lấy danh sách dịch vụ theo trạng thái ACTIVE")
-    void testFindAllByStatus() {
+    @DisplayName("findAllByIsActive: Lấy danh sách dịch vụ đang hoạt động")
+    void testFindAllByIsActive() {
         ServiceType serviceType = seededType(ServiceTypeCode.LABOR);
 
         serviceRepository.save(Service.builder()
                 .serviceType(serviceType)
                 .name("Bốc xếp tầng trệt test")
-                .basePrice(new BigDecimal("200000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .unit("lần").basePrice(new BigDecimal("200000.00"))
+                .isActive(true)
                 .build());
 
-        List<Service> activeServices = serviceRepository.findAllByStatus(ServiceStatus.ACTIVE);
+        List<Service> activeServices = serviceRepository.findAllByIsActive(true);
         assertNotNull(activeServices);
         assertFalse(activeServices.isEmpty());
-        activeServices.forEach(s -> assertEquals(ServiceStatus.ACTIVE, s.getStatus()));
+        activeServices.forEach(s -> assertEquals(true, s.getIsActive()));
     }
 
     @Test
-    @DisplayName("findAllByServiceTypeIdAndStatus: Lọc chính xác theo nhóm dịch vụ và trạng thái")
-    void testFindAllByServiceTypeIdAndStatus() {
+    @DisplayName("findAllByServiceTypeIdAndIsActive: Lọc chính xác theo nhóm dịch vụ và trạng thái")
+    void testFindAllByServiceTypeIdAndIsActive() {
         ServiceType type1 = seededType(ServiceTypeCode.ASSEMBLY);
         ServiceType type2 = seededType(ServiceTypeCode.PACKING);
 
         serviceRepository.save(Service.builder()
                 .serviceType(type1)
                 .name("Dịch vụ thuộc nhóm 1")
-                .basePrice(new BigDecimal("100000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .unit("lần").basePrice(new BigDecimal("100000.00"))
+                .isActive(true)
                 .build());
 
         serviceRepository.save(Service.builder()
                 .serviceType(type2)
                 .name("Dịch vụ thuộc nhóm 2")
-                .basePrice(new BigDecimal("200000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .unit("lần").basePrice(new BigDecimal("200000.00"))
+                .isActive(true)
                 .build());
 
-        List<Service> group1Services = serviceRepository.findAllByServiceTypeIdAndStatus(type1.getId(), ServiceStatus.ACTIVE);
+        List<Service> group1Services = serviceRepository.findAllByServiceTypeIdAndIsActive(type1.getId(), true);
         assertNotNull(group1Services);
         assertTrue(group1Services.stream().anyMatch(s -> s.getName().equals("Dịch vụ thuộc nhóm 1")));
         assertFalse(group1Services.stream().anyMatch(s -> s.getName().equals("Dịch vụ thuộc nhóm 2")));
@@ -144,8 +143,8 @@ class ServiceRepositoryTest {
         return serviceRepository.save(Service.builder()
                 .serviceType(type)
                 .name(name)
-                .basePrice(new BigDecimal("10000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .unit("lần").basePrice(new BigDecimal("10000.00"))
+                .isActive(true)
                 .build());
     }
 

@@ -17,7 +17,6 @@ import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.voucher.enums.DiscountType;
 import com.example.house_moving_service.common.enums.PropertyType;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
@@ -92,23 +91,23 @@ class PricingServiceTest {
 
         truckService = Service.builder()
                 .id(1).serviceType(typeTransport).name("Xe tải 1.5 Tấn (Nội thành)")
-                .basePrice(new BigDecimal("450000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("450000.00")).isActive(true).build();
 
         laborService = Service.builder()
                 .id(2).serviceType(typeLabor).name("Nhân công bốc xếp cơ bản")
-                .basePrice(new BigDecimal("250000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("250000.00")).isActive(true).build();
 
         technicalService = Service.builder()
                 .id(3).serviceType(typeTechnical).name("Tháo lắp máy lạnh")
-                .basePrice(new BigDecimal("300000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("300000.00")).isActive(true).build();
 
         materialService = Service.builder()
                 .id(4).serviceType(typeMaterial).name("Thùng carton tiêu chuẩn (60x40x40)")
-                .basePrice(new BigDecimal("25000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("25000.00")).isActive(true).build();
 
         terrainService = Service.builder()
                 .id(5).serviceType(typeTerrain).name("Phụ phí khuân vác thang bộ")
-                .basePrice(new BigDecimal("50000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("50000.00")).isActive(true).build();
     }
 
     private PricingCalculationRequest createValidRequest() {
@@ -362,7 +361,7 @@ class PricingServiceTest {
         @DisplayName("Dịch vụ đang ở trạng thái INACTIVE -> ERR_SERVICE_INACTIVE")
         void calculatePrice_serviceInactive_throwsException() {
             PricingCalculationRequest request = createValidRequest();
-            truckService.setStatus(ServiceStatus.INACTIVE);
+            truckService.setIsActive(false);
 
             when(serviceRepository.findAllByIdIn(anyCollection()))
                     .thenReturn(List.of(truckService, laborService, technicalService, materialService, terrainService));
@@ -625,9 +624,9 @@ class PricingServiceTest {
             lenient().when(serviceRepository.findAllByIdIn(anyCollection()))
                     .thenReturn(List.of(truckService, laborService, technicalService, materialService, terrainService));
             Service extraKm = Service.builder().id(30).serviceType(truckService.getServiceType()).name("Phụ phí vượt km (mỗi km)")
-                    .basePrice(new BigDecimal("15000.00")).status(ServiceStatus.ACTIVE).code(SystemServiceCode.SURCHARGE_EXTRA_KM).build();
+                    .unit("lần").basePrice(new BigDecimal("15000.00")).isActive(true).code(SystemServiceCode.SURCHARGE_EXTRA_KM).build();
             Service stairs = Service.builder().id(31).serviceType(terrainService.getServiceType()).name("Phụ phí khuân vác thang bộ (mỗi lầu)")
-                    .basePrice(new BigDecimal("50000.00")).status(ServiceStatus.ACTIVE).code(SystemServiceCode.SURCHARGE_STAIRS).build();
+                    .unit("lần").basePrice(new BigDecimal("50000.00")).isActive(true).code(SystemServiceCode.SURCHARGE_STAIRS).build();
             lenient().when(serviceRepository.findByCode(SystemServiceCode.SURCHARGE_EXTRA_KM)).thenReturn(Optional.of(extraKm));
             lenient().when(serviceRepository.findByCode(SystemServiceCode.SURCHARGE_STAIRS)).thenReturn(Optional.of(stairs));
         }

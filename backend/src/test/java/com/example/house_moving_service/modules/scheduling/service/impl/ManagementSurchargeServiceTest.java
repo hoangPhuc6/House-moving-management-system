@@ -9,7 +9,6 @@ import com.example.house_moving_service.modules.booking.service.BookingWorkflowS
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.service.UserLookupService;
@@ -126,8 +125,8 @@ class ManagementSurchargeServiceTest {
                 .quantity(1).serviceId(serviceId).unitPrice(unitPrice).build();
     }
 
-    private static Service catalogService(ServiceTypeCode typeCode, ServiceStatus status, String code) {
-        return Service.builder().id(40).code(code).name("Tháo lắp tủ").basePrice(new BigDecimal("300000.00")).status(status)
+    private static Service catalogService(ServiceTypeCode typeCode, Boolean isActive, String code) {
+        return Service.builder().id(40).code(code).name("Tháo lắp tủ").unit("lần").basePrice(new BigDecimal("300000.00")).isActive(isActive)
                 .serviceType(ServiceType.builder().id(4).isActive(true).code(typeCode).build())
                 .build();
     }
@@ -168,17 +167,17 @@ class ManagementSurchargeServiceTest {
                 ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID);
 
         when(serviceLookupService.findAllByIds(List.of(40)))
-                .thenReturn(List.of(catalogService(null, ServiceStatus.ACTIVE, "TRUCK_1T")));
+                .thenReturn(List.of(catalogService(null, true, "TRUCK_1T")));
         assertError(() -> service.create(BOOKING_ID, request(SurchargeType.DISASSEMBLY, null, 40, null), DISPATCHER_ID),
                 ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID);
 
         when(serviceLookupService.findAllByIds(List.of(40)))
-                .thenReturn(List.of(catalogService(ServiceTypeCode.ASSEMBLY, ServiceStatus.INACTIVE, "DISASSEMBLE_BED")));
+                .thenReturn(List.of(catalogService(ServiceTypeCode.ASSEMBLY, false, "DISASSEMBLE_BED")));
         assertError(() -> service.create(BOOKING_ID, request(SurchargeType.DISASSEMBLY, null, 40, null), DISPATCHER_ID),
                 ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID);
 
         when(serviceLookupService.findAllByIds(List.of(40)))
-                .thenReturn(List.of(catalogService(ServiceTypeCode.LABOR, ServiceStatus.ACTIVE, "SURCHARGE_STAIRS")));
+                .thenReturn(List.of(catalogService(ServiceTypeCode.LABOR, true, "SURCHARGE_STAIRS")));
         assertError(() -> service.create(BOOKING_ID, request(SurchargeType.DISASSEMBLY, null, 40, null), DISPATCHER_ID),
                 ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID);
 
@@ -196,7 +195,7 @@ class ManagementSurchargeServiceTest {
         when(movingScheduleRepository.findById(SCHEDULE_ID))
                 .thenReturn(Optional.of(schedule(BOOKING_ID, MovingScheduleStatus.IN_PROGRESS)));
         when(serviceLookupService.findAllByIds(List.of(40)))
-                .thenReturn(List.of(catalogService(ServiceTypeCode.ASSEMBLY, ServiceStatus.ACTIVE, "DISASSEMBLE_BED")));
+                .thenReturn(List.of(catalogService(ServiceTypeCode.ASSEMBLY, true, "DISASSEMBLE_BED")));
 
         SurchargeResponse response = service.create(BOOKING_ID, request(SurchargeType.DISASSEMBLY, SCHEDULE_ID, 40, null), DISPATCHER_ID);
 

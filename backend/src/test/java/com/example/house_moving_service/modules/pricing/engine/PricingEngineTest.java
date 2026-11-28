@@ -5,7 +5,6 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.pricing.config.PricingProperties;
@@ -78,8 +77,8 @@ class PricingEngineTest {
     }
 
     private static Service service(int id, String name, String price, ServiceType type) {
-        return Service.builder().id(id).name(name).basePrice(new BigDecimal(price))
-                .status(ServiceStatus.ACTIVE).serviceType(type).build();
+        return Service.builder().id(id).name(name).unit("lần").basePrice(new BigDecimal(price))
+                .isActive(true).serviceType(type).build();
     }
 
     private static PricingInput input(String voucherCode, ServiceLine... lines) {
@@ -266,8 +265,8 @@ class PricingEngineTest {
         }
 
         private Service systemService(int id, String name, String price, ServiceType type, String code) {
-            return Service.builder().id(id).name(name).basePrice(new BigDecimal(price))
-                    .status(ServiceStatus.ACTIVE).serviceType(type).code(code).build();
+            return Service.builder().id(id).name(name).unit("lần").basePrice(new BigDecimal(price))
+                    .isActive(true).serviceType(type).code(code).build();
         }
 
         // Khách chỉ chọn xe tải (450.000đ, TRANSPORT)
@@ -381,7 +380,7 @@ class PricingEngineTest {
         @Test
         @DisplayName("Dịch vụ phụ phí bị tắt → không cộng, không lỗi")
         void systemServiceInactive_skipped() {
-            stairs.setStatus(ServiceStatus.INACTIVE);
+            stairs.setIsActive(false);
 
             PricingCalculationResponse res = calc("15.00", new AccessInfo(5, false, 0), GROUND);
 

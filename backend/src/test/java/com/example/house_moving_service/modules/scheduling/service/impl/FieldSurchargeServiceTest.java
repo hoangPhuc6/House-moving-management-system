@@ -9,7 +9,6 @@ import com.example.house_moving_service.modules.booking.service.BookingWorkflowS
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.identity.entity.User;
@@ -143,7 +142,7 @@ class FieldSurchargeServiceTest {
 
     private static Service stairsService() {
         return Service.builder().id(90).code(SystemServiceCode.SURCHARGE_STAIRS).name("Phụ phí thang bộ")
-                .basePrice(new BigDecimal("200000.00")).status(ServiceStatus.ACTIVE)
+                .unit("lần").basePrice(new BigDecimal("200000.00")).isActive(true)
                 .serviceType(ServiceType.builder().id(9).isActive(true).code(ServiceTypeCode.SURCHARGE).build())
                 .build();
     }

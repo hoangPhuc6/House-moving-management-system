@@ -84,6 +84,7 @@ public enum ErrorCode {
     ERR_DUPLICATE_LICENSE_PLATE(8205, HttpStatus.CONFLICT, "Biển số xe đã tồn tại trên hệ thống: %s"),
     ERR_VEHICLE_BUSY(8206, HttpStatus.CONFLICT, "Xe đang được phân công cho chuyến chưa hoàn thành, không thể %s"),
     ERR_VEHICLE_INVALID_STATUS(8207, HttpStatus.BAD_REQUEST, "Trạng thái xe không hợp lệ: %s"),
+    ERR_VEHICLE_TYPE_CAPACITY_DUPLICATE(8208, HttpStatus.CONFLICT, "Đã có loại xe tải trọng %s tấn"),
     ERR_SURCHARGE_NOT_FOUND(8201, HttpStatus.NOT_FOUND, "Không tìm thấy phụ phí với ID: %s"),
     ERR_SURCHARGE_INVALID_STATUS(8202, HttpStatus.BAD_REQUEST, "Trạng thái phụ phí hiện tại không cho phép thực hiện thao tác này"),
     ERR_SURCHARGE_FORBIDDEN(8203, HttpStatus.FORBIDDEN, "Bạn không có quyền thao tác phụ phí này"),

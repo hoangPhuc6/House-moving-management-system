@@ -10,8 +10,10 @@ public record VehicleTypeResponse(
         Integer id,
         String name,
         String description,
-        BigDecimal maxLoadKg,
-        BigDecimal maxVolumeM3,
+        BigDecimal capacityTons,
+        BigDecimal minFare,
+        BigDecimal outOfAreaPricePerKm,
+        Integer maxWorkers,
         Boolean isActive,
         // Số xe đang thuộc loại này (kể cả xe INACTIVE)
         long vehicleCount,

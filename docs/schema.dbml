@@ -1,0 +1,737 @@
+// ============================== ENUMS ==============================
+
+Enum booking_status {
+  NEW_PENDING_SURVEY        // Mới - chờ khảo sát
+  PENDING_REVIEW            // TRUCK_ONLY: chờ Điều phối xác nhận còn xe & người
+  SURVEYED_PENDING_CONFIRM  // Đã gửi báo giá - chờ khách chốt & cọc
+  QUOTED_PENDING_SCHEDULE   // Đã cọc - chờ điều phối
+  ASSIGNED                  // Đã gán xe & đội
+  IN_TRANSIT                // Đang vận chuyển
+  PENDING_PAYMENT_OR_CLAIM  // Chờ quyết toán
+  COMPLETED
+  CANCELLED                 // Khách / công ty hủy
+  EXPIRED                   // Quá hạn chưa chốt & cọc
+}
+
+Enum service_mode {
+  FULL_PACKAGE
+  TRUCK_ONLY
+}
+
+Enum house_type {
+  GROUND_FLOOR
+  APARTMENT
+  DEEP_ALLEY
+}
+
+Enum survey_method {
+  PHOTO
+  VIDEO_CALL
+  ON_SITE
+}
+
+Enum survey_status {
+  PENDING
+  ASSIGNED
+  SUBMITTED
+  CANCELLED
+}
+
+Enum photo_category {
+  ROOMS
+  BIG
+  ACCESS
+  PARKING
+  OTHER
+}
+
+Enum attachment_type {
+  IMAGE
+  VIDEO
+}
+
+Enum attachment_source {
+  CUSTOMER
+  SURVEYOR
+  CREW
+}
+
+Enum attachment_stage {
+  SURVEY
+  PICKUP
+  DROPOFF
+}
+
+Enum quotation_status {
+  SENT
+  ACCEPTED
+  REJECTED
+  SUPERSEDED
+  EXPIRED
+}
+
+Enum quote_item_category {
+  VEHICLE
+  OUT_OF_AREA
+  LABOR
+  MATERIAL
+  SERVICE
+  SURCHARGE
+}
+
+Enum payment_method {
+  BANK_TRANSFER
+  CASH
+}
+
+Enum payment_type {
+  DEPOSIT
+  FINAL
+  REFUND
+}
+
+Enum payment_status {
+  PENDING    // REFUND: chờ Admin duyệt
+  SUCCESS    // REFUND: đã duyệt & đã hoàn
+  FAILED
+  CANCELLED  // REFUND: từ chối hoàn
+}
+
+Enum vehicle_status {
+  ACTIVE
+  INACTIVE
+}
+
+Enum staff_skill {
+  DRIVE
+  LOAD
+  ASSEMBLY
+}
+
+Enum license_class {
+  B2
+  C
+}
+
+Enum staff_work_status {
+  ACTIVE
+  RESIGNED  // Nghỉ phép / ốm → resource_downtimes, không dùng trạng thái
+}
+
+Enum downtime_target {
+  VEHICLE
+  STAFF
+}
+
+Enum downtime_reason {
+  MAINTENANCE
+  REPAIR
+  INSPECTION
+  LEAVE
+  SICK
+  OTHER
+}
+
+Enum field_stage {
+  NOT_STARTED
+  MATERIALS_PICKED
+  WORKING
+  MOVING
+  ARRIVED
+  HANDED_OVER
+}
+
+Enum trip_role {
+  DRIVER
+  LOADER
+}
+
+Enum assignment_status {
+  ASSIGNED
+  CANCELLED  // Bị thay (xe hỏng, đổi người); xong việc suy ra từ bookings.status
+}
+
+Enum vehicle_incident_kind {
+  ENGINE
+  TIRE
+  ELECTRIC
+  BRAKE
+  ACCIDENT
+  OTHER
+}
+
+Enum incident_status {
+  REPORTED
+  RESOLVED
+}
+
+Enum material_kind {
+  CONSUMABLE
+  TOOL
+}
+
+Enum material_slip_status {
+  PREPARED   // Admin lập danh sách, chưa giao
+  RECEIVED   // Leader đã nhận → trừ kho
+  RETURNED   // Leader trả, Admin kiểm nhận → cộng kho, đóng phiếu
+}
+
+Enum inventory_txn_type {
+  IN
+  OUT
+  RETURN
+  ADJUST
+}
+
+Enum claim_status {
+  OPEN
+  INVESTIGATING
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+Enum cancel_mode {
+  REFUND_FULL
+  REFUND_PARTIAL
+  FORFEIT
+}
+
+Enum actor_role {
+  CUSTOMER
+  STAFF
+  COORDINATOR
+  ADMIN
+  SYSTEM
+}
+
+Enum feedback_status {
+  VISIBLE
+  HIDDEN
+}
+
+// ============================== IDENTITY ==============================
+
+Table users {
+  id int [pk, increment]
+  email varchar(255) [unique, not null]
+  password varchar(255) [not null]
+  full_name varchar(255) [not null]
+  phone_number varchar(20)
+  email_verified boolean [not null, default: false]
+  is_active boolean [not null, default: true, note: 'false = tài khoản bị khóa']
+  created_at timestamp [not null]
+  updated_at timestamp
+}
+
+Table roles {
+  id int [pk, increment]
+  code varchar(50) [unique, not null, note: 'ADMIN | COORDINATOR | STAFF | CUSTOMER']
+  name varchar(100) [not null]
+  description text
+  is_active boolean [not null, default: true]
+  created_at timestamp [not null, default: `now()`]
+  updated_at timestamp [not null, default: `now()`]
+}
+
+Table user_roles {
+  user_id int [not null, ref: > users.id]
+  role_id int [not null, ref: > roles.id]
+  assigned_at timestamp [not null]
+
+  indexes {
+    (user_id, role_id) [pk]
+  }
+}
+
+Table refresh_tokens {
+  id bigint [pk, increment]
+  user_id int [not null, ref: > users.id]
+  token varchar(255) [unique, not null]
+  expiry_date timestamptz [not null]
+  revoked boolean [not null, default: false]
+}
+
+Table customers {
+  id int [pk, increment]
+  user_id int [unique, not null, ref: - users.id]
+  customer_code varchar(30) [unique]
+  birthday date
+  created_at timestamp
+}
+
+Table staff {
+  id int [pk, increment]
+  user_id int [unique, ref: - users.id, note: 'null = hồ sơ chưa gắn tài khoản']
+  staff_code varchar(30) [unique]
+  full_name varchar(255) [not null]
+  phone_number varchar(20)
+  hire_date date
+  work_status staff_work_status [not null, default: 'ACTIVE']
+  license_class license_class [note: 'null = không có bằng lái xe tải']
+  license_expires_at date
+  note text
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table staff_skills {
+  staff_id int [not null, ref: > staff.id]
+  skill staff_skill [not null]
+
+  indexes {
+    (staff_id, skill) [pk]
+  }
+}
+
+// ============================== PRICING & CATALOG ==============================
+
+Table pricing_settings {
+  id int [pk, note: 'Chỉ 1 dòng (id = 1)']
+  depot_address varchar(500) [not null, note: 'Địa chỉ bãi xe']
+  depot_lat decimal(10,7) [not null]
+  depot_lng decimal(10,7) [not null]
+  service_radius_km decimal(6,2) [not null, default: 20, note: 'Ngoài bán kính vẫn nhận đơn, tự cộng phí ngoài vùng theo km vượt']
+  deposit_percent decimal(5,2) [not null, default: 20, note: 'Cọc = % tổng báo giá']
+  labor_included_hours decimal(4,1) [not null, default: 4, note: 'Giá nhân công/người/chuyến đã gồm số giờ này']
+  overtime_block_minutes int [not null, default: 30, note: 'Ngoài giờ làm tròn lên theo block']
+  wait_free_minutes int [not null, default: 30]
+  reschedule_lock_hours int [not null, default: 12, note: '< 12h trước giờ đi: khóa dời lịch, hủy mất cọc']
+  customer_fault_forfeit_percent decimal(5,2) [not null, default: 50, note: 'Hủy do khách khai sai: % cọc bị giữ lại']
+  quote_valid_hours int [not null, default: 24, note: 'Quá hạn chưa chốt & cọc → EXPIRED']
+  claim_window_hours int [not null, default: 48, note: 'Khiếu nại được tới moving_schedules.handover_confirmed_at + số giờ này; chỉ FULL_PACKAGE']
+  free_survey_radius_km decimal(6,2) [not null, default: 10, note: 'Ngoài bán kính (bãi → điểm đi): chỉ cho PHOTO / VIDEO_CALL']
+  updated_by int [ref: > users.id]
+  updated_at timestamp
+}
+
+Table service_types {
+  id int [pk, increment]
+  code varchar(50) [unique, not null, note: 'LABOR | PACKING | ASSEMBLY | SURCHARGE']
+  name varchar(255) [not null]
+  description text
+  is_active boolean [not null, default: true]
+}
+
+Table services {
+  id int [pk, increment]
+  service_type_id int [not null, ref: > service_types.id]
+  code varchar(50) [unique, note: 'Dịch vụ hệ thống tự cộng: LABOR, LABOR_OVERTIME, WAIT_FEE, SURCHARGE_STAIRS, SURCHARGE_DEEP_ALLEY']
+  name varchar(255) [not null]
+  description text
+  unit varchar(50) [not null, note: 'người, người·giờ, giờ, thùng, lầu, bộ...']
+  base_price decimal(12,2) [not null, default: 0]
+  is_active boolean [not null, default: true]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table vehicle_types {
+  id int [pk, increment]
+  name varchar(100) [unique, not null, note: 'Xe tải 2 tấn']
+  capacity_tons decimal(5,2) [unique, not null]
+  min_fare decimal(12,2) [not null, note: 'Tiền 1 xe = max(tổng theo bậc km, min_fare)']
+  out_of_area_price_per_km decimal(12,2) [not null, note: 'Mỗi km vượt bán kính phục vụ, tính cả hai đầu']
+  max_workers int [not null, note: 'Số người tối đa xe chở được']
+  description text
+  is_active boolean [not null, default: true]
+  created_at timestamp [not null]
+  updated_at timestamp
+}
+
+Table vehicle_price_tiers {
+  id int [pk, increment]
+  vehicle_type_id int [not null, ref: > vehicle_types.id]
+  from_km decimal(10,2) [not null, note: 'Bậc đầu luôn từ 0']
+  to_km decimal(10,2) [note: 'null = trở lên (bậc cuối)']
+  price_per_km decimal(12,2) [not null]
+
+  indexes {
+    (vehicle_type_id, from_km) [unique]
+  }
+
+  Note: 'Giá xe = max(tổng (km trong từng bậc × đơn giá bậc), min_fare). Km làm tròn lên số nguyên, tính từ km đầu tiên.'
+}
+
+Table vehicles {
+  id int [pk, increment]
+  license_plate varchar(30) [unique, not null]
+  vehicle_type_id int [not null, ref: > vehicle_types.id]
+  status vehicle_status [not null, default: 'ACTIVE', note: 'Bận / bảo dưỡng suy ra từ lịch gán & resource_downtimes']
+  note text
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table resource_downtimes {
+  id int [pk, increment]
+  target downtime_target [not null]
+  vehicle_id int [ref: > vehicles.id, note: 'Chỉ có khi target = VEHICLE']
+  staff_id int [ref: > staff.id, note: 'Chỉ có khi target = STAFF']
+  reason downtime_reason [not null]
+  from_date date [not null]
+  to_date date [not null, note: 'Tính cả hai đầu']
+  note text
+  created_by int [ref: > users.id]
+  created_at timestamp [not null]
+}
+
+Table inventory_items {
+  id int [pk, increment]
+  service_id int [unique, ref: - services.id, note: 'Vật tư bán cho khách → dòng PACKING; dụng cụ = null']
+  name varchar(255) [not null]
+  unit varchar(50) [not null]
+  kind material_kind [not null]
+  stock int [not null, default: 0]
+  min_stock int [not null, default: 0]
+  is_active boolean [not null, default: true]
+  created_at timestamp
+}
+
+// ============================== BOOKING ==============================
+
+Table bookings {
+  id int [pk, increment]
+  booking_code varchar(30) [unique]
+  customer_id int [not null, ref: > customers.id, note: 'Người tạo đơn xem dòng CREATE đầu tiên trong booking_audit_logs']
+  service_mode service_mode [not null, default: 'FULL_PACKAGE']
+  status booking_status [not null, note: 'FULL_PACKAGE → NEW_PENDING_SURVEY; TRUCK_ONLY → PENDING_REVIEW']
+  desired_start_at timestamp [not null, note: 'Ngày + giờ xe bắt đầu đi']
+  contact_name varchar(255)
+  contact_phone varchar(20)
+  note text
+  final_amount decimal(12,2) [note: 'Tự ghi = final_amount của báo giá ACCEPTED cuối cùng. Null = chưa chốt. Tiền đền không trừ vào đây']
+  cancel_mode cancel_mode
+  cancel_reason text
+  cancelled_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp
+}
+
+Table booking_routes {
+  id int [pk, increment]
+  booking_id int [not null, unique, ref: - bookings.id]
+  pickup_province varchar(100) [not null]
+  pickup_ward varchar(100) [not null]
+  pickup_street varchar(255) [not null]
+  pickup_address varchar(500) [not null, note: 'Địa chỉ đầy đủ để hiển thị']
+  pickup_lat decimal(10,7)
+  pickup_lng decimal(10,7)
+  pickup_house_type house_type [not null]
+  pickup_floor int [not null, default: 0]
+  pickup_note text
+  dropoff_province varchar(100) [not null]
+  dropoff_ward varchar(100) [not null]
+  dropoff_street varchar(255) [not null]
+  dropoff_address varchar(500) [not null]
+  dropoff_lat decimal(10,7)
+  dropoff_lng decimal(10,7)
+  dropoff_house_type house_type [not null]
+  dropoff_floor int [not null, default: 0]
+  dropoff_note text
+  estimated_distance_km decimal(10,2) [note: 'Điểm đi → điểm đến, API bản đồ gợi ý']
+  depot_to_pickup_km decimal(10,2) [note: 'Bãi → điểm đi']
+  depot_to_dropoff_km decimal(10,2) [note: 'Bãi → điểm đến']
+  out_of_service_area boolean [not null, default: false, note: 'Snapshot lúc đặt: đã báo khách có phí ngoài vùng']
+}
+
+Table booking_services {
+  id int [pk, increment]
+  booking_id int [not null, ref: > bookings.id]
+  service_id int [not null, ref: > services.id]
+  quantity int [not null, default: 1, note: 'TRUCK_ONLY: số người bốc vác thuê thêm = dòng LABOR']
+  note text
+
+  indexes {
+    (booking_id, service_id) [unique]
+  }
+
+  Note: 'Dịch vụ khách yêu cầu lúc đặt. Giá nằm ở quotation_items'
+}
+
+Table booking_vehicles {
+  id int [pk, increment]
+  booking_id int [not null, ref: > bookings.id]
+  vehicle_type_id int [not null, ref: > vehicle_types.id]
+  quantity int [not null, default: 1]
+
+  indexes {
+    (booking_id, vehicle_type_id) [unique]
+  }
+  Note: 'Gói TRUCK_ONLY: các xe khách tự chọn'
+}
+
+Table booking_audit_logs {
+  id int [pk, increment]
+  booking_id int [not null, ref: > bookings.id]
+  actor_user_id int [ref: > users.id, note: 'null khi actor_role = SYSTEM']
+  actor_role actor_role [not null]
+  action varchar(100) [not null]
+  detail text
+  old_status booking_status
+  new_status booking_status
+  created_at timestamp [not null]
+}
+
+// ============================== SURVEY ==============================
+
+Table survey_time_slots {
+  id int [pk, increment]
+  label varchar(50) [not null, note: 'Sáng / Chiều / Tối']
+  start_time time [not null]
+  end_time time [not null]
+  is_active boolean [not null, default: true]
+}
+
+Table booking_surveys {
+  id int [pk, increment]
+  booking_id int [not null, ref: - bookings.id]
+  survey_method survey_method [not null, note: 'Khách chọn lúc đặt; Điều phối có thể đổi']
+  status survey_status [not null, default: 'PENDING']
+
+  // Lịch hẹn khách chọn
+  survey_date date
+  survey_time_slot_id int [ref: > survey_time_slots.id, note: 'null chỉ khi PHOTO']
+
+  // Điều phối phân người khảo sát
+  survey_staff_id int [ref: > staff.id]
+  assigned_by int [ref: > users.id]
+  assigned_at timestamp
+  assign_note text
+
+  created_at timestamp [not null]
+  updated_at timestamp
+}
+
+Table survey_items {
+  id int [pk, increment]
+  survey_id int [not null, ref: > booking_surveys.id]
+  item_name varchar(255) [not null]
+  quantity int [not null, default: 1]
+  is_fragile boolean [not null, default: false]
+  disassembly_required boolean [not null, default: false]
+  note text
+  pickup_condition text [note: 'Leader ghi tại điểm đi; null = chưa kiểm']
+  dropoff_condition text [note: 'Leader ghi sau khi giao']
+
+  Note: 'Danh sách đồ duy nhất của đơn — người khảo sát lập từ ảnh khách gửi / khảo sát thực tế'
+}
+
+Table survey_attachments {
+  id int [pk, increment]
+  survey_id int [not null, ref: > booking_surveys.id]
+  survey_item_id int [ref: > survey_items.id, note: 'Ảnh của một món đồ cụ thể']
+  file_url varchar(1000) [not null]
+  file_type attachment_type [not null, default: 'IMAGE']
+  category photo_category [not null, default: 'OTHER']
+  stage attachment_stage [not null, default: 'SURVEY']
+  subject varchar(255) [note: 'Ảnh chụp gì: "Thang bộ — điểm đi"']
+  source attachment_source [not null]
+  uploaded_by int [ref: > users.id]
+  created_at timestamp [not null]
+}
+
+// ============================== QUOTATION ==============================
+
+Table quotations {
+  id int [pk, increment]
+  booking_id int [not null, ref: > bookings.id]
+  survey_id int [ref: > booking_surveys.id] //null = TRUCK_ONLY
+  version int [not null, default: 1]
+  status quotation_status [not null, default: 'SENT']
+
+  // Snapshot số tiền lúc gửi — không tính lại khi bảng giá đổi
+  amount decimal(12,2) [not null]
+  discount_amount decimal(12,2) [not null, default: 0]
+  final_amount decimal(12,2) [not null]
+  deposit_required decimal(12,2) [not null, note: '= final_amount × deposit_percent; bản gửi sau khi đã cọc: giữ số cọc cũ']
+  estimated_hours decimal(4,1) [not null, note: '> labor_included_hours → cộng dòng ngoài giờ']
+
+  // Căn cứ báo giá (Người khảo sát chốt; đối chiếu khi báo phát sinh)
+  distance_km decimal(10,2) [note: 'Điểm đi → điểm đến, dùng tính bậc giá xe']
+  depot_to_pickup_km decimal(10,2) [note: 'Dùng tính phí ngoài vùng']
+  depot_to_dropoff_km decimal(10,2)
+  service_radius_km decimal(6,2) [note: 'Snapshot bán kính lúc gửi']
+  workers int [note: 'Tổng số người đi, gồm tài xế']
+  floors_from int
+  floors_to int
+  alley_from_m int
+  alley_to_m int
+
+  note text
+  valid_until timestamp [note: 'Hạn chốt & cọc, quá hạn → EXPIRED']
+  created_by int [ref: > users.id, note: 'Người khảo sát; null = hệ thống (TRUCK_ONLY); phát sinh / quyết toán: Leader']
+  accepted_at timestamp
+  created_at timestamp [not null]
+
+  indexes {
+    (booking_id, version) [unique]
+  }
+}
+
+Table quotation_items {
+  id int [pk, increment]
+  quotation_id int [not null, ref: > quotations.id]
+  category quote_item_category [not null]
+  vehicle_type_id int [ref: > vehicle_types.id, note: 'Bắt buộc khi category = VEHICLE hoặc OUT_OF_AREA']
+  service_id int [ref: > services.id, note: 'Các category khác; null = khoản ngoài bảng giá']
+  item_name varchar(255) [not null]
+  unit varchar(50)
+  quantity decimal(10,2) [not null, note: 'Thập phân cho người·giờ (VD 4.5)']
+  unit_price decimal(12,2) [not null, note: 'Dòng xe: giá 1 xe theo bậc km (đã áp min_fare)']
+  line_amount decimal(12,2) [not null]
+  is_off_catalog boolean [not null, default: false, note: 'Khoản ngoài bảng giá, bắt buộc note']
+  note text [note: 'Diễn giải, VD "18 km: 10 × 30.000 + 8 × 20.000"']
+}
+
+// ============================== SCHEDULING ==============================
+
+Table moving_schedules {
+  id int [pk, increment]
+  booking_id int [not null, unique, ref: - bookings.id, note: 'Mỗi đơn 1 chuyến; dời lịch = cập nhật dòng này. Trạng thái chuyến = bookings.status + field_stage']
+  scheduled_start_at timestamp [not null]
+  scheduled_end_at timestamp [not null]
+  actual_start_at timestamp
+  actual_end_at timestamp
+  field_stage field_stage [not null, default: 'NOT_STARTED']
+  wait_started_at timestamp [note: 'Đồng hồ chờ đang chạy; null = đã dừng']
+  waiting_minutes int [not null, default: 0]
+  wait_fee decimal(12,2) [not null, default: 0, note: 'Theo dịch vụ WAIT_FEE, trừ wait_free_minutes']
+  note text
+  created_by int [ref: > users.id]
+  created_at timestamp [not null]
+  updated_at timestamp
+  handover_confirmed_at timestamp
+}
+
+Table schedule_vehicle_assignments {
+  id int [pk, increment]
+  moving_schedule_id int [not null, ref: > moving_schedules.id]
+  vehicle_id int [not null, ref: > vehicles.id]
+  status assignment_status [not null, default: 'ASSIGNED']
+  note text
+  created_at timestamp [not null]
+  updated_at timestamp
+}
+
+Table schedule_staff_assignments {
+  id int [pk, increment]
+  moving_schedule_id int [not null, ref: > moving_schedules.id]
+  staff_id int [not null, ref: > staff.id]
+  role trip_role [not null]
+  vehicle_id int [ref: > vehicles.id, note: 'Xe người này lái (chỉ DRIVER)']
+  is_leader boolean [not null, default: false, note: 'Mặc định tài xế xe lớn nhất; 1 người/chuyến']
+  status assignment_status [not null, default: 'ASSIGNED']
+  note text
+  created_at timestamp [not null]
+  updated_at timestamp
+
+  indexes {
+    (moving_schedule_id, staff_id) [unique]
+  }
+}
+
+Table vehicle_incidents {
+  id int [pk, increment]
+  moving_schedule_id int [not null, ref: > moving_schedules.id]
+  vehicle_id int [not null, ref: > vehicles.id]
+  kind vehicle_incident_kind [not null]
+  description text [not null, note: 'Xe bị gì, đang ở đâu, đồ đạc có an toàn không']
+  status incident_status [not null, default: 'REPORTED']
+  reported_by int [ref: > users.id]
+  reported_at timestamp [not null]
+  replacement_vehicle_id int [ref: > vehicles.id]
+  replacement_driver_id int [ref: > staff.id]
+  repair_until date [note: 'Sinh resource_downtime cho xe hỏng']
+  resolved_by int [ref: > users.id]
+  resolved_at timestamp
+}
+
+// ============================== MATERIALS & INVENTORY ==============================
+
+Table material_slips {
+  id int [pk, increment]
+  booking_id int [not null, unique, ref: - bookings.id]
+  status material_slip_status [not null, default: 'PREPARED']
+    created_by int [ref: > users.id, note: 'Admin lập']
+  created_at timestamp [not null]
+  received_by int [ref: > users.id, note: 'Leader của chuyến']
+  received_at timestamp
+  returned_by int [ref: > users.id, note: 'Admin kiểm nhận hàng Leader trả']
+  returned_at timestamp
+  note text [note: 'Biên bản khi mất dụng cụ']
+}
+
+Table material_slip_lines {
+  id int [pk, increment]
+  slip_id int [not null, ref: > material_slips.id]
+  inventory_item_id int [not null, ref: > inventory_items.id]
+  issued int [not null]
+  returned int [note: 'null = chưa trả']
+
+  Note: 'Vật tư: đã dùng = issued − returned. Dụng cụ: mất = issued − returned'
+}
+
+Table inventory_transactions {
+  id int [pk, increment]
+  inventory_item_id int [not null, ref: > inventory_items.id]
+  txn_type inventory_txn_type [not null]
+  delta int [not null, note: 'Thay đổi tồn (có dấu): IN/RETURN dương, OUT âm, ADJUST = tồn kiểm − tồn cũ']
+  stock_after int [not null, note: 'Tồn sau giao dịch']
+  booking_id int [ref: > bookings.id]
+  slip_id int [ref: > material_slips.id]
+  created_by int [ref: > users.id]
+  note text
+  created_at timestamp [not null]
+}
+
+// ============================== FINANCE ==============================
+
+Table payments {
+  id int [pk, increment]
+  booking_id int [not null, ref: > bookings.id]
+  payment_type payment_type [not null]
+  payment_method payment_method [not null, default: 'BANK_TRANSFER']
+  amount decimal(12,2) [not null]
+  status payment_status [not null, default: 'PENDING']
+  transaction_code varchar(255)
+  confirmed_by int [ref: > users.id, note: 'REFUND: Admin duyệt hoàn']
+  confirmed_at timestamp
+  note text
+  created_at timestamp [not null]
+
+  Note: 'REFUND thay cho refund_requests: PENDING = chờ duyệt, SUCCESS = đã hoàn, CANCELLED = từ chối'
+}
+
+Table claims {
+  id int [pk, increment]
+  booking_id int [not null, ref: > bookings.id]
+  description text [not null]
+  status claim_status [not null, default: 'OPEN']
+  reported_by int [not null, ref: > users.id]
+  agreed_amount decimal(12,2) [note: 'Tiền đền đã thỏa thuận; null = chưa thỏa thuận']
+  handling_note text [note: 'Căn cứ đề xuất / lý do từ chối / lý do trả lại']
+  approved_by int [ref: > users.id]
+  created_at timestamp [not null]
+  resolved_at timestamp
+}
+
+Table claim_attachments {
+  id int [pk, increment]
+  claim_id int [not null, ref: > claims.id]
+  file_url varchar(1000) [not null]
+  file_type attachment_type [not null, default: 'IMAGE']
+  created_at timestamp [not null]
+}
+
+// ============================== FEEDBACK ==============================
+
+Table booking_feedback {
+  id int [pk, increment]
+  booking_id int [not null, unique, ref: - bookings.id]
+  customer_id int [not null, ref: > customers.id]
+  rating int [not null]
+  comment text
+  status feedback_status [not null, default: 'VISIBLE']
+  created_at timestamp [not null]
+}

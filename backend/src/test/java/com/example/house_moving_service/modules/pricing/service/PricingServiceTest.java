@@ -16,7 +16,7 @@ import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.voucher.enums.DiscountType;
 import com.example.house_moving_service.common.enums.PropertyType;
-import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.common.exception.AppException;
@@ -84,11 +84,11 @@ class PricingServiceTest {
                 new PricingEngine(new ServiceLookupServiceImpl(serviceRepository), new VoucherServiceImpl(voucherRepository),
                         pricingProperties));
 
-        ServiceType typeTransport = ServiceType.builder().id(1).name("Xe tải vận chuyển").isActive(true).feeCategory(FeeCategory.TRANSPORT).build();
-        ServiceType typeLabor = ServiceType.builder().id(2).name("Bốc xếp & Khuân vác").isActive(true).feeCategory(FeeCategory.LABOR).build();
-        ServiceType typeTechnical = ServiceType.builder().id(3).name("Dịch vụ kỹ thuật").isActive(true).feeCategory(FeeCategory.TECHNICAL).build();
-        ServiceType typeMaterial = ServiceType.builder().id(4).name("Vật tư đóng gói").isActive(true).feeCategory(FeeCategory.MATERIAL).build();
-        ServiceType typeTerrain = ServiceType.builder().id(5).name("Phụ phí địa hình").isActive(true).feeCategory(FeeCategory.TERRAIN).build();
+        ServiceType typeTransport = ServiceType.builder().id(1).name("Xe tải vận chuyển").isActive(true).build();
+        ServiceType typeLabor = ServiceType.builder().id(2).name("Bốc xếp & Khuân vác").isActive(true).code(ServiceTypeCode.LABOR).build();
+        ServiceType typeTechnical = ServiceType.builder().id(3).name("Dịch vụ kỹ thuật").isActive(true).code(ServiceTypeCode.ASSEMBLY).build();
+        ServiceType typeMaterial = ServiceType.builder().id(4).name("Vật tư đóng gói").isActive(true).code(ServiceTypeCode.PACKING).build();
+        ServiceType typeTerrain = ServiceType.builder().id(5).name("Phụ phí địa hình").isActive(true).code(ServiceTypeCode.SURCHARGE).build();
 
         truckService = Service.builder()
                 .id(1).serviceType(typeTransport).name("Xe tải 1.5 Tấn (Nội thành)")

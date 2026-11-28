@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.catalog.entity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -12,6 +13,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -38,6 +40,11 @@ public class ServiceType {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    // Gán khi tạo, không sửa được (DB unique)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "code", nullable = false, unique = true, length = 50, updatable = false)
+    private ServiceTypeCode code;
+
     @Column(name = "name", nullable = false, length = 255)
     private String name;
 
@@ -48,14 +55,25 @@ public class ServiceType {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
-    // Dịch vụ thuộc loại này được cộng vào nhóm phí nào trong bảng phân rã chi phí
-    @Builder.Default
-    @Enumerated(EnumType.STRING)
-    @Column(name = "fee_category", nullable = false, length = 20)
-    private FeeCategory feeCategory = FeeCategory.TRANSPORT;
-
     @OneToMany(mappedBy = "serviceType", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @Builder.Default
     private List<Service> services = new ArrayList<>();
-}
 
+    /**
+     * Nhóm phí theo mô hình giá cũ, suy ra từ code (bảng không còn cột fee_category).
+     * Chỉ để engine giá cũ và SurchargePricingResolver chạy tạm; xóa cùng FeeCategory.
+     */
+    @Deprecated
+    @Transient
+    public FeeCategory getFeeCategory() {
+        if (code == null) {
+            return FeeCategory.TRANSPORT;
+        }
+        return switch (code) {
+            case LABOR -> FeeCategory.LABOR;
+            case PACKING -> FeeCategory.MATERIAL;
+            case ASSEMBLY -> FeeCategory.TECHNICAL;
+            case SURCHARGE -> FeeCategory.TERRAIN;
+        };
+    }
+}

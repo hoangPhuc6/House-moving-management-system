@@ -1,6 +1,5 @@
 package com.example.house_moving_service.modules.catalog.dto.request;
 
-import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -15,6 +14,7 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+// Không có code: mã loại dịch vụ không sửa được sau khi tạo (gửi kèm code cũng bị bỏ qua)
 public class UpdateServiceTypeRequest {
 
     @NotBlank(message = "Tên loại dịch vụ không được để trống")
@@ -25,8 +25,5 @@ public class UpdateServiceTypeRequest {
 
     @NotNull(message = "Trạng thái kích hoạt không được để trống")
     private Boolean isActive;
-
-    // Không bắt buộc: để trống thì giữ nhóm phí hiện tại
-    private FeeCategory feeCategory;
 }
 

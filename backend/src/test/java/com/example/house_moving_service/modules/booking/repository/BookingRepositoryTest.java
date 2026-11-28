@@ -8,6 +8,7 @@ import com.example.house_moving_service.modules.booking.entity.BookingService;
 import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import com.example.house_moving_service.modules.catalog.repository.ServiceTypeRepository;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.catalog.entity.Service;
@@ -107,10 +108,8 @@ class BookingRepositoryTest {
                 .build());
 
         // Tạo ServiceType & Service
-        ServiceType serviceType = serviceTypeRepository.save(ServiceType.builder()
-                .name("Xe tải chuyển nhà")
-                .isActive(true)
-                .build());
+        // service_types.code là unique và seed đã có đủ 4 nhóm, nên dùng nhóm có sẵn
+        ServiceType serviceType = serviceTypeRepository.findByCode(ServiceTypeCode.LABOR).orElseThrow();
 
         truckService = serviceRepository.save(Service.builder()
                 .serviceType(serviceType)

@@ -10,6 +10,8 @@ import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.catalog.mapper.ServiceMapper;
+import com.example.house_moving_service.modules.catalog.mapper.ServiceTypeMapper;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
 import com.example.house_moving_service.modules.catalog.repository.ServiceTypeRepository;
 import com.example.house_moving_service.modules.catalog.service.ServiceCatalogService;
@@ -24,6 +26,8 @@ public class ServiceCatalogServiceImpl implements ServiceCatalogService {
 
     private final ServiceRepository serviceRepository;
     private final ServiceTypeRepository serviceTypeRepository;
+    private final ServiceMapper serviceMapper;
+    private final ServiceTypeMapper serviceTypeMapper;
 
     @Override
     @Transactional
@@ -49,7 +53,7 @@ public class ServiceCatalogServiceImpl implements ServiceCatalogService {
                 .build();
 
         Service saved = serviceRepository.save(service);
-        return mapToResponse(saved);
+        return serviceMapper.toResponse(saved);
     }
 
     @Override
@@ -65,9 +69,9 @@ public class ServiceCatalogServiceImpl implements ServiceCatalogService {
             if (!Boolean.TRUE.equals(newServiceType.getIsActive())) {
                 throw new AppException(ErrorCode.ERR_SERVICE_TYPE_INACTIVE);
             }
-            // Dịch vụ hệ thống chỉ được chuyển sang loại cùng nhóm phí, để phụ phí không bị cộng sai cột
-            if (service.getCode() != null && newServiceType.getFeeCategory() != service.getServiceType().getFeeCategory()) {
-                throw new AppException(ErrorCode.ERR_SERVICE_SYSTEM_PROTECTED, "chuyển sang loại dịch vụ khác nhóm phí");
+            // Dịch vụ hệ thống chỉ được chuyển sang loại cùng mã, để phụ phí không bị cộng sai nhóm
+            if (service.getCode() != null && newServiceType.getCode() != service.getServiceType().getCode()) {
+                throw new AppException(ErrorCode.ERR_SERVICE_SYSTEM_PROTECTED, "chuyển sang loại dịch vụ khác mã");
             }
             service.setServiceType(newServiceType);
         }
@@ -82,7 +86,7 @@ public class ServiceCatalogServiceImpl implements ServiceCatalogService {
         service.setBasePrice(req.getBasePrice());
 
         Service updated = serviceRepository.save(service);
-        return mapToResponse(updated);
+        return serviceMapper.toResponse(updated);
     }
 
     @Override
@@ -101,7 +105,7 @@ public class ServiceCatalogServiceImpl implements ServiceCatalogService {
 
         service.setStatus(newStatus);
         Service updated = serviceRepository.save(service);
-        return mapToResponse(updated);
+        return serviceMapper.toResponse(updated);
     }
 
     @Override
@@ -122,7 +126,7 @@ public class ServiceCatalogServiceImpl implements ServiceCatalogService {
     public ServiceResponse getById(Integer id) {
         Service service = serviceRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_SERVICE_NOT_FOUND, id));
-        return mapToResponse(service);
+        return serviceMapper.toResponse(service);
     }
 
     @Override
@@ -134,7 +138,7 @@ public class ServiceCatalogServiceImpl implements ServiceCatalogService {
         if (service.getStatus() != ServiceStatus.ACTIVE || !Boolean.TRUE.equals(service.getServiceType().getIsActive())) {
             throw new AppException(ErrorCode.ERR_SERVICE_INACTIVE);
         }
-        return mapToResponse(service);
+        return serviceMapper.toResponse(service);
     }
 
     @Override
@@ -150,55 +154,21 @@ public class ServiceCatalogServiceImpl implements ServiceCatalogService {
         } else {
             services = serviceRepository.findAll();
         }
-        return services.stream().map(this::mapToResponse).toList();
+        return serviceMapper.toResponses(services);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ServiceResponse> getActiveCatalog() {
-        return serviceRepository.findAllByStatusAndServiceType_IsActiveTrue(ServiceStatus.ACTIVE).stream()
-                .map(this::mapToResponse)
-                .toList();
+        return serviceMapper.toResponses(serviceRepository.findAllByStatusAndServiceType_IsActiveTrue(ServiceStatus.ACTIVE));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ServiceTypeResponse> getActiveCatalogGroupedByType() {
-        List<ServiceType> activeTypes = serviceTypeRepository.findAllByIsActive(true);
-
-        return activeTypes.stream()
-                .map(type -> {
-                    List<ServiceResponse> activeServices = serviceRepository
-                            .findAllByServiceTypeIdAndStatus(type.getId(), ServiceStatus.ACTIVE)
-                            .stream()
-                            .map(this::mapToResponse)
-                            .toList();
-
-                    return ServiceTypeResponse.builder()
-                            .id(type.getId())
-                            .name(type.getName())
-                            .description(type.getDescription())
-                            .isActive(type.getIsActive())
-                            .feeCategory(type.getFeeCategory())
-                            .services(activeServices)
-                            .build();
-                })
+        return serviceTypeRepository.findAllByIsActive(true).stream()
+                .map(type -> serviceTypeMapper.toResponse(type,
+                        serviceRepository.findAllByServiceTypeIdAndStatus(type.getId(), ServiceStatus.ACTIVE)))
                 .toList();
     }
-
-    private ServiceResponse mapToResponse(Service entity) {
-        return ServiceResponse.builder()
-                .id(entity.getId())
-                .serviceTypeId(entity.getServiceType() != null ? entity.getServiceType().getId() : null)
-                .serviceTypeName(entity.getServiceType() != null ? entity.getServiceType().getName() : null)
-                .name(entity.getName())
-                .description(entity.getDescription())
-                .basePrice(entity.getBasePrice())
-                .status(entity.getStatus())
-                .code(entity.getCode())
-                .createdAt(entity.getCreatedAt())
-                .updatedAt(entity.getUpdatedAt())
-                .build();
-    }
 }
-

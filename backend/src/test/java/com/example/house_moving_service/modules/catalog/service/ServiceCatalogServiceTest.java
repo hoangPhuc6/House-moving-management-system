@@ -7,11 +7,15 @@ import com.example.house_moving_service.modules.catalog.dto.response.ServiceResp
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceRequest;
-import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.catalog.mapper.ServiceMapper;
+import com.example.house_moving_service.modules.catalog.mapper.ServiceMapperImpl;
+import com.example.house_moving_service.modules.catalog.mapper.ServiceTypeMapper;
+import com.example.house_moving_service.modules.catalog.mapper.ServiceTypeMapperImpl;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
 import com.example.house_moving_service.modules.catalog.repository.ServiceTypeRepository;
 import com.example.house_moving_service.modules.catalog.service.impl.ServiceCatalogServiceImpl;
@@ -20,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -41,6 +46,12 @@ class ServiceCatalogServiceTest {
 
     @Mock
     private ServiceTypeRepository serviceTypeRepository;
+
+    @Spy
+    private ServiceMapper serviceMapper = new ServiceMapperImpl();
+
+    @Spy
+    private ServiceTypeMapper serviceTypeMapper = new ServiceTypeMapperImpl(new ServiceMapperImpl());
 
     @InjectMocks
     private ServiceCatalogServiceImpl serviceCatalogService;
@@ -185,7 +196,7 @@ class ServiceCatalogServiceTest {
     }
 
     private ServiceType terrainType() {
-        return ServiceType.builder().id(5).name("Địa hình").isActive(true).feeCategory(FeeCategory.TERRAIN).build();
+        return ServiceType.builder().id(5).name("Địa hình").isActive(true).code(ServiceTypeCode.SURCHARGE).build();
     }
 
     @Test
@@ -234,10 +245,10 @@ class ServiceCatalogServiceTest {
     }
 
     @Test
-    @DisplayName("update: Chuyển dịch vụ hệ thống sang loại khác nhóm phí thì ném ERR_SERVICE_SYSTEM_PROTECTED")
-    void testUpdate_systemServiceChangeTypeOtherCategory_throws() {
+    @DisplayName("update: Chuyển dịch vụ hệ thống sang loại khác mã thì ném ERR_SERVICE_SYSTEM_PROTECTED")
+    void testUpdate_systemServiceChangeTypeOtherCode_throws() {
         Service service = systemService(terrainType());
-        ServiceType laborType = ServiceType.builder().id(2).name("Nhân công").isActive(true).feeCategory(FeeCategory.LABOR).build();
+        ServiceType laborType = ServiceType.builder().id(2).name("Nhân công").isActive(true).code(ServiceTypeCode.LABOR).build();
         when(serviceRepository.findById(20)).thenReturn(Optional.of(service));
         when(serviceTypeRepository.findById(2)).thenReturn(Optional.of(laborType));
 
@@ -253,10 +264,10 @@ class ServiceCatalogServiceTest {
     }
 
     @Test
-    @DisplayName("update: Chuyển dịch vụ hệ thống sang loại cùng nhóm phí thì cho phép")
-    void testUpdate_systemServiceChangeTypeSameCategory_allowed() {
+    @DisplayName("update: Chuyển dịch vụ hệ thống sang loại cùng mã thì cho phép")
+    void testUpdate_systemServiceChangeTypeSameCode_allowed() {
         Service service = systemService(terrainType());
-        ServiceType otherTerrain = ServiceType.builder().id(9).name("Địa hình 2").isActive(true).feeCategory(FeeCategory.TERRAIN).build();
+        ServiceType otherTerrain = ServiceType.builder().id(9).name("Địa hình 2").isActive(true).code(ServiceTypeCode.SURCHARGE).build();
         when(serviceRepository.findById(20)).thenReturn(Optional.of(service));
         when(serviceTypeRepository.findById(9)).thenReturn(Optional.of(otherTerrain));
         when(serviceRepository.existsByNameAndServiceTypeIdAndIdNot(service.getName(), 9, 20)).thenReturn(false);

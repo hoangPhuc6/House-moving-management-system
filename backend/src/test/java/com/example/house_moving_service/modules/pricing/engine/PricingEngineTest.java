@@ -4,7 +4,7 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.entity.ServiceType;
-import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
@@ -66,15 +66,15 @@ class PricingEngineTest {
         pricingProperties.setDeepAlleyMeters(50);
         pricingEngine = new PricingEngine(serviceLookupService, voucherService, pricingProperties);
 
-        truck = service(1, "Xe tải 1.5 Tấn", "450000.00", type(1, "Xe tải vận chuyển", FeeCategory.TRANSPORT));
-        labor = service(2, "Nhân công bốc xếp", "250000.00", type(2, "Bốc xếp", FeeCategory.LABOR));
-        technical = service(3, "Tháo lắp máy lạnh", "300000.00", type(3, "Kỹ thuật", FeeCategory.TECHNICAL));
-        material = service(4, "Thùng carton", "25000.00", type(4, "Vật tư", FeeCategory.MATERIAL));
-        terrain = service(5, "Phụ phí thang bộ", "50000.00", type(5, "Địa hình", FeeCategory.TERRAIN));
+        truck = service(1, "Xe tải 1.5 Tấn", "450000.00", type(1, "Xe tải vận chuyển", null));
+        labor = service(2, "Nhân công bốc xếp", "250000.00", type(2, "Bốc xếp", ServiceTypeCode.LABOR));
+        technical = service(3, "Tháo lắp máy lạnh", "300000.00", type(3, "Kỹ thuật", ServiceTypeCode.ASSEMBLY));
+        material = service(4, "Thùng carton", "25000.00", type(4, "Vật tư", ServiceTypeCode.PACKING));
+        terrain = service(5, "Phụ phí thang bộ", "50000.00", type(5, "Địa hình", ServiceTypeCode.SURCHARGE));
     }
 
-    private static ServiceType type(int id, String name, FeeCategory category) {
-        return ServiceType.builder().id(id).name(name).isActive(true).feeCategory(category).build();
+    private static ServiceType type(int id, String name, ServiceTypeCode code) {
+        return ServiceType.builder().id(id).name(name).isActive(true).code(code).build();
     }
 
     private static Service service(int id, String name, String price, ServiceType type) {
@@ -125,7 +125,7 @@ class PricingEngineTest {
     @DisplayName("Nhóm phí lấy theo fee_category: tên loại dịch vụ gây nhầm vẫn cộng đúng nhóm")
     void calculate_categoryFromFeeCategoryNotName() {
         // Tên chứa "xe" / "phụ phí" — cách dò tên cũ sẽ xếp sai
-        Service misleading = service(9, "Phụ phí xe nâng", "200000.00", type(9, "Xe phụ trợ kỹ thuật", FeeCategory.TECHNICAL));
+        Service misleading = service(9, "Phụ phí xe nâng", "200000.00", type(9, "Xe phụ trợ kỹ thuật", ServiceTypeCode.ASSEMBLY));
         when(serviceLookupService.findAllByIds(anyCollection())).thenReturn(List.of(misleading));
 
         PricingCalculationResponse res = pricingEngine.calculate(input(null, new ServiceLine(9, 1)));

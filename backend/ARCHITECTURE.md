@@ -206,10 +206,13 @@ Code mới **không được** thêm vào danh sách này.
 
 ## 6. Database và migration
 
-- Schema do **Flyway** quản lý (`src/main/resources/db/migration`). Hibernate chạy với `ddl-auto: validate`, nên entity lệch với schema thì **app không khởi động**.
-- Migration hiện có: `V1` … `V13` (`V10` bảng thanh toán, `V11` bảng báo giá, `V12` bảng khảo sát + 4 khung giờ mặc định, `V13` `service_types.fee_category` + `services.code` + dịch vụ phụ phí vượt km). **Migration tiếp theo là `V14__<mô_tả>.sql`.**
+- Schema do **Flyway** quản lý (`src/main/resources/db/migration`). Hibernate chạy với `ddl-auto: none`: entity lệch với schema thì app vẫn khởi động, nhưng truy vấn vào cột/bảng lệch sẽ lỗi lúc chạy.
+- Migration hiện có (DB v3, làm lại từ đầu):
+  - `V1__schema.sql`: toàn bộ schema, sinh từ file của leader `SE100_DB_Final.sql` bằng `scripts/convert-leader-schema.js`. Đừng sửa tay. Báo cáo so sánh và danh sách giá trị enum ở `scripts/convert-leader-schema.report.md`.
+  - `V2__seed.sql`: dữ liệu mẫu.
+- **Enum định nghĩa trong Java**, DB lưu `varchar(50)`, không có CHECK constraint. Đổi giá trị enum thì chỉ sửa enum Java, không cần migration.
 - **Không sửa migration đã chạy**, vì Flyway sẽ báo lỗi checksum trên mọi máy đã chạy migration đó. Muốn thay đổi thì tạo migration mới.
-- Nhiều nhánh cùng tạo migration thì thống nhất số version trước khi merge để tránh trùng.
+- Migration mới đánh số tăng dần, tên kèm module: pull bản mới nhất, lấy số lớn nhất + 1, ví dụ `V3__m2_add_xxx.sql`. Merge mà trùng số thì đổi số file của mình lên số tiếp theo.
 
 ---
 

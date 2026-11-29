@@ -98,6 +98,13 @@ public final class SampleOrder {
                 new BigDecimal(unitPrice), new BigDecimal(lineAmount), isOffCatalog, note);
     }
 
+    /**
+     * Tên dòng phụ phí lầu: đặc tả ghi "Phụ phí lầu thang bộ", nhưng engine lấy tên theo dịch vụ trong
+     * bảng giá (Admin đổi tên thì báo giá đổi theo), và V2__seed.sql đặt tên "Phụ phí lầu (không thang máy)".
+     * Tương tự thùng carton: đặc tả ghi "Thùng carton 60x40x40", bảng giá có thêm "(vừa)".
+     */
+    public static final String STAIRS_NAME = "Phụ phí lầu (không thang máy)";
+
     /** 8 dòng của báo giá v1, đúng thứ tự trong đặc tả. */
     public static List<ExpectedLine> v1Lines() {
         return List.of(
@@ -109,7 +116,7 @@ public final class SampleOrder {
                         "Đã gồm 4 giờ"),
                 line("LABOR", "LABOR_OVERTIME", "Ngoài giờ bốc xếp", "3", "80000", "240000", false,
                         "3 người × 1 giờ (dự kiến 5h)"),
-                line("SURCHARGE", "SURCHARGE_STAIRS", "Phụ phí lầu thang bộ", "2", "100000", "200000", false,
+                line("SURCHARGE", "SURCHARGE_STAIRS", STAIRS_NAME, "2", "100000", "200000", false,
                         "Điểm đi 2 lầu"),
                 line("MATERIAL", null, CARTON_MEDIUM, "10", "25000", "250000", false, null),
                 line("MATERIAL", null, TAPE, "2", "15000", "30000", false, null),
@@ -162,7 +169,7 @@ public final class SampleOrder {
                 new ServicePrice(LABOR_ID, "LABOR", "Nhân viên bốc xếp", "người", LABOR_PRICE, ServiceTypeCode.LABOR, true),
                 new ServicePrice(LABOR_OVERTIME_ID, "LABOR_OVERTIME", "Ngoài giờ bốc xếp", "người·giờ", LABOR_OVERTIME_PRICE, ServiceTypeCode.LABOR, true),
                 new ServicePrice(WAIT_FEE_ID, "WAIT_FEE", "Phí chờ khách", "giờ", new BigDecimal("150000"), ServiceTypeCode.SURCHARGE, true),
-                new ServicePrice(STAIRS_ID, "SURCHARGE_STAIRS", "Phụ phí lầu (không thang máy)", "lầu", STAIRS_PRICE, ServiceTypeCode.SURCHARGE, true),
+                new ServicePrice(STAIRS_ID, "SURCHARGE_STAIRS", STAIRS_NAME, "lầu", STAIRS_PRICE, ServiceTypeCode.SURCHARGE, true),
                 new ServicePrice(DEEP_ALLEY_ID, "SURCHARGE_DEEP_ALLEY", "Phụ phí hẻm (trung chuyển)", "đoạn 50m", new BigDecimal("80000"), ServiceTypeCode.SURCHARGE, true),
                 new ServicePrice(CARTON_MEDIUM_ID, null, CARTON_MEDIUM, "thùng", CARTON_MEDIUM_PRICE, ServiceTypeCode.PACKING, true),
                 new ServicePrice(TAPE_ID, null, TAPE, "cuộn", TAPE_PRICE, ServiceTypeCode.PACKING, true),

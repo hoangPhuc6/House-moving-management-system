@@ -19,7 +19,14 @@ import java.util.Set;
 /**
  * Xác định đơn giá của khoản phụ phí theo loại (SurchargeType#getPricingMode), giống cách PricingEngine lấy giá khi báo giá:
  * loại có trong danh mục thì unitPrice = services.base_price tại thời điểm tạo; WAITING_TIME / OTHER thì nhập tay.
+ *
+ * @deprecated Luồng phụ phí hiện trường theo mô hình giá cũ. Bản sửa tại điểm đi và bản quyết toán giờ lập bằng
+ * {@link com.example.house_moving_service.modules.pricing.service.QuotePricingService#reprice}; phí chờ tính bằng
+ * {@link com.example.house_moving_service.modules.pricing.engine.QuotePricingEngine#waitFee}. EXTRA_FLOOR, NO_ELEVATOR,
+ * LONG_CARRY không dùng được nữa vì phụ phí lầu, hẻm đã tắt.
  */
+// TODO(M7): bỏ luồng phụ phí này và FeeCategory khi chuyển phần vận chuyển sang schema mới
+@Deprecated(forRemoval = true)
 @Component
 @RequiredArgsConstructor
 public class SurchargePricingResolver {

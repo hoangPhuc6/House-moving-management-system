@@ -31,6 +31,9 @@ public final class VehicleFareCalculator {
 
     /** Các dòng VEHICLE của đầu vào, theo thứ tự loại xe trong đầu vào. */
     public static List<Line> lines(PricingInput input, PriceBook book) {
+        if (input.vehicles().isEmpty()) {
+            return List.of();
+        }
         BigDecimal km = KmRounding.round(input.distanceKm());
         List<Line> lines = new ArrayList<>();
         for (VehicleItem item : input.vehicles()) {

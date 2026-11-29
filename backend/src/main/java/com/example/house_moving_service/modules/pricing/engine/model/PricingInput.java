@@ -32,7 +32,7 @@ import java.util.List;
  * @param discountAmount    số tiền giảm; 0 ≤ giảm ≤ tổng
  * @param lockedDeposit     số cọc giữ nguyên (báo giá gửi sau khi khách đã cọc); null = tính theo % cọc
  */
-@Builder
+@Builder(toBuilder = true)
 public record PricingInput(
         BigDecimal distanceKm,
         BigDecimal depotToPickupKm,

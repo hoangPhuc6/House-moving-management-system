@@ -180,7 +180,7 @@ class FieldSurchargeServiceTest {
     void testPropose_InvalidAmount() {
         when(movingScheduleRepository.findById(SCHEDULE_ID)).thenReturn(Optional.of(schedule(MovingScheduleStatus.CONFIRMED)));
         givenAssignment(SUPERVISOR_ID, StaffAssignmentRole.SUPERVISOR);
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
         assertError(() -> service.propose(SCHEDULE_ID,
                 request(SurchargeType.NO_ELEVATOR, 2, new BigDecimal("1000"), null), SUPERVISOR_ID),
@@ -194,7 +194,7 @@ class FieldSurchargeServiceTest {
     void testPropose_Success() {
         when(movingScheduleRepository.findById(SCHEDULE_ID)).thenReturn(Optional.of(schedule(MovingScheduleStatus.CONFIRMED)));
         givenAssignment(SUPERVISOR_ID, StaffAssignmentRole.SUPERVISOR);
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
         when(serviceLookupService.findByCode(SystemServiceCode.SURCHARGE_STAIRS)).thenReturn(Optional.of(stairsService()));
 
         SurchargeResponse response = service.propose(SCHEDULE_ID, request(SurchargeType.NO_ELEVATOR, 2, null, null), SUPERVISOR_ID);

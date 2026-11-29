@@ -116,15 +116,17 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
 
         Payment savedPayment = paymentRepository.save(payment);
 
-        // Khi khách đã thanh toán đặt cọc thành công, tự động chuyển đơn sang CONFIRMED (nếu đơn đang APPROVED)
+        // Khi khách đã thanh toán đặt cọc thành công, tự động chuyển đơn sang QUOTED_PENDING_SCHEDULE (nếu đơn đang SURVEYED_PENDING_CONFIRM)
         if (payment.getPaymentType() == PaymentType.DEPOSIT && payment.getBooking() != null) {
             Booking booking = payment.getBooking();
-            if (booking.getStatus() == BookingStatus.APPROVED) {
+            // TODO(M9): trạng thái mới: xác nhận cọc thì đơn SURVEYED_PENDING_CONFIRM sang QUOTED_PENDING_SCHEDULE;
+            //  nên kiểm thêm báo giá đã ACCEPTED (trạng thái đơn không còn phân biệt đã gửi / đã chấp nhận báo giá)
+            if (booking.getStatus() == BookingStatus.SURVEYED_PENDING_CONFIRM) {
                 try {
                     bookingWorkflowService.changeStatus(
                             booking.getId(),
-                            Set.of(BookingStatus.APPROVED),
-                            BookingStatus.CONFIRMED,
+                            Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM),
+                            BookingStatus.QUOTED_PENDING_SCHEDULE,
                             staffId,
                             "Xác nhận đã nhận tiền đặt cọc " + payment.getAmount() + " VNĐ"
                     );
@@ -182,12 +184,12 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         Payment savedPayment = paymentRepository.save(payment);
 
         // Cập nhật trạng thái đơn hàng nếu cọc thành công
-        if (payment.getPaymentType() == PaymentType.DEPOSIT && booking.getStatus() == BookingStatus.APPROVED) {
+        if (payment.getPaymentType() == PaymentType.DEPOSIT && booking.getStatus() == BookingStatus.SURVEYED_PENDING_CONFIRM) {
             try {
                 bookingWorkflowService.changeStatus(
                         booking.getId(),
-                        Set.of(BookingStatus.APPROVED),
-                        BookingStatus.CONFIRMED,
+                        Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM),
+                        BookingStatus.QUOTED_PENDING_SCHEDULE,
                         staffId,
                         "Thu tiền đặt cọc trực tiếp tại quầy: " + payment.getAmount() + " VNĐ"
                 );

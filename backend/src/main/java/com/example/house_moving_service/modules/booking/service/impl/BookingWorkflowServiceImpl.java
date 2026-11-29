@@ -129,9 +129,11 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
 
         if (pickup != null) {
             route.setPickupNote(RouteAccessNoteCodec.format(pickup));
+            route.setPickupFloor(pickup.floorNumber());
         }
         if (dropoff != null) {
             route.setDropoffNote(RouteAccessNoteCodec.format(dropoff));
+            route.setDropoffFloor(dropoff.floorNumber());
         }
         bookingRouteRepository.save(route);
 

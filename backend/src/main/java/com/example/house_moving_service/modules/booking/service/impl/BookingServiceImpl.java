@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.booking.service.impl;
 
+import com.example.house_moving_service.common.enums.PropertyType;
 import com.example.house_moving_service.modules.booking.dto.request.BookingItemRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
@@ -24,6 +25,7 @@ import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
@@ -133,7 +135,7 @@ public class BookingServiceImpl implements BookingService {
                 .totalAmount(finalTotal)
                 .discountAmount(discountAmount != null ? discountAmount : BigDecimal.ZERO)
                 .note(request.getNote())
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .desiredStartAt(request.getSchedule().getDesiredStartAt())
                 .desiredEndAt(request.getSchedule().getDesiredEndAt())
                 .contactName(request.getContactName())
@@ -150,17 +152,21 @@ public class BookingServiceImpl implements BookingService {
         String pickupNote = pickup != null ? RouteAccessNoteCodec.format(toRouteAccessInfo(pickup)) : null;
         String dropoffNote = dropoff != null ? RouteAccessNoteCodec.format(toRouteAccessInfo(dropoff)) : null;
 
+        // TODO: request cũ không có tỉnh / phường / đường; đổi sang request đặt đơn mới (địa chỉ tách cấp, loại nhà, tầng)
+        //  và tính km từ bãi khi làm luồng đặt đơn mới. Tạm chuyển loại nhà cũ sang HouseType, lấy tầng từ floorNumber.
         BookingRoute route = BookingRoute.builder()
                 .booking(savedBooking)
                 .pickupAddress(pickup != null ? pickup.getAddress() : null)
                 .pickupLat(pickup != null ? pickup.getLat() : null)
                 .pickupLng(pickup != null ? pickup.getLng() : null)
-                .pickupPropertyType(pickup != null ? pickup.getPropertyType() : null)
+                .pickupHouseType(pickup != null ? toHouseType(pickup.getPropertyType()) : null)
+                .pickupFloor(pickup != null ? floorOf(pickup) : 0)
                 .pickupNote(pickupNote)
                 .dropoffAddress(dropoff != null ? dropoff.getAddress() : null)
                 .dropoffLat(dropoff != null ? dropoff.getLat() : null)
                 .dropoffLng(dropoff != null ? dropoff.getLng() : null)
-                .dropoffPropertyType(dropoff != null ? dropoff.getPropertyType() : null)
+                .dropoffHouseType(dropoff != null ? toHouseType(dropoff.getPropertyType()) : null)
+                .dropoffFloor(dropoff != null ? floorOf(dropoff) : 0)
                 .dropoffNote(dropoffNote)
                 .estimatedDistanceKm(calculatedDistanceKm)
                 .build();
@@ -230,7 +236,7 @@ public class BookingServiceImpl implements BookingService {
         BookingStatusHistory history = BookingStatusHistory.builder()
                 .booking(savedBooking)
                 .oldStatus(null)
-                .newStatus(BookingStatus.PENDING_SURVEY)
+                .newStatus(BookingStatus.NEW_PENDING_SURVEY)
                 .changedBy(currentUser)
                 .note("Khách hàng tạo đơn")
                 .build();
@@ -328,8 +334,8 @@ public class BookingServiceImpl implements BookingService {
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }
 
-        // 2. Kiểm tra trạng thái: Chỉ cho phép hủy khi đang ở PENDING_SURVEY
-        if (booking.getStatus() != BookingStatus.PENDING_SURVEY) {
+        // 2. Kiểm tra trạng thái: Chỉ cho phép hủy khi đang ở NEW_PENDING_SURVEY
+        if (booking.getStatus() != BookingStatus.NEW_PENDING_SURVEY) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
@@ -377,6 +383,25 @@ public class BookingServiceImpl implements BookingService {
                 bookingVouchers != null ? bookingVouchers : Collections.emptyList(),
                 histories
         );
+    }
+
+    /**
+     * Tạm chuyển loại nhà của request cũ sang loại nhà của schema mới, bỏ khi đổi request đặt đơn.
+     * HOUSE, OFFICE, OTHER → GROUND_FLOOR; APARTMENT → APARTMENT; ALLEY → DEEP_ALLEY; không khai → GROUND_FLOOR.
+     */
+    private static HouseType toHouseType(PropertyType propertyType) {
+        if (propertyType == null) {
+            return HouseType.GROUND_FLOOR;
+        }
+        return switch (propertyType) {
+            case APARTMENT -> HouseType.APARTMENT;
+            case ALLEY -> HouseType.DEEP_ALLEY;
+            case HOUSE, OFFICE, OTHER -> HouseType.GROUND_FLOOR;
+        };
+    }
+
+    private static int floorOf(LocationDto location) {
+        return location.getFloorNumber() != null ? location.getFloorNumber() : 0;
     }
 
     private RouteAccessInfo toRouteAccessInfo(LocationDto location) {

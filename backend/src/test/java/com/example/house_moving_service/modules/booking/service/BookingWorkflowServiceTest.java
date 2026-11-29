@@ -78,7 +78,7 @@ class BookingWorkflowServiceTest {
                 .id(100)
                 .bookingCode("BKG001")
                 .customer(customer)
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .contactName("Anh Khách")
                 .contactPhone("0901234567")
                 .desiredStartAt(LocalDateTime.of(2026, 11, 5, 8, 0))
@@ -96,7 +96,7 @@ class BookingWorkflowServiceTest {
         assertThat(snapshot).isEqualTo(BookingSnapshot.builder()
                 .id(100)
                 .bookingCode("BKG001")
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .customerUserId(7L)
                 .customerName("Võ Minh Khách")
                 .contactName("Anh Khách")
@@ -209,16 +209,16 @@ class BookingWorkflowServiceTest {
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userLookupService.getUserReference(3L)).thenReturn(actor);
 
-        bookingWorkflowService.changeStatus(100, Set.of(BookingStatus.PENDING_SURVEY), BookingStatus.SURVEYING, 3L, "Bắt đầu khảo sát");
+        bookingWorkflowService.changeStatus(100, Set.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.SURVEYED_PENDING_CONFIRM, 3L, "Gửi báo giá");
 
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYING);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
         ArgumentCaptor<BookingStatusHistory> historyCaptor = ArgumentCaptor.forClass(BookingStatusHistory.class);
         verify(bookingStatusHistoryRepository).save(historyCaptor.capture());
         BookingStatusHistory history = historyCaptor.getValue();
-        assertThat(history.getOldStatus()).isEqualTo(BookingStatus.PENDING_SURVEY);
-        assertThat(history.getNewStatus()).isEqualTo(BookingStatus.SURVEYING);
+        assertThat(history.getOldStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
+        assertThat(history.getNewStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
         assertThat(history.getChangedBy()).isSameAs(actor);
-        assertThat(history.getNote()).isEqualTo("Bắt đầu khảo sát");
+        assertThat(history.getNote()).isEqualTo("Gửi báo giá");
     }
 
     @Test
@@ -228,7 +228,7 @@ class BookingWorkflowServiceTest {
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
 
         assertThatThrownBy(() -> bookingWorkflowService.changeStatus(
-                100, Set.of(BookingStatus.PENDING_SURVEY), BookingStatus.SURVEYING, 3L, null))
+                100, Set.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.NEW_PENDING_SURVEY, 3L, null))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
         verify(bookingRepository, never()).save(any());
@@ -238,10 +238,10 @@ class BookingWorkflowServiceTest {
     @Test
     @DisplayName("changeStatus: Should do nothing when booking is already in the target status")
     void testChangeStatus_AlreadyInTargetStatus() {
-        booking.setStatus(BookingStatus.SURVEYING);
+        booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
 
-        bookingWorkflowService.changeStatus(100, Set.of(BookingStatus.PENDING_SURVEY), BookingStatus.SURVEYING, 3L, null);
+        bookingWorkflowService.changeStatus(100, Set.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.NEW_PENDING_SURVEY, 3L, null);
 
         verify(bookingRepository, never()).save(any());
         verify(bookingStatusHistoryRepository, never()).save(any());
@@ -253,7 +253,7 @@ class BookingWorkflowServiceTest {
         when(bookingRepository.findByIdForUpdate(999)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> bookingWorkflowService.changeStatus(
-                999, Set.of(BookingStatus.PENDING_SURVEY), BookingStatus.SURVEYING, 3L, null))
+                999, Set.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.NEW_PENDING_SURVEY, 3L, null))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
     }

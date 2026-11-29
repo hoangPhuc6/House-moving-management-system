@@ -160,7 +160,7 @@ class FieldMovingScheduleServiceTest {
     void testGetDetail_Mover() {
         when(movingScheduleRepository.findById(SCHEDULE_ID)).thenReturn(Optional.of(schedule(MovingScheduleStatus.CONFIRMED)));
         givenAssignment(OTHER_ID, assignment(OTHER_ID, StaffAssignmentRole.MOVER, AssignmentStatus.ASSIGNED));
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
         when(staffAssignmentRepository.findAllWithStaffByScheduleIds(List.of(SCHEDULE_ID))).thenReturn(List.of(
                 assignment(SUPERVISOR_ID, StaffAssignmentRole.SUPERVISOR, AssignmentStatus.CONFIRMED),
                 assignment(OTHER_ID, StaffAssignmentRole.MOVER, AssignmentStatus.ASSIGNED),
@@ -211,7 +211,7 @@ class FieldMovingScheduleServiceTest {
         MovingSchedule schedule = schedule(MovingScheduleStatus.CONFIRMED);
         givenLocked(schedule);
         givenSupervisor();
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
         when(surchargeRepository.findIdsByBookingIdAndStatusIn(BOOKING_ID, SurchargeStatus.BLOCKING_START))
                 .thenReturn(List.of(3, 5));
 
@@ -228,7 +228,7 @@ class FieldMovingScheduleServiceTest {
     @DisplayName("start: khác ngày giờ hẹn → 8005; sớm hơn 60 phút → 8005")
     void testStart_InvalidTime() {
         givenSupervisor();
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
         givenLocked(schedule(MovingScheduleStatus.CONFIRMED, TODAY.plusDays(1).atTime(8, 0)));
         assertError(() -> service.start(SCHEDULE_ID, null, SUPERVISOR_ID), ErrorCode.ERR_MOVING_INVALID_TIME);
@@ -244,7 +244,7 @@ class FieldMovingScheduleServiceTest {
         MovingSchedule schedule = schedule(MovingScheduleStatus.CONFIRMED, TODAY.atTime(10, 0)); // sớm đúng 60 phút
         givenLocked(schedule);
         givenSupervisor();
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
         ScheduleVehicleAssignment free = vehicleAssignment(1, VehicleStatus.AVAILABLE, AssignmentStatus.CONFIRMED);
         ScheduleVehicleAssignment maintenance = vehicleAssignment(2, VehicleStatus.MAINTENANCE, AssignmentStatus.CONFIRMED);
         ScheduleVehicleAssignment cancelled = vehicleAssignment(3, VehicleStatus.AVAILABLE, AssignmentStatus.CANCELLED);
@@ -260,7 +260,7 @@ class FieldMovingScheduleServiceTest {
         assertThat(maintenance.getVehicle().getStatus()).isEqualTo(VehicleStatus.MAINTENANCE);
         assertThat(cancelled.getVehicle().getStatus()).isEqualTo(VehicleStatus.AVAILABLE);
         verify(bookingWorkflowService).changeStatus(eq(BOOKING_ID),
-                eq(EnumSet.of(BookingStatus.SCHEDULED, BookingStatus.CONFIRMED)), eq(BookingStatus.IN_PROGRESS),
+                eq(EnumSet.of(BookingStatus.ASSIGNED, BookingStatus.QUOTED_PENDING_SCHEDULE)), eq(BookingStatus.IN_TRANSIT),
                 eq(SUPERVISOR_ID), anyString());
         assertThat(response.delayMinutes()).isEqualTo(-60L);
         assertThat(response.vehicles()).hasSize(2);
@@ -290,7 +290,7 @@ class FieldMovingScheduleServiceTest {
         schedule.appendNote("START", SUPERVISOR_ID, "Bắt đầu chuyến", NOW.minusMinutes(30));
         givenLocked(schedule);
         givenSupervisor();
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_PROGRESS));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_TRANSIT));
 
         service.reportProgress(SCHEDULE_ID, new MovingProgressRequest(ProgressMilestone.ARRIVED_PICKUP, "cổng sau"), SUPERVISOR_ID);
         service.reportProgress(SCHEDULE_ID, new MovingProgressRequest(ProgressMilestone.OTHER, "kẹt xe"), SUPERVISOR_ID);
@@ -328,7 +328,7 @@ class FieldMovingScheduleServiceTest {
         when(vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(List.of(SCHEDULE_ID))).thenReturn(List.of(inUse, inactive));
         when(movingScheduleRepository.existsByBookingIdAndIdNotAndStatusIn(BOOKING_ID, SCHEDULE_ID, MovingScheduleStatus.UNFINISHED))
                 .thenReturn(false);
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_PROGRESS));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_TRANSIT));
 
         FieldMovingScheduleResponse response = service.complete(SCHEDULE_ID, null, SUPERVISOR_ID);
 
@@ -340,8 +340,8 @@ class FieldMovingScheduleServiceTest {
         assertThat(inUse.getStatus()).isEqualTo(AssignmentStatus.COMPLETED);
         assertThat(inUse.getVehicle().getStatus()).isEqualTo(VehicleStatus.AVAILABLE);
         assertThat(inactive.getVehicle().getStatus()).isEqualTo(VehicleStatus.INACTIVE);
-        verify(bookingWorkflowService).changeStatus(eq(BOOKING_ID), eq(EnumSet.of(BookingStatus.IN_PROGRESS)),
-                eq(BookingStatus.COMPLETED), eq(SUPERVISOR_ID), anyString());
+        verify(bookingWorkflowService).changeStatus(eq(BOOKING_ID), eq(EnumSet.of(BookingStatus.IN_TRANSIT)),
+                eq(BookingStatus.PENDING_PAYMENT_OR_CLAIM), eq(SUPERVISOR_ID), anyString());
         // 05:00 + 4h = 09:00 hẹn kết thúc, kết thúc thực tế 09:00
         assertThat(response.delayMinutes()).isZero();
     }
@@ -355,7 +355,7 @@ class FieldMovingScheduleServiceTest {
         givenSupervisor();
         when(movingScheduleRepository.existsByBookingIdAndIdNotAndStatusIn(BOOKING_ID, SCHEDULE_ID, MovingScheduleStatus.UNFINISHED))
                 .thenReturn(true);
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_PROGRESS));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_TRANSIT));
 
         service.complete(SCHEDULE_ID, new MovingNoteRequest("xong ngày 1"), SUPERVISOR_ID);
 

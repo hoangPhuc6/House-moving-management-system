@@ -96,7 +96,7 @@ class ManagementMovingScheduleServiceImplTest {
                 userLookupService, surveyStaffScheduleService, new MovingScheduleMapper(),
                 new MovingScheduleCancellation(movingScheduleRepository, staffAssignmentRepository, vehicleAssignmentRepository, CLOCK),
                 new MovingProperties(), CLOCK);
-        when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.SCHEDULED));
+        when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.ASSIGNED));
         when(staffLookupService.findSummary(anyLong())).thenReturn(Optional.empty());
     }
 
@@ -133,7 +133,7 @@ class ManagementMovingScheduleServiceImplTest {
         @Test
         @DisplayName("Đơn chưa đặt cọc (APPROVED) → ERR_MOVING_BOOKING_NOT_SCHEDULABLE")
         void bookingNotConfirmed() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.APPROVED));
+            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.SURVEYED_PENDING_CONFIRM));
 
             AppException ex = assertThrows(AppException.class, () -> service.create(1, request(START, END), 5L));
 
@@ -144,7 +144,7 @@ class ManagementMovingScheduleServiceImplTest {
         @Test
         @DisplayName("Giờ kết thúc không sau giờ bắt đầu → ERR_MOVING_SCHEDULE_INVALID_TIME")
         void endBeforeStart() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.CONFIRMED));
+            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
             AppException ex = assertThrows(AppException.class, () -> service.create(1, request(END, START), 5L));
 
@@ -154,7 +154,7 @@ class ManagementMovingScheduleServiceImplTest {
         @Test
         @DisplayName("Giờ bắt đầu đã qua → ERR_MOVING_SCHEDULE_INVALID_TIME")
         void startInPast() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.CONFIRMED));
+            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
             AppException ex = assertThrows(AppException.class,
                     () -> service.create(1, request(NOW.minusHours(1), NOW.plusHours(2)), 5L));
@@ -165,7 +165,7 @@ class ManagementMovingScheduleServiceImplTest {
         @Test
         @DisplayName("Chuyến dài quá 24 giờ → ERR_MOVING_SCHEDULE_INVALID_TIME")
         void tooLong() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.CONFIRMED));
+            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
             AppException ex = assertThrows(AppException.class, () -> service.create(1, request(START, START.plusHours(25)), 5L));
 
@@ -176,7 +176,7 @@ class ManagementMovingScheduleServiceImplTest {
         @DisplayName("Đơn CONFIRMED → tạo chuyến PLANNED và chuyển đơn sang SCHEDULED")
         void success() {
             when(bookingWorkflowService.getSnapshot(1))
-                    .thenReturn(snapshot(BookingStatus.CONFIRMED), snapshot(BookingStatus.SCHEDULED));
+                    .thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE), snapshot(BookingStatus.ASSIGNED));
             when(bookingWorkflowService.getReference(1)).thenReturn(Booking.builder().id(1).build());
             when(movingScheduleRepository.save(any(MovingSchedule.class))).thenAnswer(inv -> {
                 MovingSchedule s = inv.getArgument(0);
@@ -187,9 +187,9 @@ class ManagementMovingScheduleServiceImplTest {
             ManagementMovingScheduleResponse res = service.create(1, request(START, END), 5L);
 
             assertEquals(MovingScheduleStatus.PLANNED, res.schedule().status());
-            assertEquals(BookingStatus.SCHEDULED, res.bookingStatus());
+            assertEquals(BookingStatus.ASSIGNED, res.bookingStatus());
             verify(bookingWorkflowService).changeStatus(eq(1), eq(ManagementMovingScheduleServiceImpl.SCHEDULABLE_BOOKING_STATUSES),
-                    eq(BookingStatus.SCHEDULED), eq(5L), any());
+                    eq(BookingStatus.ASSIGNED), eq(5L), any());
         }
     }
 
@@ -551,8 +551,8 @@ class ManagementMovingScheduleServiceImplTest {
 
             assertEquals(MovingScheduleStatus.CANCELLED, res.schedule().status());
             assertEquals(AssignmentStatus.CANCELLED, v.getStatus());
-            verify(bookingWorkflowService).changeStatus(eq(1), eq(java.util.EnumSet.of(BookingStatus.SCHEDULED)),
-                    eq(BookingStatus.CONFIRMED), eq(5L), any());
+            verify(bookingWorkflowService).changeStatus(eq(1), eq(java.util.EnumSet.of(BookingStatus.ASSIGNED)),
+                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE), eq(5L), any());
         }
 
         @Test

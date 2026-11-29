@@ -79,7 +79,7 @@ class SurveyManagementServiceIntegrationTest {
         for (Booking b : bookings) {
             bookingSurveyRepository.deleteAll(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(b.getId()));
             // Đưa về trạng thái cho phép tạo lịch, bỏ ngày chuyển nhà để không vướng quy tắc "khảo sát trước ngày chuyển"
-            b.setStatus(BookingStatus.PENDING_SURVEY);
+            b.setStatus(BookingStatus.NEW_PENDING_SURVEY);
             b.setDesiredStartAt(null);
         }
         bookingRepository.saveAllAndFlush(bookings);
@@ -206,7 +206,7 @@ class SurveyManagementServiceIntegrationTest {
         BookingSurvey survey = bookingSurveyRepository.findById(created.getId()).orElseThrow();
         survey.setStatus(SurveyStatus.IN_PROGRESS);
         bookingSurveyRepository.saveAndFlush(survey);
-        booking1.setStatus(BookingStatus.SURVEYING);
+        booking1.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         bookingRepository.saveAndFlush(booking1);
         int historyBefore = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking1.getId()).size();
 
@@ -214,10 +214,10 @@ class SurveyManagementServiceIntegrationTest {
                 FailSurveyRequest.builder().reason("Khách vắng nhà").build(), actorId);
 
         assertThat(failed.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
-        assertThat(bookingRepository.findById(booking1.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.PENDING_SURVEY);
+        assertThat(bookingRepository.findById(booking1.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         List<BookingStatusHistory> history = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking1.getId());
         assertThat(history).hasSize(historyBefore + 1);
-        assertThat(history.get(history.size() - 1).getNewStatus()).isEqualTo(BookingStatus.PENDING_SURVEY);
+        assertThat(history.get(history.size() - 1).getNewStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
 
         // Lịch thất bại không còn "đang hoạt động" nên tạo lịch mới cho cùng đơn được
         CreateSurveyRequest again = request(booking1);
@@ -248,7 +248,7 @@ class SurveyManagementServiceIntegrationTest {
         BookingSurvey done = bookingSurveyRepository.findById(first.getId()).orElseThrow();
         done.setStatus(SurveyStatus.COMPLETED);
         bookingSurveyRepository.saveAndFlush(done);
-        booking1.setStatus(BookingStatus.SURVEYING);
+        booking1.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         bookingRepository.saveAndFlush(booking1);
         int historyBefore = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking1.getId()).size();
 
@@ -265,7 +265,7 @@ class SurveyManagementServiceIntegrationTest {
         assertThat(bookingSurveyRepository.findById(first.getId()).orElseThrow().getStatus())
                 .isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
         assertThat(quotationDraftService.findCurrentDraft(booking1.getId())).isEmpty();
-        assertThat(bookingRepository.findById(booking1.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.PENDING_SURVEY);
+        assertThat(bookingRepository.findById(booking1.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking1.getId()))
                 .hasSize(historyBefore + 1);
         assertThat(surveyQueryService.getByBooking(booking1.getId())).hasSize(2);

@@ -57,11 +57,13 @@ import java.util.Set;
 public class QuoteServiceImpl implements QuoteService {
 
     /**
-     * Trạng thái đơn cho phép lập báo giá. Khi module khảo sát hoàn thiện (chuyển đơn sang SURVEYING),
-     * nên thu hẹp còn SURVEYING + QUOTED và kiểm tra booking_surveys đã COMPLETED.
+     * Trạng thái đơn cho phép lập báo giá.
+     * TODO(M5): đổi tên tối thiểu theo trạng thái mới; luồng mới lập báo giá khi khảo sát SUBMITTED (trọn gói)
+     *  hoặc Điều phối duyệt (thuê xe), phát sinh sau cọc là version mới
      */
     private static final Set<BookingStatus> QUOTABLE_STATUSES = EnumSet.of(
-            BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.SURVEYING, BookingStatus.QUOTED);
+            BookingStatus.PENDING_REVIEW, BookingStatus.NEW_PENDING_SURVEY,
+            BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.QUOTED_PENDING_SCHEDULE);
 
     private static final Set<ErrorCode> VOUCHER_ERRORS =
             EnumSet.of(ErrorCode.ERR_VOUCHER_NOT_FOUND, ErrorCode.ERR_VOUCHER_EXPIRED, ErrorCode.ERR_VOUCHER_MIN_VALUE);
@@ -109,13 +111,11 @@ public class QuoteServiceImpl implements QuoteService {
                         .address(route.getPickupAddress())
                         .lat(route.getPickupLat())
                         .lng(route.getPickupLng())
-                        .propertyType(route.getPickupPropertyType())
                         .build())
                 .dropoff(LocationDto.builder()
                         .address(route.getDropoffAddress())
                         .lat(route.getDropoffLat())
                         .lng(route.getDropoffLng())
-                        .propertyType(route.getDropoffPropertyType())
                         .build())
                 .manualDistanceKm(distanceKm)
                 .build();
@@ -244,7 +244,7 @@ public class QuoteServiceImpl implements QuoteService {
 
         // 11. Chuyển trạng thái sang QUOTED. Tổng tiền của đơn chỉ được chốt khi khách chấp nhận báo giá.
         BookingStatus oldStatus = booking.getStatus();
-        booking.setStatus(BookingStatus.QUOTED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Booking updatedBooking = bookingRepository.save(booking);
 
         // 12. Ghi lịch sử chuyển đổi trạng thái
@@ -255,7 +255,7 @@ public class QuoteServiceImpl implements QuoteService {
         if (voucherChangeNote != null) {
             historyNote += " (" + voucherChangeNote + ")";
         }
-        saveHistory(updatedBooking, oldStatus, BookingStatus.QUOTED, staffUser, historyNote);
+        saveHistory(updatedBooking, oldStatus, BookingStatus.SURVEYED_PENDING_CONFIRM, staffUser, historyNote);
 
         log.info("Successfully quoted booking code: {} version: {} with final amount: {}",
                 updatedBooking.getBookingCode(), nextVersion, savedQuotation.getFinalAmount());
@@ -299,14 +299,16 @@ public class QuoteServiceImpl implements QuoteService {
         quotation.setAcceptedAt(LocalDateTime.now());
         Quotation savedQuotation = quotationRepository.save(quotation);
 
-        // 2. Chốt tổng tiền theo báo giá & chuyển đơn sang APPROVED
+        // 2. Chốt tổng tiền theo báo giá. Trạng thái mới: khách chấp nhận báo giá không đổi trạng thái đơn
+        // (vẫn SURVEYED_PENDING_CONFIRM, chờ cọc).
+        // TODO(M5): bỏ đổi trạng thái ở đây, ghi bookings.final_amount bằng hàm của phần đặt đơn
         BookingStatus oldStatus = booking.getStatus();
         booking.setTotalAmount(quotation.getFinalAmount());
         booking.setDiscountAmount(quotation.getDiscountAmount());
-        booking.setStatus(BookingStatus.APPROVED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Booking updatedBooking = bookingRepository.save(booking);
 
-        saveHistory(updatedBooking, oldStatus, BookingStatus.APPROVED, currentUser,
+        saveHistory(updatedBooking, oldStatus, BookingStatus.SURVEYED_PENDING_CONFIRM, currentUser,
                 "Khách hàng chấp nhận báo giá phiên bản " + quotation.getVersion());
 
         log.info("Booking code: {} approved with final total: {}",
@@ -407,7 +409,7 @@ public class QuoteServiceImpl implements QuoteService {
      * Báo giá khách được phản hồi: thuộc đơn, đơn đang QUOTED, báo giá đang SENT và còn hạn.
      */
     private Quotation findRespondableQuotation(Booking booking, Integer quotationId) {
-        if (booking.getStatus() != BookingStatus.QUOTED) {
+        if (booking.getStatus() != BookingStatus.SURVEYED_PENDING_CONFIRM) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
         Quotation quotation = quotationRepository.findByIdAndBookingId(quotationId, booking.getId())

@@ -58,6 +58,8 @@ class QuotePreviewIntegrationTest {
                 .andExpect(jsonPath("$.code").value(1000))
                 .andExpect(jsonPath("$.data.lines.length()").value(7))
                 .andExpect(jsonPath("$.data.lines[0].category").value("VEHICLE"))
+                .andExpect(jsonPath("$.data.lines[0].isOffCatalog").value(false))
+                .andExpect(jsonPath("$.data.basis.floorsFrom").value(2))
                 .andExpect(jsonPath("$.data.lines[0].note").value("14 km: 10 × 30.000 + 4 × 20.000"))
                 .andExpect(jsonPath("$.data.lines[1].lineAmount").value(28000))
                 .andExpect(jsonPath("$.data.amount").value(2188000))

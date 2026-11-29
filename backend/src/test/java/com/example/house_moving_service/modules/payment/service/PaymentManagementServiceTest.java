@@ -84,7 +84,7 @@ class PaymentManagementServiceTest {
                 .id(200)
                 .bookingCode("BK-20261103-200")
                 .customer(customer)
-                .status(BookingStatus.APPROVED)
+                .status(BookingStatus.SURVEYED_PENDING_CONFIRM)
                 .totalAmount(BigDecimal.valueOf(3_500_000))
                 .build();
 
@@ -239,8 +239,8 @@ class PaymentManagementServiceTest {
             // Xác minh BookingWorkflowService được gọi để đổi trạng thái đơn sang CONFIRMED
             verify(bookingWorkflowService).changeStatus(
                     eq(200),
-                    eq(Set.of(BookingStatus.APPROVED)),
-                    eq(BookingStatus.CONFIRMED),
+                    eq(Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM)),
+                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
                     eq(staffUserId),
                     any()
             );
@@ -348,8 +348,8 @@ class PaymentManagementServiceTest {
             assertThat(response.getId()).isEqualTo(15);
             verify(bookingWorkflowService).changeStatus(
                     eq(200),
-                    eq(Set.of(BookingStatus.APPROVED)),
-                    eq(BookingStatus.CONFIRMED),
+                    eq(Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM)),
+                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
                     eq(staffUserId),
                     any()
             );

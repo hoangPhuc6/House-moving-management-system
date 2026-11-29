@@ -147,7 +147,7 @@ class SurveyManagementServiceCancelFailTest {
     @DisplayName("fail: IN_PROGRESS → RESURVEY_REQUIRED + note FAIL; bản nháp EXPIRED; booking SURVEYING → PENDING_SURVEY")
     void testFail_InProgress() {
         BookingSurvey survey = givenSurvey(SurveyStatus.IN_PROGRESS);
-        givenBooking(BookingStatus.SURVEYING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenDetailReturned();
 
         service.fail(SURVEY_ID, failReason(" Khách vắng nhà "), ACTOR_ID);
@@ -155,8 +155,8 @@ class SurveyManagementServiceCancelFailTest {
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
         assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][FAIL][user#3] Khách vắng nhà");
         verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Khách vắng nhà");
-        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.SURVEYING),
-                BookingStatus.PENDING_SURVEY, ACTOR_ID, "Khảo sát thất bại: Khách vắng nhà");
+        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
+                BookingStatus.NEW_PENDING_SURVEY, ACTOR_ID, "Khảo sát thất bại: Khách vắng nhà");
         verify(bookingSurveyRepository).saveAndFlush(survey);
     }
 
@@ -164,14 +164,16 @@ class SurveyManagementServiceCancelFailTest {
     @DisplayName("fail: CONFIRMED (chưa bấm bắt đầu, booking chưa SURVEYING) → RESURVEY_REQUIRED, không đổi trạng thái booking")
     void testFail_ConfirmedBeforeStart() {
         BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenDetailReturned();
 
         service.fail(SURVEY_ID, failReason("Không vào được chung cư"), ACTOR_ID);
 
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
         verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Không vào được chung cư");
-        verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
+        // Trạng thái mới không có bước "đang khảo sát": lời gọi giữ đơn ở NEW_PENDING_SURVEY (changeStatus bỏ qua)
+        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
+                BookingStatus.NEW_PENDING_SURVEY, ACTOR_ID, "Khảo sát thất bại: Không vào được chung cư");
     }
 
     @Test
@@ -199,7 +201,7 @@ class SurveyManagementServiceCancelFailTest {
     @DisplayName("fail: đổi trạng thái booking lỗi → lỗi lan ra (transaction rollback cả survey lẫn báo giá)")
     void testFail_BookingChangeFails() {
         givenSurvey(SurveyStatus.IN_PROGRESS);
-        givenBooking(BookingStatus.SURVEYING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         doThrow(new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS))
                 .when(bookingWorkflowService).changeStatus(any(), any(), any(), any(), any());
 

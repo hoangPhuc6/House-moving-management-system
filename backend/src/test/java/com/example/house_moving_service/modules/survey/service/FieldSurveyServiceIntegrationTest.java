@@ -92,7 +92,7 @@ class FieldSurveyServiceIntegrationTest {
     void setUp() {
         booking = bookingRepository.findAll(PageRequest.of(0, 1)).getContent().get(0);
         bookingSurveyRepository.deleteAll(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(booking.getId()));
-        booking.setStatus(BookingStatus.PENDING_SURVEY);
+        booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         bookingRepository.saveAndFlush(booking);
 
         moverId = userRepository.findByEmail("mover1@housemoving.vn").orElseThrow().getId();
@@ -118,7 +118,7 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(result.getDraftItems()).allSatisfy(item -> assertThat(item.bookingItemId()).isNotNull());
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isPresent();
 
-        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.SURVEYING);
+        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking.getId()))
                 .hasSize(historyBefore + 1);
         assertThat(bookingWorkflowService.getItems(booking.getId())).hasSize(declaredCount);
@@ -183,7 +183,7 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(done.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
         assertThat(done.getActualEndAt()).isAfterOrEqualTo(done.getActualStartAt());
         assertThat(done.getNote()).contains("[RESULT][user#" + moverId + "] Cầu thang hẹp");
-        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.SURVEYING);
+        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(booking.getId())).isTrue();
     }
 
@@ -198,7 +198,7 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(failed.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
         assertThat(failed.getDraftItems()).isNull();
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isEmpty();
-        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.PENDING_SURVEY);
+        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(booking.getId())).isFalse();
     }
 }

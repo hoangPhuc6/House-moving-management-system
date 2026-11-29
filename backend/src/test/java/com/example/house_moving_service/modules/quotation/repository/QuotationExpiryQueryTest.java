@@ -59,7 +59,7 @@ class QuotationExpiryQueryTest {
                 .customer(customer)
                 .totalAmount(new BigDecimal("1000000.00"))
                 .discountAmount(BigDecimal.ZERO)
-                .status(BookingStatus.QUOTED)
+                .status(BookingStatus.SURVEYED_PENDING_CONFIRM)
                 .contactName("Anh Test")
                 .contactPhone("0903333333")
                 .build());

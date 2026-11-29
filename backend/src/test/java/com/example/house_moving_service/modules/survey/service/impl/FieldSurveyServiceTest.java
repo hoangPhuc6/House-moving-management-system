@@ -252,7 +252,7 @@ class FieldSurveyServiceTest {
     @DisplayName("start: đúng người, đúng ngày → IN_PROGRESS + actualStartAt; booking → SURVEYING; mở bản nháp với seed từ đồ khách khai")
     void testStart_Success() {
         BookingSurvey s = givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
-        givenBookingStatus(BookingStatus.PENDING_SURVEY);
+        givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
         givenResponseData(s);
 
         FieldSurveyResponse result = service.start(SURVEY_ID, MOVER_ID);
@@ -260,8 +260,8 @@ class FieldSurveyServiceTest {
         assertThat(s.getStatus()).isEqualTo(SurveyStatus.IN_PROGRESS);
         assertThat(s.getActualStartAt()).isEqualTo(TODAY.atTime(9, 0));
         verify(bookingSurveyRepository).saveAndFlush(s);
-        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.PENDING, BookingStatus.PENDING_SURVEY),
-                BookingStatus.SURVEYING, MOVER_ID, "Bắt đầu khảo sát (lịch #40)");
+        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
+                BookingStatus.NEW_PENDING_SURVEY, MOVER_ID, "Bắt đầu khảo sát (lịch #40)");
         verify(quotationDraftService).openDraftForSurvey(BOOKING_ID, SURVEY_ID, MOVER_ID, List.of(new DraftItemSeed(
                 11, "Tủ lạnh", 1, new BigDecimal("1.20"), true, false, false, "Hàng Samsung")));
         assertThat(result.getDraftItems()).extracting(QuotationItemDto::itemName).containsExactly("Tủ lạnh");
@@ -271,7 +271,7 @@ class FieldSurveyServiceTest {
     @DisplayName("start: sớm đúng 60 phút (khung 10:00) → được; sớm 61 phút (khung 10:01) → ERR_SURVEY_INVALID_DATE")
     void testStart_EarlyLimit() {
         BookingSurvey ok = givenConfirmedSurveyAt(TODAY, "10:00", MOVER_ID);
-        givenBookingStatus(BookingStatus.PENDING_SURVEY);
+        givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
         givenResponseData(ok);
         service.start(SURVEY_ID, MOVER_ID);
         assertThat(ok.getStatus()).isEqualTo(SurveyStatus.IN_PROGRESS);
@@ -285,7 +285,7 @@ class FieldSurveyServiceTest {
     void testStart_ConfigZeroMinutes() {
         surveyProperties.setEarlyStartMinutes(0);
         givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
-        givenBookingStatus(BookingStatus.PENDING_SURVEY);
+        givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
 
         assertError(() -> service.start(SURVEY_ID, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_DATE);
     }
@@ -294,7 +294,7 @@ class FieldSurveyServiceTest {
     @DisplayName("start: bắt đầu muộn 2 tiếng (khung 07:00) → vẫn được")
     void testStart_LateAllowed() {
         BookingSurvey s = givenConfirmedSurveyAt(TODAY, "07:00", MOVER_ID);
-        givenBookingStatus(BookingStatus.PENDING_SURVEY);
+        givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
         givenResponseData(s);
 
         service.start(SURVEY_ID, MOVER_ID);
@@ -307,7 +307,7 @@ class FieldSurveyServiceTest {
     void testStart_WrongDay() {
         for (LocalDate day : List.of(TODAY.minusDays(1), TODAY.plusDays(1))) {
             BookingSurvey s = givenConfirmedSurveyAt(day, "08:00", MOVER_ID);
-            givenBookingStatus(BookingStatus.PENDING_SURVEY);
+            givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
 
             assertError(() -> service.start(SURVEY_ID, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_DATE);
             assertThat(s.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
@@ -349,7 +349,7 @@ class FieldSurveyServiceTest {
     @DisplayName("start: mở bản nháp lỗi (vd. đã có báo giá được chấp nhận) → lỗi lan ra để transaction hoàn tác")
     void testStart_OpenDraftFails() {
         givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
-        givenBookingStatus(BookingStatus.PENDING_SURVEY);
+        givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
         when(bookingWorkflowService.getItems(BOOKING_ID)).thenReturn(List.of());
         doThrow(new AppException(ErrorCode.ERR_QUOTATION_ALREADY_ACCEPTED))
                 .when(quotationDraftService).openDraftForSurvey(any(), any(), any(), anyList());

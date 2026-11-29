@@ -17,7 +17,7 @@ import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.voucher.enums.DiscountType;
-import com.example.house_moving_service.common.enums.PropertyType;
+import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
@@ -139,7 +139,7 @@ class BookingRepositoryTest {
                 .customer(customer1)
                 .totalAmount(new BigDecimal("1500000.00"))
                 .discountAmount(new BigDecimal("50000.00"))
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .contactName("Anh Hùng")
                 .contactPhone("0901234567")
                 .note("Dọn nhà vào buổi sáng")
@@ -151,9 +151,9 @@ class BookingRepositoryTest {
         BookingRoute route = bookingRouteRepository.save(BookingRoute.builder()
                 .booking(booking)
                 .pickupAddress("123 Lê Lợi, Q1")
-                .pickupPropertyType(PropertyType.HOUSE)
+                .pickupHouseType(HouseType.GROUND_FLOOR)
                 .dropoffAddress("456 CMT8, Q10")
-                .dropoffPropertyType(PropertyType.APARTMENT)
+                .dropoffHouseType(HouseType.APARTMENT)
                 .estimatedDistanceKm(new BigDecimal("8.50"))
                 .build());
 
@@ -193,7 +193,7 @@ class BookingRepositoryTest {
         // 6. Lưu BookingStatusHistory
         BookingStatusHistory history = bookingStatusHistoryRepository.save(BookingStatusHistory.builder()
                 .booking(booking)
-                .newStatus(BookingStatus.PENDING_SURVEY)
+                .newStatus(BookingStatus.NEW_PENDING_SURVEY)
                 .changedBy(customer1.getUser())
                 .note("Khách hàng tạo đơn mới")
                 .build());
@@ -214,14 +214,14 @@ class BookingRepositoryTest {
                 .bookingCode("BKG-PAGE-001")
                 .customer(customer1)
                 .totalAmount(new BigDecimal("1000000.00"))
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
         bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-PAGE-002")
                 .customer(customer1)
                 .totalAmount(new BigDecimal("2000000.00"))
-                .status(BookingStatus.CONFIRMED)
+                .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
                 .build());
 
         // Tạo 1 booking cho customer 2 (để kiểm tra phân cách khách hàng)
@@ -229,7 +229,7 @@ class BookingRepositoryTest {
                 .bookingCode("BKG-PAGE-003")
                 .customer(customer2)
                 .totalAmount(new BigDecimal("500000.00"))
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
         // Phân trang đơn của customer 1: page 0, size 10
@@ -255,7 +255,7 @@ class BookingRepositoryTest {
                 .bookingCode("BKG-IDOR-001")
                 .customer(customer1)
                 .totalAmount(new BigDecimal("1000000.00"))
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
         // Đúng chủ sở hữu (customer 1) -> tìm thấy
@@ -275,7 +275,7 @@ class BookingRepositoryTest {
                 .bookingCode("BKG-VOUCHER-001")
                 .customer(customer1)
                 .totalAmount(new BigDecimal("1000000.00"))
-                .status(BookingStatus.CONFIRMED)
+                .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
                 .build());
 
         bookingVoucherRepository.save(BookingVoucher.builder()
@@ -289,7 +289,7 @@ class BookingRepositoryTest {
                 .bookingCode("BKG-VOUCHER-002")
                 .customer(customer2)
                 .totalAmount(new BigDecimal("800000.00"))
-                .status(BookingStatus.CONFIRMED)
+                .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
                 .build());
 
         bookingVoucherRepository.save(BookingVoucher.builder()
@@ -320,7 +320,7 @@ class BookingRepositoryTest {
                 .bookingCode("BKG-STATUS-001")
                 .customer(customer1)
                 .totalAmount(new BigDecimal("1000000.00"))
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
         bookingRepository.save(Booking.builder()
@@ -331,7 +331,7 @@ class BookingRepositoryTest {
                 .build());
 
         Page<Booking> pendingPage = bookingRepository.findAllByCustomerIdAndStatus(
-                customer1.getId(), BookingStatus.PENDING_SURVEY, PageRequest.of(0, 10));
+                customer1.getId(), BookingStatus.NEW_PENDING_SURVEY, PageRequest.of(0, 10));
 
         assertThat(pendingPage.getTotalElements()).isEqualTo(1);
         assertThat(pendingPage.getContent().get(0).getBookingCode()).isEqualTo("BKG-STATUS-001");
@@ -345,7 +345,7 @@ class BookingRepositoryTest {
                 .customer(customer1)
                 .totalAmount(new BigDecimal("500000.00"))
                 .discountAmount(BigDecimal.ZERO)
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
         Optional<Booking> locked = bookingRepository.findByIdForUpdate(booking.getId());

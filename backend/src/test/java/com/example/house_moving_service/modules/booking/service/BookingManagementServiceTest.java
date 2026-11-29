@@ -100,7 +100,7 @@ class BookingManagementServiceTest {
                 .id(100)
                 .bookingCode("BKG20261019001")
                 .customer(customer)
-                .status(BookingStatus.PENDING_SURVEY)
+                .status(BookingStatus.NEW_PENDING_SURVEY)
                 .totalAmount(BigDecimal.valueOf(1500000))
                 .discountAmount(BigDecimal.valueOf(50000))
                 .build();
@@ -115,7 +115,7 @@ class BookingManagementServiceTest {
         BookingItem item = BookingItem.builder().id(1).booking(booking).itemName("Sofa").build();
         com.example.house_moving_service.modules.booking.entity.BookingService service = com.example.house_moving_service.modules.booking.entity.BookingService.builder().id(1).booking(booking).build();
         BookingVoucher voucher = BookingVoucher.builder().id(1).booking(booking).build();
-        BookingStatusHistory history = BookingStatusHistory.builder().id(1).booking(booking).newStatus(BookingStatus.PENDING_SURVEY).build();
+        BookingStatusHistory history = BookingStatusHistory.builder().id(1).booking(booking).newStatus(BookingStatus.NEW_PENDING_SURVEY).build();
 
         BookingDetailResponse expectedDetail = BookingDetailResponse.builder()
                 .id(100)
@@ -155,13 +155,13 @@ class BookingManagementServiceTest {
     void testSearchAllBookings_Success() {
         Pageable pageable = PageRequest.of(0, 10);
         BookingManagementFilterRequest filter = BookingManagementFilterRequest.builder()
-                .status(BookingStatus.CONFIRMED)
+                .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
                 .bookingCode("BKG")
                 .build();
 
-        Booking b1 = Booking.builder().id(101).bookingCode("BKG001").status(BookingStatus.CONFIRMED).build();
+        Booking b1 = Booking.builder().id(101).bookingCode("BKG001").status(BookingStatus.QUOTED_PENDING_SCHEDULE).build();
         Page<Booking> page = new PageImpl<>(List.of(b1), pageable, 1);
-        BookingSummaryResponse summary = BookingSummaryResponse.builder().id(101).bookingCode("BKG001").status(BookingStatus.CONFIRMED).build();
+        BookingSummaryResponse summary = BookingSummaryResponse.builder().id(101).bookingCode("BKG001").status(BookingStatus.QUOTED_PENDING_SCHEDULE).build();
 
         when(bookingRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
         when(bookingMapper.toSummaryResponse(b1)).thenReturn(summary);
@@ -180,7 +180,7 @@ class BookingManagementServiceTest {
     @Test
     @DisplayName("Management cancel: Should cancel booking at CONFIRMED state and record history")
     void testCancelBookingByManagement_Success_ConfirmedState() {
-        booking.setStatus(BookingStatus.CONFIRMED);
+        booking.setStatus(BookingStatus.QUOTED_PENDING_SCHEDULE);
         Voucher voucher = Voucher.builder().id(10).code("DISCOUNT50").usedCount(5).build();
         BookingVoucher bv = BookingVoucher.builder().id(1).booking(booking).voucher(voucher).build();
 

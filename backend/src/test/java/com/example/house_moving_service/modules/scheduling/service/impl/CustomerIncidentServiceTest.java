@@ -76,7 +76,7 @@ class CustomerIncidentServiceTest {
     }
 
     private void givenBookingOwnedBy(Long ownerId) {
-        givenBooking(ownerId, BookingStatus.IN_PROGRESS);
+        givenBooking(ownerId, BookingStatus.IN_TRANSIT);
     }
 
     private static Incident incident(int id, IncidentStatus status, String resolutionNote) {
@@ -138,7 +138,7 @@ class CustomerIncidentServiceTest {
     @Test
     @DisplayName("report: đơn IN_PROGRESS, có scheduleId → REPORTED, chi phí 0, người báo là khách")
     void testReport_Success() {
-        givenBooking(CUSTOMER_ID, BookingStatus.IN_PROGRESS);
+        givenBooking(CUSTOMER_ID, BookingStatus.IN_TRANSIT);
         when(movingScheduleRepository.findById(SCHEDULE_ID))
                 .thenReturn(Optional.of(schedule(BOOKING_ID, MovingScheduleStatus.IN_PROGRESS, null)));
         givenSaveSucceeds();
@@ -183,14 +183,14 @@ class CustomerIncidentServiceTest {
     @Test
     @DisplayName("report: không phải chủ đơn → 8103; CANCELLED → 8105; chưa vận chuyển → 8106")
     void testReport_InvalidBooking() {
-        givenBooking(99L, BookingStatus.IN_PROGRESS);
+        givenBooking(99L, BookingStatus.IN_TRANSIT);
         assertError(() -> service.report(BOOKING_ID, request(null), CUSTOMER_ID), ErrorCode.ERR_INCIDENT_FORBIDDEN);
 
         givenBooking(CUSTOMER_ID, BookingStatus.CANCELLED);
         assertError(() -> service.report(BOOKING_ID, request(null), CUSTOMER_ID),
                 ErrorCode.ERR_INCIDENT_BOOKING_INVALID_STATUS);
 
-        for (BookingStatus status : new BookingStatus[]{BookingStatus.PENDING_SURVEY, BookingStatus.CONFIRMED}) {
+        for (BookingStatus status : new BookingStatus[]{BookingStatus.NEW_PENDING_SURVEY, BookingStatus.QUOTED_PENDING_SCHEDULE}) {
             givenBooking(CUSTOMER_ID, status);
             assertError(() -> service.report(BOOKING_ID, request(null), CUSTOMER_ID),
                     ErrorCode.ERR_INCIDENT_CUSTOMER_REPORT_NOT_ALLOWED);
@@ -201,7 +201,7 @@ class CustomerIncidentServiceTest {
     @Test
     @DisplayName("report: chuyến thuộc đơn khác / đã CANCELLED / không tồn tại → 8104")
     void testReport_InvalidSchedule() {
-        givenBooking(CUSTOMER_ID, BookingStatus.IN_PROGRESS);
+        givenBooking(CUSTOMER_ID, BookingStatus.IN_TRANSIT);
 
         when(movingScheduleRepository.findById(SCHEDULE_ID))
                 .thenReturn(Optional.of(schedule(99, MovingScheduleStatus.IN_PROGRESS, null)));

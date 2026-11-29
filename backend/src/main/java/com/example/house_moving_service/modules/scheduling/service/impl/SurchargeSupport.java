@@ -27,7 +27,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 class SurchargeSupport {
 
-    static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.COMPLETED);
+    static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
     // Đội đã đến nơi nhưng chưa bắt đầu (trường hợp chính khi khách khai sai), hoặc phát sinh giữa chừng
     static final Set<MovingScheduleStatus> SURCHARGEABLE_SCHEDULE_STATUSES =
             EnumSet.of(MovingScheduleStatus.CONFIRMED, MovingScheduleStatus.IN_PROGRESS);

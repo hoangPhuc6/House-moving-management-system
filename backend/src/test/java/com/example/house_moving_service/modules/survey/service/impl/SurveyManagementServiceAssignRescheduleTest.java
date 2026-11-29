@@ -121,7 +121,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("assign: PENDING đã có ngày + khung giờ → CONFIRMED; validator chạy đủ với excludeSurveyId = id; note lần đầu '(chưa có)'")
     void testAssign_PendingWithSchedule_Confirmed() {
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, DAY, SLOT_0800, null);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
         givenDetailReturned();
 
@@ -139,7 +139,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("assign: PENDING chưa có ngày / khung giờ → vẫn PENDING; validator chỉ nhận nhân viên")
     void testAssign_PendingWithoutSchedule_StaysPending() {
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, null, null, null);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
         givenDetailReturned();
 
@@ -153,7 +153,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("assign: CONFIRMED đổi người → vẫn CONFIRMED; note ghi người cũ → người mới")
     void testAssign_ConfirmedChangeStaff() {
         BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
         givenDetailReturned();
 
@@ -167,7 +167,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("assign: phân công lại đúng người đang phụ trách → không kiểm tra, không lưu, không ghi note")
     void testAssign_SameStaff_NoChange() {
         BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenDetailReturned();
 
         service.assign(SURVEY_ID, assignTo(OLD_STAFF), ACTOR_ID);
@@ -212,7 +212,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("assign: validator báo trùng → lỗi lan ra, lịch giữ người cũ, không lưu")
     void testAssign_ValidatorFails() {
         BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_STAFF_CONFLICT));
 
         assertError(() -> service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID), ErrorCode.ERR_SURVEY_STAFF_CONFLICT);
@@ -232,7 +232,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("reschedule: dời sang ngày / khung giờ mới, giữ người và phương thức; note có lịch cũ → mới + lý do")
     void testReschedule_Success_KeepStaffAndMethod() {
         BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         LocalDate newDay = DAY.plusDays(2);
         when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_1330);
         givenDetailReturned();
@@ -255,7 +255,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("reschedule: kèm đổi người và phương thức → validator kiểm tra người mới; lịch nhận người / phương thức mới")
     void testReschedule_ChangeStaffAndMethod() {
         BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_0800);
         when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
         givenDetailReturned();
@@ -272,7 +272,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("reschedule: PENDING chưa có ai → vẫn PENDING sau khi có ngày + khung giờ; note ghi '(chưa có ngày)'")
     void testReschedule_PendingNoStaff_StaysPending() {
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, null, null, null);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_0800);
         givenDetailReturned();
 
@@ -286,7 +286,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("reschedule: PENDING có người, thêm ngày + khung giờ → CONFIRMED")
     void testReschedule_PendingWithStaff_Confirmed() {
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, null, null, OLD_STAFF);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_0800);
         givenDetailReturned();
 
@@ -299,7 +299,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("reschedule: validator báo trùng → lỗi lan ra, lịch giữ nguyên, không lưu")
     void testReschedule_ValidatorFails() {
         BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_STAFF_CONFLICT));
 
         assertError(() -> service.reschedule(SURVEY_ID, rescheduleTo(DAY.plusDays(1), SLOT_1330.getId(), null, null), ACTOR_ID),

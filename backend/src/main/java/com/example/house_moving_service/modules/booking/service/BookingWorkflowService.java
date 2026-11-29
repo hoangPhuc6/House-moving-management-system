@@ -33,7 +33,12 @@ public interface BookingWorkflowService {
     // Lộ trình kèm điều kiện ra vào đã tách từ chuỗi (pickupAccess / dropoffAccess). 
     BookingRouteResponse getRoute(Integer bookingId);
 
-    // Ghi đè điều kiện ra vào; truyền null cho đầu nào thì giữ nguyên đầu đó. 
+    /**
+     * Ghi đè điều kiện ra vào; truyền null cho đầu nào thì giữ nguyên đầu đó. Ghi chuỗi vào *_note và số tầng vào *_floor.
+     *
+     * @deprecated Tầng và loại nhà đã có cột riêng (booking_routes.*_floor, *_house_type); số lầu, độ dài hẻm khi báo giá nằm trên quotations. Còn giữ vì phần khảo sát đang đọc / ghi; xóa khi phần khảo sát chuyển xong.
+     */
+    @Deprecated(forRemoval = true)
     void updateRouteAccess(Integer bookingId, RouteAccessInfo pickup, RouteAccessInfo dropoff);
 
     /**

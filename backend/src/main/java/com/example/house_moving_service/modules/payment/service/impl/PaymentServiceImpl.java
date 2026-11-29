@@ -49,9 +49,11 @@ public class PaymentServiceImpl implements PaymentService {
         List<Payment> existingPayments = paymentRepository.findAllByBookingId(booking.getId());
 
         if (request.getPaymentType() == PaymentType.DEPOSIT) {
-            // Không được cọc nếu đơn chưa được duyệt báo giá (phải từ APPROVED trở đi)
-            if (booking.getStatus() != BookingStatus.APPROVED && booking.getStatus() != BookingStatus.CONFIRMED) {
-                log.warn("Booking id: {} is not in APPROVED/CONFIRMED status for deposit, current status: {}",
+            // Không được cọc nếu đơn chưa có báo giá (phải từ SURVEYED_PENDING_CONFIRM trở đi)
+            // TODO(M9): trạng thái đơn không còn phân biệt đã gửi / đã chấp nhận báo giá, nên kiểm báo giá ACCEPTED
+            if (booking.getStatus() != BookingStatus.SURVEYED_PENDING_CONFIRM
+                    && booking.getStatus() != BookingStatus.QUOTED_PENDING_SCHEDULE) {
+                log.warn("Booking id: {} is not in SURVEYED_PENDING_CONFIRM/QUOTED_PENDING_SCHEDULE status for deposit, current status: {}",
                         booking.getId(), booking.getStatus());
                 throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
             }

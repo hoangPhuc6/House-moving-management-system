@@ -71,7 +71,7 @@ class PaymentServiceTest {
                 .id(100)
                 .bookingCode("BK-20261103-001")
                 .customer(customer)
-                .status(BookingStatus.APPROVED)
+                .status(BookingStatus.SURVEYED_PENDING_CONFIRM)
                 .totalAmount(BigDecimal.valueOf(2_000_000))
                 .build();
 
@@ -192,7 +192,7 @@ class PaymentServiceTest {
         @Test
         @DisplayName("createPayment: Throws ERR_BOOKING_INVALID_STATUS when deposit attempted on PENDING_SURVEY")
         void createPayment_DepositBeforeApproved_ThrowsException() {
-            booking.setStatus(BookingStatus.PENDING_SURVEY);
+            booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
             CreatePaymentRequest request = CreatePaymentRequest.builder()
                     .bookingId(100)
                     .paymentMethod(PaymentMethod.BANK_TRANSFER)

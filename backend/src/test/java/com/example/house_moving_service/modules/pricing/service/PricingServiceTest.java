@@ -25,6 +25,8 @@ import com.example.house_moving_service.modules.catalog.service.impl.ServiceLook
 import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
 import com.example.house_moving_service.modules.voucher.service.impl.VoucherServiceImpl;
 import com.example.house_moving_service.modules.pricing.engine.PricingEngine;
+import com.example.house_moving_service.modules.pricing.helper.GoongDistanceMatrixClient;
+import com.example.house_moving_service.modules.pricing.helper.HaversineDistance;
 import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
 import com.example.house_moving_service.modules.pricing.service.impl.PricingServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +80,8 @@ class PricingServiceTest {
         mapApiProperties = new MapApiProperties();
         mapApiProperties.setEnabled(false);
 
-        routeDistanceHelper = new RouteDistanceHelper(pricingProperties, mapApiProperties);
+        routeDistanceHelper = new RouteDistanceHelper(new GoongDistanceMatrixClient(mapApiProperties),
+                new HaversineDistance(pricingProperties), org.mockito.Mockito.mock(PricingSettingsProvider.class));
         pricingService = new PricingServiceImpl(pricingProperties, routeDistanceHelper,
                 new PricingEngine(new ServiceLookupServiceImpl(serviceRepository), new VoucherServiceImpl(voucherRepository),
                         pricingProperties));

@@ -13,7 +13,8 @@ import java.util.List;
  * <p>Engine không gọi bản đồ, không đọc DB: số km do bên gọi đưa vào (người khảo sát chốt, hoặc
  * tính từ bản đồ). Engine làm tròn lên mọi số km nó nhận.
  *
- * <p>Danh sách để null thì coi như rỗng; discountAmount để null thì coi như 0.
+ * <p>Danh sách để null thì coi như rỗng; discountAmount, số người, số lầu, số mét hẻm để null thì coi như 0
+ * (để JSON gửi lên không bắt buộc ghi đủ các trường bằng 0).
  * Kiểm tra giá trị (km âm, số lượng ≤ 0...) do engine làm, không làm ở đây.
  *
  * @param distanceKm        km điểm đi → điểm đến, tính tiền xe theo bậc
@@ -38,12 +39,12 @@ public record PricingInput(
         BigDecimal depotToPickupKm,
         BigDecimal depotToDropoffKm,
         List<VehicleItem> vehicles,
-        int workers,
+        Integer workers,
         BigDecimal estimatedHours,
-        int floorsFrom,
-        int floorsTo,
-        int alleyFromM,
-        int alleyToM,
+        Integer floorsFrom,
+        Integer floorsTo,
+        Integer alleyFromM,
+        Integer alleyToM,
         List<ServiceItem> materials,
         List<ServiceItem> extras,
         List<OffCatalogItem> offCatalog,
@@ -57,6 +58,11 @@ public record PricingInput(
         extras = extras == null ? List.of() : List.copyOf(extras);
         offCatalog = offCatalog == null ? List.of() : List.copyOf(offCatalog);
         discountAmount = discountAmount == null ? BigDecimal.ZERO : discountAmount;
+        workers = workers == null ? 0 : workers;
+        floorsFrom = floorsFrom == null ? 0 : floorsFrom;
+        floorsTo = floorsTo == null ? 0 : floorsTo;
+        alleyFromM = alleyFromM == null ? 0 : alleyFromM;
+        alleyToM = alleyToM == null ? 0 : alleyToM;
     }
 
     /** Một loại xe và số xe của loại đó. */

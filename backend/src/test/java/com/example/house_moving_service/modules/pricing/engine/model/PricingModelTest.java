@@ -68,7 +68,14 @@ class PricingModelTest {
         assertNull(twoTon.tiers().get(2).toKm());
 
         PriceBook book = PriceBook.of(SampleOrder.priceBook().settings(),
-                List.of(new ServicePrice(50, null, "Dịch vụ đã tắt", "lần", BigDecimal.ONE, ServiceTypeCode.ASSEMBLY, false)),
+                List.of(ServicePrice.builder()
+                        .id(50)
+                        .name("Dịch vụ đã tắt")
+                        .unit("lần")
+                        .price(BigDecimal.ONE)
+                        .typeCode(ServiceTypeCode.ASSEMBLY)
+                        .active(false)
+                        .build()),
                 List.of());
         assertTrue(book.service(50).isPresent());
         assertTrue(!book.service(50).orElseThrow().active());

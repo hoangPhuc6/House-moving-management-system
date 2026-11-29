@@ -83,9 +83,14 @@ class QuotePricingEngineTest {
     @DisplayName("Thành tiền dòng lẻ được làm tròn theo đồng, tổng là số nguyên đồng")
     void lineAmountRounding() {
         // 1,5 cuộn × 15.000,33 = 22.500,495 → 22.500
-        PriceBook book = PriceBook.of(BOOK.settings(), List.of(new PriceBook.ServicePrice(9, null, "Băng keo đóng gói",
-                "cuộn", new BigDecimal("15000.33"), com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode.PACKING,
-                true)), List.of());
+        PriceBook book = PriceBook.of(BOOK.settings(), List.of(PriceBook.ServicePrice.builder()
+                .id(9)
+                .name("Băng keo đóng gói")
+                .unit("cuộn")
+                .price(new BigDecimal("15000.33"))
+                .typeCode(com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode.PACKING)
+                .active(true)
+                .build()), List.of());
         PricingResult r = QuotePricingEngine.price(PricingInput.builder()
                 .materials(List.of(new ServiceItem(9, new BigDecimal("1.5")))).build(), book);
 

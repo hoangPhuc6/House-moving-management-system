@@ -110,8 +110,15 @@ class VehicleFareCalculatorTest {
     @Test
     @DisplayName("Nhiều loại xe: mỗi loại 1 dòng, theo thứ tự đầu vào")
     void severalTypes() {
-        VehiclePrice small = new VehiclePrice(1, "Xe tải 1.25 tấn", new BigDecimal("100000"), new BigDecimal("5000"),
-                2, true, List.of(new PriceBook.Tier(BigDecimal.ZERO, null, new BigDecimal("20000"))));
+        VehiclePrice small = VehiclePrice.builder()
+                .id(1)
+                .name("Xe tải 1.25 tấn")
+                .minFare(new BigDecimal("100000"))
+                .outOfAreaPricePerKm(new BigDecimal("5000"))
+                .maxWorkers(2)
+                .active(true)
+                .tiers(List.of(PriceBook.Tier.builder().fromKm(BigDecimal.ZERO).pricePerKm(new BigDecimal("20000")).build()))
+                .build();
         PriceBook book = PriceBook.of(BOOK.settings(), BOOK.servicesById().values(),
                 List.of(small, BOOK.vehicleType(SampleOrder.TWO_TON_ID).orElseThrow()));
         PricingInput input = PricingInput.builder().distanceKm(new BigDecimal("14"))
@@ -137,8 +144,15 @@ class VehicleFareCalculatorTest {
                 VehicleFareCalculator.lines(PricingInput.builder().distanceKm(BigDecimal.TEN)
                         .vehicles(List.of(new VehicleItem(99, 1))).build(), BOOK)).getErrorCode());
 
-        VehiclePrice noTiers = new VehiclePrice(3, "Xe tải 5 tấn", new BigDecimal("250000"), new BigDecimal("12000"),
-                6, true, List.of());
+        VehiclePrice noTiers = VehiclePrice.builder()
+                .id(3)
+                .name("Xe tải 5 tấn")
+                .minFare(new BigDecimal("250000"))
+                .outOfAreaPricePerKm(new BigDecimal("12000"))
+                .maxWorkers(6)
+                .active(true)
+                .tiers(List.of())
+                .build();
         assertEquals(ErrorCode.ERR_PRICE_VEHICLE_TYPE_NO_TIERS, assertThrows(AppException.class, () ->
                 VehicleFareCalculator.fare(noTiers, BigDecimal.TEN)).getErrorCode());
     }

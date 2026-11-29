@@ -102,8 +102,15 @@ class OutOfAreaFeeCalculatorTest {
     @Test
     @DisplayName("Nhiều loại xe: mỗi loại 1 dòng với giá ngoài vùng của loại đó")
     void severalTypes() {
-        VehiclePrice small = new VehiclePrice(1, "Xe tải 1.25 tấn", new BigDecimal("100000"), new BigDecimal("5000"),
-                2, true, List.of(new PriceBook.Tier(BigDecimal.ZERO, null, new BigDecimal("20000"))));
+        VehiclePrice small = VehiclePrice.builder()
+                .id(1)
+                .name("Xe tải 1.25 tấn")
+                .minFare(new BigDecimal("100000"))
+                .outOfAreaPricePerKm(new BigDecimal("5000"))
+                .maxWorkers(2)
+                .active(true)
+                .tiers(List.of(PriceBook.Tier.builder().fromKm(BigDecimal.ZERO).pricePerKm(new BigDecimal("20000")).build()))
+                .build();
         PriceBook book = PriceBook.of(BOOK.settings(), BOOK.servicesById().values(),
                 List.of(small, BOOK.vehicleType(SampleOrder.TWO_TON_ID).orElseThrow()));
 

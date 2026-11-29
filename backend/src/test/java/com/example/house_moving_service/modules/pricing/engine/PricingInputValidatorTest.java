@@ -56,12 +56,28 @@ class PricingInputValidatorTest {
 
     private static PriceBook bookWithTwoTon(boolean active, List<PriceBook.Tier> tiers, Integer maxWorkers) {
         VehiclePrice t = BOOK.vehicleType(SampleOrder.TWO_TON_ID).orElseThrow();
-        VehiclePrice changed = new VehiclePrice(t.id(), t.name(), t.minFare(), t.outOfAreaPricePerKm(), maxWorkers, active, tiers);
+        VehiclePrice changed = VehiclePrice.builder()
+                .id(t.id())
+                .name(t.name())
+                .minFare(t.minFare())
+                .outOfAreaPricePerKm(t.outOfAreaPricePerKm())
+                .maxWorkers(maxWorkers)
+                .active(active)
+                .tiers(tiers)
+                .build();
         return PriceBook.of(BOOK.settings(), BOOK.servicesById().values(), List.of(changed));
     }
 
     private static ServicePrice inactive(ServicePrice s) {
-        return new ServicePrice(s.id(), s.code(), s.name(), s.unit(), s.price(), s.typeCode(), false);
+        return ServicePrice.builder()
+                .id(s.id())
+                .code(s.code())
+                .name(s.name())
+                .unit(s.unit())
+                .price(s.price())
+                .typeCode(s.typeCode())
+                .active(false)
+                .build();
     }
 
     @Test

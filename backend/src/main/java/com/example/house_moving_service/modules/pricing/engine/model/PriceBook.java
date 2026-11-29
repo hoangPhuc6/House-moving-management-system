@@ -3,6 +3,8 @@ package com.example.house_moving_service.modules.pricing.engine.model;
 import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
@@ -61,6 +63,7 @@ public record PriceBook(
      * @param typeCode loại dịch vụ; engine dùng để chọn loại dòng báo giá (PACKING → MATERIAL...)
      * @param code     mã dịch vụ hệ thống; null với dịch vụ thường
      */
+    @Builder
     public record ServicePrice(
             Integer id,
             String code,
@@ -73,6 +76,7 @@ public record PriceBook(
     }
 
     /** Giá một loại xe, kèm bậc giá đã sắp theo fromKm. */
+    @Builder
     public record VehiclePrice(
             Integer id,
             String name,
@@ -89,6 +93,7 @@ public record PriceBook(
     }
 
     /** Một bậc giá; toKm = null là bậc cuối (từ fromKm trở lên). */
+    @Builder
     public record Tier(BigDecimal fromKm, BigDecimal toKm, BigDecimal pricePerKm) {
     }
 }

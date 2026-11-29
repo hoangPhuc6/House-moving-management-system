@@ -27,7 +27,15 @@ class WaitFeeCalculatorTest {
     private static PriceBook bookWithWaitFee(BigDecimal price, boolean active) {
         List<ServicePrice> services = BOOK.servicesById().values().stream()
                 .map(s -> "WAIT_FEE".equals(s.code())
-                        ? new ServicePrice(s.id(), s.code(), s.name(), s.unit(), price, s.typeCode(), active)
+                        ? ServicePrice.builder()
+                                .id(s.id())
+                                .code(s.code())
+                                .name(s.name())
+                                .unit(s.unit())
+                                .price(price)
+                                .typeCode(s.typeCode())
+                                .active(active)
+                                .build()
                         : s)
                 .toList();
         return PriceBook.of(BOOK.settings(), services, BOOK.vehicleTypesById().values());

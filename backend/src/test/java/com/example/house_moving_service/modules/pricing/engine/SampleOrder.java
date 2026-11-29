@@ -166,19 +166,87 @@ public final class SampleOrder {
                 .quoteValidHours(24).claimWindowHours(48).freeSurveyRadiusKm(BigDecimal.TEN)
                 .build();
         List<ServicePrice> services = List.of(
-                new ServicePrice(LABOR_ID, "LABOR", "Nhân viên bốc xếp", "người", LABOR_PRICE, ServiceTypeCode.LABOR, true),
-                new ServicePrice(LABOR_OVERTIME_ID, "LABOR_OVERTIME", "Ngoài giờ bốc xếp", "người·giờ", LABOR_OVERTIME_PRICE, ServiceTypeCode.LABOR, true),
-                new ServicePrice(WAIT_FEE_ID, "WAIT_FEE", "Phí chờ khách", "giờ", new BigDecimal("150000"), ServiceTypeCode.SURCHARGE, true),
-                new ServicePrice(STAIRS_ID, "SURCHARGE_STAIRS", STAIRS_NAME, "lầu", STAIRS_PRICE, ServiceTypeCode.SURCHARGE, true),
-                new ServicePrice(DEEP_ALLEY_ID, "SURCHARGE_DEEP_ALLEY", "Phụ phí hẻm (trung chuyển)", "đoạn 50m", new BigDecimal("80000"), ServiceTypeCode.SURCHARGE, true),
-                new ServicePrice(CARTON_MEDIUM_ID, null, CARTON_MEDIUM, "thùng", CARTON_MEDIUM_PRICE, ServiceTypeCode.PACKING, true),
-                new ServicePrice(TAPE_ID, null, TAPE, "cuộn", TAPE_PRICE, ServiceTypeCode.PACKING, true),
-                new ServicePrice(ASSEMBLY_ID, null, ASSEMBLY_WARDROBE_BED, "món", ASSEMBLY_PRICE, ServiceTypeCode.ASSEMBLY, true));
-        VehiclePrice twoTon = new VehiclePrice(TWO_TON_ID, VEHICLE_TYPE_NAME, TWO_TON_MIN_FARE,
-                TWO_TON_OUT_OF_AREA_PER_KM, 4, true, List.of(
-                new Tier(BigDecimal.ZERO, BigDecimal.TEN, TWO_TON_TIER_1),
-                new Tier(BigDecimal.TEN, new BigDecimal("30"), TWO_TON_TIER_2),
-                new Tier(new BigDecimal("30"), null, TWO_TON_TIER_3)));
+                ServicePrice.builder()
+                        .id(LABOR_ID)
+                        .code("LABOR")
+                        .name("Nhân viên bốc xếp")
+                        .unit("người")
+                        .price(LABOR_PRICE)
+                        .typeCode(ServiceTypeCode.LABOR)
+                        .active(true)
+                        .build(),
+                ServicePrice.builder()
+                        .id(LABOR_OVERTIME_ID)
+                        .code("LABOR_OVERTIME")
+                        .name("Ngoài giờ bốc xếp")
+                        .unit("người·giờ")
+                        .price(LABOR_OVERTIME_PRICE)
+                        .typeCode(ServiceTypeCode.LABOR)
+                        .active(true)
+                        .build(),
+                ServicePrice.builder()
+                        .id(WAIT_FEE_ID)
+                        .code("WAIT_FEE")
+                        .name("Phí chờ khách")
+                        .unit("giờ")
+                        .price(new BigDecimal("150000"))
+                        .typeCode(ServiceTypeCode.SURCHARGE)
+                        .active(true)
+                        .build(),
+                ServicePrice.builder()
+                        .id(STAIRS_ID)
+                        .code("SURCHARGE_STAIRS")
+                        .name(STAIRS_NAME)
+                        .unit("lầu")
+                        .price(STAIRS_PRICE)
+                        .typeCode(ServiceTypeCode.SURCHARGE)
+                        .active(true)
+                        .build(),
+                ServicePrice.builder()
+                        .id(DEEP_ALLEY_ID)
+                        .code("SURCHARGE_DEEP_ALLEY")
+                        .name("Phụ phí hẻm (trung chuyển)")
+                        .unit("đoạn 50m")
+                        .price(new BigDecimal("80000"))
+                        .typeCode(ServiceTypeCode.SURCHARGE)
+                        .active(true)
+                        .build(),
+                ServicePrice.builder()
+                        .id(CARTON_MEDIUM_ID)
+                        .name(CARTON_MEDIUM)
+                        .unit("thùng")
+                        .price(CARTON_MEDIUM_PRICE)
+                        .typeCode(ServiceTypeCode.PACKING)
+                        .active(true)
+                        .build(),
+                ServicePrice.builder()
+                        .id(TAPE_ID)
+                        .name(TAPE)
+                        .unit("cuộn")
+                        .price(TAPE_PRICE)
+                        .typeCode(ServiceTypeCode.PACKING)
+                        .active(true)
+                        .build(),
+                ServicePrice.builder()
+                        .id(ASSEMBLY_ID)
+                        .name(ASSEMBLY_WARDROBE_BED)
+                        .unit("món")
+                        .price(ASSEMBLY_PRICE)
+                        .typeCode(ServiceTypeCode.ASSEMBLY)
+                        .active(true)
+                        .build());
+        VehiclePrice twoTon = VehiclePrice.builder()
+                .id(TWO_TON_ID)
+                .name(VEHICLE_TYPE_NAME)
+                .minFare(TWO_TON_MIN_FARE)
+                .outOfAreaPricePerKm(TWO_TON_OUT_OF_AREA_PER_KM)
+                .maxWorkers(4)
+                .active(true)
+                .tiers(List.of(
+                Tier.builder().fromKm(BigDecimal.ZERO).toKm(BigDecimal.TEN).pricePerKm(TWO_TON_TIER_1).build(),
+                Tier.builder().fromKm(BigDecimal.TEN).toKm(new BigDecimal("30")).pricePerKm(TWO_TON_TIER_2).build(),
+                Tier.builder().fromKm(new BigDecimal("30")).pricePerKm(TWO_TON_TIER_3).build()))
+                .build();
         return PriceBook.of(settings, services, List.of(twoTon));
     }
 

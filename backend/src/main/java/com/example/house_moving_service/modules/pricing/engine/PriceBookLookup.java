@@ -19,6 +19,12 @@ final class PriceBookLookup {
                         "không có loại xe id " + vehicleTypeId + " trong bảng giá"));
     }
 
+    static ServicePrice service(PriceBook book, Integer serviceId) {
+        return book.service(serviceId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT,
+                        "không có dịch vụ id " + serviceId + " trong bảng giá"));
+    }
+
     /** Dịch vụ hệ thống engine tự cộng; thiếu là lỗi dữ liệu bảng giá (engine cũ chỉ ghi log rồi bỏ qua). */
     static ServicePrice systemService(PriceBook book, SystemServiceCode code) {
         return book.service(code)

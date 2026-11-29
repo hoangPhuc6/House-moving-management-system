@@ -34,9 +34,7 @@ public final class VehicleFareCalculator {
         BigDecimal km = KmRounding.round(input.distanceKm());
         List<Line> lines = new ArrayList<>();
         for (VehicleItem item : input.vehicles()) {
-            VehiclePrice type = book.vehicleType(item.vehicleTypeId())
-                    .orElseThrow(() -> new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT,
-                            "không có loại xe id " + item.vehicleTypeId() + " trong bảng giá"));
+            VehiclePrice type = PriceBookLookup.vehicleType(book, item.vehicleTypeId());
             Fare fare = fare(type, km);
             BigDecimal quantity = BigDecimal.valueOf(item.quantity());
             lines.add(Line.builder()

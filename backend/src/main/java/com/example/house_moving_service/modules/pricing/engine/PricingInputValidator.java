@@ -94,12 +94,6 @@ final class PricingInputValidator {
                 requireActiveSystemService(book, SystemServiceCode.LABOR_OVERTIME);
             }
         }
-        if (input.floorsFrom() > 0 || input.floorsTo() > 0) {
-            requireActiveSystemService(book, SystemServiceCode.SURCHARGE_STAIRS);
-        }
-        if (input.alleyFromM() > 0 || input.alleyToM() > 0) {
-            requireActiveSystemService(book, SystemServiceCode.SURCHARGE_DEEP_ALLEY);
-        }
     }
 
     /**

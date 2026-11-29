@@ -35,6 +35,8 @@ public enum ErrorCode {
     ERR_PRICE_DEPOSIT_INVALID(3015, HttpStatus.BAD_REQUEST, "Số cọc giữ nguyên không hợp lệ: %s"),
     ERR_PRICE_WORKERS_EXCEED_CAPACITY(3016, HttpStatus.BAD_REQUEST, "Số người (%s) vượt sức chở của các xe đã chọn (tối đa %s người)"),
     ERR_PRICE_MATERIAL_NOT_PACKING(3017, HttpStatus.BAD_REQUEST, "\"%s\" không phải vật tư đóng gói, hãy đưa vào dịch vụ thêm"),
+    ERR_PRICE_RENTAL_HOURS_INVALID(3018, HttpStatus.BAD_REQUEST, "Số giờ thuê không hợp lệ: %s"),
+    ERR_PRICE_HOURS_REASON_REQUIRED(3019, HttpStatus.BAD_REQUEST, "Phải ghi lý do khi sửa số giờ: %s"),
     ERR_BOOKING_NOT_FOUND(4001, HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng với ID: %s"),
     ERR_BOOKING_INVALID_STATUS(4002, HttpStatus.BAD_REQUEST, "Trạng thái đơn hàng hiện tại không cho phép thực hiện thao tác này"),
     ERR_VOUCHER_LIMIT_REACHED(4003, HttpStatus.BAD_REQUEST, "Voucher đã đạt giới hạn sử dụng tối đa"),

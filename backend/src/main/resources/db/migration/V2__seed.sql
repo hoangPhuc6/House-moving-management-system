@@ -24,7 +24,7 @@ INSERT INTO "pricing_settings" (
   "quote_valid_hours", "claim_window_hours", "free_survey_radius_km", "updated_at"
 ) VALUES (
   1, '120 Cộng Hòa, Phường Tân Bình, TP. Hồ Chí Minh', 10.8016000, 106.6527000,
-  20, 20, 4, 30,
+  20, 20, 2, 30,
   30, 12, 50,
   24, 48, 10, now()
 );
@@ -34,19 +34,20 @@ INSERT INTO "service_types" ("code", "name", "description", "is_active") VALUES
   ('LABOR',     'Nhân công',       'Bốc xếp, khuân vác và làm ngoài giờ',                true),
   ('PACKING',   'Vật tư đóng gói', 'Vật tư bán cho khách: thùng carton, băng keo, màng PE', true),
   ('ASSEMBLY',  'Tháo lắp',        'Tháo và lắp lại nội thất, thiết bị',                 true),
-  ('SURCHARGE', 'Phụ phí',         'Phụ phí lầu, hẻm và phí chờ khách',                   true);
+  ('SURCHARGE', 'Phụ phí',         'Phí chờ khách và các phụ phí khác',                   true);
 
 -- 1.3 Bảng giá dịch vụ
 -- Dịch vụ hệ thống tự cộng có code cố định (code tìm theo mã, không theo id hay tên).
+-- Phụ phí lầu, hẻm để tắt: nhân công tính theo giờ nên công khiêng lầu, hẻm đã nằm trong số giờ.
 INSERT INTO "services" ("service_type_id", "code", "name", "description", "unit", "base_price", "is_active", "created_at", "updated_at")
-SELECT st."id", v.code, v.name, v.description, v.unit, v.base_price, true, now(), now()
+SELECT st."id", v.code, v.name, v.description, v.unit, v.base_price, v.is_active, now(), now()
 FROM (VALUES
-  ('LABOR',     'LABOR',                'Nhân viên bốc xếp',             'Giá 1 người cho cả chuyến, đã gồm số giờ labor_included_hours', 'người',     350000.00),
-  ('LABOR',     'LABOR_OVERTIME',       'Ngoài giờ bốc xếp',             'Tính phần giờ dự kiến vượt labor_included_hours',               'người·giờ', 80000.00),
-  ('SURCHARGE', 'WAIT_FEE',             'Phí chờ khách',                 'Tính phần thời gian chờ vượt wait_free_minutes',                'giờ',       150000.00),
-  ('SURCHARGE', 'SURCHARGE_STAIRS',     'Phụ phí lầu (không thang máy)', 'Mỗi lầu phải khiêng bộ, tính riêng từng đầu',                   'lầu',       100000.00),
-  ('SURCHARGE', 'SURCHARGE_DEEP_ALLEY', 'Phụ phí hẻm (trung chuyển)',    'Mỗi đoạn 50 m phải khiêng bộ, làm tròn lên, tính riêng từng đầu', 'đoạn 50m', 80000.00)
-) AS v(type_code, code, name, description, unit, base_price)
+  ('LABOR',     'LABOR',                'Nhân viên bốc xếp',             'Giá 1 người, đã gồm số giờ đầu labor_included_hours (tối thiểu)', 'người',     160000.00, true),
+  ('LABOR',     'LABOR_OVERTIME',       'Ngoài giờ bốc xếp',             'Tính phần giờ dự kiến vượt labor_included_hours',               'người·giờ', 80000.00,  true),
+  ('SURCHARGE', 'WAIT_FEE',             'Phí chờ khách',                 'Tính phần thời gian chờ vượt wait_free_minutes',                'giờ',       150000.00, true),
+  ('SURCHARGE', 'SURCHARGE_STAIRS',     'Phụ phí lầu (không thang máy)', 'Mỗi lầu phải khiêng bộ, tính riêng từng đầu',                   'lầu',       100000.00, false),
+  ('SURCHARGE', 'SURCHARGE_DEEP_ALLEY', 'Phụ phí hẻm (trung chuyển)',    'Mỗi đoạn 50 m phải khiêng bộ, làm tròn lên, tính riêng từng đầu', 'đoạn 50m', 80000.00,  false)
+) AS v(type_code, code, name, description, unit, base_price, is_active)
 JOIN "service_types" st ON st."code" = v.type_code;
 
 -- Dịch vụ thường (code = null)

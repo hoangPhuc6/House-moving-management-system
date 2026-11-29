@@ -49,8 +49,10 @@ class VehicleFareCalculatorTest {
             "10,   300000",
             // đơn mẫu: 10 × 30.000 + 4 × 20.000
             "14,   380000",
-            // làm tròn lên 15 km: 10 × 30.000 + 5 × 20.000
-            "14.3, 400000",
+            // 14,3 km làm tròn xuống 14 km: như đơn mẫu
+            "14.3, 380000",
+            // 14,6 km làm tròn lên 15 km: 10 × 30.000 + 5 × 20.000
+            "14.6, 400000",
             // đủ 3 bậc: 10 × 30.000 + 20 × 20.000 + 5 × 15.000
             "35,   775000"
     })
@@ -82,10 +84,12 @@ class VehicleFareCalculatorTest {
     @Test
     @DisplayName("Note: km lẻ ghi rõ đã làm tròn; dưới giá tối thiểu ghi rõ áp giá tối thiểu")
     void notes() {
-        assertEquals("15 km (14,3 km làm tròn lên): 10 × 30.000 + 5 × 20.000", onlyLine("14.3").note());
+        assertEquals("15 km (14,6 km làm tròn): 10 × 30.000 + 5 × 20.000", onlyLine("14.6").note());
+        assertEquals("14 km (14,3 km làm tròn): 10 × 30.000 + 4 × 20.000", onlyLine("14.3").note());
         assertEquals("2 km: 2 × 30.000 = 60.000, áp giá tối thiểu 150.000", onlyLine("2").note());
         assertEquals("35 km: 10 × 30.000 + 20 × 20.000 + 5 × 15.000", onlyLine("35").note());
-        assertEquals("1 km (0,2 km làm tròn lên): 1 × 30.000 = 30.000, áp giá tối thiểu 150.000", onlyLine("0.2").note());
+        assertEquals("1 km (0,6 km làm tròn): 1 × 30.000 = 30.000, áp giá tối thiểu 150.000", onlyLine("0.6").note());
+        assertEquals("0 km (0,2 km làm tròn): áp giá tối thiểu 150.000", onlyLine("0.2").note());
     }
 
     @Test

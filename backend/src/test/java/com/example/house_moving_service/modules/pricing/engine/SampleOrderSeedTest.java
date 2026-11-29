@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Chạy trên DB thật: bảng giá trong V2__seed.sql phải đúng số đơn mẫu đặc tả dùng,
- * để khi engine đọc bảng giá từ DB thì tính ra đúng 2.478.000.
+ * để khi engine đọc bảng giá từ DB thì tính ra đúng 2.188.000.
  * Đọc thẳng bằng SQL để không phụ thuộc entity.
  */
 @SpringBootTest
@@ -35,7 +35,7 @@ class SampleOrderSeedTest {
     }
 
     @Test
-    @DisplayName("Cấu hình giá mẫu: bán kính 20 km, cọc 20%, nhân công đã gồm 4 giờ")
+    @DisplayName("Cấu hình giá mẫu: bán kính 20 km, cọc 20%, nhân công đã gồm 2 giờ")
     void pricingSettings() {
         var row = jdbc.queryForMap("SELECT service_radius_km, deposit_percent, labor_included_hours FROM pricing_settings WHERE id = 1");
         assertSame(SampleOrder.SERVICE_RADIUS_KM, (BigDecimal) row.get("service_radius_km"), "bán kính");
@@ -62,11 +62,12 @@ class SampleOrderSeedTest {
     }
 
     @Test
-    @DisplayName("Dịch vụ: nhân công 350.000, ngoài giờ 80.000, lầu 100.000, carton vừa 25.000, băng keo 15.000, tháo lắp 150.000")
+    @DisplayName("Dịch vụ: nhân công 160.000, ngoài giờ 80.000, carton vừa 25.000, băng keo 15.000, tháo lắp 150.000; phụ phí lầu, hẻm đã tắt")
     void services() {
         assertSame(SampleOrder.LABOR_PRICE, servicePriceByCode("LABOR"), "LABOR");
         assertSame(SampleOrder.LABOR_OVERTIME_PRICE, servicePriceByCode("LABOR_OVERTIME"), "LABOR_OVERTIME");
-        assertSame(SampleOrder.STAIRS_PRICE, servicePriceByCode("SURCHARGE_STAIRS"), "SURCHARGE_STAIRS");
+        assertEquals(List.of(false, false), jdbc.queryForList(
+                "SELECT is_active FROM services WHERE code IN ('SURCHARGE_STAIRS', 'SURCHARGE_DEEP_ALLEY')", Boolean.class));
         assertSame(SampleOrder.CARTON_MEDIUM_PRICE, servicePriceByName(SampleOrder.CARTON_MEDIUM), "carton vừa");
         assertSame(SampleOrder.TAPE_PRICE, servicePriceByName(SampleOrder.TAPE), "băng keo");
         assertSame(SampleOrder.ASSEMBLY_PRICE, servicePriceByName(SampleOrder.ASSEMBLY_WARDROBE_BED), "tháo lắp tủ / giường");

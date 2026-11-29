@@ -66,9 +66,9 @@ class ServiceItemCalculatorTest {
         List<Line> lines = ServiceItemCalculator.lines(SampleOrder.v1Input(), BOOK);
 
         assertEquals(3, lines.size());
-        assertSameAsSpec(SampleOrder.v1Lines().get(5), lines.get(0));
-        assertSameAsSpec(SampleOrder.v1Lines().get(6), lines.get(1));
-        assertSameAsSpec(SampleOrder.v1Lines().get(7), lines.get(2));
+        assertSameAsSpec(SampleOrder.v1Lines().get(4), lines.get(0));
+        assertSameAsSpec(SampleOrder.v1Lines().get(5), lines.get(1));
+        assertSameAsSpec(SampleOrder.v1Lines().get(6), lines.get(2));
         assertEquals(SampleOrder.CARTON_MEDIUM_ID, lines.get(0).serviceId());
         assertEquals("thùng", lines.get(0).unit());
         assertEquals(SampleOrder.ASSEMBLY_ID, lines.get(2).serviceId());
@@ -119,11 +119,11 @@ class ServiceItemCalculatorTest {
     @DisplayName("Loại dòng theo loại dịch vụ, không theo danh sách: dịch vụ SURCHARGE đặt trong extras vẫn là SURCHARGE")
     void categoryFollowsServiceType() {
         Line line = ServiceItemCalculator.lines(PricingInput.builder()
-                .extras(List.of(new ServiceItem(SampleOrder.STAIRS_ID, BigDecimal.ONE, "Khiêng thêm 1 lầu"))).build(), BOOK).get(0);
+                .extras(List.of(new ServiceItem(SampleOrder.WAIT_FEE_ID, BigDecimal.ONE, "Chờ thêm 1 giờ"))).build(), BOOK).get(0);
 
         assertEquals(QuoteItemCategory.SURCHARGE, line.category());
         assertFalse(line.isOffCatalog());
-        assertEquals("Khiêng thêm 1 lầu", line.note());
+        assertEquals("Chờ thêm 1 giờ", line.note());
     }
 
     @Test

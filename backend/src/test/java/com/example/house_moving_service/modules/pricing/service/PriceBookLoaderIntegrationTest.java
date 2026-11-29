@@ -83,33 +83,38 @@ class PriceBookLoaderIntegrationTest {
             assertEquals(0, BigDecimal.ZERO.compareTo(v.tiers().get(0).fromKm()), v.name());
             assertEquals(null, v.tiers().get(2).toKm(), v.name());
         });
-        assertTrue(book.servicesById().values().stream().allMatch(PriceBook.ServicePrice::active));
+        // Phụ phí lầu, hẻm vẫn nạp nhưng đã tắt; các dịch vụ khác đều đang hoạt động
+        assertFalse(book.service(SystemServiceCode.SURCHARGE_STAIRS).orElseThrow().active());
+        assertFalse(book.service(SystemServiceCode.SURCHARGE_DEEP_ALLEY).orElseThrow().active());
+        assertTrue(book.servicesById().values().stream()
+                .filter(s -> s.code() == null || !s.code().startsWith("SURCHARGE_"))
+                .allMatch(PriceBook.ServicePrice::active));
     }
 
     @Test
-    @DisplayName("Đơn mẫu v1 tính từ bảng giá trong DB: 8 dòng, tổng 2.478.000, cọc 495.600")
+    @DisplayName("Đơn mẫu v1 tính từ bảng giá trong DB: 7 dòng, tổng 2.188.000, cọc 437.600")
     void sampleOrderV1() {
         PriceBook book = priceBookLoader.load();
         PricingResult r = QuotePricingEngine.price(sampleOrder(book).build(), book);
 
-        assertEquals(8, r.lines().size());
-        assertEquals(0, new BigDecimal("2478000").compareTo(r.finalAmount()));
-        assertEquals(0, new BigDecimal("495600").compareTo(r.depositRequired()));
+        assertEquals(7, r.lines().size());
+        assertEquals(0, new BigDecimal("2188000").compareTo(r.finalAmount()));
+        assertEquals(0, new BigDecimal("437600").compareTo(r.depositRequired()));
     }
 
     @Test
-    @DisplayName("Đơn mẫu v2 tính từ bảng giá trong DB: thêm tủ lạnh 120.000, giữ cọc → tổng 2.598.000, cọc 495.600")
+    @DisplayName("Đơn mẫu v2 tính từ bảng giá trong DB: thêm tủ lạnh 120.000, giữ cọc → tổng 2.308.000, cọc 437.600")
     void sampleOrderV2() {
         PriceBook book = priceBookLoader.load();
         PricingResult r = QuotePricingEngine.price(sampleOrder(book)
                 .offCatalog(List.of(OffCatalogItem.builder().name("Thêm tủ lạnh 2 cánh").category(QuoteItemCategory.SURCHARGE)
                         .unit("món").quantity(BigDecimal.ONE).unitPrice(new BigDecimal("120000"))
                         .note("Không có trong khảo sát, khiêng 2 lầu").build()))
-                .lockedDeposit(new BigDecimal("495600")).build(), book);
+                .lockedDeposit(new BigDecimal("437600")).build(), book);
 
-        assertEquals(9, r.lines().size());
-        assertEquals(0, new BigDecimal("2598000").compareTo(r.finalAmount()));
-        assertEquals(0, new BigDecimal("495600").compareTo(r.depositRequired()));
+        assertEquals(8, r.lines().size());
+        assertEquals(0, new BigDecimal("2308000").compareTo(r.finalAmount()));
+        assertEquals(0, new BigDecimal("437600").compareTo(r.depositRequired()));
     }
 
     @Test

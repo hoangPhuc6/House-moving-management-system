@@ -97,7 +97,7 @@ class PricingModelTest {
         PricingInput v2 = SampleOrder.v2Input();
         assertEquals(1, v2.offCatalog().size());
         assertEquals(QuoteItemCategory.SURCHARGE, v2.offCatalog().get(0).category());
-        assertEquals(new BigDecimal("495600"), v2.lockedDeposit());
+        assertEquals(new BigDecimal("437600"), v2.lockedDeposit());
         assertEquals(v1.materials(), v2.materials());
 
         // Mọi dịch vụ và loại xe đầu vào trỏ tới đều có trong bảng giá

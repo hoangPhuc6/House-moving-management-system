@@ -50,8 +50,8 @@ class QuotePreviewControllerTest {
         return PricingResult.builder()
                 .lines(List.of(PricingResult.Line.builder().itemName("Xe tải 2 tấn").unit("xe").quantity(BigDecimal.ONE)
                         .unitPrice(new BigDecimal("380000")).lineAmount(new BigDecimal("380000")).build()))
-                .amount(new BigDecimal("2478000")).discountAmount(BigDecimal.ZERO)
-                .finalAmount(new BigDecimal("2478000")).depositRequired(new BigDecimal("495600"))
+                .amount(new BigDecimal("2188000")).discountAmount(BigDecimal.ZERO)
+                .finalAmount(new BigDecimal("2188000")).depositRequired(new BigDecimal("437600"))
                 .build();
     }
 
@@ -65,8 +65,8 @@ class QuotePreviewControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1000))
-                .andExpect(jsonPath("$.data.finalAmount").value(2478000))
-                .andExpect(jsonPath("$.data.depositRequired").value(495600))
+                .andExpect(jsonPath("$.data.finalAmount").value(2188000))
+                .andExpect(jsonPath("$.data.depositRequired").value(437600))
                 .andExpect(jsonPath("$.data.lines[0].itemName").value("Xe tải 2 tấn"));
 
         verify(quotePreviewService).preview(argThat(input -> input.workers() == 3

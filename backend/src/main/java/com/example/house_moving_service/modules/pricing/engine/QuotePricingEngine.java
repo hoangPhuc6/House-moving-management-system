@@ -20,6 +20,9 @@ import java.util.List;
  * <p>Kiểm tra đầu vào trước ({@link PricingInputValidator}), sai thì dừng, không tính gì. Sau đó gọi lần lượt
  * từng phần tính để gom các dòng (đúng thứ tự trên báo giá của đặc tả), rồi tính tổng, giảm giá,
  * tổng sau giảm, cọc và căn cứ báo giá.
+ *
+ * <p>Không có phụ phí lầu, hẻm: nhân công tính theo giờ nên công khiêng lầu, hẻm đã nằm trong số giờ.
+ * Số lầu, số mét hẻm chỉ ghi vào căn cứ báo giá.
  */
 public final class QuotePricingEngine {
 
@@ -35,7 +38,6 @@ public final class QuotePricingEngine {
         lines.addAll(VehicleFareCalculator.lines(input, book));
         lines.addAll(OutOfAreaFeeCalculator.lines(input, book));
         lines.addAll(LaborFeeCalculator.lines(input, book));
-        lines.addAll(AccessSurchargeCalculator.lines(input, book));
         lines.addAll(ServiceItemCalculator.lines(input, book));
         lines.replaceAll(QuotePricingEngine::roundAmount);
 

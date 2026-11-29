@@ -33,18 +33,18 @@ class QuotePricingEngineTest {
     @Test
     @DisplayName("Giảm giá: tổng sau giảm = tổng − giảm; cọc tính trên tổng sau giảm")
     void discount() {
-        PricingResult r = QuotePricingEngine.price(v1().discountAmount(new BigDecimal("78000")).build(), BOOK);
+        PricingResult r = QuotePricingEngine.price(v1().discountAmount(new BigDecimal("88000")).build(), BOOK);
 
-        assertNumber("2478000", r.amount());
-        assertNumber("78000", r.discountAmount());
-        assertNumber("2400000", r.finalAmount());
-        assertNumber("480000", r.depositRequired());
+        assertNumber("2188000", r.amount());
+        assertNumber("88000", r.discountAmount());
+        assertNumber("2100000", r.finalAmount());
+        assertNumber("420000", r.depositRequired());
     }
 
     @Test
     @DisplayName("Giảm giá bằng đúng tổng → hợp lệ, tổng sau giảm 0, cọc 0")
     void discountEqualsAmount() {
-        PricingResult r = QuotePricingEngine.price(v1().discountAmount(new BigDecimal("2478000")).build(), BOOK);
+        PricingResult r = QuotePricingEngine.price(v1().discountAmount(new BigDecimal("2188000")).build(), BOOK);
         assertNumber("0", r.finalAmount());
         assertNumber("0", r.depositRequired());
     }
@@ -53,9 +53,9 @@ class QuotePricingEngineTest {
     @DisplayName("Giảm giá > tổng → ERR_PRICE_DISCOUNT_INVALID")
     void discountGreaterThanAmount() {
         AppException ex = assertThrows(AppException.class,
-                () -> QuotePricingEngine.price(v1().discountAmount(new BigDecimal("2478001")).build(), BOOK));
+                () -> QuotePricingEngine.price(v1().discountAmount(new BigDecimal("2188001")).build(), BOOK));
         assertEquals(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, ex.getErrorCode());
-        assertTrue(ex.getMessage().contains("lớn hơn tổng báo giá 2.478.000"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("lớn hơn tổng báo giá 2.188.000"), ex.getMessage());
     }
 
     @Test
@@ -100,25 +100,25 @@ class QuotePricingEngineTest {
     }
 
     @Test
-    @DisplayName("Thứ tự dòng theo nhóm: xe, ngoài vùng, nhân công, lầu / hẻm, vật tư / dịch vụ / ngoài bảng giá")
+    @DisplayName("Thứ tự dòng theo nhóm: xe, ngoài vùng, nhân công, vật tư / dịch vụ / ngoài bảng giá")
     void lineOrder() {
         List<QuoteItemCategory> categories = QuotePricingEngine.price(SampleOrder.v2Input(), BOOK).lines().stream()
                 .map(PricingResult.Line::category).toList();
         assertEquals(List.of(QuoteItemCategory.VEHICLE, QuoteItemCategory.OUT_OF_AREA, QuoteItemCategory.LABOR,
-                QuoteItemCategory.LABOR, QuoteItemCategory.SURCHARGE, QuoteItemCategory.MATERIAL,
+                QuoteItemCategory.LABOR, QuoteItemCategory.MATERIAL,
                 QuoteItemCategory.MATERIAL, QuoteItemCategory.SERVICE, QuoteItemCategory.SURCHARGE), categories);
     }
 
     @Test
-    @DisplayName("Căn cứ báo giá ghi km đã làm tròn lên")
+    @DisplayName("Căn cứ báo giá ghi km đã làm tròn: 14,6 → 15; 23,4 → 23")
     void basisRoundedKm() {
         PricingResult.Basis b = QuotePricingEngine.price(PricingInput.builder()
-                .distanceKm(new BigDecimal("14.3")).depotToPickupKm(new BigDecimal("6")).depotToDropoffKm(new BigDecimal("23.4"))
+                .distanceKm(new BigDecimal("14.6")).depotToPickupKm(new BigDecimal("6")).depotToDropoffKm(new BigDecimal("23.4"))
                 .vehicles(List.of(new VehicleItem(SampleOrder.TWO_TON_ID, 1))).build(), BOOK).basis();
 
         assertNumber("15", b.distanceKm());
         assertNumber("6", b.depotToPickupKm());
-        assertNumber("24", b.depotToDropoffKm());
+        assertNumber("23", b.depotToDropoffKm());
     }
 
     @Test

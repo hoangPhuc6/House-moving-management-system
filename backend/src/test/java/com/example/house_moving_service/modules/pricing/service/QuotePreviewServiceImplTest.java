@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 class QuotePreviewServiceImplTest {
 
     @Test
-    @DisplayName("Nạp bảng giá rồi tính bằng engine: đơn mẫu v1 → 2.478.000, cọc 495.600")
+    @DisplayName("Nạp bảng giá rồi tính bằng engine: đơn mẫu v1 → 2.188.000, cọc 437.600")
     void preview() {
         PriceBookLoader loader = mock(PriceBookLoader.class);
         when(loader.load()).thenReturn(SampleOrder.priceBook());
@@ -24,8 +24,8 @@ class QuotePreviewServiceImplTest {
         PricingResult r = new QuotePreviewServiceImpl(loader).preview(SampleOrder.v1Input());
 
         verify(loader).load();
-        assertEquals(8, r.lines().size());
-        assertEquals(0, new BigDecimal("2478000").compareTo(r.finalAmount()));
-        assertEquals(0, new BigDecimal("495600").compareTo(r.depositRequired()));
+        assertEquals(7, r.lines().size());
+        assertEquals(0, new BigDecimal("2188000").compareTo(r.finalAmount()));
+        assertEquals(0, new BigDecimal("437600").compareTo(r.depositRequired()));
     }
 }

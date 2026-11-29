@@ -48,7 +48,7 @@ class QuotePreviewIntegrationTest {
     }
 
     @Test
-    @DisplayName("Đơn mẫu v1 qua API: 8 dòng, tổng 2.478.000, cọc 495.600, căn cứ 14 / 6 / 24 km; không lưu báo giá nào")
+    @DisplayName("Đơn mẫu v1 qua API: 7 dòng, tổng 2.188.000, cọc 437.600, căn cứ 14 / 6 / 24 km; không lưu báo giá nào")
     void sampleOrder() throws Exception {
         Integer quotationsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM quotations", Integer.class);
 
@@ -56,13 +56,13 @@ class QuotePreviewIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(sampleOrder(3)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1000))
-                .andExpect(jsonPath("$.data.lines.length()").value(8))
+                .andExpect(jsonPath("$.data.lines.length()").value(7))
                 .andExpect(jsonPath("$.data.lines[0].category").value("VEHICLE"))
                 .andExpect(jsonPath("$.data.lines[0].note").value("14 km: 10 × 30.000 + 4 × 20.000"))
                 .andExpect(jsonPath("$.data.lines[1].lineAmount").value(28000))
-                .andExpect(jsonPath("$.data.amount").value(2478000))
-                .andExpect(jsonPath("$.data.finalAmount").value(2478000))
-                .andExpect(jsonPath("$.data.depositRequired").value(495600))
+                .andExpect(jsonPath("$.data.amount").value(2188000))
+                .andExpect(jsonPath("$.data.finalAmount").value(2188000))
+                .andExpect(jsonPath("$.data.depositRequired").value(437600))
                 .andExpect(jsonPath("$.data.basis.distanceKm").value(14))
                 .andExpect(jsonPath("$.data.basis.depotToDropoffKm").value(24))
                 .andExpect(jsonPath("$.data.basis.serviceRadiusKm").value(20));

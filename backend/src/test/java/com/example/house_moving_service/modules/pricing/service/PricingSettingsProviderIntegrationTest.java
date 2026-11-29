@@ -46,7 +46,7 @@ class PricingSettingsProviderIntegrationTest {
         assertEquals(0, new BigDecimal("106.6527").compareTo(s.depotLng()));
         assertEquals(0, new BigDecimal("20").compareTo(s.serviceRadiusKm()));
         assertEquals(0, new BigDecimal("20").compareTo(s.depositPercent()));
-        assertEquals(0, new BigDecimal("4").compareTo(s.laborIncludedHours()));
+        assertEquals(0, new BigDecimal("2").compareTo(s.laborIncludedHours()));
         assertEquals(30, s.overtimeBlockMinutes());
         assertEquals(30, s.waitFreeMinutes());
         assertEquals(12, s.rescheduleLockHours());

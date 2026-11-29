@@ -23,11 +23,11 @@ class SampleOrderSpecTest {
     }
 
     @Test
-    @DisplayName("v1: đúng 8 dòng, mỗi dòng = số lượng × đơn giá, tổng 2.478.000, cọc 20% = 495.600")
+    @DisplayName("v1: đúng 7 dòng, mỗi dòng = số lượng × đơn giá, tổng 2.188.000, cọc 20% = 437.600")
     void v1() {
         List<ExpectedLine> lines = SampleOrder.v1Lines();
 
-        assertEquals(8, lines.size());
+        assertEquals(7, lines.size());
         lines.forEach(l -> assertEquals(0, l.quantity().multiply(l.unitPrice()).compareTo(l.lineAmount()), l.itemName()));
         lines.forEach(l -> assertFalse(l.isOffCatalog(), l.itemName()));
         assertEquals(0, SampleOrder.V1_AMOUNT.compareTo(sum(lines)));
@@ -35,19 +35,19 @@ class SampleOrderSpecTest {
     }
 
     @Test
-    @DisplayName("v2: 8 dòng của v1 + dòng tủ lạnh ngoài bảng giá 120.000, tổng 2.598.000, giữ cọc 495.600")
+    @DisplayName("v2: 7 dòng của v1 + dòng tủ lạnh ngoài bảng giá 120.000, tổng 2.308.000, giữ cọc 437.600")
     void v2() {
         List<ExpectedLine> lines = SampleOrder.v2Lines();
 
-        assertEquals(9, lines.size());
-        assertEquals(SampleOrder.v1Lines(), lines.subList(0, 8));
-        ExpectedLine fridge = lines.get(8);
+        assertEquals(8, lines.size());
+        assertEquals(SampleOrder.v1Lines(), lines.subList(0, 7));
+        ExpectedLine fridge = lines.get(7);
         assertTrue(fridge.isOffCatalog());
         assertNotNull(fridge.note(), "khoản ngoài bảng giá bắt buộc có note");
         assertEquals(0, new BigDecimal("120000").compareTo(fridge.lineAmount()));
 
         assertEquals(0, SampleOrder.V2_AMOUNT.compareTo(sum(lines)));
-        // Giữ cọc cũ, không tính lại 20% của 2.598.000 (= 519.600)
+        // Giữ cọc cũ, không tính lại 20% của 2.308.000 (= 461.600)
         assertEquals(0, SampleOrder.V1_DEPOSIT.compareTo(SampleOrder.V2_DEPOSIT));
     }
 
@@ -68,16 +68,14 @@ class SampleOrderSpecTest {
         assertEquals(0, overKm.compareTo(lines.get(1).quantity()));
         assertEquals(0, SampleOrder.TWO_TON_OUT_OF_AREA_PER_KM.compareTo(lines.get(1).unitPrice()));
 
-        // Nhân công 3 người; ngoài giờ (5 − 4) giờ × 3 người
+        // Nhân công 3 người; ngoài giờ (5 − 2) giờ × 3 người
         assertEquals(0, new BigDecimal(SampleOrder.WORKERS).compareTo(lines.get(2).quantity()));
         BigDecimal overtime = SampleOrder.ESTIMATED_HOURS.subtract(SampleOrder.LABOR_INCLUDED_HOURS)
                 .multiply(new BigDecimal(SampleOrder.WORKERS));
         assertEquals(0, overtime.compareTo(lines.get(3).quantity()));
 
-        // Lầu: chỉ điểm đi 2 lầu; không có hẻm nên không có dòng hẻm
-        assertEquals(0, new BigDecimal(SampleOrder.FLOORS_FROM).compareTo(lines.get(4).quantity()));
-        assertEquals(0, SampleOrder.FLOORS_TO);
-        assertEquals(0, SampleOrder.ALLEY_FROM_M + SampleOrder.ALLEY_TO_M);
-        assertTrue(lines.stream().noneMatch(l -> "SURCHARGE_DEEP_ALLEY".equals(l.serviceCode())));
+        // Điểm đi 2 lầu nhưng không có dòng phụ phí lầu, hẻm (nhân công tính theo giờ)
+        assertEquals(2, SampleOrder.FLOORS_FROM);
+        assertTrue(lines.stream().noneMatch(l -> "SURCHARGE".equals(l.category())));
     }
 }

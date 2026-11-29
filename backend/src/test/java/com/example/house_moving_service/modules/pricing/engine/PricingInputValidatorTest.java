@@ -197,10 +197,22 @@ class PricingInputValidatorTest {
     @Test
     @DisplayName("Thiếu dịch vụ hệ thống đơn cần dùng → ERR_PRICE_SYSTEM_SERVICE_MISSING")
     void systemServiceMissing() {
-        PriceBook noStairs = PriceBook.of(BOOK.settings(),
-                BOOK.servicesById().values().stream().filter(s -> !"SURCHARGE_STAIRS".equals(s.code())).toList(),
+        PriceBook noLabor = PriceBook.of(BOOK.settings(),
+                BOOK.servicesById().values().stream().filter(s -> !"LABOR".equals(s.code())).toList(),
                 BOOK.vehicleTypesById().values());
-        assertMessage(reject(SampleOrder.v1Input(), noStairs, ErrorCode.ERR_PRICE_SYSTEM_SERVICE_MISSING), "SURCHARGE_STAIRS");
+        assertMessage(reject(SampleOrder.v1Input(), noLabor, ErrorCode.ERR_PRICE_SYSTEM_SERVICE_MISSING), "LABOR");
+    }
+
+    @Test
+    @DisplayName("Có lầu, hẻm mà phụ phí lầu, hẻm đã tắt hoặc không có trong bảng giá → vẫn tính được, không báo lỗi")
+    void floorsAndAlleyNeedNoSurchargeService() {
+        PriceBook noSurcharge = PriceBook.of(BOOK.settings(),
+                BOOK.servicesById().values().stream()
+                        .filter(s -> s.code() == null || !s.code().startsWith("SURCHARGE_")).toList(),
+                BOOK.vehicleTypesById().values());
+        var input = v1().floorsTo(3).alleyFromM(80).build();
+        assertDoesNotThrow(() -> QuotePricingEngine.price(input, BOOK));
+        assertDoesNotThrow(() -> QuotePricingEngine.price(input, noSurcharge));
     }
 
     @Test
@@ -283,8 +295,8 @@ class PricingInputValidatorTest {
     @Test
     @DisplayName("Số cọc giữ nguyên lớn hơn tổng sau giảm → ERR_PRICE_DEPOSIT_INVALID; bằng tổng → hợp lệ")
     void lockedDepositGreaterThanFinal() {
-        assertMessage(reject(v1().lockedDeposit(new BigDecimal("2478001")).build(), ErrorCode.ERR_PRICE_DEPOSIT_INVALID),
-                "lớn hơn tổng báo giá sau giảm 2.478.000");
-        assertDoesNotThrow(() -> QuotePricingEngine.price(v1().lockedDeposit(new BigDecimal("2478000")).build(), BOOK));
+        assertMessage(reject(v1().lockedDeposit(new BigDecimal("2188001")).build(), ErrorCode.ERR_PRICE_DEPOSIT_INVALID),
+                "lớn hơn tổng báo giá sau giảm 2.188.000");
+        assertDoesNotThrow(() -> QuotePricingEngine.price(v1().lockedDeposit(new BigDecimal("2188000")).build(), BOOK));
     }
 }

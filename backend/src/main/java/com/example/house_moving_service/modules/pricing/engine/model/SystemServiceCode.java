@@ -10,8 +10,8 @@ public enum SystemServiceCode {
     LABOR_OVERTIME,
     /** Phí chờ khách, giá 1 giờ. */
     WAIT_FEE,
-    /** Phụ phí lầu khiêng bộ, giá 1 lầu. */
+    /** Phụ phí lầu khiêng bộ, giá 1 lầu. Đã tắt, engine không tính nữa (nhân công tính theo giờ); giữ mã cho dữ liệu cũ. */
     SURCHARGE_STAIRS,
-    /** Phụ phí hẻm khiêng bộ, giá 1 đoạn 50 m. */
+    /** Phụ phí hẻm khiêng bộ, giá 1 đoạn 50 m. Đã tắt, engine không tính nữa (nhân công tính theo giờ); giữ mã cho dữ liệu cũ. */
     SURCHARGE_DEEP_ALLEY
 }

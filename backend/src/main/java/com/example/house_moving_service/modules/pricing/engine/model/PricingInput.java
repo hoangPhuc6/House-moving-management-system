@@ -11,7 +11,7 @@ import java.util.List;
  * Giá lấy từ {@link PriceBook} truyền riêng.
  *
  * <p>Engine không gọi bản đồ, không đọc DB: số km do bên gọi đưa vào (người khảo sát chốt, hoặc
- * tính từ bản đồ). Engine làm tròn lên mọi số km nó nhận.
+ * tính từ bản đồ). Engine làm tròn mọi số km nó nhận về số nguyên theo {@code KmRounding} (từ ,5 trở lên thì lên).
  *
  * <p>Danh sách để null thì coi như rỗng; discountAmount, số người, số lầu, số mét hẻm để null thì coi như 0
  * (để JSON gửi lên không bắt buộc ghi đủ các trường bằng 0).
@@ -23,9 +23,9 @@ import java.util.List;
  * @param vehicles          loại xe và số xe mỗi loại
  * @param workers           tổng số người đi, gồm tài xế
  * @param estimatedHours    số giờ dự kiến; vượt giờ đã gồm trong giá nhân công thì tính ngoài giờ
- * @param floorsFrom        số lầu phải khiêng bộ ở điểm đi (có thang máy thì 0)
+ * @param floorsFrom        số lầu phải khiêng bộ ở điểm đi (có thang máy thì 0); chỉ ghi căn cứ, không tính tiền
  * @param floorsTo          số lầu phải khiêng bộ ở điểm đến
- * @param alleyFromM        số mét hẻm phải khiêng bộ ở điểm đi
+ * @param alleyFromM        số mét hẻm phải khiêng bộ ở điểm đi; chỉ ghi căn cứ, không tính tiền
  * @param alleyToM          số mét hẻm phải khiêng bộ ở điểm đến
  * @param materials         vật tư khách mua (dịch vụ trong bảng giá)
  * @param extras            dịch vụ thêm trong bảng giá (tháo lắp...), có ghi chú

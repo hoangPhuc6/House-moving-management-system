@@ -97,7 +97,7 @@ public final class OutOfAreaFeeCalculator {
         String describe() {
             String text = label.toLowerCase() + " cách bãi " + NoteFormat.number(km) + " km";
             if (rawKm.compareTo(km) != 0) {
-                text += " (" + NoteFormat.number(rawKm) + " km làm tròn lên)";
+                text += " (" + NoteFormat.number(rawKm) + " km làm tròn)";
             }
             return text + ", vượt " + NoteFormat.number(overKm) + " km";
         }

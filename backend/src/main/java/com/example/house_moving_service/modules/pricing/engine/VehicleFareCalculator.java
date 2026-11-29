@@ -84,13 +84,13 @@ public final class VehicleFareCalculator {
 
     /**
      * "14 km: 10 × 30.000 + 4 × 20.000";
-     * km lẻ: "15 km (14,3 km làm tròn lên): 10 × 30.000 + 5 × 20.000";
+     * km lẻ: "15 km (14,6 km làm tròn): 10 × 30.000 + 5 × 20.000";
      * dưới giá tối thiểu: "2 km: 2 × 30.000 = 60.000, áp giá tối thiểu 150.000".
      */
     private static String note(BigDecimal rawKm, BigDecimal km, Fare fare) {
         StringBuilder note = new StringBuilder(NoteFormat.number(km)).append(" km");
         if (rawKm.compareTo(km) != 0) {
-            note.append(" (").append(NoteFormat.number(rawKm)).append(" km làm tròn lên)");
+            note.append(" (").append(NoteFormat.number(rawKm)).append(" km làm tròn)");
         }
         if (fare.breakdown().isEmpty()) {
             note.append(": áp giá tối thiểu ").append(NoteFormat.money(fare.amount()));

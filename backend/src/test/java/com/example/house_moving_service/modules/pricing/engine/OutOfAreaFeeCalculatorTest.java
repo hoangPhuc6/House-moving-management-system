@@ -89,14 +89,16 @@ class OutOfAreaFeeCalculatorTest {
     }
 
     @Test
-    @DisplayName("Km từ bãi lẻ được làm tròn lên trước khi trừ bán kính: 23,4 → 24 km, vượt 4 km")
+    @DisplayName("Km từ bãi lẻ được làm tròn trước khi trừ bán kính: 23,6 → 24 km vượt 4 km; 23,4 → 23 km vượt 3 km")
     void roundsDepotKm() {
-        Line line = lines("6", "23.4", 1).get(0);
+        Line line = lines("6", "23.6", 1).get(0);
 
         assertMoney("4", line.quantity());
-        assertEquals("Điểm đến cách bãi 24 km (23,4 km làm tròn lên), vượt 4 km", line.note());
-        // 20,1 km làm tròn lên 21 → vượt 1 km
-        assertMoney("1", lines("20.1", "6", 1).get(0).quantity());
+        assertEquals("Điểm đến cách bãi 24 km (23,6 km làm tròn), vượt 4 km", line.note());
+        assertMoney("3", lines("6", "23.4", 1).get(0).quantity());
+        // Biên bán kính 20 km: 20,4 → 20 không vượt; 20,5 → 21 vượt 1 km
+        assertTrue(lines("20.4", "6", 1).isEmpty());
+        assertMoney("1", lines("20.5", "6", 1).get(0).quantity());
     }
 
     @Test

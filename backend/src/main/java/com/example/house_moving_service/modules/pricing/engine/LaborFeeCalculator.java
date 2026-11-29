@@ -59,11 +59,19 @@ public final class LaborFeeCalculator {
         if (estimatedHours == null) {
             return BigDecimal.ZERO;
         }
-        BigDecimal overMinutes = estimatedHours.subtract(settings.laborIncludedHours()).multiply(SIXTY);
+        return roundUpToBlock(estimatedHours.subtract(settings.laborIncludedHours()), settings.overtimeBlockMinutes());
+    }
+
+    /**
+     * Làm tròn lên một khoảng giờ theo block phút. Ví dụ block 30 phút: 1,2h → 1,5; 0,5h → 0,5; ≤ 0 → 0.
+     * Dùng cho giờ ngoài khi báo giá và phần giờ lố khi lập bản sửa, bản quyết toán.
+     */
+    public static BigDecimal roundUpToBlock(BigDecimal hours, int blockMinutes) {
+        BigDecimal overMinutes = hours.multiply(SIXTY);
         if (overMinutes.signum() <= 0) {
             return BigDecimal.ZERO;
         }
-        BigDecimal block = BigDecimal.valueOf(settings.overtimeBlockMinutes());
+        BigDecimal block = BigDecimal.valueOf(blockMinutes);
         BigDecimal blocks = overMinutes.divide(block, 0, RoundingMode.CEILING);
         // Block không chia hết 60 phút (vd 20 phút) thì giờ lẻ vô hạn: giữ 2 chữ số như cột quantity
         return blocks.multiply(block).divide(SIXTY, 2, RoundingMode.HALF_UP).stripTrailingZeros();

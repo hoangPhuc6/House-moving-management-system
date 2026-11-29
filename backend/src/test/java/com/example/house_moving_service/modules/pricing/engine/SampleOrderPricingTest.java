@@ -43,7 +43,7 @@ class SampleOrderPricingTest {
     }
 
     @Test
-    @DisplayName("v1: đúng 8 dòng như đặc tả, tổng 2.478.000, cọc 495.600")
+    @DisplayName("v1: đúng 7 dòng như đặc tả, tổng 2.188.000, cọc 437.600")
     void v1() {
         PricingResult result = QuotePricingEngine.price(SampleOrder.v1Input(), BOOK);
 
@@ -55,7 +55,7 @@ class SampleOrderPricingTest {
     }
 
     @Test
-    @DisplayName("v2: thêm dòng ngoài bảng giá \"Thêm tủ lạnh 2 cánh\" 120.000 và giữ cọc cũ → tổng 2.598.000, cọc 495.600")
+    @DisplayName("v2: thêm dòng ngoài bảng giá \"Thêm tủ lạnh 2 cánh\" 120.000 và giữ cọc cũ → tổng 2.308.000, cọc 437.600")
     void v2() {
         PricingResult result = QuotePricingEngine.price(SampleOrder.v2Input(), BOOK);
 

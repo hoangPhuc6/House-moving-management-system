@@ -19,7 +19,10 @@ import java.util.List;
 
 /**
  * Đơn mẫu BK-2026-0001 trong đặc tả "Mô tả cơ sở dữ liệu v3" (mục "Đơn hàng mẫu dùng xuyên suốt tài liệu"
- * và bảng quotation_items). Mọi số ở đây chép đúng từ đặc tả, không tự tính lại.
+ * và bảng quotation_items). Số liệu chép từ đặc tả, trừ phần nhân công: đặc tả tính 350.000/người đã gồm 4 giờ,
+ * bảng giá hiện tại tính theo giờ (160.000/người đã gồm 2 giờ đầu, giờ thêm 80.000/người·giờ) nên 2 dòng
+ * nhân công, ngoài giờ và tổng tiền khác đặc tả. Đặc tả có dòng phụ phí lầu 200.000 (điểm đi 2 lầu); phụ phí lầu, hẻm
+ * đã bỏ nên báo giá không còn dòng này, số lầu chỉ ghi trong căn cứ báo giá.
  *
  * <p>Dùng chung cho các test của engine tính giá: đầu vào của đơn, đơn giá trong bảng giá mẫu,
  * và kết quả mong đợi của báo giá v1, v2.
@@ -62,14 +65,14 @@ public final class SampleOrder {
 
     public static final BigDecimal SERVICE_RADIUS_KM = new BigDecimal("20");
     public static final BigDecimal DEPOSIT_PERCENT = new BigDecimal("20");
-    public static final BigDecimal LABOR_INCLUDED_HOURS = new BigDecimal("4");
+    public static final BigDecimal LABOR_INCLUDED_HOURS = new BigDecimal("2");
     public static final BigDecimal TWO_TON_MIN_FARE = new BigDecimal("150000");
     public static final BigDecimal TWO_TON_OUT_OF_AREA_PER_KM = new BigDecimal("7000");
     /** Bậc giá xe 2 tấn: 0–10 km 30.000, 10–30 km 20.000, từ 30 km 15.000. */
     public static final BigDecimal TWO_TON_TIER_1 = new BigDecimal("30000");
     public static final BigDecimal TWO_TON_TIER_2 = new BigDecimal("20000");
     public static final BigDecimal TWO_TON_TIER_3 = new BigDecimal("15000");
-    public static final BigDecimal LABOR_PRICE = new BigDecimal("350000");
+    public static final BigDecimal LABOR_PRICE = new BigDecimal("160000");
     public static final BigDecimal LABOR_OVERTIME_PRICE = new BigDecimal("80000");
     public static final BigDecimal STAIRS_PRICE = new BigDecimal("100000");
     public static final BigDecimal CARTON_MEDIUM_PRICE = new BigDecimal("25000");
@@ -99,46 +102,43 @@ public final class SampleOrder {
     }
 
     /**
-     * Tên dòng phụ phí lầu: đặc tả ghi "Phụ phí lầu thang bộ", nhưng engine lấy tên theo dịch vụ trong
-     * bảng giá (Admin đổi tên thì báo giá đổi theo), và V2__seed.sql đặt tên "Phụ phí lầu (không thang máy)".
-     * Tương tự thùng carton: đặc tả ghi "Thùng carton 60x40x40", bảng giá có thêm "(vừa)".
+     * Tên dịch vụ phụ phí lầu trong V2__seed.sql (dịch vụ đã tắt, engine không tính).
+     * Tên dòng lấy theo dịch vụ trong bảng giá: đặc tả ghi "Thùng carton 60x40x40", bảng giá có thêm "(vừa)".
      */
     public static final String STAIRS_NAME = "Phụ phí lầu (không thang máy)";
 
-    /** 8 dòng của báo giá v1, đúng thứ tự trong đặc tả. */
+    /** 7 dòng của báo giá v1, đúng thứ tự trong đặc tả (nhân công tính theo giờ, không có dòng phụ phí lầu). */
     public static List<ExpectedLine> v1Lines() {
         return List.of(
                 line("VEHICLE", null, "Xe tải 2 tấn", "1", "380000", "380000", false,
                         "14 km: 10 × 30.000 + 4 × 20.000"),
                 line("OUT_OF_AREA", null, "Phí ngoài vùng, xe tải 2 tấn", "4", "7000", "28000", false,
                         "Điểm đến cách bãi 24 km, vượt 4 km"),
-                line("LABOR", "LABOR", "Nhân viên bốc xếp", "3", "350000", "1050000", false,
-                        "Đã gồm 4 giờ"),
-                line("LABOR", "LABOR_OVERTIME", "Ngoài giờ bốc xếp", "3", "80000", "240000", false,
-                        "3 người × 1 giờ (dự kiến 5h)"),
-                line("SURCHARGE", "SURCHARGE_STAIRS", STAIRS_NAME, "2", "100000", "200000", false,
-                        "Điểm đi 2 lầu"),
+                line("LABOR", "LABOR", "Nhân viên bốc xếp", "3", "160000", "480000", false,
+                        "Đã gồm 2 giờ"),
+                line("LABOR", "LABOR_OVERTIME", "Ngoài giờ bốc xếp", "9", "80000", "720000", false,
+                        "3 người × 3 giờ (dự kiến 5h)"),
                 line("MATERIAL", null, CARTON_MEDIUM, "10", "25000", "250000", false, null),
                 line("MATERIAL", null, TAPE, "2", "15000", "30000", false, null),
                 line("SERVICE", null, ASSEMBLY_WARDROBE_BED, "2", "150000", "300000", false,
                         "Tủ 3 cánh + giường 1m8"));
     }
 
-    public static final BigDecimal V1_AMOUNT = new BigDecimal("2478000");
-    public static final BigDecimal V1_DEPOSIT = new BigDecimal("495600");
+    public static final BigDecimal V1_AMOUNT = new BigDecimal("2188000");
+    public static final BigDecimal V1_DEPOSIT = new BigDecimal("437600");
 
     /** Dòng phát sinh ở hiện trường: tủ lạnh không có trong khảo sát, nhập tay ngoài bảng giá. */
     public static final ExpectedLine FRIDGE = line("SURCHARGE", null, "Thêm tủ lạnh 2 cánh", "1", "120000", "120000", true,
             "Không có trong khảo sát, khiêng 2 lầu");
 
-    /** Báo giá v2 = toàn bộ 8 dòng của v1 + dòng tủ lạnh. */
+    /** Báo giá v2 = toàn bộ 7 dòng của v1 + dòng tủ lạnh. */
     public static List<ExpectedLine> v2Lines() {
         List<ExpectedLine> lines = new ArrayList<>(v1Lines());
         lines.add(FRIDGE);
         return List.copyOf(lines);
     }
 
-    public static final BigDecimal V2_AMOUNT = new BigDecimal("2598000");
+    public static final BigDecimal V2_AMOUNT = new BigDecimal("2308000");
     /** v2 gửi sau khi khách đã cọc nên giữ nguyên số cọc của v1. */
     public static final BigDecimal V2_DEPOSIT = V1_DEPOSIT;
 
@@ -155,7 +155,7 @@ public final class SampleOrder {
     public static final int TAPE_ID = 9;
     public static final int ASSEMBLY_ID = 11;
 
-    /** Bảng giá mẫu đúng số trong đặc tả (và V2__seed.sql). */
+    /** Bảng giá mẫu khớp V2__seed.sql: phụ phí lầu, hẻm có trong bảng giá nhưng đã tắt. */
     public static PriceBook priceBook() {
         PricingSettingsSnapshot settings = PricingSettingsSnapshot.builder()
                 .depotAddress("120 Cộng Hòa, Phường Tân Bình, TP. Hồ Chí Minh")
@@ -200,7 +200,7 @@ public final class SampleOrder {
                         .unit("lầu")
                         .price(STAIRS_PRICE)
                         .typeCode(ServiceTypeCode.SURCHARGE)
-                        .active(true)
+                        .active(false)
                         .build(),
                 ServicePrice.builder()
                         .id(DEEP_ALLEY_ID)
@@ -209,7 +209,7 @@ public final class SampleOrder {
                         .unit("đoạn 50m")
                         .price(new BigDecimal("80000"))
                         .typeCode(ServiceTypeCode.SURCHARGE)
-                        .active(true)
+                        .active(false)
                         .build(),
                 ServicePrice.builder()
                         .id(CARTON_MEDIUM_ID)

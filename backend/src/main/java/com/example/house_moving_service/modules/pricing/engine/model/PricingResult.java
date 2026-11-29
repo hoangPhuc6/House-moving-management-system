@@ -58,7 +58,7 @@ public record PricingResult(
 
     /**
      * Căn cứ báo giá: số liệu dùng để tính, lưu vào nhóm cột tương ứng của quotations để đối chiếu
-     * khi có phát sinh. Các số km là số đã làm tròn lên.
+     * khi có phát sinh. Các số km là số đã làm tròn (xem {@code KmRounding}).
      *
      * @param serviceRadiusKm bán kính phục vụ lúc tính (chụp lại, bảng giá đổi sau không ảnh hưởng)
      */

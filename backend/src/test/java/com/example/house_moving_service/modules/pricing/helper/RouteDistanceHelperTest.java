@@ -90,14 +90,14 @@ class RouteDistanceHelperTest {
     }
 
     @Test
-    @DisplayName("Ngoài vùng tính như engine (làm tròn lên): đúng 20 km → trong vùng; 20,01 km → làm tròn 21 → ngoài vùng")
+    @DisplayName("Ngoài vùng tính như engine (làm tròn theo toán học): 20,4 km → 20 → trong vùng; 20,5 km → 21 → ngoài vùng")
     void radiusBoundary() {
-        goongReturns("6", "20", "14");
+        goongReturns("6", "20.4", "14");
         assertThat(helper.resolveRouteDistances(PICKUP, DROPOFF).outOfServiceArea()).isFalse();
 
-        goongReturns("20.01", "6", "14");
+        goongReturns("20.5", "6", "14");
         RouteDistances d = helper.resolveRouteDistances(PICKUP, DROPOFF);
-        assertThat(d.depotToPickupKm()).isEqualByComparingTo("20.01");
+        assertThat(d.depotToPickupKm()).isEqualByComparingTo("20.5");
         assertThat(d.outOfServiceArea()).isTrue();
     }
 

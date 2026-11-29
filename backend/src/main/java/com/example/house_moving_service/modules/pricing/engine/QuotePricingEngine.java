@@ -62,6 +62,14 @@ public final class QuotePricingEngine {
     }
 
     /**
+     * Phí chờ khách ở hiện trường (không thuộc báo giá), xem {@link WaitFeeCalculator}.
+     * Đặt ở đây để bên gọi chỉ cần biết một class của engine.
+     */
+    public static BigDecimal waitFee(int waitingMinutes, PriceBook book) {
+        return WaitFeeCalculator.waitFee(waitingMinutes, book);
+    }
+
+    /**
      * Cọc: số cọc giữ nguyên nếu bên gọi truyền (báo giá gửi sau khi khách đã cọc),
      * ngược lại tổng sau giảm × % cọc / 100, làm tròn theo đồng.
      */

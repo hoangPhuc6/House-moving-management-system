@@ -56,7 +56,7 @@ class ServiceItemCalculatorTest {
 
     private static void assertRejected(OffCatalogItem item, String reason) {
         AppException ex = assertThrows(AppException.class, () -> offCatalog(item));
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, ex.getErrorCode());
+        assertEquals(ErrorCode.ERR_PRICE_OFF_CATALOG_INVALID, ex.getErrorCode());
         assertTrue(ex.getMessage().contains(reason), () -> "câu lỗi \"" + ex.getMessage() + "\" không có \"" + reason + "\"");
     }
 
@@ -157,11 +157,11 @@ class ServiceItemCalculatorTest {
     }
 
     @Test
-    @DisplayName("Dịch vụ không có trong bảng giá → lỗi dữ liệu tính giá")
+    @DisplayName("Dịch vụ không có trong bảng giá → ERR_PRICE_SERVICE_UNKNOWN")
     void unknownService() {
         PricingInput input = PricingInput.builder()
                 .materials(List.of(new ServiceItem(999, BigDecimal.ONE))).build();
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT,
+        assertEquals(ErrorCode.ERR_PRICE_SERVICE_UNKNOWN,
                 assertThrows(AppException.class, () -> ServiceItemCalculator.lines(input, BOOK)).getErrorCode());
     }
 

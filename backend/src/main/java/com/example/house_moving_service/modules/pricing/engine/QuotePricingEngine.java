@@ -17,8 +17,9 @@ import java.util.List;
 /**
  * Engine tính giá báo giá: điểm vào duy nhất bên gọi cần biết. Hàm thuần: không đọc DB, không gọi bản đồ.
  *
- * <p>Gọi lần lượt từng phần tính để gom các dòng (đúng thứ tự trên báo giá của đặc tả), rồi tính tổng,
- * giảm giá, tổng sau giảm, cọc và căn cứ báo giá.
+ * <p>Kiểm tra đầu vào trước ({@link PricingInputValidator}), sai thì dừng, không tính gì. Sau đó gọi lần lượt
+ * từng phần tính để gom các dòng (đúng thứ tự trên báo giá của đặc tả), rồi tính tổng, giảm giá,
+ * tổng sau giảm, cọc và căn cứ báo giá.
  */
 public final class QuotePricingEngine {
 
@@ -28,6 +29,8 @@ public final class QuotePricingEngine {
     }
 
     public static PricingResult price(PricingInput input, PriceBook book) {
+        PricingInputValidator.validate(input, book);
+
         List<Line> lines = new ArrayList<>();
         lines.addAll(VehicleFareCalculator.lines(input, book));
         lines.addAll(OutOfAreaFeeCalculator.lines(input, book));
@@ -38,14 +41,15 @@ public final class QuotePricingEngine {
 
         BigDecimal amount = lines.stream().map(Line::lineAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal discount = money(input.discountAmount());
-        if (discount.signum() < 0) {
-            throw new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT, "số tiền giảm không được âm");
-        }
         if (discount.compareTo(amount) > 0) {
-            throw new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT, "số tiền giảm " + NoteFormat.money(discount)
+            throw new AppException(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, "giảm " + NoteFormat.money(discount)
                     + " lớn hơn tổng báo giá " + NoteFormat.money(amount));
         }
         BigDecimal finalAmount = amount.subtract(discount);
+        if (input.lockedDeposit() != null && input.lockedDeposit().compareTo(finalAmount) > 0) {
+            throw new AppException(ErrorCode.ERR_PRICE_DEPOSIT_INVALID, "cọc " + NoteFormat.money(input.lockedDeposit())
+                    + " lớn hơn tổng báo giá sau giảm " + NoteFormat.money(finalAmount));
+        }
 
         return PricingResult.builder()
                 .lines(lines)

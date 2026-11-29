@@ -15,7 +15,6 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,18 +50,18 @@ class QuotePricingEngineTest {
     }
 
     @Test
-    @DisplayName("Giảm giá > tổng → lỗi")
+    @DisplayName("Giảm giá > tổng → ERR_PRICE_DISCOUNT_INVALID")
     void discountGreaterThanAmount() {
         AppException ex = assertThrows(AppException.class,
                 () -> QuotePricingEngine.price(v1().discountAmount(new BigDecimal("2478001")).build(), BOOK));
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, ex.getErrorCode());
+        assertEquals(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, ex.getErrorCode());
         assertTrue(ex.getMessage().contains("lớn hơn tổng báo giá 2.478.000"), ex.getMessage());
     }
 
     @Test
-    @DisplayName("Giảm giá âm → lỗi")
+    @DisplayName("Giảm giá âm → ERR_PRICE_DISCOUNT_INVALID")
     void negativeDiscount() {
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
+        assertEquals(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, assertThrows(AppException.class,
                 () -> QuotePricingEngine.price(v1().discountAmount(new BigDecimal("-1")).build(), BOOK)).getErrorCode());
     }
 
@@ -106,14 +105,14 @@ class QuotePricingEngineTest {
     }
 
     @Test
-    @DisplayName("Căn cứ báo giá ghi km đã làm tròn lên; km từ bãi để trống thì căn cứ cũng để trống")
+    @DisplayName("Căn cứ báo giá ghi km đã làm tròn lên")
     void basisRoundedKm() {
         PricingResult.Basis b = QuotePricingEngine.price(PricingInput.builder()
-                .distanceKm(new BigDecimal("14.3")).depotToDropoffKm(new BigDecimal("23.4"))
+                .distanceKm(new BigDecimal("14.3")).depotToPickupKm(new BigDecimal("6")).depotToDropoffKm(new BigDecimal("23.4"))
                 .vehicles(List.of(new VehicleItem(SampleOrder.TWO_TON_ID, 1))).build(), BOOK).basis();
 
         assertNumber("15", b.distanceKm());
-        assertNull(b.depotToPickupKm());
+        assertNumber("6", b.depotToPickupKm());
         assertNumber("24", b.depotToDropoffKm());
     }
 

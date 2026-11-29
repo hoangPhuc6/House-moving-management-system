@@ -91,7 +91,7 @@ public final class ServiceItemCalculator {
     }
 
     private static AppException invalid(String reason) {
-        return new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT, reason);
+        return new AppException(ErrorCode.ERR_PRICE_OFF_CATALOG_INVALID, reason);
     }
 
     private static String blankToNull(String value) {

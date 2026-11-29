@@ -132,13 +132,13 @@ class OutOfAreaFeeCalculatorTest {
     }
 
     @Test
-    @DisplayName("Loại xe không có trong bảng giá → lỗi dữ liệu tính giá")
+    @DisplayName("Loại xe không có trong bảng giá → ERR_PRICE_VEHICLE_TYPE_UNKNOWN")
     void missingType() {
         PricingInput input = PricingInput.builder()
                 .depotToPickupKm(new BigDecimal("6")).depotToDropoffKm(new BigDecimal("24"))
                 .vehicles(List.of(new VehicleItem(99, 1))).build();
 
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT,
+        assertEquals(ErrorCode.ERR_PRICE_VEHICLE_TYPE_UNKNOWN,
                 assertThrows(AppException.class, () -> OutOfAreaFeeCalculator.lines(input, BOOK)).getErrorCode());
     }
 }

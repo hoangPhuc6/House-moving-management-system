@@ -131,15 +131,15 @@ class VehicleFareCalculatorTest {
     }
 
     @Test
-    @DisplayName("Loại xe không có trong bảng giá, hoặc chưa có bậc giá → lỗi dữ liệu tính giá")
+    @DisplayName("Loại xe không có trong bảng giá → ERR_PRICE_VEHICLE_TYPE_UNKNOWN; chưa có bậc giá → ERR_PRICE_VEHICLE_TYPE_NO_TIERS")
     void missingTypeOrTiers() {
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class, () ->
+        assertEquals(ErrorCode.ERR_PRICE_VEHICLE_TYPE_UNKNOWN, assertThrows(AppException.class, () ->
                 VehicleFareCalculator.lines(PricingInput.builder().distanceKm(BigDecimal.TEN)
                         .vehicles(List.of(new VehicleItem(99, 1))).build(), BOOK)).getErrorCode());
 
         VehiclePrice noTiers = new VehiclePrice(3, "Xe tải 5 tấn", new BigDecimal("250000"), new BigDecimal("12000"),
                 6, true, List.of());
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class, () ->
+        assertEquals(ErrorCode.ERR_PRICE_VEHICLE_TYPE_NO_TIERS, assertThrows(AppException.class, () ->
                 VehicleFareCalculator.fare(noTiers, BigDecimal.TEN)).getErrorCode());
     }
 }

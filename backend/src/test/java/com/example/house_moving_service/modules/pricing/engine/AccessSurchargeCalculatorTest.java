@@ -110,14 +110,14 @@ class AccessSurchargeCalculatorTest {
                 BOOK.servicesById().values().stream().filter(s -> !"SURCHARGE_STAIRS".equals(s.code())).toList(),
                 BOOK.vehicleTypesById().values());
         assertTrue(lines(0, 0, 0, 0, noStairs).isEmpty());
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT,
+        assertEquals(ErrorCode.ERR_PRICE_SYSTEM_SERVICE_MISSING,
                 assertThrows(AppException.class, () -> lines(2, 0, 0, 0, noStairs)).getErrorCode());
 
         PriceBook noAlley = PriceBook.of(BOOK.settings(),
                 BOOK.servicesById().values().stream().filter(s -> !"SURCHARGE_DEEP_ALLEY".equals(s.code())).toList(),
                 BOOK.vehicleTypesById().values());
         assertEquals(1, lines(2, 0, 0, 0, noAlley).size());
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT,
+        assertEquals(ErrorCode.ERR_PRICE_SYSTEM_SERVICE_MISSING,
                 assertThrows(AppException.class, () -> lines(0, 0, 0, 60, noAlley)).getErrorCode());
     }
 }

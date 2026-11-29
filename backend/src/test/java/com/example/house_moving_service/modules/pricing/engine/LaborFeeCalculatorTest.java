@@ -120,19 +120,19 @@ class LaborFeeCalculatorTest {
     }
 
     @Test
-    @DisplayName("Bảng giá thiếu dịch vụ hệ thống LABOR hoặc LABOR_OVERTIME → lỗi, không bỏ qua như engine cũ")
+    @DisplayName("Bảng giá thiếu dịch vụ hệ thống LABOR hoặc LABOR_OVERTIME → ERR_PRICE_SYSTEM_SERVICE_MISSING, không bỏ qua như engine cũ")
     void missingSystemService() {
         PriceBook noLabor = PriceBook.of(BOOK.settings(),
                 BOOK.servicesById().values().stream().filter(s -> !"LABOR".equals(s.code())).toList(),
                 BOOK.vehicleTypesById().values());
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT,
+        assertEquals(ErrorCode.ERR_PRICE_SYSTEM_SERVICE_MISSING,
                 assertThrows(AppException.class, () -> lines(3, "4", noLabor)).getErrorCode());
 
         PriceBook noOvertime = PriceBook.of(BOOK.settings(),
                 BOOK.servicesById().values().stream().filter(s -> !"LABOR_OVERTIME".equals(s.code())).toList(),
                 BOOK.vehicleTypesById().values());
         assertEquals(1, lines(3, "4", noOvertime).size(), "không có ngoài giờ thì không cần giá ngoài giờ");
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT,
+        assertEquals(ErrorCode.ERR_PRICE_SYSTEM_SERVICE_MISSING,
                 assertThrows(AppException.class, () -> lines(3, "5", noOvertime)).getErrorCode());
     }
 }

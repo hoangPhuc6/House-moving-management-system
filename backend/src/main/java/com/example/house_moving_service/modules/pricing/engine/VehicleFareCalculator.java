@@ -61,7 +61,7 @@ public final class VehicleFareCalculator {
      */
     public static Fare fare(VehiclePrice type, BigDecimal km) {
         if (type.tiers().isEmpty()) {
-            throw new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT, "loại xe " + type.name() + " chưa có bậc giá");
+            throw new AppException(ErrorCode.ERR_PRICE_VEHICLE_TYPE_NO_TIERS, type.name());
         }
 
         List<String> parts = new ArrayList<>();

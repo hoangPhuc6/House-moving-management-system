@@ -47,24 +47,41 @@ class VehicleTypeServiceImplTest {
 
     private VehicleType type(boolean active) {
         return VehicleType.builder().id(1).name("Xe tải 2 tấn")
-                .maxLoadKg(new BigDecimal("2000")).maxVolumeM3(new BigDecimal("12")).isActive(active).build();
+                .capacityTons(new BigDecimal("2.00")).minFare(new BigDecimal("150000.00"))
+                .outOfAreaPricePerKm(new BigDecimal("7000.00")).maxWorkers(4).isActive(active).build();
+    }
+
+    private static CreateVehicleTypeRequest.CreateVehicleTypeRequestBuilder createReq(String name, String tons) {
+        return CreateVehicleTypeRequest.builder().name(name)
+                .capacityTons(new BigDecimal(tons)).minFare(new BigDecimal("150000.00"))
+                .outOfAreaPricePerKm(new BigDecimal("7000.00")).maxWorkers(4);
+    }
+
+    private static UpdateVehicleTypeRequest.UpdateVehicleTypeRequestBuilder updateReq(String name, String tons) {
+        return UpdateVehicleTypeRequest.builder().name(name)
+                .capacityTons(new BigDecimal(tons)).minFare(new BigDecimal("180000.00"))
+                .outOfAreaPricePerKm(new BigDecimal("8000.00")).maxWorkers(5);
     }
 
     @Test
-    @DisplayName("create: tạo loại xe thành công, mặc định đang hoạt động")
+    @DisplayName("create: tạo loại xe thành công với tải trọng và các cột giá, mặc định đang hoạt động")
     void create_success() {
         when(vehicleTypeRepository.existsByNameIgnoreCase("Xe tải 2 tấn")).thenReturn(false);
+        when(vehicleTypeRepository.existsByCapacityTons(new BigDecimal("2.00"))).thenReturn(false);
         when(vehicleTypeRepository.save(any(VehicleType.class))).thenAnswer(inv -> {
             VehicleType t = inv.getArgument(0);
             t.setId(1);
             return t;
         });
 
-        VehicleTypeResponse res = vehicleTypeService.create(CreateVehicleTypeRequest.builder()
-                .name("  Xe tải 2 tấn ").maxLoadKg(new BigDecimal("2000")).build());
+        VehicleTypeResponse res = vehicleTypeService.create(createReq("  Xe tải 2 tấn ", "2.00").build());
 
         assertEquals(1, res.id());
         assertEquals("Xe tải 2 tấn", res.name());
+        assertEquals(new BigDecimal("2.00"), res.capacityTons());
+        assertEquals(new BigDecimal("150000.00"), res.minFare());
+        assertEquals(new BigDecimal("7000.00"), res.outOfAreaPricePerKm());
+        assertEquals(4, res.maxWorkers());
         assertTrue(res.isActive());
         assertEquals(0, res.vehicleCount());
     }
@@ -75,9 +92,53 @@ class VehicleTypeServiceImplTest {
         when(vehicleTypeRepository.existsByNameIgnoreCase("Xe tải 2 tấn")).thenReturn(true);
 
         AppException ex = assertThrows(AppException.class, () -> vehicleTypeService.create(
-                CreateVehicleTypeRequest.builder().name("Xe tải 2 tấn").build()));
+                createReq("Xe tải 2 tấn", "2.00").build()));
 
         assertEquals(ErrorCode.ERR_DUPLICATE_NAME, ex.getErrorCode());
+        verify(vehicleTypeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("create: trùng tải trọng với loại xe khác → ERR_VEHICLE_TYPE_CAPACITY_DUPLICATE")
+    void create_duplicateCapacity() {
+        when(vehicleTypeRepository.existsByNameIgnoreCase("Xe tải 2 tấn mới")).thenReturn(false);
+        when(vehicleTypeRepository.existsByCapacityTons(new BigDecimal("2.00"))).thenReturn(true);
+
+        AppException ex = assertThrows(AppException.class, () -> vehicleTypeService.create(
+                createReq("Xe tải 2 tấn mới", "2.00").build()));
+
+        assertEquals(ErrorCode.ERR_VEHICLE_TYPE_CAPACITY_DUPLICATE, ex.getErrorCode());
+        verify(vehicleTypeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("update: ghi đè tải trọng, giá tối thiểu, giá ngoài bán kính, số người")
+    void update_priceFields() {
+        VehicleType t = type(true);
+        when(vehicleTypeRepository.findById(1)).thenReturn(Optional.of(t));
+        when(vehicleTypeRepository.existsByNameIgnoreCaseAndIdNot("Xe tải 2.5 tấn", 1)).thenReturn(false);
+        when(vehicleTypeRepository.existsByCapacityTonsAndIdNot(new BigDecimal("2.50"), 1)).thenReturn(false);
+        when(vehicleTypeRepository.save(t)).thenReturn(t);
+
+        VehicleTypeResponse res = vehicleTypeService.update(1, updateReq("Xe tải 2.5 tấn", "2.50").build());
+
+        assertEquals(new BigDecimal("2.50"), res.capacityTons());
+        assertEquals(new BigDecimal("180000.00"), res.minFare());
+        assertEquals(new BigDecimal("8000.00"), res.outOfAreaPricePerKm());
+        assertEquals(5, res.maxWorkers());
+    }
+
+    @Test
+    @DisplayName("update: tải trọng trùng loại xe khác → ERR_VEHICLE_TYPE_CAPACITY_DUPLICATE")
+    void update_duplicateCapacity() {
+        when(vehicleTypeRepository.findById(1)).thenReturn(Optional.of(type(true)));
+        when(vehicleTypeRepository.existsByNameIgnoreCaseAndIdNot("Xe tải 2 tấn", 1)).thenReturn(false);
+        when(vehicleTypeRepository.existsByCapacityTonsAndIdNot(new BigDecimal("5.00"), 1)).thenReturn(true);
+
+        AppException ex = assertThrows(AppException.class, () -> vehicleTypeService.update(1,
+                updateReq("Xe tải 2 tấn", "5.00").build()));
+
+        assertEquals(ErrorCode.ERR_VEHICLE_TYPE_CAPACITY_DUPLICATE, ex.getErrorCode());
         verify(vehicleTypeRepository, never()).save(any());
     }
 
@@ -104,10 +165,10 @@ class VehicleTypeServiceImplTest {
         VehicleType t = type(false);
         when(vehicleTypeRepository.findById(1)).thenReturn(Optional.of(t));
         when(vehicleTypeRepository.existsByNameIgnoreCaseAndIdNot("Xe tải 2.5 tấn", 1)).thenReturn(false);
+        when(vehicleTypeRepository.existsByCapacityTonsAndIdNot(new BigDecimal("2.50"), 1)).thenReturn(false);
         when(vehicleTypeRepository.save(t)).thenReturn(t);
 
-        VehicleTypeResponse res = vehicleTypeService.update(1, UpdateVehicleTypeRequest.builder()
-                .name("Xe tải 2.5 tấn").maxLoadKg(new BigDecimal("2500")).build());
+        VehicleTypeResponse res = vehicleTypeService.update(1, updateReq("Xe tải 2.5 tấn", "2.50").build());
 
         assertEquals("Xe tải 2.5 tấn", res.name());
         assertFalse(res.isActive());

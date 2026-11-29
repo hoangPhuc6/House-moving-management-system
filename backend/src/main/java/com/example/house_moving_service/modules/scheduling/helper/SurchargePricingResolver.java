@@ -4,7 +4,6 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.scheduling.config.SurchargeProperties;
 import com.example.house_moving_service.modules.scheduling.enums.SurchargeType;
@@ -20,7 +19,14 @@ import java.util.Set;
 /**
  * Xác định đơn giá của khoản phụ phí theo loại (SurchargeType#getPricingMode), giống cách PricingEngine lấy giá khi báo giá:
  * loại có trong danh mục thì unitPrice = services.base_price tại thời điểm tạo; WAITING_TIME / OTHER thì nhập tay.
+ *
+ * @deprecated Luồng phụ phí hiện trường theo mô hình giá cũ. Bản sửa tại điểm đi và bản quyết toán giờ lập bằng
+ * {@link com.example.house_moving_service.modules.pricing.service.QuotePricingService#reprice}; phí chờ tính bằng
+ * {@link com.example.house_moving_service.modules.pricing.engine.QuotePricingEngine#waitFee}. EXTRA_FLOOR, NO_ELEVATOR,
+ * LONG_CARRY không dùng được nữa vì phụ phí lầu, hẻm đã tắt.
  */
+// TODO(M7): bỏ luồng phụ phí này và FeeCategory khi chuyển phần vận chuyển sang schema mới
+@Deprecated(forRemoval = true)
 @Component
 @RequiredArgsConstructor
 public class SurchargePricingResolver {
@@ -51,7 +57,7 @@ public class SurchargePricingResolver {
                             "loại " + type + " tự lấy dịch vụ theo mã, không gửi serviceId");
                 }
                 Service service = serviceLookupService.findByCode(type.getSystemServiceCode())
-                        .filter(s -> s.getStatus() == ServiceStatus.ACTIVE)
+                        .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
                         .orElseThrow(() -> new AppException(ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID,
                                 "dịch vụ hệ thống " + type.getSystemServiceCode() + " không có hoặc đã ngừng hoạt động"));
                 yield new Pricing(service, service.getBasePrice());
@@ -133,7 +139,7 @@ public class SurchargePricingResolver {
             throw new AppException(ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID, "dịch vụ #" + serviceId + " không tồn tại");
         }
         Service service = found.get(0);
-        if (service.getStatus() != ServiceStatus.ACTIVE
+        if (!Boolean.TRUE.equals(service.getIsActive())
                 || service.getServiceType() == null
                 || !Boolean.TRUE.equals(service.getServiceType().getIsActive())) {
             throw new AppException(ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID, "dịch vụ #" + serviceId + " đã ngừng hoạt động");

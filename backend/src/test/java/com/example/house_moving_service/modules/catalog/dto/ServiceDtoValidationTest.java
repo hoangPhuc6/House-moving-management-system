@@ -3,8 +3,9 @@ package com.example.house_moving_service.modules.catalog.dto;
 import com.example.house_moving_service.modules.catalog.dto.request.CreateServiceRequest;
 import com.example.house_moving_service.modules.catalog.dto.request.CreateServiceTypeRequest;
 import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceRequest;
-import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceStatusRequest;
+import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceActiveRequest;
 import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceTypeRequest;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -34,6 +35,7 @@ class ServiceDtoValidationTest {
     @DisplayName("CreateServiceTypeRequest: Hợp lệ khi đủ trường chuẩn")
     void testCreateServiceTypeRequest_valid() {
         CreateServiceTypeRequest req = CreateServiceTypeRequest.builder()
+                .code(ServiceTypeCode.LABOR)
                 .name("Cước xe tải")
                 .description("Vận chuyển xe tải")
                 .isActive(true)
@@ -41,6 +43,13 @@ class ServiceDtoValidationTest {
 
         Set<ConstraintViolation<CreateServiceTypeRequest>> violations = validator.validate(req);
         assertTrue(violations.isEmpty());
+    }
+
+    @Test
+    @DisplayName("CreateServiceTypeRequest: Bắt lỗi khi thiếu code")
+    void testCreateServiceTypeRequest_missingCode() {
+        CreateServiceTypeRequest req = CreateServiceTypeRequest.builder().name("Nhóm mới").build();
+        assertTrue(validator.validate(req).stream().anyMatch(v -> v.getPropertyPath().toString().equals("code")));
     }
 
     @Test
@@ -77,7 +86,7 @@ class ServiceDtoValidationTest {
     }
 
     @Test
-    @DisplayName("CreateServiceRequest: Bắt lỗi khi thiếu serviceTypeId, name hoặc basePrice")
+    @DisplayName("CreateServiceRequest: Bắt lỗi khi thiếu serviceTypeId, name, unit hoặc basePrice")
     void testCreateServiceRequest_missingRequiredFields() {
         CreateServiceRequest req = CreateServiceRequest.builder().build();
 
@@ -90,6 +99,7 @@ class ServiceDtoValidationTest {
 
         assertTrue(violatedFields.contains("serviceTypeId"));
         assertTrue(violatedFields.contains("name"));
+        assertTrue(violatedFields.contains("unit"));
         assertTrue(violatedFields.contains("basePrice"));
     }
 
@@ -100,6 +110,7 @@ class ServiceDtoValidationTest {
         CreateServiceRequest zeroPriceReq = CreateServiceRequest.builder()
                 .serviceTypeId(1)
                 .name("Dịch vụ test")
+                .unit("lần")
                 .basePrice(BigDecimal.ZERO)
                 .build();
         Set<ConstraintViolation<CreateServiceRequest>> violations = validator.validate(zeroPriceReq);
@@ -110,6 +121,7 @@ class ServiceDtoValidationTest {
         CreateServiceRequest negativePriceReq = CreateServiceRequest.builder()
                 .serviceTypeId(1)
                 .name("Dịch vụ test")
+                .unit("lần")
                 .basePrice(new BigDecimal("-50000.00"))
                 .build();
         violations = validator.validate(negativePriceReq);
@@ -120,6 +132,7 @@ class ServiceDtoValidationTest {
         CreateServiceRequest fractionReq = CreateServiceRequest.builder()
                 .serviceTypeId(1)
                 .name("Dịch vụ test")
+                .unit("lần")
                 .basePrice(new BigDecimal("10000.123"))
                 .build();
         violations = validator.validate(fractionReq);
@@ -134,6 +147,7 @@ class ServiceDtoValidationTest {
                 .serviceTypeId(2)
                 .name("Bốc xếp tầng lầu")
                 .description("Có hỗ trợ thang bộ")
+                .unit("lần")
                 .basePrice(new BigDecimal("250000.00"))
                 .build();
 
@@ -142,46 +156,26 @@ class ServiceDtoValidationTest {
     }
 
     @Test
-    @DisplayName("UpdateServiceStatusRequest: Hợp lệ với 'ACTIVE' và 'INACTIVE'")
-    void testUpdateServiceStatusRequest_valid() {
-        UpdateServiceStatusRequest activeReq = UpdateServiceStatusRequest.builder()
-                .status("ACTIVE")
-                .build();
-        assertTrue(validator.validate(activeReq).isEmpty());
-        assertEquals("ACTIVE", activeReq.toServiceStatus().name());
+    @DisplayName("CreateServiceRequest: Bắt lỗi unit rỗng hoặc quá 50 ký tự")
+    void testCreateServiceRequest_invalidUnit() {
+        CreateServiceRequest blankUnit = CreateServiceRequest.builder()
+                .serviceTypeId(1).name("Dịch vụ test").unit("  ").basePrice(new BigDecimal("10000.00")).build();
+        assertTrue(validator.validate(blankUnit).stream().anyMatch(v -> v.getPropertyPath().toString().equals("unit")));
 
-        UpdateServiceStatusRequest inactiveReq = UpdateServiceStatusRequest.builder()
-                .status("INACTIVE")
-                .build();
-        assertTrue(validator.validate(inactiveReq).isEmpty());
-        assertEquals("INACTIVE", inactiveReq.toServiceStatus().name());
+        CreateServiceRequest longUnit = CreateServiceRequest.builder()
+                .serviceTypeId(1).name("Dịch vụ test").unit("x".repeat(51)).basePrice(new BigDecimal("10000.00")).build();
+        assertTrue(validator.validate(longUnit).stream().anyMatch(v -> v.getPropertyPath().toString().equals("unit")));
     }
 
     @Test
-    @DisplayName("UpdateServiceStatusRequest: Bắt lỗi khi truyền trạng thái không thuộc ACTIVE / INACTIVE")
-    void testUpdateServiceStatusRequest_invalidStatus() {
-        // Giá trị lạ
-        UpdateServiceStatusRequest invalidReq = UpdateServiceStatusRequest.builder()
-                .status("PENDING")
-                .build();
-        Set<ConstraintViolation<UpdateServiceStatusRequest>> violations = validator.validate(invalidReq);
-        assertFalse(violations.isEmpty());
-        assertEquals("Trạng thái không hợp lệ. Chỉ chấp nhận 'ACTIVE' hoặc 'INACTIVE'",
-                violations.iterator().next().getMessage());
+    @DisplayName("UpdateServiceActiveRequest: Hợp lệ với true / false, bắt lỗi khi thiếu isActive")
+    void testUpdateServiceActiveRequest() {
+        assertTrue(validator.validate(UpdateServiceActiveRequest.builder().isActive(true).build()).isEmpty());
+        assertTrue(validator.validate(UpdateServiceActiveRequest.builder().isActive(false).build()).isEmpty());
 
-        // Giá trị chữ thường (không đúng chuẩn)
-        UpdateServiceStatusRequest lowercaseReq = UpdateServiceStatusRequest.builder()
-                .status("active")
-                .build();
-        violations = validator.validate(lowercaseReq);
-        assertFalse(violations.isEmpty());
-
-        // Giá trị rỗng
-        UpdateServiceStatusRequest blankReq = UpdateServiceStatusRequest.builder()
-                .status("")
-                .build();
-        violations = validator.validate(blankReq);
-        assertFalse(violations.isEmpty());
+        Set<ConstraintViolation<UpdateServiceActiveRequest>> violations =
+                validator.validate(UpdateServiceActiveRequest.builder().build());
+        assertEquals(1, violations.size());
+        assertEquals("isActive", violations.iterator().next().getPropertyPath().toString());
     }
 }
-

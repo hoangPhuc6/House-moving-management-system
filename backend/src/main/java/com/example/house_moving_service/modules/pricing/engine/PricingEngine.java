@@ -4,7 +4,6 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.pricing.config.PricingProperties;
@@ -39,7 +38,10 @@ import java.util.stream.Collectors;
  * Lõi tính giá thuần: nạp dịch vụ, nhân đơn giá, tự cộng phụ phí (vượt km, thang bộ, hẻm sâu),
  * cộng theo nhóm phí (service_types.fee_category), áp voucher.
  * Không kiểm tra lịch, không gọi bản đồ — bên gọi tự chuẩn bị PricingInput.
+ *
+ * @deprecated Engine tính giá cũ (cộng theo nhóm phí, có voucher), thay bằng {@link com.example.house_moving_service.modules.pricing.service.QuotePricingService} (báo giá) và {@link com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService} (đơn thuê xe). Còn giữ vì phần đặt đơn (BookingServiceImpl) và phần báo giá (QuoteServiceImpl) chưa chuyển sang schema mới; xóa khi hai chỗ đó chuyển xong.
  */
+@Deprecated(forRemoval = true)
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -178,7 +180,7 @@ public class PricingEngine {
     }
 
     private static boolean isActive(Service service) {
-        return service.getStatus() == ServiceStatus.ACTIVE && Boolean.TRUE.equals(service.getServiceType().getIsActive());
+        return Boolean.TRUE.equals(service.getIsActive()) && Boolean.TRUE.equals(service.getServiceType().getIsActive());
     }
 
     private Optional<Service> findActiveSystemService(String code) {

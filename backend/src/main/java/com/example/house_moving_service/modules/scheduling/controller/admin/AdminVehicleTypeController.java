@@ -31,14 +31,14 @@ import java.util.List;
 @RequestMapping("/api/v1/admin/vehicle-types")
 @AdminOnly
 @RequiredArgsConstructor
-@Tag(name = "Admin - Vehicle Types", description = "Quản lý loại xe (tải trọng, thể tích) dành cho Quản trị viên")
+@Tag(name = "Admin - Vehicle Types", description = "Quản lý loại xe (tải trọng, giá tối thiểu, giá ngoài bán kính, số người tối đa) dành cho Quản trị viên")
 @SecurityRequirement(name = "bearerAuth")
 public class AdminVehicleTypeController {
 
     private final VehicleTypeService vehicleTypeService;
 
     @PostMapping
-    @Operation(summary = "Thêm loại xe")
+    @Operation(summary = "Thêm loại xe", description = "Tên và tải trọng (tấn) không được trùng với loại xe khác.")
     public ResponseEntity<ApiResponse<VehicleTypeResponse>> create(
             @Valid @RequestBody CreateVehicleTypeRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)

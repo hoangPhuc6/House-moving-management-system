@@ -16,8 +16,7 @@ import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.voucher.enums.DiscountType;
 import com.example.house_moving_service.common.enums.PropertyType;
-import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import com.example.house_moving_service.modules.catalog.enums.SystemServiceCode;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
@@ -26,6 +25,8 @@ import com.example.house_moving_service.modules.catalog.service.impl.ServiceLook
 import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
 import com.example.house_moving_service.modules.voucher.service.impl.VoucherServiceImpl;
 import com.example.house_moving_service.modules.pricing.engine.PricingEngine;
+import com.example.house_moving_service.modules.pricing.helper.GoongDistanceMatrixClient;
+import com.example.house_moving_service.modules.pricing.helper.HaversineDistance;
 import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
 import com.example.house_moving_service.modules.pricing.service.impl.PricingServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,36 +80,37 @@ class PricingServiceTest {
         mapApiProperties = new MapApiProperties();
         mapApiProperties.setEnabled(false);
 
-        routeDistanceHelper = new RouteDistanceHelper(pricingProperties, mapApiProperties);
+        routeDistanceHelper = new RouteDistanceHelper(new GoongDistanceMatrixClient(mapApiProperties),
+                new HaversineDistance(pricingProperties), org.mockito.Mockito.mock(PricingSettingsProvider.class));
         pricingService = new PricingServiceImpl(pricingProperties, routeDistanceHelper,
                 new PricingEngine(new ServiceLookupServiceImpl(serviceRepository), new VoucherServiceImpl(voucherRepository),
                         pricingProperties));
 
-        ServiceType typeTransport = ServiceType.builder().id(1).name("Xe tải vận chuyển").isActive(true).feeCategory(FeeCategory.TRANSPORT).build();
-        ServiceType typeLabor = ServiceType.builder().id(2).name("Bốc xếp & Khuân vác").isActive(true).feeCategory(FeeCategory.LABOR).build();
-        ServiceType typeTechnical = ServiceType.builder().id(3).name("Dịch vụ kỹ thuật").isActive(true).feeCategory(FeeCategory.TECHNICAL).build();
-        ServiceType typeMaterial = ServiceType.builder().id(4).name("Vật tư đóng gói").isActive(true).feeCategory(FeeCategory.MATERIAL).build();
-        ServiceType typeTerrain = ServiceType.builder().id(5).name("Phụ phí địa hình").isActive(true).feeCategory(FeeCategory.TERRAIN).build();
+        ServiceType typeTransport = ServiceType.builder().id(1).name("Xe tải vận chuyển").isActive(true).build();
+        ServiceType typeLabor = ServiceType.builder().id(2).name("Bốc xếp & Khuân vác").isActive(true).code(ServiceTypeCode.LABOR).build();
+        ServiceType typeTechnical = ServiceType.builder().id(3).name("Dịch vụ kỹ thuật").isActive(true).code(ServiceTypeCode.ASSEMBLY).build();
+        ServiceType typeMaterial = ServiceType.builder().id(4).name("Vật tư đóng gói").isActive(true).code(ServiceTypeCode.PACKING).build();
+        ServiceType typeTerrain = ServiceType.builder().id(5).name("Phụ phí địa hình").isActive(true).code(ServiceTypeCode.SURCHARGE).build();
 
         truckService = Service.builder()
                 .id(1).serviceType(typeTransport).name("Xe tải 1.5 Tấn (Nội thành)")
-                .basePrice(new BigDecimal("450000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("450000.00")).isActive(true).build();
 
         laborService = Service.builder()
                 .id(2).serviceType(typeLabor).name("Nhân công bốc xếp cơ bản")
-                .basePrice(new BigDecimal("250000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("250000.00")).isActive(true).build();
 
         technicalService = Service.builder()
                 .id(3).serviceType(typeTechnical).name("Tháo lắp máy lạnh")
-                .basePrice(new BigDecimal("300000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("300000.00")).isActive(true).build();
 
         materialService = Service.builder()
                 .id(4).serviceType(typeMaterial).name("Thùng carton tiêu chuẩn (60x40x40)")
-                .basePrice(new BigDecimal("25000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("25000.00")).isActive(true).build();
 
         terrainService = Service.builder()
                 .id(5).serviceType(typeTerrain).name("Phụ phí khuân vác thang bộ")
-                .basePrice(new BigDecimal("50000.00")).status(ServiceStatus.ACTIVE).build();
+                .unit("lần").basePrice(new BigDecimal("50000.00")).isActive(true).build();
     }
 
     private PricingCalculationRequest createValidRequest() {
@@ -362,7 +364,7 @@ class PricingServiceTest {
         @DisplayName("Dịch vụ đang ở trạng thái INACTIVE -> ERR_SERVICE_INACTIVE")
         void calculatePrice_serviceInactive_throwsException() {
             PricingCalculationRequest request = createValidRequest();
-            truckService.setStatus(ServiceStatus.INACTIVE);
+            truckService.setIsActive(false);
 
             when(serviceRepository.findAllByIdIn(anyCollection()))
                     .thenReturn(List.of(truckService, laborService, technicalService, materialService, terrainService));
@@ -625,9 +627,9 @@ class PricingServiceTest {
             lenient().when(serviceRepository.findAllByIdIn(anyCollection()))
                     .thenReturn(List.of(truckService, laborService, technicalService, materialService, terrainService));
             Service extraKm = Service.builder().id(30).serviceType(truckService.getServiceType()).name("Phụ phí vượt km (mỗi km)")
-                    .basePrice(new BigDecimal("15000.00")).status(ServiceStatus.ACTIVE).code(SystemServiceCode.SURCHARGE_EXTRA_KM).build();
+                    .unit("lần").basePrice(new BigDecimal("15000.00")).isActive(true).code(SystemServiceCode.SURCHARGE_EXTRA_KM).build();
             Service stairs = Service.builder().id(31).serviceType(terrainService.getServiceType()).name("Phụ phí khuân vác thang bộ (mỗi lầu)")
-                    .basePrice(new BigDecimal("50000.00")).status(ServiceStatus.ACTIVE).code(SystemServiceCode.SURCHARGE_STAIRS).build();
+                    .unit("lần").basePrice(new BigDecimal("50000.00")).isActive(true).code(SystemServiceCode.SURCHARGE_STAIRS).build();
             lenient().when(serviceRepository.findByCode(SystemServiceCode.SURCHARGE_EXTRA_KM)).thenReturn(Optional.of(extraKm));
             lenient().when(serviceRepository.findByCode(SystemServiceCode.SURCHARGE_STAIRS)).thenReturn(Optional.of(stairs));
         }

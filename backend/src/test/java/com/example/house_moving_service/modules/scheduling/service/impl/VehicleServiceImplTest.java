@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -49,7 +50,8 @@ class VehicleServiceImplTest {
         vehicleService = new VehicleServiceImpl(vehicleRepository, vehicleTypeRepository,
                 vehicleAssignmentRepository, new VehicleMapper());
         truck = VehicleType.builder().id(1).name("Xe tải 1.25 tấn")
-                .maxLoadKg(new BigDecimal("1250")).maxVolumeM3(new BigDecimal("8.00")).isActive(true).build();
+                .capacityTons(new BigDecimal("1.25")).minFare(new BigDecimal("100000.00"))
+                .outOfAreaPricePerKm(new BigDecimal("5000.00")).maxWorkers(2).isActive(true).build();
     }
 
     private Vehicle vehicle(VehicleStatus status) {
@@ -68,7 +70,7 @@ class VehicleServiceImplTest {
     }
 
     @Test
-    @DisplayName("create: chuẩn hóa biển số, lấy thể tích theo loại xe, mặc định AVAILABLE")
+    @DisplayName("create: chuẩn hóa biển số, không nhập thể tích thì để trống, mặc định AVAILABLE")
     void create_success() {
         when(vehicleRepository.existsByLicensePlateIgnoreCase("51C-123.45")).thenReturn(false);
         when(vehicleTypeRepository.findById(1)).thenReturn(Optional.of(truck));
@@ -78,7 +80,8 @@ class VehicleServiceImplTest {
                 .licensePlate("  51c-123.45 ").vehicleTypeId(1).build());
 
         assertEquals("51C-123.45", res.licensePlate());
-        assertEquals(new BigDecimal("8.00"), res.capacityM3());
+        assertNull(res.capacityM3());
+        assertEquals(new BigDecimal("1.25"), res.capacityTons());
         assertEquals(VehicleStatus.AVAILABLE, res.status());
         assertEquals("Xe tải 1.25 tấn", res.vehicleTypeName());
     }

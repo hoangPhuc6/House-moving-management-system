@@ -1,0 +1,36 @@
+package com.example.house_moving_service.modules.pricing.service.impl;
+
+import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
+import com.example.house_moving_service.modules.pricing.dto.request.TruckOnlyEstimateRequest;
+import com.example.house_moving_service.modules.pricing.engine.QuotePricingEngine;
+import com.example.house_moving_service.modules.pricing.engine.TruckOnlyPricingInputBuilder;
+import com.example.house_moving_service.modules.pricing.engine.model.PriceBook;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
+import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
+import com.example.house_moving_service.modules.pricing.service.PriceBookLoader;
+import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * Nạp bảng giá, kiểm số giờ thuê, tính km từ tọa độ, dựng đầu vào rồi gọi engine. Chỉ đọc DB, không ghi.
+ * Kiểm số giờ thuê trước khi gọi bản đồ để dữ liệu sai không tốn lượt gọi Goong.
+ */
+@Service
+@RequiredArgsConstructor
+public class TruckOnlyEstimateServiceImpl implements TruckOnlyEstimateService {
+
+    private final PriceBookLoader priceBookLoader;
+    private final RouteDistanceHelper routeDistanceHelper;
+
+    @Override
+    public PricingResult estimate(TruckOnlyEstimateRequest request) {
+        PriceBook book = priceBookLoader.load();
+        TruckOnlyPricingInputBuilder.validateRentalHours(request.rentalHours(), book.settings());
+
+        RouteDistances route = routeDistanceHelper.resolveRouteDistances(request.pickup(), request.dropoff());
+        PricingInput input = TruckOnlyPricingInputBuilder.build(request.toOrder(), route, book.settings());
+        return QuotePricingEngine.price(input, book);
+    }
+}

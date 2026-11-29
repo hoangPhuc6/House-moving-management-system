@@ -8,6 +8,7 @@ import com.example.house_moving_service.security.access.AccessZones;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -61,6 +62,7 @@ public class SecurityConfig {
                         // Chặn thô theo vùng URL (xem AccessZones); quyền chi tiết đặt bằng annotation ở controller
                         .requestMatchers(AccessZones.AUTH).permitAll()
                         .requestMatchers(AccessZones.DOCS).permitAll()
+                        .requestMatchers(HttpMethod.GET, AccessZones.PUBLIC).permitAll()
                         .requestMatchers(AccessZones.ADMIN).hasRole(RoleCode.ADMIN.name())
                         .requestMatchers(AccessZones.MANAGEMENT).hasAnyRole(RoleCode.ADMIN.name(), RoleCode.DISPATCHER.name())
                         .requestMatchers(AccessZones.FIELD).hasRole(RoleCode.MOVER.name())

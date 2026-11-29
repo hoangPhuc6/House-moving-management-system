@@ -8,7 +8,7 @@ import java.math.BigDecimal;
  * Bản chụp cấu hình giá cho module khác đọc qua {@code PricingSettingsProvider.get()}.
  * Là record nên không sửa được; muốn đổi cấu hình phải qua API Admin.
  */
-@Builder
+@Builder(toBuilder = true)
 public record PricingSettingsSnapshot(
         String depotAddress,
         BigDecimal depotLat,

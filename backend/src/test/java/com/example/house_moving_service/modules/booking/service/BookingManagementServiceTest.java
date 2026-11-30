@@ -101,8 +101,7 @@ class BookingManagementServiceTest {
                 .bookingCode("BKG20261019001")
                 .customer(customer)
                 .status(BookingStatus.NEW_PENDING_SURVEY)
-                .totalAmount(BigDecimal.valueOf(1500000))
-                .discountAmount(BigDecimal.valueOf(50000))
+                .finalAmount(BigDecimal.valueOf(1500000))
                 .build();
     }
 

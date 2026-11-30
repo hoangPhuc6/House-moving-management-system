@@ -149,7 +149,7 @@ class SurveyFlowIntegrationTest {
         quotationRepository.deleteAll(quotationRepository.findAllByBookingIdOrderByVersionDesc(id));
         booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         booking.setDesiredStartAt(DAY.plusDays(5).atTime(8, 0));
-        booking.setDesiredEndAt(DAY.plusDays(5).atTime(12, 0));
+        
         return bookingRepository.saveAndFlush(booking);
     }
 

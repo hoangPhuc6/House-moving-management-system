@@ -52,6 +52,8 @@ public class CustomerSurchargeServiceImpl implements CustomerSurchargeService {
             throw new AppException(ErrorCode.ERR_SURCHARGE_BOOKING_INVALID_STATUS);
         }
 
+        // TODO(M7): addToTotalAmount không còn cộng gì (bảng bookings không còn total_amount); phát sinh phải
+        //  là báo giá version mới (QuotePricingService.reprice)
         BigDecimal newTotal = bookingWorkflowService.addToTotalAmount(bookingId, surcharge.getAmount());
         surcharge.setStatus(SurchargeStatus.ACCEPTED);
         surcharge.setCustomerRespondedAt(LocalDateTime.now(clock));

@@ -55,8 +55,13 @@ public interface BookingWorkflowService {
     BookingSnapshot lockForUpdate(Integer bookingId);
 
     /**
-     * Cộng amount vào bookings.total_amount (khóa dòng đơn), trả tổng tiền mới. Dùng khi khách xác nhận phụ phí phát sinh.
-     * Không kiểm tra trạng thái đơn: người gọi tự kiểm tra qua lockForUpdate trong cùng transaction.
+     * Trước đây cộng amount vào bookings.total_amount. Bảng không còn cột này: giá đơn chỉ là final_amount của báo giá
+     * ACCEPTED cuối cùng, phụ phí và tiền vật tư phải đi qua báo giá version mới. Giờ không làm gì, chỉ ghi log cảnh báo
+     * và trả final_amount hiện tại (null nếu chưa chốt).
+     *
+     * @deprecated Dùng báo giá version mới (QuotePricingService.reprice) cho phụ phí, tiền vật tư. Còn giữ vì phần vận
+     * chuyển (phụ phí) và phần kho (vật tư) đang gọi; xóa khi hai chỗ đó chuyển xong.
      */
+    @Deprecated(forRemoval = true)
     BigDecimal addToTotalAmount(Integer bookingId, BigDecimal amount);
 }

@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.booking.dto.response;
 
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
@@ -22,13 +23,12 @@ public class BookingSummaryResponse {
 
     private Integer id;
     private String bookingCode;
+    private ServiceMode serviceMode;
     private BookingStatus status;
 
+    // Giá đã chốt; null = chưa chốt
     @JsonFormat(shape = JsonFormat.Shape.STRING)
-    private BigDecimal totalAmount;
-
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
-    private BigDecimal discountAmount;
+    private BigDecimal finalAmount;
 
     private String pickupAddress;
     private String dropoffAddress;

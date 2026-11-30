@@ -151,11 +151,9 @@ class BookingControllerTest {
                 .contactName("Nguyễn Văn A")
                 .contactPhone("0987654321")
                 .status(bookingStatus)
-                .totalAmount(new BigDecimal("1500000.00"))
-                .discountAmount(new BigDecimal("50000.00"))
+                .finalAmount(new BigDecimal("1500000.00"))
                 .note("Dọn nhà cẩn thận")
                 .desiredStartAt(LocalDateTime.now().plusDays(1))
-                .desiredEndAt(LocalDateTime.now().plusDays(1).plusHours(4))
                 .createdAt(LocalDateTime.now())
                 .build();
     }
@@ -183,7 +181,7 @@ class BookingControllerTest {
                 .andExpect(jsonPath("$.data.id").value(1))
                 .andExpect(jsonPath("$.data.bookingCode").value("BKG2610190001"))
                 .andExpect(jsonPath("$.data.status").value("NEW_PENDING_SURVEY"))
-                .andExpect(jsonPath("$.data.totalAmount").value("1500000.00"));
+                .andExpect(jsonPath("$.data.finalAmount").value("1500000.00"));
     }
 
     @Test
@@ -259,8 +257,7 @@ class BookingControllerTest {
                 .id(1)
                 .bookingCode("BKG2610190001")
                 .status(BookingStatus.NEW_PENDING_SURVEY)
-                .totalAmount(new BigDecimal("1500000.00"))
-                .discountAmount(new BigDecimal("50000.00"))
+                .finalAmount(new BigDecimal("1500000.00"))
                 .pickupAddress("123 Lê Lợi, Q1, TP.HCM")
                 .dropoffAddress("456 Nguyễn Thị Minh Khai, Q3, TP.HCM")
                 .desiredStartAt(LocalDateTime.now().plusDays(1))

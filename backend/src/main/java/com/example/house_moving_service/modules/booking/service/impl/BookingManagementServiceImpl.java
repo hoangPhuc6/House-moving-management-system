@@ -35,6 +35,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
@@ -115,15 +116,19 @@ public class BookingManagementServiceImpl implements BookingManagementService {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
-        // Cập nhật trạng thái Booking sang CANCELLED
-        BookingStatus oldStatus = booking.getStatus();
-        booking.setStatus(BookingStatus.CANCELLED);
-        Booking updatedBooking = bookingRepository.save(booking);
-
-        // Ghi lịch sử chuyển đổi trạng thái vào booking_status_history
         String cancelReason = (request != null && request.getReason() != null && !request.getReason().trim().isEmpty())
                 ? request.getReason().trim()
                 : "Quản trị viên / Điều phối viên hủy đơn";
+
+        // Cập nhật trạng thái Booking sang CANCELLED, ghi lý do và thời điểm hủy
+        // (cancel_mode do Điều phối chọn / tính theo đã cọc làm ở bước hủy đơn mới)
+        BookingStatus oldStatus = booking.getStatus();
+        booking.setStatus(BookingStatus.CANCELLED);
+        booking.setCancelReason(cancelReason);
+        booking.setCancelledAt(LocalDateTime.now());
+        Booking updatedBooking = bookingRepository.save(booking);
+
+        // Ghi lịch sử chuyển đổi trạng thái vào booking_status_history
 
         BookingStatusHistory history = BookingStatusHistory.builder()
                 .booking(updatedBooking)

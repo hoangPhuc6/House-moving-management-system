@@ -122,7 +122,6 @@ public class QuoteServiceImpl implements QuoteService {
 
         ScheduleDto schedule = ScheduleDto.builder()
                 .desiredStartAt(booking.getDesiredStartAt())
-                .desiredEndAt(booking.getDesiredEndAt())
                 .build();
 
         // 3. Xác định voucher áp dụng: null = giữ voucher hiện tại, chuỗi rỗng = gỡ voucher, mã khác = đổi voucher
@@ -303,8 +302,7 @@ public class QuoteServiceImpl implements QuoteService {
         // (vẫn SURVEYED_PENDING_CONFIRM, chờ cọc).
         // TODO(M5): bỏ đổi trạng thái ở đây, ghi bookings.final_amount bằng hàm của phần đặt đơn
         BookingStatus oldStatus = booking.getStatus();
-        booking.setTotalAmount(quotation.getFinalAmount());
-        booking.setDiscountAmount(quotation.getDiscountAmount());
+        booking.setFinalAmount(quotation.getFinalAmount());
         booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Booking updatedBooking = bookingRepository.save(booking);
 
@@ -312,7 +310,7 @@ public class QuoteServiceImpl implements QuoteService {
                 "Khách hàng chấp nhận báo giá phiên bản " + quotation.getVersion());
 
         log.info("Booking code: {} approved with final total: {}",
-                updatedBooking.getBookingCode(), updatedBooking.getTotalAmount());
+                updatedBooking.getBookingCode(), updatedBooking.getFinalAmount());
 
         return quotationMapper.toResponse(savedQuotation);
     }

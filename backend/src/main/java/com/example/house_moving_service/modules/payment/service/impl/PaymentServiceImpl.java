@@ -67,9 +67,10 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
 
-        // 3. Kiểm tra số tiền thanh toán không được vượt quá tổng giá trị đơn hàng
-        if (booking.getTotalAmount() != null && request.getAmount().compareTo(booking.getTotalAmount()) > 0) {
-            log.warn("Payment amount {} exceeds total booking amount {}", request.getAmount(), booking.getTotalAmount());
+        // 3. Kiểm tra số tiền thanh toán không được vượt quá giá đã chốt của đơn
+        // TODO(M9): đổi total_amount sang final_amount (giá báo giá ACCEPTED cuối cùng); chưa chốt (null) thì không kiểm
+        if (booking.getFinalAmount() != null && request.getAmount().compareTo(booking.getFinalAmount()) > 0) {
+            log.warn("Payment amount {} exceeds final booking amount {}", request.getAmount(), booking.getFinalAmount());
             throw new AppException(ErrorCode.ERR_INVALID_INPUT, "Số tiền thanh toán vượt quá tổng giá trị đơn hàng");
         }
 

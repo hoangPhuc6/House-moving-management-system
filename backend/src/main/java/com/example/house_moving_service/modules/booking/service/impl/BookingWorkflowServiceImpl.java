@@ -62,14 +62,12 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @Deprecated(forRemoval = true)
     public BigDecimal addToTotalAmount(Integer bookingId, BigDecimal amount) {
         Booking booking = findBookingForUpdate(bookingId);
-        BigDecimal current = booking.getTotalAmount() != null ? booking.getTotalAmount() : BigDecimal.ZERO;
-        booking.setTotalAmount(current.add(amount));
-        bookingRepository.save(booking);
-
-        log.info("Booking id: {} total amount {} -> {} (+{})", bookingId, current, booking.getTotalAmount(), amount);
-        return booking.getTotalAmount();
+        log.warn("addToTotalAmount is no longer applied (no total_amount column): booking id {} amount {} ignored, "
+                + "final amount stays {}", bookingId, amount, booking.getFinalAmount());
+        return booking.getFinalAmount();
     }
 
     private BookingSnapshot toSnapshot(Booking booking) {

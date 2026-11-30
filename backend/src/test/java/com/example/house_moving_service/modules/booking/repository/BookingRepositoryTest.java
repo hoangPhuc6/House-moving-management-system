@@ -137,8 +137,7 @@ class BookingRepositoryTest {
         Booking booking = bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-TEST-001")
                 .customer(customer1)
-                .totalAmount(new BigDecimal("1500000.00"))
-                .discountAmount(new BigDecimal("50000.00"))
+                .finalAmount(new BigDecimal("1500000.00"))
                 .status(BookingStatus.NEW_PENDING_SURVEY)
                 .contactName("Anh Hùng")
                 .contactPhone("0901234567")
@@ -213,14 +212,14 @@ class BookingRepositoryTest {
         bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-PAGE-001")
                 .customer(customer1)
-                .totalAmount(new BigDecimal("1000000.00"))
+                .finalAmount(new BigDecimal("1000000.00"))
                 .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
         bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-PAGE-002")
                 .customer(customer1)
-                .totalAmount(new BigDecimal("2000000.00"))
+                .finalAmount(new BigDecimal("2000000.00"))
                 .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
                 .build());
 
@@ -228,7 +227,7 @@ class BookingRepositoryTest {
         bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-PAGE-003")
                 .customer(customer2)
-                .totalAmount(new BigDecimal("500000.00"))
+                .finalAmount(new BigDecimal("500000.00"))
                 .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
@@ -254,7 +253,7 @@ class BookingRepositoryTest {
         Booking booking = bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-IDOR-001")
                 .customer(customer1)
-                .totalAmount(new BigDecimal("1000000.00"))
+                .finalAmount(new BigDecimal("1000000.00"))
                 .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
@@ -274,7 +273,7 @@ class BookingRepositoryTest {
         Booking booking1 = bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-VOUCHER-001")
                 .customer(customer1)
-                .totalAmount(new BigDecimal("1000000.00"))
+                .finalAmount(new BigDecimal("1000000.00"))
                 .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
                 .build());
 
@@ -288,7 +287,7 @@ class BookingRepositoryTest {
         Booking booking2 = bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-VOUCHER-002")
                 .customer(customer2)
-                .totalAmount(new BigDecimal("800000.00"))
+                .finalAmount(new BigDecimal("800000.00"))
                 .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
                 .build());
 
@@ -319,14 +318,14 @@ class BookingRepositoryTest {
         bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-STATUS-001")
                 .customer(customer1)
-                .totalAmount(new BigDecimal("1000000.00"))
+                .finalAmount(new BigDecimal("1000000.00"))
                 .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 
         bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-STATUS-002")
                 .customer(customer1)
-                .totalAmount(new BigDecimal("2000000.00"))
+                .finalAmount(new BigDecimal("2000000.00"))
                 .status(BookingStatus.COMPLETED)
                 .build());
 
@@ -343,8 +342,7 @@ class BookingRepositoryTest {
         Booking booking = bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-LOCK-001")
                 .customer(customer1)
-                .totalAmount(new BigDecimal("500000.00"))
-                .discountAmount(BigDecimal.ZERO)
+                .finalAmount(new BigDecimal("500000.00"))
                 .status(BookingStatus.NEW_PENDING_SURVEY)
                 .build());
 

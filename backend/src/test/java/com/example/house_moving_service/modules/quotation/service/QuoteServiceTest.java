@@ -118,8 +118,7 @@ class QuoteServiceTest {
                 .bookingCode("BKG20261019001")
                 .customer(customer)
                 .status(BookingStatus.PENDING_REVIEW)
-                .totalAmount(BigDecimal.valueOf(1500000))
-                .discountAmount(BigDecimal.valueOf(50000))
+                .finalAmount(BigDecimal.valueOf(1500000))
                 .build();
     }
 
@@ -243,8 +242,7 @@ class QuoteServiceTest {
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
         // Tổng tiền đơn chưa đổi cho tới khi khách chấp nhận báo giá
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo("1500000");
-        assertThat(booking.getDiscountAmount()).isEqualByComparingTo("50000");
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("1500000");
         assertThat(bookingVoucher.getDiscountAmount()).isEqualByComparingTo("80000");
         assertThat(route.getEstimatedDistanceKm()).isEqualByComparingTo("12.5");
 
@@ -483,8 +481,7 @@ class QuoteServiceTest {
         assertThat(response.getStatus()).isEqualTo(QuotationStatus.ACCEPTED);
         assertThat(quotation.getAcceptedAt()).isNotNull();
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo("1900000");
-        assertThat(booking.getDiscountAmount()).isEqualByComparingTo("100000");
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("1900000");
 
         ArgumentCaptor<BookingStatusHistory> historyCaptor = ArgumentCaptor.forClass(BookingStatusHistory.class);
         verify(bookingStatusHistoryRepository).save(historyCaptor.capture());
@@ -507,7 +504,7 @@ class QuoteServiceTest {
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_EXPIRED);
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo("1500000");
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("1500000");
     }
 
     @Test
@@ -557,7 +554,7 @@ class QuoteServiceTest {
 
         assertThat(response.getStatus()).isEqualTo(QuotationStatus.REJECTED);
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo("1500000");
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("1500000");
         verify(bookingRepository, never()).save(any(Booking.class));
 
         ArgumentCaptor<BookingStatusHistory> historyCaptor = ArgumentCaptor.forClass(BookingStatusHistory.class);

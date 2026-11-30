@@ -72,7 +72,7 @@ class PaymentServiceTest {
                 .bookingCode("BK-20261103-001")
                 .customer(customer)
                 .status(BookingStatus.SURVEYED_PENDING_CONFIRM)
-                .totalAmount(BigDecimal.valueOf(2_000_000))
+                .finalAmount(BigDecimal.valueOf(2_000_000))
                 .build();
 
         pendingPayment = Payment.builder()

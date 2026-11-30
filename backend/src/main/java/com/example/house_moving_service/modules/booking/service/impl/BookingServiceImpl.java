@@ -26,6 +26,7 @@ import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.enums.HouseType;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
@@ -50,6 +51,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -121,8 +123,8 @@ public class BookingServiceImpl implements BookingService {
 
         PricingCalculationResponse pricingResponse = pricingService.calculatePrice(pricingRequest, currentUserId);
 
-        BigDecimal finalTotal = pricingResponse.getFinancialSummary().getFinalTotal();
-        BigDecimal discountAmount = pricingResponse.getFinancialSummary().getDiscountAmount();
+        // TODO: bỏ engine giá cũ khi đổi sang luồng đặt đơn mới; hiện chỉ còn dùng để lấy km.
+        //  Đơn trọn gói không có giá trước khảo sát nên giá tính ra không lưu vào đơn (bảng không còn total_amount).
         BigDecimal calculatedDistanceKm = pricingResponse.getCalculatedDistanceKm();
 
         // 4. Khởi tạo & Lưu bảng chính 1: bookings
@@ -131,13 +133,10 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = Booking.builder()
                 .bookingCode(bookingCode)
                 .customer(customer)
-                .createdBy(currentUser)
-                .totalAmount(finalTotal)
-                .discountAmount(discountAmount != null ? discountAmount : BigDecimal.ZERO)
+                .serviceMode(ServiceMode.FULL_PACKAGE)
                 .note(request.getNote())
                 .status(BookingStatus.NEW_PENDING_SURVEY)
                 .desiredStartAt(request.getSchedule().getDesiredStartAt())
-                .desiredEndAt(request.getSchedule().getDesiredEndAt())
                 .contactName(request.getContactName())
                 .contactPhone(request.getContactPhone())
                 .build();
@@ -339,9 +338,12 @@ public class BookingServiceImpl implements BookingService {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
-        // 3. Cập nhật trạng thái Booking sang CANCELLED
+        // 3. Cập nhật trạng thái Booking sang CANCELLED, ghi lý do và thời điểm hủy
+        // (cancel_mode tính theo đã cọc / giờ đi làm ở bước hủy đơn mới; ở trạng thái này đơn chưa cọc nên để trống)
         BookingStatus oldStatus = booking.getStatus();
         booking.setStatus(BookingStatus.CANCELLED);
+        booking.setCancelReason(request != null ? request.getReason() : "Khách hàng hủy đơn");
+        booking.setCancelledAt(LocalDateTime.now());
         Booking updatedBooking = bookingRepository.save(booking);
 
         // 4. Ghi lịch sử chuyển đổi trạng thái vào booking_status_history

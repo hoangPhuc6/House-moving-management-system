@@ -114,7 +114,8 @@ class BookingPricingIntegrationTest {
         BookingDetailResponse created = bookingService.createBooking(request, customerUserId);
 
         Booking booking = bookingRepository.findById(created.getId()).orElseThrow();
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo(pricing.getFinancialSummary().getFinalTotal());
+        // Bảng bookings không còn total_amount: giá tham khảo lúc đặt không lưu vào đơn
+        assertThat(booking.getFinalAmount()).isNull();
 
         Map<Integer, com.example.house_moving_service.modules.booking.entity.BookingService> stored =
                 bookingServiceRepository.findAllByBookingId(booking.getId()).stream()

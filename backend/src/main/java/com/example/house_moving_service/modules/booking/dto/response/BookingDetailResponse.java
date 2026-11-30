@@ -1,6 +1,8 @@
 package com.example.house_moving_service.modules.booking.dto.response;
 
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.CancelMode;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
@@ -28,21 +30,26 @@ public class BookingDetailResponse {
     private String customerName;
     private String contactName;
     private String contactPhone;
+    private ServiceMode serviceMode;
     private BookingStatus status;
 
+    // Giá đã chốt (final_amount của báo giá ACCEPTED cuối cùng); null = chưa chốt
     @JsonFormat(shape = JsonFormat.Shape.STRING)
-    private BigDecimal totalAmount;
+    private BigDecimal finalAmount;
 
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
-    private BigDecimal discountAmount;
+    // Đơn chỉ thuê xe: số giờ thuê
+    private BigDecimal rentalHours;
+
+    private CancelMode cancelMode;
+    private String cancelReason;
+
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+    private LocalDateTime cancelledAt;
 
     private String note;
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime desiredStartAt;
-
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
-    private LocalDateTime desiredEndAt;
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime createdAt;

@@ -204,10 +204,8 @@ class BookingServiceTest {
                 .id(1)
                 .bookingCode("BKG261018ABCD")
                 .customer(customer)
-                .createdBy(user)
                 .status(BookingStatus.NEW_PENDING_SURVEY)
-                .totalAmount(BigDecimal.valueOf(950000))
-                .discountAmount(BigDecimal.valueOf(50000))
+                .finalAmount(BigDecimal.valueOf(950000))
                 .build();
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
@@ -234,15 +232,14 @@ class BookingServiceTest {
                 .thenReturn(BookingDetailResponse.builder()
                         .id(1)
                         .bookingCode("BKG261018ABCD")
-                        .totalAmount(BigDecimal.valueOf(950000))
-                        .discountAmount(BigDecimal.valueOf(50000))
+                        .finalAmount(BigDecimal.valueOf(950000))
                         .build());
 
         BookingDetailResponse response = bookingService.createBooking(request, userId);
 
         assertThat(response).isNotNull();
         assertThat(response.getBookingCode()).isEqualTo("BKG261018ABCD");
-        assertThat(response.getTotalAmount()).isEqualByComparingTo("950000");
+        assertThat(response.getFinalAmount()).isEqualByComparingTo("950000");
 
         // Verify that all 6 tables received their saves
         verify(bookingRepository).save(any(Booking.class));
@@ -289,10 +286,8 @@ class BookingServiceTest {
                 .id(1)
                 .bookingCode("BKG261018ABCD")
                 .customer(customer)
-                .createdBy(user)
                 .status(BookingStatus.NEW_PENDING_SURVEY)
-                .totalAmount(BigDecimal.valueOf(500000))
-                .discountAmount(BigDecimal.ZERO)
+                .finalAmount(BigDecimal.valueOf(500000))
                 .build();
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
@@ -369,7 +364,7 @@ class BookingServiceTest {
                 .bookingCode("BKG202610190001")
                 .customer(customer)
                 .status(BookingStatus.NEW_PENDING_SURVEY)
-                .totalAmount(BigDecimal.valueOf(1000000))
+                .finalAmount(BigDecimal.valueOf(1000000))
                 .build();
 
         BookingRoute route = BookingRoute.builder().id(1).booking(booking).pickupAddress("123 A").dropoffAddress("456 B").build();

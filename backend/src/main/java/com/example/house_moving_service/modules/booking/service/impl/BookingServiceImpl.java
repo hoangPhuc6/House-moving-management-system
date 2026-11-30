@@ -194,6 +194,7 @@ public class BookingServiceImpl implements BookingService {
                 .bookingId(savedBooking.getId())
                 .customerUserId(currentUserId)
                 .serviceMode(ServiceMode.FULL_PACKAGE)
+                .desiredStartAt(request.getDesiredStartAt())
                 .surveyMethod(survey.getMethod())
                 .surveyDate(survey.getDate())
                 .surveyTimeSlotId(survey.getTimeSlotId())

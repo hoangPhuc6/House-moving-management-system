@@ -309,6 +309,7 @@ class BookingServiceTest {
         verify(eventPublisher).publishEvent(eventCaptor.capture());
         assertThat(eventCaptor.getValue()).isEqualTo(BookingCreatedEvent.builder()
                 .bookingId(1).customerUserId(userId).serviceMode(ServiceMode.FULL_PACKAGE)
+                .desiredStartAt(NOW.plusDays(3))
                 .surveyMethod(SurveyMethod.VIDEO_CALL).surveyDate(LocalDate.of(2026, 12, 2)).surveyTimeSlotId(3)
                 .depotToPickupKm(new BigDecimal("14.20"))
                 .build());

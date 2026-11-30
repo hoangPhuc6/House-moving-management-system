@@ -1,7 +1,7 @@
 package com.example.house_moving_service.modules.survey.controller.field;
 
 import com.example.house_moving_service.common.dto.ApiResponse;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.RouteAccessRequest;
@@ -169,22 +169,22 @@ public class FieldSurveyController {
     @PostMapping("/{id}/items")
     @Operation(summary = "Thêm đồ đạc", description = "Lịch phải đang khảo sát (IN_PROGRESS). Không có giá. Dòng thêm mới là đồ phát sinh tại nhà, "
             + "không gắn với đồ khách khai (bookingItemId = null).")
-    public ResponseEntity<ApiResponse<QuotationItemDto>> addItem(
+    public ResponseEntity<ApiResponse<SurveyItemResponse>> addItem(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @Valid @RequestBody SurveyItemRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        QuotationItemDto item = fieldSurveyService.addItem(id, request, userDetails.getId());
+        SurveyItemResponse item = fieldSurveyService.addItem(id, request, userDetails.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Đã thêm đồ đạc", item));
     }
 
     @PutMapping("/{id}/items/{itemId}")
     @Operation(summary = "Sửa đồ đạc", description = "Sửa một dòng trên bản nháp; không làm thay đổi đồ khách đã khai.")
-    public ResponseEntity<ApiResponse<QuotationItemDto>> updateItem(
+    public ResponseEntity<ApiResponse<SurveyItemResponse>> updateItem(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @Parameter(description = "ID dòng đồ đạc", required = true) @PathVariable Integer itemId,
             @Valid @RequestBody SurveyItemRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        QuotationItemDto item = fieldSurveyService.updateItem(id, itemId, request, userDetails.getId());
+        SurveyItemResponse item = fieldSurveyService.updateItem(id, itemId, request, userDetails.getId());
         return ResponseEntity.ok(ApiResponse.success("Đã cập nhật đồ đạc", item));
     }
 

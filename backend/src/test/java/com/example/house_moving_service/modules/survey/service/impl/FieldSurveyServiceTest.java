@@ -1,5 +1,9 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import org.mockito.ArgumentCaptor;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
+import com.example.house_moving_service.modules.survey.entity.SurveyItem;
 import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
@@ -11,10 +15,7 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.quotation.dto.request.DraftItemCommand;
 import com.example.house_moving_service.modules.quotation.dto.request.DraftItemSeed;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.config.SurveyProperties;
@@ -79,6 +80,8 @@ class FieldSurveyServiceTest {
     @Mock
     private QuotationDraftService quotationDraftService;
     @Mock
+    private SurveyItemRepository surveyItemRepository;
+    @Mock
     private SurveyManagementService surveyManagementService;
     @Mock
     private BookingAuditLogger bookingAuditLogger;
@@ -90,7 +93,7 @@ class FieldSurveyServiceTest {
     void setUp() {
         surveyProperties = new SurveyProperties();
         service = new FieldSurveyServiceImpl(bookingSurveyRepository, bookingWorkflowService, quotationDraftService,
-                surveyManagementService, new SurveyMapper(), surveyProperties, bookingAuditLogger, CLOCK);
+                surveyItemRepository, surveyManagementService, new SurveyMapper(), surveyProperties, bookingAuditLogger, CLOCK);
     }
 
     private static BookingSurvey survey(SurveyStatus status, Long staffId) {
@@ -155,53 +158,39 @@ class FieldSurveyServiceTest {
                 .desiredStartAt(TODAY.plusDays(6).atTime(8, 0)).note("Gọi trước 30 phút").build());
         when(bookingWorkflowService.getRoute(BOOKING_ID))
                 .thenReturn(BookingRouteResponse.builder().pickupAddress("12 Lê Lợi, Q1").build());
-        when(bookingWorkflowService.getItems(BOOKING_ID))
-                .thenReturn(List.of(BookingItemSnapshot.builder().id(1).itemName("Tủ lạnh").quantity(1).build()));
     }
 
     @Test
-    @DisplayName("getMySurvey: lịch CONFIRMED của mình → có liên hệ, tuyến đường, đồ khách khai; chưa có bản nháp")
-    void testGetMySurvey_Confirmed_NoDraft() {
-        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.ASSIGNED, MOVER_ID)));
+    @DisplayName("getMySurvey: lịch ASSIGNED của mình → có liên hệ, tuyến đường, danh sách đồ của lịch theo thứ tự ghi")
+    void testGetMySurvey_WithItems() {
+        BookingSurvey s = survey(SurveyStatus.ASSIGNED, MOVER_ID);
+        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(s));
         givenBookingData();
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(SURVEY_ID)).thenReturn(List.of(
+                SurveyItem.builder().id(1).survey(s).itemName("Tủ lạnh").quantity(1).isFragile(true).build(),
+                SurveyItem.builder().id(2).survey(s).itemName("Sofa").quantity(1).build()));
 
         FieldSurveyResponse result = service.getMySurvey(SURVEY_ID, MOVER_ID);
 
         assertThat(result.getBooking().getContactPhone()).isEqualTo("0901234567");
         assertThat(result.getBooking().getNote()).isEqualTo("Gọi trước 30 phút");
         assertThat(result.getRoute().getPickupAddress()).isEqualTo("12 Lê Lợi, Q1");
-        assertThat(result.getDeclaredItems()).extracting(BookingItemSnapshot::itemName).containsExactly("Tủ lạnh");
-        assertThat(result.getDraftItems()).isNull();
+        assertThat(result.getItems()).extracting(SurveyItemResponse::getItemName).containsExactly("Tủ lạnh", "Sofa");
+        assertThat(result.getItems().get(0).getIsFragile()).isTrue();
         verifyNoInteractions(quotationDraftService);
     }
 
     @Test
-    @DisplayName("getMySurvey: lịch IN_PROGRESS mới nhất → có đồ đạc trên bản nháp")
-    void testGetMySurvey_InProgress_WithDraft() {
-        BookingSurvey inProgress = survey(SurveyStatus.ASSIGNED, MOVER_ID);
-        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(inProgress));
-        when(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(Optional.of(inProgress));
+    @DisplayName("getMySurvey: lịch đã nộp (SUBMITTED) vẫn xem được danh sách đồ của chính nó")
+    void testGetMySurvey_Submitted_OwnItems() {
+        BookingSurvey s = survey(SurveyStatus.SUBMITTED, MOVER_ID);
+        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(s));
         givenBookingData();
-        when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.of(QuotationDraftDto.builder().id(30).build()));
-        when(quotationDraftService.listItems(30)).thenReturn(List.of(
-                QuotationItemDto.builder().id(1).itemName("Tủ lạnh").build(),
-                QuotationItemDto.builder().id(2).itemName("Sofa").build()));
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(SURVEY_ID)).thenReturn(List.of(
+                SurveyItem.builder().id(3).survey(s).itemName("Bàn học").quantity(2).build()));
 
-        FieldSurveyResponse result = service.getMySurvey(SURVEY_ID, MOVER_ID);
-
-        assertThat(result.getDraftItems()).extracting(QuotationItemDto::itemName).containsExactly("Tủ lạnh", "Sofa");
-    }
-
-    @Test
-    @DisplayName("getMySurvey: lịch COMPLETED nhưng không phải lần mới nhất → không hiện bản nháp của lần sau")
-    void testGetMySurvey_CompletedNotLatest_NoDraft() {
-        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.SUBMITTED, MOVER_ID)));
-        when(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(BOOKING_ID))
-                .thenReturn(Optional.of(BookingSurvey.builder().id(99).build()));
-        givenBookingData();
-
-        assertThat(service.getMySurvey(SURVEY_ID, MOVER_ID).getDraftItems()).isNull();
-        verify(quotationDraftService, never()).findCurrentDraft(any());
+        assertThat(service.getMySurvey(SURVEY_ID, MOVER_ID).getItems())
+                .extracting(SurveyItemResponse::getItemName).containsExactly("Bàn học");
     }
 
     @Test
@@ -240,16 +229,13 @@ class FieldSurveyServiceTest {
                 .thenReturn(BookingSnapshot.builder().id(BOOKING_ID).bookingCode("BK-0007").status(status).build());
     }
 
-    // Phần dựng response sau khi bắt đầu: tuyến đường, đồ khách khai, bản nháp vừa mở
-    private void givenResponseData(BookingSurvey s) {
+    // Phần dựng response sau khi bắt đầu: tuyến đường, đồ khách khai (để mở bản nháp báo giá)
+    private void givenResponseData() {
         when(bookingWorkflowService.getRoute(BOOKING_ID)).thenReturn(BookingRouteResponse.builder().build());
         when(bookingWorkflowService.getItems(BOOKING_ID)).thenReturn(List.of(
                 BookingItemSnapshot.builder().id(11).itemName("Tủ lạnh").quantity(1)
                         .estimatedVolumeM3(new BigDecimal("1.20")).isFragile(true).packingRequired(false)
                         .disassemblyRequired(false).note("Hàng Samsung").build()));
-        when(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(Optional.of(s));
-        when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.of(QuotationDraftDto.builder().id(30).build()));
-        when(quotationDraftService.listItems(30)).thenReturn(List.of(QuotationItemDto.builder().id(1).itemName("Tủ lạnh").build()));
     }
 
     @Test
@@ -257,7 +243,7 @@ class FieldSurveyServiceTest {
     void testStart_Success() {
         BookingSurvey s = givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
         givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
-        givenResponseData(s);
+        givenResponseData();
 
         FieldSurveyResponse result = service.start(SURVEY_ID, MOVER_ID);
 
@@ -267,7 +253,7 @@ class FieldSurveyServiceTest {
                 BookingStatus.NEW_PENDING_SURVEY, MOVER_ID, "Bắt đầu khảo sát (lịch #40)");
         verify(quotationDraftService).openDraftForSurvey(BOOKING_ID, SURVEY_ID, MOVER_ID, List.of(new DraftItemSeed(
                 11, "Tủ lạnh", 1, new BigDecimal("1.20"), true, false, false, "Hàng Samsung")));
-        assertThat(result.getDraftItems()).extracting(QuotationItemDto::itemName).containsExactly("Tủ lạnh");
+        assertThat(result.getItems()).isEmpty();
     }
 
     @Test
@@ -275,7 +261,7 @@ class FieldSurveyServiceTest {
     void testStart_EarlyLimit() {
         BookingSurvey ok = givenConfirmedSurveyAt(TODAY, "10:00", MOVER_ID);
         givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
-        givenResponseData(ok);
+        givenResponseData();
         service.start(SURVEY_ID, MOVER_ID);
         assertThat(ok.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
 
@@ -298,7 +284,7 @@ class FieldSurveyServiceTest {
     void testStart_LateAllowed() {
         BookingSurvey s = givenConfirmedSurveyAt(TODAY, "07:00", MOVER_ID);
         givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
-        givenResponseData(s);
+        givenResponseData();
 
         service.start(SURVEY_ID, MOVER_ID);
 
@@ -363,66 +349,73 @@ class FieldSurveyServiceTest {
 
     // ---------- addItem / updateItem / deleteItem ----------
 
-    private void givenSurveyForEditing(SurveyStatus status, Long staffId) {
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(status, staffId)));
-    }
-
-    private void givenCurrentDraft(Integer draftId) {
-        when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(draftId != null
-                ? Optional.of(QuotationDraftDto.builder().id(draftId).build())
-                : Optional.empty());
+    private BookingSurvey givenSurveyForEditing(SurveyStatus status, Long staffId) {
+        BookingSurvey s = survey(status, staffId);
+        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(s));
+        return s;
     }
 
     private static SurveyItemRequest sofa() {
-        return SurveyItemRequest.builder().itemName("  Sofa góc  ").quantity(1).unit("bộ")
-                .estimatedVolumeM3(new BigDecimal("2.50")).isFragile(null).packingRequired(true).note("Da thật").build();
+        return SurveyItemRequest.builder().itemName("  Sofa góc  ").quantity(1).isFragile(null)
+                .disassemblyRequired(true).note("  Da thật  ").build();
     }
 
     @Test
-    @DisplayName("addItem: IN_PROGRESS → thêm vào bản nháp hiện tại; tên được trim, boolean null → false, không có giá")
+    @DisplayName("addItem: lịch ASSIGNED của mình → lưu vào survey_items của lịch; tên, ghi chú trim; boolean null → false")
     void testAddItem_Success() {
-        givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
-        givenCurrentDraft(30);
-        QuotationItemDto created = QuotationItemDto.builder().id(5).itemName("Sofa góc").build();
-        when(quotationDraftService.addItem(eq(30), any(DraftItemCommand.class))).thenReturn(created);
+        BookingSurvey s = givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
+        when(surveyItemRepository.saveAndFlush(any(SurveyItem.class))).thenAnswer(inv -> {
+            SurveyItem item = inv.getArgument(0);
+            item.setId(5);
+            return item;
+        });
 
-        assertThat(service.addItem(SURVEY_ID, sofa(), MOVER_ID)).isSameAs(created);
-        verify(quotationDraftService).addItem(30, new DraftItemCommand(
-                "Sofa góc", 1, "bộ", new BigDecimal("2.50"), false, true, false, "Da thật"));
+        SurveyItemResponse result = service.addItem(SURVEY_ID, sofa(), MOVER_ID);
+
+        ArgumentCaptor<SurveyItem> saved = ArgumentCaptor.forClass(SurveyItem.class);
+        verify(surveyItemRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getSurvey()).isSameAs(s);
+        assertThat(saved.getValue().getItemName()).isEqualTo("Sofa góc");
+        assertThat(saved.getValue().getQuantity()).isEqualTo(1);
+        assertThat(saved.getValue().getIsFragile()).isFalse();
+        assertThat(saved.getValue().getDisassemblyRequired()).isTrue();
+        assertThat(saved.getValue().getNote()).isEqualTo("Da thật");
+        assertThat(result.getId()).isEqualTo(5);
+        assertThat(result.getItemName()).isEqualTo("Sofa góc");
+        verifyNoInteractions(quotationDraftService);
     }
 
     @Test
-    @DisplayName("updateItem / deleteItem: gọi quotation với đúng bản nháp và id dòng")
+    @DisplayName("updateItem: món đồ của lịch → ghi đè các trường; deleteItem: xóa đúng món")
     void testUpdateAndDeleteItem() {
-        givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
-        givenCurrentDraft(30);
+        BookingSurvey s = givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
+        SurveyItem existing = SurveyItem.builder().id(5).survey(s).itemName("Ghế").quantity(4).isFragile(true).build();
+        SurveyItem other = SurveyItem.builder().id(6).survey(s).itemName("Bàn").quantity(1).build();
+        when(surveyItemRepository.findByIdAndSurveyId(5, SURVEY_ID)).thenReturn(Optional.of(existing));
+        when(surveyItemRepository.findByIdAndSurveyId(6, SURVEY_ID)).thenReturn(Optional.of(other));
+        when(surveyItemRepository.saveAndFlush(existing)).thenReturn(existing);
 
-        service.updateItem(SURVEY_ID, 5, sofa(), MOVER_ID);
+        SurveyItemResponse updated = service.updateItem(SURVEY_ID, 5, sofa(), MOVER_ID);
         service.deleteItem(SURVEY_ID, 6, MOVER_ID);
 
-        verify(quotationDraftService).updateItem(eq(30), eq(5), any(DraftItemCommand.class));
-        verify(quotationDraftService).deleteItem(30, 6);
+        assertThat(existing.getItemName()).isEqualTo("Sofa góc");
+        assertThat(existing.getQuantity()).isEqualTo(1);
+        assertThat(existing.getIsFragile()).isFalse();
+        assertThat(updated.getId()).isEqualTo(5);
+        verify(surveyItemRepository).delete(other);
     }
 
     @Test
-    @DisplayName("Sửa đồ khi lịch PENDING / SUBMITTED / CANCELLED → ERR_SURVEY_INVALID_STATUS, không đụng bản nháp")
+    @DisplayName("Sửa đồ khi lịch PENDING / SUBMITTED / CANCELLED → ERR_SURVEY_INVALID_STATUS, không đụng danh sách đồ")
     void testItems_InvalidStatus() {
         for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.SUBMITTED, SurveyStatus.CANCELLED}) {
             givenSurveyForEditing(status, MOVER_ID);
 
             assertError(() -> service.addItem(SURVEY_ID, sofa(), MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
+            assertError(() -> service.updateItem(SURVEY_ID, 5, sofa(), MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
+            assertError(() -> service.deleteItem(SURVEY_ID, 5, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
-        verifyNoInteractions(quotationDraftService);
-    }
-
-    @Test
-    @DisplayName("Sửa đồ khi không còn bản nháp (vd. đơn vừa bị hủy) → ERR_SURVEY_INVALID_STATUS")
-    void testItems_NoDraft() {
-        givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
-        givenCurrentDraft(null);
-
-        assertError(() -> service.deleteItem(SURVEY_ID, 6, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
-        verify(quotationDraftService, never()).deleteItem(any(), any());
+        verifyNoInteractions(surveyItemRepository);
     }
 
     @Test
@@ -431,18 +424,18 @@ class FieldSurveyServiceTest {
         givenSurveyForEditing(SurveyStatus.ASSIGNED, OTHER_MOVER_ID);
 
         assertError(() -> service.updateItem(SURVEY_ID, 5, sofa(), MOVER_ID), ErrorCode.ERR_SURVEY_FORBIDDEN);
-        verifyNoInteractions(quotationDraftService);
+        verifyNoInteractions(surveyItemRepository);
     }
 
     @Test
-    @DisplayName("Dòng không thuộc bản nháp → lỗi ERR_QUOTATION_ITEM_NOT_FOUND từ quotation lan ra")
-    void testItems_ItemNotInDraft() {
+    @DisplayName("Món đồ không thuộc lịch (của lịch khác / không tồn tại) → ERR_SURVEY_ITEM_NOT_FOUND")
+    void testItems_ItemNotInSurvey() {
         givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
-        givenCurrentDraft(30);
-        when(quotationDraftService.updateItem(eq(30), eq(999), any()))
-                .thenThrow(new AppException(ErrorCode.ERR_QUOTATION_ITEM_NOT_FOUND, 999));
+        when(surveyItemRepository.findByIdAndSurveyId(999, SURVEY_ID)).thenReturn(Optional.empty());
 
-        assertError(() -> service.updateItem(SURVEY_ID, 999, sofa(), MOVER_ID), ErrorCode.ERR_QUOTATION_ITEM_NOT_FOUND);
+        assertError(() -> service.updateItem(SURVEY_ID, 999, sofa(), MOVER_ID), ErrorCode.ERR_SURVEY_ITEM_NOT_FOUND);
+        assertError(() -> service.deleteItem(SURVEY_ID, 999, MOVER_ID), ErrorCode.ERR_SURVEY_ITEM_NOT_FOUND);
+        verify(surveyItemRepository, never()).delete(any());
     }
 
     // ---------- updateRouteAccess (bây giờ = 2026-11-02 09:00) ----------
@@ -466,9 +459,6 @@ class FieldSurveyServiceTest {
         when(bookingWorkflowService.getRoute(BOOKING_ID))
                 .thenReturn(BookingRouteResponse.builder().pickupAccess(pickup).dropoffAccess(dropoff).build());
         when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder().id(BOOKING_ID).build());
-        when(bookingWorkflowService.getItems(BOOKING_ID)).thenReturn(List.of());
-        when(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(Optional.of(s));
-        when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.empty());
         return s;
     }
 
@@ -538,28 +528,24 @@ class FieldSurveyServiceTest {
 
     // ---------- complete / fail (bây giờ = 2026-11-02 09:00) ----------
 
-    // Lịch IN_PROGRESS của mình + bản nháp 30 + phần dựng response
-    private BookingSurvey givenInProgressWithDraft(long itemCount) {
+    // Lịch ASSIGNED của mình có itemCount món đồ trong survey_items
+    private BookingSurvey givenInProgressWithItems(long itemCount) {
         BookingSurvey s = survey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(s));
-        when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.of(QuotationDraftDto.builder().id(30).build()));
-        when(quotationDraftService.countItems(30)).thenReturn(itemCount);
+        when(surveyItemRepository.countBySurveyId(SURVEY_ID)).thenReturn(itemCount);
         return s;
     }
 
     private void givenResponseAfterFinish(BookingSurvey s) {
         when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder().id(BOOKING_ID).build());
         when(bookingWorkflowService.getRoute(BOOKING_ID)).thenReturn(BookingRouteResponse.builder().build());
-        when(bookingWorkflowService.getItems(BOOKING_ID)).thenReturn(List.of());
     }
 
     @Test
     @DisplayName("complete: có đồ → SUBMITTED + nhật ký đơn SURVEY_SUBMITTED kèm nhận xét; booking không đổi trạng thái")
     void testComplete_Success() {
-        BookingSurvey s = givenInProgressWithDraft(3);
+        BookingSurvey s = givenInProgressWithItems(3);
         givenResponseAfterFinish(s);
-        when(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(Optional.of(s));
-        when(quotationDraftService.listItems(30)).thenReturn(List.of());
 
         FieldSurveyResponse result = service.complete(SURVEY_ID,
                 CompleteSurveyRequest.builder().resultNote("  Cầu thang hẹp, phải tháo cửa tủ lạnh  ").build(), MOVER_ID);
@@ -575,10 +561,8 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("complete: không gửi body / nhận xét rỗng → vẫn hoàn tất, nhật ký đơn chỉ ghi số lịch")
     void testComplete_NoNote() {
-        BookingSurvey s = givenInProgressWithDraft(1);
+        BookingSurvey s = givenInProgressWithItems(1);
         givenResponseAfterFinish(s);
-        when(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(Optional.of(s));
-        when(quotationDraftService.listItems(30)).thenReturn(List.of());
 
         service.complete(SURVEY_ID, null, MOVER_ID);
 
@@ -587,9 +571,9 @@ class FieldSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("complete: bản nháp 0 món đồ → ERR_SURVEY_RESULT_INCOMPLETE, lịch giữ IN_PROGRESS")
+    @DisplayName("complete: chưa có món đồ nào → ERR_SURVEY_RESULT_INCOMPLETE, lịch giữ ASSIGNED")
     void testComplete_NoItems() {
-        BookingSurvey s = givenInProgressWithDraft(0);
+        BookingSurvey s = givenInProgressWithItems(0);
 
         assertError(() -> service.complete(SURVEY_ID, null, MOVER_ID), ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE);
         assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);

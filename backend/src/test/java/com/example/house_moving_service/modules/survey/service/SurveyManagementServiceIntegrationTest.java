@@ -260,7 +260,7 @@ class SurveyManagementServiceIntegrationTest {
         assertThat(next.getId()).isNotEqualTo(first.getId());
         assertThat(next.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(auditDetails(next.getBookingId())).contains("SURVEY_RESURVEY").contains("Khảo sát lại từ lịch #" + first.getId());
-        assertThat(next.getCurrentDraft()).isNull();
+        assertThat(next.getItems()).isEmpty();
         assertThat(next.getPreviousSurveys()).extracting(s -> s.getId()).containsExactly(first.getId());
 
         assertThat(bookingSurveyRepository.findById(first.getId()).orElseThrow().getStatus())

@@ -8,9 +8,6 @@ import com.example.house_moving_service.modules.booking.service.BookingWorkflowS
 import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
 import com.example.house_moving_service.modules.identity.service.StaffLookupService;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
-import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyFilterRequest;
 import com.example.house_moving_service.modules.survey.dto.response.StaffAvailabilityResponse;
 import com.example.house_moving_service.modules.survey.dto.response.StaffAvailabilityResponse.SlotAvailability;
@@ -22,6 +19,7 @@ import com.example.house_moving_service.modules.survey.enums.SlotBusyReason;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.mapper.SurveyMapper;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
 import com.example.house_moving_service.modules.survey.repository.specification.BookingSurveySpecification;
 import com.example.house_moving_service.modules.survey.service.StaffExternalScheduleChecker;
 import com.example.house_moving_service.modules.survey.service.SurveyQueryService;
@@ -49,7 +47,7 @@ public class SurveyQueryServiceImpl implements SurveyQueryService {
 
     private final BookingSurveyRepository bookingSurveyRepository;
     private final BookingWorkflowService bookingWorkflowService;
-    private final QuotationDraftService quotationDraftService;
+    private final SurveyItemRepository surveyItemRepository;
     private final StaffLookupService staffLookupService;
     private final SurveyTimeSlotService surveyTimeSlotService;
     private final ObjectProvider<StaffExternalScheduleChecker> externalScheduleChecker;
@@ -75,23 +73,12 @@ public class SurveyQueryServiceImpl implements SurveyQueryService {
         BookingRouteResponse route = bookingWorkflowService.getRoute(bookingId);
         List<BookingSurvey> allSurveys = bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(bookingId);
 
-        // Bản nháp chỉ thuộc về lần khảo sát mới nhất; lần cũ xem lại thì không hiện bản nháp của lần mới
-        QuotationDraftDto currentDraft = null;
-        List<QuotationItemDto> draftItems = null;
-        boolean isLatest = !allSurveys.isEmpty() && allSurveys.get(0).getId().equals(id);
-        if (isLatest) {
-            currentDraft = quotationDraftService.findCurrentDraft(bookingId).orElse(null);
-            if (currentDraft != null) {
-                draftItems = quotationDraftService.listItems(currentDraft.id());
-            }
-        }
-
         List<SurveySummaryResponse> previousSurveys = allSurveys.stream()
                 .filter(s -> !s.getId().equals(id))
                 .map(surveyMapper::toSummary)
                 .toList();
 
-        return surveyMapper.toDetail(survey, route, currentDraft, draftItems, previousSurveys);
+        return surveyMapper.toDetail(survey, route, surveyItemRepository.findAllBySurveyIdOrderByIdAsc(id), previousSurveys);
     }
 
     @Override

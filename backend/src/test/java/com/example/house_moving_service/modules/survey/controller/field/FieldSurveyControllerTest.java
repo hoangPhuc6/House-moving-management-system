@@ -3,7 +3,7 @@ package com.example.house_moving_service.modules.survey.controller.field;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.identity.entity.Role;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
@@ -160,7 +160,7 @@ class FieldSurveyControllerTest {
     @DisplayName("POST items - MOVER → 201 trả dòng mới; field giá gửi kèm bị bỏ qua")
     void testAddItem() throws Exception {
         when(fieldSurveyService.addItem(eq(40), any(SurveyItemRequest.class), eq(8L)))
-                .thenReturn(QuotationItemDto.builder().id(5).itemName("Sofa").quantity(1).build());
+                .thenReturn(SurveyItemResponse.builder().id(5).itemName("Sofa").quantity(1).build());
 
         mockMvc.perform(post(URL + "/40/items").with(user(principal(8L, RoleCode.MOVER)))
                         .contentType(MediaType.APPLICATION_JSON).content(ITEM_BODY))
@@ -184,7 +184,7 @@ class FieldSurveyControllerTest {
     @DisplayName("PUT items/{itemId} → 200; DELETE items/{itemId} → 200 kèm thông báo")
     void testUpdateAndDeleteItem() throws Exception {
         when(fieldSurveyService.updateItem(eq(40), eq(5), any(SurveyItemRequest.class), eq(8L)))
-                .thenReturn(QuotationItemDto.builder().id(5).quantity(2).build());
+                .thenReturn(SurveyItemResponse.builder().id(5).quantity(2).build());
 
         mockMvc.perform(put(URL + "/40/items/5").with(user(principal(8L, RoleCode.MOVER)))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"itemName\":\"Sofa\",\"quantity\":2}"))

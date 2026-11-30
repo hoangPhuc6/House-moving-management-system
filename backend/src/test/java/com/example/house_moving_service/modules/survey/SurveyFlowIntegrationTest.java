@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey;
 
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.common.storage.FileStorageService;
@@ -202,16 +203,17 @@ class SurveyFlowIntegrationTest {
         Integer id = created.getId();
 
         FieldSurveyResponse started = startAt(id, slot1, mover1Id);
-        assertThat(started.getDraftItems()).hasSize(declaredBefore.size());
+        assertThat(started.getItems()).isEmpty();
 
-        // Sửa 1, thêm 1, xóa 1 (đồ vừa thêm thứ hai)
-        QuotationItemDto first = started.getDraftItems().getFirst();
-        fieldSurveyService.updateItem(id, first.id(), SurveyItemRequest.builder()
-                .itemName(first.itemName()).quantity(first.quantity() + 1).build(), mover1Id);
+        // Đồ ghi vào survey_items: thêm 3, sửa 1, xóa 1
+        SurveyItemResponse first = fieldSurveyService.addItem(id,
+                SurveyItemRequest.builder().itemName("Tủ lạnh").quantity(1).build(), mover1Id);
+        fieldSurveyService.updateItem(id, first.getId(), SurveyItemRequest.builder()
+                .itemName(first.getItemName()).quantity(first.getQuantity() + 1).build(), mover1Id);
         fieldSurveyService.addItem(id, SurveyItemRequest.builder().itemName("Tủ quần áo").quantity(2).build(), mover1Id);
-        QuotationItemDto toDelete = fieldSurveyService.addItem(id,
+        SurveyItemResponse toDelete = fieldSurveyService.addItem(id,
                 SurveyItemRequest.builder().itemName("Ghế nhựa").quantity(4).build(), mover1Id);
-        fieldSurveyService.deleteItem(id, toDelete.id(), mover1Id);
+        fieldSurveyService.deleteItem(id, toDelete.getId(), mover1Id);
 
         fieldSurveyService.updateRouteAccess(id, RouteAccessRequest.builder()
                 .pickup(LocationAccessRequest.builder().floorNumber(4).hasElevator(false).walkingDistanceMeters(60).build())
@@ -233,12 +235,10 @@ class SurveyFlowIntegrationTest {
         assertThat(draft.version()).isEqualTo(1);
         assertThat(draft.status()).isEqualTo(QuotationStatus.DRAFT);
         assertThat(draft.note()).contains("[SURVEY#" + id + "]");
-        List<QuotationItemDto> items = quotationDraftService.listItems(draft.id());
-        assertThat(items).hasSize(declaredBefore.size() + 1);
-        assertThat(items).extracting(QuotationItemDto::itemName).contains("Tủ quần áo").doesNotContain("Ghế nhựa");
-        assertThat(items).filteredOn(i -> i.id().equals(first.id())).singleElement()
-                .extracting(QuotationItemDto::quantity).isEqualTo(first.quantity() + 1);
-        assertThat(items).allSatisfy(i -> assertThat(i.unitPrice()).isEqualByComparingTo("0"));
+        // Danh sách đồ nằm ở survey_items của lần khảo sát, không ở bản nháp báo giá
+        List<SurveyItemResponse> items = done.getItems();
+        assertThat(items).extracting(SurveyItemResponse::getItemName).containsExactly("Tủ lạnh", "Tủ quần áo");
+        assertThat(items.get(0).getQuantity()).isEqualTo(2);
         // Đồ khách khai giữ nguyên; điều kiện ra vào lưu đúng định dạng
         assertThat(bookingWorkflowService.getItems(bookingA.getId())).isEqualTo(declaredBefore);
         assertThat(bookingRouteRepository.findByBookingId(bookingA.getId()).orElseThrow().getPickupNote())
@@ -343,7 +343,6 @@ class SurveyFlowIntegrationTest {
         assertThat(quotationRepository.findById(v1Id).orElseThrow().getStatus()).isEqualTo(QuotationStatus.EXPIRED);
         QuotationDraftDto v2 = quotationDraftService.findCurrentDraft(bookingA.getId()).orElseThrow();
         assertThat(v2.version()).isEqualTo(2);
-        assertThat(restarted.getDraftItems()).extracting(QuotationItemDto::itemName).containsExactlyElementsOf(v1Items);
         assertThat(surveyQueryService.getByBooking(bookingA.getId())).extracting(SurveySummaryResponse::getId)
                 .containsExactly(second.getId(), firstId);
         // Khách thấy cả 2 lần khảo sát

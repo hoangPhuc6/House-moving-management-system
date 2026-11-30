@@ -1,8 +1,6 @@
 package com.example.house_moving_service.modules.survey.dto.response;
 
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import lombok.AllArgsConstructor;
@@ -45,9 +43,8 @@ public class SurveyDetailResponse {
     private String assignNote;
     private BookingRouteResponse route;
 
-    // Chỉ có khi đây là lần khảo sát mới nhất của booking và booking đang có báo giá DRAFT
-    private QuotationDraftDto currentDraft;
-    private List<QuotationItemDto> draftItems;
+    // Danh sách đồ của lần khảo sát này (survey_items), theo thứ tự ghi
+    private List<SurveyItemResponse> items;
 
     // Các lần khảo sát khác của cùng booking, mới nhất trước
     private List<SurveySummaryResponse> previousSurveys;

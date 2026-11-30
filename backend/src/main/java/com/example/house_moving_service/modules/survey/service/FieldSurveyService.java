@@ -1,6 +1,6 @@
 package com.example.house_moving_service.modules.survey.service;
 
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.RouteAccessRequest;
@@ -32,10 +32,11 @@ public interface FieldSurveyService {
      */
     FieldSurveyResponse start(Integer id, Long userId);
 
-    // Thêm / sửa / xóa đồ đạc trên bản nháp báo giá hiện tại; lịch phải IN_PROGRESS. Không đụng booking_items
-    QuotationItemDto addItem(Integer id, SurveyItemRequest request, Long userId);
+    // Thêm / sửa / xóa đồ trong danh sách đồ (survey_items) của lịch mình; lịch phải ASSIGNED.
+    // Món đồ không thuộc lịch → ERR_SURVEY_ITEM_NOT_FOUND
+    SurveyItemResponse addItem(Integer id, SurveyItemRequest request, Long userId);
 
-    QuotationItemDto updateItem(Integer id, Integer itemId, SurveyItemRequest request, Long userId);
+    SurveyItemResponse updateItem(Integer id, Integer itemId, SurveyItemRequest request, Long userId);
 
     void deleteItem(Integer id, Integer itemId, Long userId);
 

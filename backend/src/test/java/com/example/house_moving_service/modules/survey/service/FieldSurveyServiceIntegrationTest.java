@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service;
 
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
@@ -114,8 +115,7 @@ class FieldSurveyServiceIntegrationTest {
         FieldSurveyResponse result = fieldSurveyService.start(survey.getId(), moverId);
 
         assertThat(result.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(result.getDraftItems()).hasSize(declaredCount);
-        assertThat(result.getDraftItems()).allSatisfy(item -> assertThat(item.bookingItemId()).isNotNull());
+        assertThat(result.getItems()).isEmpty();
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isPresent();
 
         assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
@@ -125,26 +125,18 @@ class FieldSurveyServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Sửa / thêm / xóa đồ trên bản nháp → bản nháp đổi, booking_items (đồ khách khai) giữ nguyên")
-    void testItems_DoNotChangeDeclaredItems() {
-        List<BookingItemSnapshot> declaredBefore = bookingWorkflowService.getItems(booking.getId());
-        FieldSurveyResponse started = fieldSurveyService.start(survey.getId(), moverId);
-        QuotationItemDto copied = started.getDraftItems().get(0);
-
-        fieldSurveyService.updateItem(survey.getId(), copied.id(), SurveyItemRequest.builder()
-                .itemName(copied.itemName()).quantity(copied.quantity() + 5).build(), moverId);
-        QuotationItemDto added = fieldSurveyService.addItem(survey.getId(),
+    @DisplayName("Thêm / sửa / xóa đồ → ghi vào survey_items của lần khảo sát")
+    void testItems_SurveyItems() {
+        SurveyItemResponse added = fieldSurveyService.addItem(survey.getId(),
                 SurveyItemRequest.builder().itemName("Sofa").quantity(1).build(), moverId);
+        fieldSurveyService.updateItem(survey.getId(), added.getId(),
+                SurveyItemRequest.builder().itemName("Sofa").quantity(3).build(), moverId);
 
-        List<QuotationItemDto> draft = fieldSurveyService.getMySurvey(survey.getId(), moverId).getDraftItems();
-        assertThat(draft).hasSize(declaredBefore.size() + 1);
-        assertThat(draft).filteredOn(i -> i.id().equals(copied.id()))
-                .singleElement().extracting(QuotationItemDto::quantity).isEqualTo(copied.quantity() + 5);
-        assertThat(added.bookingItemId()).isNull();
+        List<SurveyItemResponse> items = fieldSurveyService.getMySurvey(survey.getId(), moverId).getItems();
+        assertThat(items).singleElement().extracting(SurveyItemResponse::getQuantity).isEqualTo(3);
 
-        fieldSurveyService.deleteItem(survey.getId(), added.id(), moverId);
-        assertThat(fieldSurveyService.getMySurvey(survey.getId(), moverId).getDraftItems()).hasSize(declaredBefore.size());
-        assertThat(bookingWorkflowService.getItems(booking.getId())).isEqualTo(declaredBefore);
+        fieldSurveyService.deleteItem(survey.getId(), added.getId(), moverId);
+        assertThat(fieldSurveyService.getMySurvey(survey.getId(), moverId).getItems()).isEmpty();
     }
 
     @Test
@@ -195,7 +187,6 @@ class FieldSurveyServiceIntegrationTest {
                 FailSurveyRequest.builder().reason("Khách vắng nhà").build(), moverId);
 
         assertThat(failed.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-        assertThat(failed.getDraftItems()).isNull();
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isEmpty();
         assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(booking.getId())).isFalse();

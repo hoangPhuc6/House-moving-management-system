@@ -142,15 +142,38 @@ class TruckOnlyPricingInputBuilderTest {
     }
 
     @Test
-    @DisplayName("Không có xe hoặc không có người (tài xế) → 3001")
-    void needsVehicleAndWorker() {
+    @DisplayName("Không có xe hoặc số người bốc vác âm → 3001")
+    void needsVehicle() {
         assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
                 () -> TruckOnlyPricingInputBuilder.build(order().vehicles(List.of()).build(), ROUTE, SETTINGS)).getErrorCode());
         assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
                 () -> TruckOnlyPricingInputBuilder.build(order().vehicles(null).build(), ROUTE, SETTINGS)).getErrorCode());
         assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
-                () -> TruckOnlyPricingInputBuilder.build(order().workers(0).build(), ROUTE, SETTINGS)).getErrorCode());
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
-                () -> TruckOnlyPricingInputBuilder.build(order().workers(null).build(), ROUTE, SETTINGS)).getErrorCode());
+                () -> TruckOnlyPricingInputBuilder.build(order().workers(-1).build(), ROUTE, SETTINGS)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Chỉ thuê xe, không thuê bốc vác (0 hoặc trống): tài xế chỉ lái, tiền lái nằm trong tiền xe → không có dòng nhân công")
+    void noLoaders() {
+        for (Integer workers : new Integer[]{0, null}) {
+            PricingResult r = QuotePricingEngine.price(
+                    TruckOnlyPricingInputBuilder.build(order().workers(workers).rentalHours(new BigDecimal("4")).build(),
+                            ROUTE, SETTINGS), BOOK);
+
+            assertTrue(r.lines().stream().noneMatch(l -> l.category() == QuoteItemCategory.LABOR));
+            assertTrue(r.lines().stream().anyMatch(l -> l.category() == QuoteItemCategory.VEHICLE));
+            assertEquals(0, r.basis().workers());
+        }
+    }
+
+    @Test
+    @DisplayName("Chọn 1 người bốc vác với 1 xe: tài xế làm luôn, tính tiền 1 người × 160.000")
+    void oneLoaderIsTheDriver() {
+        List<Line> labor = QuotePricingEngine.price(
+                TruckOnlyPricingInputBuilder.build(order().workers(1).build(), ROUTE, SETTINGS), BOOK).lines().stream()
+                .filter(l -> l.category() == QuoteItemCategory.LABOR).toList();
+        assertEquals(1, labor.size());
+        assertNumber("1", labor.get(0).quantity());
+        assertNumber("160000", labor.get(0).lineAmount());
     }
 }

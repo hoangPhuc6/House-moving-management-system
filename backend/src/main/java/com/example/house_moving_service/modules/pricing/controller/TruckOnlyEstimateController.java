@@ -27,7 +27,7 @@ public class TruckOnlyEstimateController {
     @PostMapping("/estimate")
     @AuthenticatedUser
     @Operation(summary = "Xem giá đơn thuê xe",
-            description = "Nhận tọa độ 2 điểm, xe, số người (gồm tài xế) và số giờ thuê; tự tính km, tính theo bảng giá hiện tại. "
+            description = "Nhận tọa độ 2 điểm, xe, số người bốc vác (gồm tài xế; 0 = chỉ thuê xe, tiền lái nằm trong tiền xe) và số giờ thuê; tự tính km, tính theo bảng giá hiện tại. "
                     + "Số giờ tính từ lúc bắt đầu bốc ở điểm đi tới lúc dỡ xong ở điểm đến, gồm cả thời gian xe chạy; "
                     + "giờ thuê vượt số giờ đã gồm trong giá nhân công thì có dòng giờ thêm. Không lưu gì. "
                     + "Số giờ thuê sai trả 400 mã 3018; dữ liệu khác sai trả 400 (3001, 3007–3016).")

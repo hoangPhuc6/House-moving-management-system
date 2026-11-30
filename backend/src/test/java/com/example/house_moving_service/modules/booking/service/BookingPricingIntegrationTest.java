@@ -129,20 +129,7 @@ class BookingPricingIntegrationTest {
         assertThat(stored.get(stairs.getId()).getQuantity()).isEqualTo(4);
         assertThat(stored.get(stairs.getId()).getNote()).isEqualTo("Điểm lấy hàng: tầng 5, không thang máy (4 tầng)");
 
-        // Tổng các dòng (đơn giá snapshot × số lượng) = tạm tính của Pricing
-        BigDecimal storedSum = stored.values().stream()
-                .map(bs -> bs.getPriceApplied().multiply(BigDecimal.valueOf(bs.getQuantity())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        assertThat(storedSum).isEqualByComparingTo(pricing.getFinancialSummary().getSubtotal());
-
-        // Response chi tiết đơn đánh dấu dòng phụ phí
-        assertThat(created.getServices())
-                .filteredOn(BookingServiceResponse::isAutoApplied)
-                .extracting(BookingServiceResponse::getServiceId)
-                .containsExactlyInAnyOrder(extraKm.getId(), stairs.getId());
-        assertThat(created.getServices())
-                .filteredOn(s -> s.getServiceId().equals(truck.getId()))
-                .singleElement()
-                .satisfies(s -> assertThat(s.isAutoApplied()).isFalse());
+        // booking_services không còn cột giá và không còn đánh dấu dòng phụ phí tự cộng: phần kiểm tổng tiền đã bỏ.
+        // Cả test này theo luồng giá cũ, viết lại khi đổi sang luồng đặt đơn mới.
     }
 }

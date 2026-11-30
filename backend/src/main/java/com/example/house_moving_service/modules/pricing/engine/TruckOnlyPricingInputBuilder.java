@@ -16,6 +16,10 @@ import java.math.BigDecimal;
  * và giờ thêm ngay khi đặt. Giờ làm tính từ lúc bắt đầu bốc ở điểm đi tới lúc dỡ xong ở điểm đến,
  * gồm cả thời gian xe chạy giữa 2 điểm. Đơn thuê xe không có vật tư, dịch vụ thêm; số lầu chỉ ghi căn cứ.
  *
+ * <p>Mỗi xe bắt buộc có 1 tài xế, tiền lái đã nằm trong tiền xe. Số người bốc vác khách chọn gồm cả tài xế
+ * (chọn 1 người thì tài xế làm luôn, chọn nhiều hơn số tài xế thì gọi thêm người) và là số người tính tiền
+ * nhân công; không chọn (0) thì không có dòng nhân công.
+ *
  * <p>Đặt đơn (booking) và API tính giá dùng chung {@link #validateRentalHours} để cùng một quy tắc.
  */
 public final class TruckOnlyPricingInputBuilder {
@@ -51,16 +55,16 @@ public final class TruckOnlyPricingInputBuilder {
     }
 
     /**
-     * Dựng {@link PricingInput} từ đơn thuê xe và km của chuyến. Kiểm số giờ thuê, có ít nhất 1 xe và 1 người
-     * (tài xế); các kiểm tra còn lại (loại xe, sức chở, km...) do engine làm khi tính.
+     * Dựng {@link PricingInput} từ đơn thuê xe và km của chuyến. Kiểm số giờ thuê, có ít nhất 1 xe, số người bốc vác
+     * không âm (0 = không thuê bốc vác); các kiểm tra còn lại (loại xe, sức chở, km...) do engine làm khi tính.
      */
     public static PricingInput build(TruckOnlyOrder order, RouteDistances route, PricingSettingsSnapshot settings) {
         validateRentalHours(order.rentalHours(), settings);
         if (order.vehicles() == null || order.vehicles().isEmpty()) {
             throw new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT, "đơn thuê xe phải có ít nhất 1 xe");
         }
-        if (order.workers() == null || order.workers() < 1) {
-            throw new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT, "đơn thuê xe có ít nhất 1 người (tài xế)");
+        if (order.workers() != null && order.workers() < 0) {
+            throw new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT, "số người bốc vác không được âm");
         }
         return PricingInput.builder()
                 .distanceKm(route.distanceKm())

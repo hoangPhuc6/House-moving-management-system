@@ -17,8 +17,6 @@ import com.example.house_moving_service.modules.identity.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Collections;
 import java.util.List;
 
@@ -175,23 +173,13 @@ public class BookingMapper {
         if (bs == null) {
             return null;
         }
-        Integer serviceId = bs.getService() != null ? bs.getService().getId() : null;
-        String serviceName = bs.getService() != null ? bs.getService().getName() : null;
-        BigDecimal priceApplied = bs.getPriceApplied();
-        Integer quantity = bs.getQuantity() != null ? bs.getQuantity() : 1;
-        BigDecimal totalPrice = priceApplied != null
-                ? priceApplied.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
-
         return BookingServiceResponse.builder()
                 .id(bs.getId())
-                .serviceId(serviceId)
-                .serviceName(serviceName)
-                .priceApplied(priceApplied)
-                .quantity(quantity)
-                .totalPrice(totalPrice)
+                .serviceId(bs.getService() != null ? bs.getService().getId() : null)
+                .serviceName(bs.getService() != null ? bs.getService().getName() : null)
+                .unit(bs.getService() != null ? bs.getService().getUnit() : null)
+                .quantity(bs.getQuantity() != null ? bs.getQuantity() : 1)
                 .note(bs.getNote())
-                .autoApplied(bs.getService() != null && bs.getService().getCode() != null)
                 .build();
     }
 

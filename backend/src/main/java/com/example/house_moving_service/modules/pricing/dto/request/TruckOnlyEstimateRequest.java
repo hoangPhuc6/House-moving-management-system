@@ -15,7 +15,7 @@ import java.util.List;
  * @param pickup      tọa độ điểm đi
  * @param dropoff     tọa độ điểm đến
  * @param vehicles    loại xe và số xe mỗi loại
- * @param workers     tổng số người đi, gồm tài xế
+ * @param workers     số người bốc vác, gồm tài xế (mỗi xe 1 tài xế, tiền lái nằm trong tiền xe); 0 hoặc trống = không thuê
  * @param rentalHours số giờ thuê (tối thiểu 2, bước 0,5, tối đa 24)
  * @param floorsFrom  số lầu ở điểm đi (không bắt buộc, không tính tiền)
  * @param floorsTo    số lầu ở điểm đến (không bắt buộc, không tính tiền)

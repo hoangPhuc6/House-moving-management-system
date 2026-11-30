@@ -11,7 +11,7 @@ import java.util.List;
  * Km của chuyến truyền riêng bằng {@link RouteDistances}.
  *
  * @param vehicles    loại xe và số xe mỗi loại (booking_vehicles)
- * @param workers     tổng số người đi, gồm tài xế (dòng nhân công trong booking_services)
+ * @param workers     số người bốc vác khách chọn, gồm tài xế (dòng LABOR trong booking_services); 0 hoặc null = không thuê
  * @param rentalHours số giờ khách thuê (bookings.rental_hours)
  * @param floorsFrom  số lầu ở điểm đi nếu khách có ghi; chỉ để ghi căn cứ báo giá, không tính tiền
  * @param floorsTo    số lầu ở điểm đến nếu khách có ghi; chỉ để ghi căn cứ báo giá, không tính tiền

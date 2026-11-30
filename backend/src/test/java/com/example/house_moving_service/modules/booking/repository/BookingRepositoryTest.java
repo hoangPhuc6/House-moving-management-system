@@ -169,16 +169,14 @@ class BookingRepositoryTest {
 
         assertThat(item.getId()).isNotNull();
 
-        // 4. Lưu BookingService kèm Snapshot price_applied
+        // 4. Lưu BookingService (dịch vụ khách yêu cầu, không có giá)
         BookingService bService = bookingServiceRepository.save(BookingService.builder()
                 .booking(booking)
                 .service(truckService)
-                .priceApplied(new BigDecimal("600000.00"))
                 .quantity(1)
                 .build());
 
         assertThat(bService.getId()).isNotNull();
-        assertThat(bService.getPriceApplied()).isEqualByComparingTo("600000.00");
 
         // 5. Lưu BookingVoucher
         BookingVoucher bVoucher = bookingVoucherRepository.save(BookingVoucher.builder()

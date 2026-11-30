@@ -13,7 +13,6 @@ import com.example.house_moving_service.modules.pricing.dto.request.ServiceItemD
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
-import com.example.house_moving_service.modules.pricing.dto.response.BreakdownItemDto;
 import com.example.house_moving_service.modules.pricing.dto.response.PricingCalculationResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
@@ -21,7 +20,6 @@ import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.identity.entity.Customer;
-import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
@@ -54,6 +52,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -190,26 +189,25 @@ public class BookingServiceImpl implements BookingService {
             savedItems = bookingItemRepository.saveAll(itemsToSave);
         }
 
-        // 7. Lưu bảng 4: booking_services (SNAPSHOT giá tại thời điểm chốt đơn).
-        // Lưu mọi dòng breakdown, kể cả phụ phí tự động (vượt km, thang bộ, hẻm sâu) kèm note giải thích,
-        // để tổng các dòng khớp total_amount trước giảm giá
-        List<com.example.house_moving_service.modules.booking.entity.BookingService> bookingServicesToSave = new ArrayList<>();
-        if (pricingResponse.getBreakdownItems() != null) {
-            for (BreakdownItemDto breakdown : pricingResponse.getBreakdownItems()) {
-                Service serviceProxy = serviceLookupService.getReference(breakdown.getServiceId());
-                int quantity = breakdown.getQuantity() != null ? breakdown.getQuantity() : 1;
-
-                com.example.house_moving_service.modules.booking.entity.BookingService bs = com.example.house_moving_service.modules.booking.entity.BookingService.builder()
-                        .booking(savedBooking)
-                        .service(serviceProxy)
-                        .priceApplied(breakdown.getUnitPrice()) // Snapshot đơn giá chuẩn
-                        .quantity(quantity)
-                        .note(breakdown.getNote())
-                        .build();
-
-                bookingServicesToSave.add(bs);
+        // 7. Lưu bảng 4: booking_services = dịch vụ khách chọn lúc đặt, không có giá (giá nằm ở báo giá).
+        // Mỗi dịch vụ một dòng: khách chọn trùng thì gộp số lượng
+        Map<Integer, Integer> requestedQuantities = new LinkedHashMap<>();
+        if (request.getServiceItems() != null) {
+            for (ServiceItemDto item : request.getServiceItems()) {
+                if (item.getServiceId() == null) {
+                    continue;
+                }
+                int quantity = item.getQuantity() != null ? item.getQuantity() : 1;
+                requestedQuantities.merge(item.getServiceId(), quantity, Integer::sum);
             }
         }
+        List<com.example.house_moving_service.modules.booking.entity.BookingService> bookingServicesToSave = new ArrayList<>();
+        requestedQuantities.forEach((serviceId, quantity) -> bookingServicesToSave.add(
+                com.example.house_moving_service.modules.booking.entity.BookingService.builder()
+                        .booking(savedBooking)
+                        .service(serviceLookupService.getReference(serviceId))
+                        .quantity(quantity)
+                        .build()));
         List<com.example.house_moving_service.modules.booking.entity.BookingService> savedServices = bookingServiceRepository.saveAll(bookingServicesToSave);
 
         // 8. Lưu bảng 5: booking_vouchers (Nếu có áp dụng voucher thành công)

@@ -196,13 +196,14 @@ public class QuoteServiceImpl implements QuoteService {
         bookingRouteRepository.save(route);
 
         // 7. Ghi đè snapshot dịch vụ theo kết quả khảo sát
+        // TODO(M5): theo schema mới booking_services là dịch vụ khách yêu cầu lúc đặt (không có giá, mỗi dịch vụ
+        //  một dòng); giá nằm ở quotation_items. Không nên ghi đè bảng này khi lập báo giá
         bookingServiceRepository.deleteAll(bookingServiceRepository.findAllByBookingId(bookingId));
         List<com.example.house_moving_service.modules.booking.entity.BookingService> servicesToSave = new ArrayList<>();
         for (BreakdownItemDto breakdown : pricingResponse.getBreakdownItems()) {
             servicesToSave.add(com.example.house_moving_service.modules.booking.entity.BookingService.builder()
                     .booking(booking)
                     .service(serviceLookupService.getReference(breakdown.getServiceId()))
-                    .priceApplied(breakdown.getUnitPrice())
                     .quantity(toIntQuantity(breakdown.getQuantity()))
                     .note(breakdown.getNote())
                     .build());

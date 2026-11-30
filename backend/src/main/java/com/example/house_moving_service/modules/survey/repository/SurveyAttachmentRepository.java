@@ -15,6 +15,9 @@ public interface SurveyAttachmentRepository extends JpaRepository<SurveyAttachme
 
     long countBySurveyId(Integer surveyId);
 
+    // Ảnh của một món đồ
+    List<SurveyAttachment> findAllBySurveyItemIdOrderByCreatedAtAsc(Integer surveyItemId);
+
     // Đếm theo loại (giới hạn số video của một lần khảo sát)
     long countBySurveyIdAndFileType(Integer surveyId, AttachmentType fileType);
 

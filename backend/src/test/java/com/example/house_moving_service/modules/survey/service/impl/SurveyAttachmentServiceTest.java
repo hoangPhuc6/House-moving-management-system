@@ -15,6 +15,8 @@ import com.example.house_moving_service.modules.survey.config.SurveyProperties;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.entity.SurveyAttachment;
+import com.example.house_moving_service.modules.survey.enums.AttachmentSource;
+import com.example.house_moving_service.modules.survey.enums.AttachmentStage;
 import com.example.house_moving_service.modules.survey.enums.AttachmentType;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
@@ -151,7 +153,10 @@ class SurveyAttachmentServiceTest {
         verify(surveyAttachmentRepository).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getFileUrl()).isEqualTo(key.getValue());
         assertThat(saved.getValue().getFileType()).isEqualTo(AttachmentType.IMAGE);
+        assertThat(saved.getValue().getSource()).isEqualTo(AttachmentSource.SURVEYOR);
+        assertThat(saved.getValue().getStage()).isEqualTo(AttachmentStage.SURVEY);
         assertThat(result.getContentType()).isEqualTo("image/jpeg");
+        assertThat(result.getSource()).isEqualTo(AttachmentSource.SURVEYOR);
         assertThat(result.getAccessUrl()).isEqualTo("http://minio/signed");
         assertThat(result.getUploadedByName()).isEqualTo("Trần Mover");
     }

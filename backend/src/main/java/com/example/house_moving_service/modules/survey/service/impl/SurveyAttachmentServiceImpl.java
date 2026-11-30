@@ -12,6 +12,8 @@ import com.example.house_moving_service.modules.survey.config.SurveyProperties;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.entity.SurveyAttachment;
+import com.example.house_moving_service.modules.survey.enums.AttachmentSource;
+import com.example.house_moving_service.modules.survey.enums.AttachmentStage;
 import com.example.house_moving_service.modules.survey.enums.AttachmentType;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
@@ -84,6 +86,9 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
                 .survey(survey)
                 .fileUrl(key)
                 .fileType(format.type())
+                // Người khảo sát / Điều phối tải (kể cả lưu giúp ảnh khách gửi qua kênh khác); chọn loại ảnh, gắn món đồ làm ở luồng ảnh khảo sát
+                .source(AttachmentSource.SURVEYOR)
+                .stage(AttachmentStage.SURVEY)
                 .uploadedBy(userLookupService.getUserReference(userId))
                 .build());
 
@@ -179,6 +184,11 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
                 .id(attachment.getId())
                 .fileType(attachment.getFileType())
                 .contentType(attachmentPolicy.contentTypeOfKey(attachment.getFileUrl()).orElse(null))
+                .category(attachment.getCategory())
+                .stage(attachment.getStage())
+                .subject(attachment.getSubject())
+                .source(attachment.getSource())
+                .surveyItemId(attachment.getSurveyItem() != null ? attachment.getSurveyItem().getId() : null)
                 .accessUrl(accessUrl(attachment.getFileUrl()))
                 .uploadedById(uploaderId)
                 .uploadedByName(uploaderName)

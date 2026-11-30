@@ -4,13 +4,13 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingDeta
 import com.example.house_moving_service.modules.booking.dto.response.BookingItemResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingServiceResponse;
-import com.example.house_moving_service.modules.booking.dto.response.BookingStatusHistoryResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingAuditLogResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingVoucherResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
 import com.example.house_moving_service.modules.identity.mapper.UserMapper;
@@ -36,7 +36,7 @@ public class BookingMapper {
             List<BookingItem> items,
             List<com.example.house_moving_service.modules.booking.entity.BookingService> services,
             List<BookingVoucher> vouchers,
-            List<BookingStatusHistory> statusHistories) {
+            List<BookingAuditLog> auditLogs) {
         if (booking == null) {
             return null;
         }
@@ -72,8 +72,8 @@ public class BookingMapper {
                         : Collections.emptyList())
                 .vouchers(vouchers != null ? vouchers.stream().map(this::toVoucherResponse).toList()
                         : Collections.emptyList())
-                .statusHistories(
-                        statusHistories != null ? statusHistories.stream().map(this::toStatusHistoryResponse).toList()
+                .auditLogs(
+                        auditLogs != null ? auditLogs.stream().map(this::toAuditLogResponse).toList()
                                 : Collections.emptyList())
                 .build();
     }
@@ -92,7 +92,7 @@ public class BookingMapper {
                 booking.getItems(),
                 booking.getServices(),
                 booking.getVouchers(),
-                booking.getStatusHistories());
+                booking.getAuditLogs());
     }
 
     /**
@@ -201,21 +201,20 @@ public class BookingMapper {
                 .build();
     }
 
-    public BookingStatusHistoryResponse toStatusHistoryResponse(BookingStatusHistory bsh) {
-        if (bsh == null) {
+    public BookingAuditLogResponse toAuditLogResponse(BookingAuditLog entry) {
+        if (entry == null) {
             return null;
         }
-        Long changedById = bsh.getChangedBy() != null ? bsh.getChangedBy().getId() : null;
-        String changedByName = bsh.getChangedBy() != null ? userMapper.getFullName(bsh.getChangedBy()) : null;
-
-        return BookingStatusHistoryResponse.builder()
-                .id(bsh.getId())
-                .oldStatus(bsh.getOldStatus())
-                .newStatus(bsh.getNewStatus())
-                .changedById(changedById)
-                .changedByName(changedByName)
-                .changedAt(bsh.getChangedAt())
-                .note(bsh.getNote())
+        return BookingAuditLogResponse.builder()
+                .id(entry.getId())
+                .actorUserId(entry.getActorUser() != null ? entry.getActorUser().getId() : null)
+                .actorName(entry.getActorUser() != null ? userMapper.getFullName(entry.getActorUser()) : null)
+                .actorRole(entry.getActorRole())
+                .action(entry.getAction())
+                .detail(entry.getDetail())
+                .oldStatus(entry.getOldStatus())
+                .newStatus(entry.getNewStatus())
+                .createdAt(entry.getCreatedAt())
                 .build();
     }
 }

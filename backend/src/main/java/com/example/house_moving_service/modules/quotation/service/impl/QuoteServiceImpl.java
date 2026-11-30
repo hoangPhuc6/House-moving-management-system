@@ -22,14 +22,14 @@ import com.example.house_moving_service.modules.booking.dto.request.BookingItemR
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
@@ -73,7 +73,7 @@ public class QuoteServiceImpl implements QuoteService {
     private final BookingItemRepository bookingItemRepository;
     private final BookingServiceRepository bookingServiceRepository;
     private final BookingVoucherRepository bookingVoucherRepository;
-    private final BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private final BookingAuditLogger bookingAuditLogger;
     private final QuotationRepository quotationRepository;
     private final UserRepository userRepository;
     private final VoucherService voucherService;
@@ -422,14 +422,11 @@ public class QuoteServiceImpl implements QuoteService {
         return quotation;
     }
 
+    // TODO(M5): bảng booking_status_history không còn; tạm ghi nhật ký đơn (booking_audit_logs) với mã chung,
+    //  nên đổi sang mã riêng của báo giá (QUOTE_SENT, QUOTE_ACCEPTED...)
     private void saveHistory(Booking booking, BookingStatus oldStatus, BookingStatus newStatus, User changedBy, String note) {
-        bookingStatusHistoryRepository.save(BookingStatusHistory.builder()
-                .booking(booking)
-                .oldStatus(oldStatus)
-                .newStatus(newStatus)
-                .changedBy(changedBy)
-                .note(note)
-                .build());
+        bookingAuditLogger.logStatusChange(booking.getId(), changedBy != null ? changedBy.getId() : null,
+                BookingAuditAction.STATUS_CHANGED, note, oldStatus, newStatus);
     }
 
     private String trimToNull(String value) {

@@ -3,7 +3,7 @@ package com.example.house_moving_service.modules.survey.service;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.repository.StaffRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
@@ -72,7 +72,7 @@ class FieldSurveyServiceIntegrationTest {
     @Autowired
     private BookingRepository bookingRepository;
     @Autowired
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogRepository bookingAuditLogRepository;
     @Autowired
     private BookingWorkflowService bookingWorkflowService;
     @Autowired
@@ -108,7 +108,7 @@ class FieldSurveyServiceIntegrationTest {
     @DisplayName("Bắt đầu: lịch IN_PROGRESS, bản nháp có đúng các dòng khách khai, booking SURVEYING + 1 dòng lịch sử, booking_items giữ nguyên")
     void testStart_FullFlow() {
         int declaredCount = bookingWorkflowService.getItems(booking.getId()).size();
-        int historyBefore = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking.getId()).size();
+        int historyBefore = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking.getId()).size();
 
         FieldSurveyResponse result = fieldSurveyService.start(survey.getId(), moverId);
 
@@ -119,7 +119,7 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isPresent();
 
         assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
-        assertThat(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking.getId()))
+        assertThat(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking.getId()))
                 .hasSize(historyBefore + 1);
         assertThat(bookingWorkflowService.getItems(booking.getId())).hasSize(declaredCount);
     }

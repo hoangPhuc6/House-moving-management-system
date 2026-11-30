@@ -4,10 +4,10 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingManagementService;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
@@ -59,7 +59,7 @@ class SurveyManagementServiceIntegrationTest {
     @Autowired
     private BookingManagementService bookingManagementService;
     @Autowired
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogRepository bookingAuditLogRepository;
     @Autowired
     private QuotationDraftService quotationDraftService;
     @Autowired
@@ -208,14 +208,14 @@ class SurveyManagementServiceIntegrationTest {
         bookingSurveyRepository.saveAndFlush(survey);
         booking1.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         bookingRepository.saveAndFlush(booking1);
-        int historyBefore = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking1.getId()).size();
+        int historyBefore = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking1.getId()).size();
 
         SurveyDetailResponse failed = surveyManagementService.fail(created.getId(),
                 FailSurveyRequest.builder().reason("Khách vắng nhà").build(), actorId);
 
         assertThat(failed.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
         assertThat(bookingRepository.findById(booking1.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
-        List<BookingStatusHistory> history = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking1.getId());
+        List<BookingAuditLog> history = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking1.getId());
         assertThat(history).hasSize(historyBefore + 1);
         assertThat(history.get(history.size() - 1).getNewStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
 
@@ -250,7 +250,7 @@ class SurveyManagementServiceIntegrationTest {
         bookingSurveyRepository.saveAndFlush(done);
         booking1.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         bookingRepository.saveAndFlush(booking1);
-        int historyBefore = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking1.getId()).size();
+        int historyBefore = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking1.getId()).size();
 
         SurveyDetailResponse next = surveyManagementService.resurvey(first.getId(), ResurveyRequest.builder()
                 .reason("Khách mua thêm sofa").surveyDate(DAY.plusDays(1)).timeSlotId(slot.getId()).staffId(moverId)
@@ -266,7 +266,7 @@ class SurveyManagementServiceIntegrationTest {
                 .isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
         assertThat(quotationDraftService.findCurrentDraft(booking1.getId())).isEmpty();
         assertThat(bookingRepository.findById(booking1.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
-        assertThat(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking1.getId()))
+        assertThat(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking1.getId()))
                 .hasSize(historyBefore + 1);
         assertThat(surveyQueryService.getByBooking(booking1.getId())).hasSize(2);
     }

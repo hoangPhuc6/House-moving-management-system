@@ -8,7 +8,7 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSumm
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
 import com.example.house_moving_service.modules.identity.entity.User;
@@ -20,7 +20,9 @@ import com.example.house_moving_service.modules.booking.repository.BookingItemRe
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.voucher.service.VoucherService;
@@ -49,7 +51,8 @@ public class BookingManagementServiceImpl implements BookingManagementService {
     private final BookingItemRepository bookingItemRepository;
     private final BookingServiceRepository bookingServiceRepository;
     private final BookingVoucherRepository bookingVoucherRepository;
-    private final BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private final BookingAuditLogRepository bookingAuditLogRepository;
+    private final BookingAuditLogger bookingAuditLogger;
     private final UserRepository userRepository;
     private final VoucherService voucherService;
     private final BookingMapper bookingMapper;
@@ -67,7 +70,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         List<BookingItem> items = bookingItemRepository.findAllByBookingId(bookingId);
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
         List<BookingVoucher> vouchers = bookingVoucherRepository.findAllByBookingId(bookingId);
-        List<BookingStatusHistory> histories = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(bookingId);
+        List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
 
         return bookingMapper.toDetailResponse(
                 booking,
@@ -128,16 +131,9 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         booking.setCancelledAt(LocalDateTime.now());
         Booking updatedBooking = bookingRepository.save(booking);
 
-        // Ghi lịch sử chuyển đổi trạng thái vào booking_status_history
-
-        BookingStatusHistory history = BookingStatusHistory.builder()
-                .booking(updatedBooking)
-                .oldStatus(oldStatus)
-                .newStatus(BookingStatus.CANCELLED)
-                .changedBy(staffUser)
-                .note(cancelReason)
-                .build();
-        bookingStatusHistoryRepository.save(history);
+        // Ghi nhật ký đơn: hủy đơn, kèm trạng thái cũ / mới (vai trò Điều phối / Admin suy từ tài khoản)
+        bookingAuditLogger.logStatusChange(bookingId, staffUserId, BookingAuditAction.CANCELLED,
+                cancelReason, oldStatus, BookingStatus.CANCELLED);
 
         // Báo cho module khác (survey...) dọn dữ liệu liên quan, chạy cùng transaction này
         eventPublisher.publishEvent(new BookingCancelledEvent(bookingId, staffUserId, cancelReason));
@@ -156,7 +152,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         BookingRoute route = bookingRouteRepository.findByBookingId(bookingId).orElse(null);
         List<BookingItem> items = bookingItemRepository.findAllByBookingId(bookingId);
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
-        List<BookingStatusHistory> histories = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(bookingId);
+        List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
 
         log.info("Successfully cancelled booking code: {} by management", updatedBooking.getBookingCode());
 

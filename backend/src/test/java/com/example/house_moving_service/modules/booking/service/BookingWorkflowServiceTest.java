@@ -9,13 +9,15 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
 import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.service.impl.BookingWorkflowServiceImpl;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.identity.entity.User;
@@ -53,7 +55,10 @@ class BookingWorkflowServiceTest {
     @Mock
     private BookingItemRepository bookingItemRepository;
     @Mock
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogRepository bookingAuditLogRepository;
+
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
     @Mock
     private UserLookupService userLookupService;
 
@@ -69,9 +74,9 @@ class BookingWorkflowServiceTest {
                 bookingRepository,
                 bookingRouteRepository,
                 bookingItemRepository,
-                bookingStatusHistoryRepository,
-                bookingMapper,
-                userLookupService);
+                bookingAuditLogRepository,
+                bookingAuditLogger,
+                bookingMapper);
 
         Customer customer = Customer.builder().id(7L).fullName("Võ Minh Khách").build();
         booking = Booking.builder()
@@ -204,21 +209,15 @@ class BookingWorkflowServiceTest {
     @Test
     @DisplayName("changeStatus: Should change status with row lock and record history")
     void testChangeStatus_Success() {
-        User actor = User.builder().id(3L).build();
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(userLookupService.getUserReference(3L)).thenReturn(actor);
 
         bookingWorkflowService.changeStatus(100, Set.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.SURVEYED_PENDING_CONFIRM, 3L, "Gửi báo giá");
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
-        ArgumentCaptor<BookingStatusHistory> historyCaptor = ArgumentCaptor.forClass(BookingStatusHistory.class);
-        verify(bookingStatusHistoryRepository).save(historyCaptor.capture());
-        BookingStatusHistory history = historyCaptor.getValue();
-        assertThat(history.getOldStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
-        assertThat(history.getNewStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
-        assertThat(history.getChangedBy()).isSameAs(actor);
-        assertThat(history.getNote()).isEqualTo("Gửi báo giá");
+        // Ghi nhật ký đơn: mã chung STATUS_CHANGED, kèm trạng thái cũ / mới, vai trò do logger suy từ tài khoản
+        verify(bookingAuditLogger).logStatusChange(100, 3L, BookingAuditAction.STATUS_CHANGED, "Gửi báo giá",
+                BookingStatus.NEW_PENDING_SURVEY, BookingStatus.SURVEYED_PENDING_CONFIRM);
     }
 
     @Test
@@ -232,7 +231,7 @@ class BookingWorkflowServiceTest {
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
         verify(bookingRepository, never()).save(any());
-        verify(bookingStatusHistoryRepository, never()).save(any());
+        verify(bookingAuditLogger, never()).logStatusChange(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -244,7 +243,7 @@ class BookingWorkflowServiceTest {
         bookingWorkflowService.changeStatus(100, Set.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.NEW_PENDING_SURVEY, 3L, null);
 
         verify(bookingRepository, never()).save(any());
-        verify(bookingStatusHistoryRepository, never()).save(any());
+        verify(bookingAuditLogger, never()).logStatusChange(any(), any(), any(), any(), any(), any());
     }
 
     @Test

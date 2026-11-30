@@ -113,8 +113,9 @@ public class Booking {
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
     private List<BookingVoucher> vouchers;
 
+    // Nhật ký hoạt động của đơn (booking_audit_logs)
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
-    private List<BookingStatusHistory> statusHistories;
+    private List<BookingAuditLog> auditLogs;
 
     @jakarta.persistence.PrePersist
     public void prePersist() {

@@ -22,7 +22,7 @@ import java.util.Collections;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.catalog.entity.Service;
@@ -38,7 +38,8 @@ import com.example.house_moving_service.modules.booking.repository.BookingItemRe
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
@@ -88,7 +89,10 @@ class BookingServiceTest {
     @Mock
     private BookingVoucherRepository bookingVoucherRepository;
     @Mock
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogRepository bookingAuditLogRepository;
+
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
     @Mock
     private CustomerRepository customerRepository;
     @Mock
@@ -225,8 +229,6 @@ class BookingServiceTest {
         when(serviceRepository.getReferenceById(101)).thenReturn(serviceProxy);
         when(voucherRepository.getReferenceById(10)).thenReturn(voucher);
 
-        when(bookingStatusHistoryRepository.save(any(BookingStatusHistory.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
 
         when(bookingMapper.toDetailResponse(any(), any(), any(), any(), any(), any()))
                 .thenReturn(BookingDetailResponse.builder()
@@ -247,7 +249,7 @@ class BookingServiceTest {
         verify(bookingItemRepository).saveAll(anyList());
         verify(bookingServiceRepository).saveAll(anyList());
         verify(bookingVoucherRepository).save(any(BookingVoucher.class));
-        verify(bookingStatusHistoryRepository).save(any(BookingStatusHistory.class));
+        verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
 
         // Chuỗi điều kiện ra vào giữ đúng định dạng cũ sau khi chuyển sang RouteAccessNoteCodec
         ArgumentCaptor<BookingRoute> routeCaptor = ArgumentCaptor.forClass(BookingRoute.class);
@@ -298,7 +300,7 @@ class BookingServiceTest {
         when(bookingRouteRepository.save(any(BookingRoute.class))).thenReturn(BookingRoute.builder().id(1).build());
 
         // Mock historyRepository.save() ném Exception
-        when(bookingStatusHistoryRepository.save(any(BookingStatusHistory.class)))
+        when(bookingAuditLogger.logStatusChange(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new RuntimeException("Database error on history insert"));
 
         assertThatThrownBy(() -> bookingService.createBooking(request, userId))
@@ -371,7 +373,7 @@ class BookingServiceTest {
         BookingItem item = BookingItem.builder().id(1).booking(booking).itemName("Ban lam viec").quantity(1).build();
         com.example.house_moving_service.modules.booking.entity.BookingService service = com.example.house_moving_service.modules.booking.entity.BookingService.builder().id(1).booking(booking).build();
         BookingVoucher voucher = BookingVoucher.builder().id(1).booking(booking).build();
-        BookingStatusHistory history = BookingStatusHistory.builder().id(1).booking(booking).newStatus(BookingStatus.NEW_PENDING_SURVEY).build();
+        BookingAuditLog history = BookingAuditLog.builder().id(1).booking(booking).newStatus(BookingStatus.NEW_PENDING_SURVEY).build();
 
         BookingDetailResponse expectedResponse = BookingDetailResponse.builder()
                 .id(100)
@@ -383,7 +385,7 @@ class BookingServiceTest {
         when(bookingItemRepository.findAllByBookingId(100)).thenReturn(List.of(item));
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(List.of(service));
         when(bookingVoucherRepository.findAllByBookingId(100)).thenReturn(List.of(voucher));
-        when(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(100)).thenReturn(List.of(history));
+        when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(List.of(history));
         when(bookingMapper.toDetailResponse(booking, route, List.of(item), List.of(service), List.of(voucher), List.of(history)))
                 .thenReturn(expectedResponse);
 
@@ -487,7 +489,7 @@ class BookingServiceTest {
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.empty());
         when(bookingItemRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
-        when(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(100)).thenReturn(Collections.emptyList());
+        when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(Collections.emptyList());
 
         BookingDetailResponse expectedDetail = BookingDetailResponse.builder()
                 .id(100)
@@ -506,7 +508,7 @@ class BookingServiceTest {
         verify(bookingRepository).save(booking);
 
         // Verify history saved
-        verify(bookingStatusHistoryRepository).save(any(BookingStatusHistory.class));
+        verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
 
         // Verify voucher usedCount decremented
         assertThat(voucher.getUsedCount()).isEqualTo(2);

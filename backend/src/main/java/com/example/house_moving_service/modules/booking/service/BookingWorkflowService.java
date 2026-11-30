@@ -42,7 +42,7 @@ public interface BookingWorkflowService {
     void updateRouteAccess(Integer bookingId, RouteAccessInfo pickup, RouteAccessInfo dropoff);
 
     /**
-     * Đổi trạng thái đơn và ghi booking_status_history. Đơn được khóa dòng trong lúc đổi.
+     * Đổi trạng thái đơn và ghi nhật ký booking_audit_logs (mã STATUS_CHANGED, vai trò suy từ tài khoản). Đơn được khóa dòng trong lúc đổi.
      * Trạng thái hiện tại không thuộc allowedFrom thì ném ERR_BOOKING_INVALID_STATUS;
      * đã ở trạng thái đích thì không làm gì (không ghi lịch sử).
      */

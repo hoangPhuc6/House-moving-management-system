@@ -21,14 +21,13 @@ import com.example.house_moving_service.modules.quotation.service.impl.QuoteServ
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.identity.entity.User;
@@ -80,7 +79,7 @@ class QuoteServiceTest {
     @Mock
     private BookingVoucherRepository bookingVoucherRepository;
     @Mock
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogger bookingAuditLogger;
     @Mock
     private QuotationRepository quotationRepository;
     @Mock
@@ -249,7 +248,7 @@ class QuoteServiceTest {
         verify(bookingServiceRepository).saveAll(anyList());
         verify(bookingVoucherRepository).save(bookingVoucher);
         verify(bookingItemRepository, never()).findAllByBookingId(any());
-        verify(bookingStatusHistoryRepository).save(any(BookingStatusHistory.class));
+        verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -483,10 +482,8 @@ class QuoteServiceTest {
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
         assertThat(booking.getFinalAmount()).isEqualByComparingTo("1900000");
 
-        ArgumentCaptor<BookingStatusHistory> historyCaptor = ArgumentCaptor.forClass(BookingStatusHistory.class);
-        verify(bookingStatusHistoryRepository).save(historyCaptor.capture());
-        assertThat(historyCaptor.getValue().getOldStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
-        assertThat(historyCaptor.getValue().getNewStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(),
+                eq(BookingStatus.SURVEYED_PENDING_CONFIRM), eq(BookingStatus.SURVEYED_PENDING_CONFIRM));
     }
 
     @Test
@@ -557,8 +554,7 @@ class QuoteServiceTest {
         assertThat(booking.getFinalAmount()).isEqualByComparingTo("1500000");
         verify(bookingRepository, never()).save(any(Booking.class));
 
-        ArgumentCaptor<BookingStatusHistory> historyCaptor = ArgumentCaptor.forClass(BookingStatusHistory.class);
-        verify(bookingStatusHistoryRepository).save(historyCaptor.capture());
-        assertThat(historyCaptor.getValue().getNote()).isEqualTo("Khách hàng từ chối báo giá phiên bản 2: Giá cao quá");
+        verify(bookingAuditLogger).logStatusChange(any(), any(), any(),
+                eq("Khách hàng từ chối báo giá phiên bản 2: Giá cao quá"), any(), any());
     }
 }

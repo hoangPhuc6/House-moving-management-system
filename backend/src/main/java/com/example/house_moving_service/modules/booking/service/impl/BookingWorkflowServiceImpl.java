@@ -9,17 +9,17 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
 import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
-import com.example.house_moving_service.modules.identity.entity.User;
-import com.example.house_moving_service.modules.identity.service.UserLookupService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,9 +38,9 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
     private final BookingRepository bookingRepository;
     private final BookingRouteRepository bookingRouteRepository;
     private final BookingItemRepository bookingItemRepository;
-    private final BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private final BookingAuditLogRepository bookingAuditLogRepository;
+    private final BookingAuditLogger bookingAuditLogger;
     private final BookingMapper bookingMapper;
-    private final UserLookupService userLookupService;
 
     @Override
     public Booking getReference(Integer bookingId) {
@@ -155,15 +155,9 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
         booking.setStatus(to);
         Booking updatedBooking = bookingRepository.save(booking);
 
-        User actor = actorUserId != null ? userLookupService.getUserReference(actorUserId) : null;
-        BookingStatusHistory history = BookingStatusHistory.builder()
-                .booking(updatedBooking)
-                .oldStatus(oldStatus)
-                .newStatus(to)
-                .changedBy(actor)
-                .note(note)
-                .build();
-        bookingStatusHistoryRepository.save(history);
+        // Ghi nhật ký đơn với mã chung; module gọi muốn mã riêng thì ghi thêm qua BookingAuditLogger
+        bookingAuditLogger.logStatusChange(updatedBooking.getId(), actorUserId, BookingAuditAction.STATUS_CHANGED,
+                note, oldStatus, to);
 
         log.info("Booking id: {} changed status {} -> {} by user: {}", bookingId, oldStatus, to, actorUserId);
     }

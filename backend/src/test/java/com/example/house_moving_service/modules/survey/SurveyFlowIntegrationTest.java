@@ -10,7 +10,7 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingService;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
@@ -106,7 +106,7 @@ class SurveyFlowIntegrationTest {
     @Autowired private SurveyCompletionChecker surveyCompletionChecker;
     @Autowired private BookingRepository bookingRepository;
     @Autowired private BookingRouteRepository bookingRouteRepository;
-    @Autowired private BookingStatusHistoryRepository historyRepository;
+    @Autowired private BookingAuditLogRepository historyRepository;
     @Autowired private BookingSurveyRepository bookingSurveyRepository;
     @Autowired private SurveyAttachmentRepository attachmentRepository;
     @Autowired private SurveyTimeSlotRepository timeSlotRepository;
@@ -193,7 +193,7 @@ class SurveyFlowIntegrationTest {
     @Test
     @DisplayName("IT1 — Luồng chuẩn: dispatcher tạo → MOVER bắt đầu → sửa/thêm/xóa đồ → ra vào → ảnh → hoàn tất")
     void it1_happyPath() {
-        int historyBefore = historyRepository.findAllByBookingIdOrderByChangedAtAsc(bookingA.getId()).size();
+        int historyBefore = historyRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingA.getId()).size();
         var declaredBefore = bookingWorkflowService.getItems(bookingA.getId());
 
         SurveyDetailResponse created = createSurvey(bookingA, slot1, mover1Id, dispatcherId);
@@ -227,7 +227,7 @@ class SurveyFlowIntegrationTest {
         assertThat(attachmentRepository.findAllBySurveyIdOrderByCreatedAtAsc(id)).hasSize(1);
         // Booking: SURVEYING + 1 dòng lịch sử (PENDING_SURVEY → SURVEYING)
         assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
-        assertThat(historyRepository.findAllByBookingIdOrderByChangedAtAsc(bookingA.getId())).hasSize(historyBefore + 1);
+        assertThat(historyRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingA.getId())).hasSize(historyBefore + 1);
         // Quotation v1 DRAFT gắn với lịch, đồ đạc đúng, giá 0
         QuotationDraftDto draft = quotationDraftService.findCurrentDraft(bookingA.getId()).orElseThrow();
         assertThat(draft.version()).isEqualTo(1);

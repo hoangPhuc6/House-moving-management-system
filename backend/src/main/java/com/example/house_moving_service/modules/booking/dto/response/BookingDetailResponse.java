@@ -68,7 +68,8 @@ public class BookingDetailResponse {
     @Builder.Default
     private List<BookingVoucherResponse> vouchers = new ArrayList<>();
 
+    // Nhật ký đơn (dòng thời gian), theo thứ tự ghi
     @Builder.Default
-    private List<BookingStatusHistoryResponse> statusHistories = new ArrayList<>();
+    private List<BookingAuditLogResponse> auditLogs = new ArrayList<>();
 }
 

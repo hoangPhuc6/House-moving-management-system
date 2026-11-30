@@ -5,7 +5,8 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingService;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
+import com.example.house_moving_service.modules.booking.enums.ActorRole;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
@@ -56,7 +57,7 @@ class BookingRepositoryTest {
     private BookingVoucherRepository bookingVoucherRepository;
 
     @Autowired
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogRepository bookingAuditLogRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -187,12 +188,14 @@ class BookingRepositoryTest {
 
         assertThat(bVoucher.getId()).isNotNull();
 
-        // 6. Lưu BookingStatusHistory
-        BookingStatusHistory history = bookingStatusHistoryRepository.save(BookingStatusHistory.builder()
+        // 6. Lưu nhật ký đơn (booking_audit_logs)
+        BookingAuditLog history = bookingAuditLogRepository.save(BookingAuditLog.builder()
                 .booking(booking)
+                .actorUser(customer1.getUser())
+                .actorRole(ActorRole.CUSTOMER)
+                .action("CREATE")
                 .newStatus(BookingStatus.NEW_PENDING_SURVEY)
-                .changedBy(customer1.getUser())
-                .note("Khách hàng tạo đơn mới")
+                .detail("Khách hàng tạo đơn mới")
                 .build());
 
         assertThat(history.getId()).isNotNull();

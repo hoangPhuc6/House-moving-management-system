@@ -58,7 +58,7 @@ class CustomerSurveyServiceTest {
         return BookingSurvey.builder()
                 .id(40).surveyMethod(SurveyMethod.ON_SITE).status(SurveyStatus.ASSIGNED)
                 .surveyDate(LocalDate.of(2026, 11, 3))
-                .timeSlot(SurveyTimeSlot.builder().id(1).startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0)).build())
+                .timeSlot(SurveyTimeSlot.builder().id(1).label("Sáng").startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0)).build())
                 .surveyStaff(Staff.builder().id(8L).staffCode("MV001").fullName("Trần Mover").build())
                 .assignNote("Khách dặn gọi trước")
                 .build();
@@ -75,7 +75,7 @@ class CustomerSurveyServiceTest {
 
         assertThat(result).extracting(CustomerSurveyResponse::getId).containsExactly(41, 40);
         CustomerSurveyResponse confirmed = result.get(1);
-        assertThat(confirmed.getTimeSlotLabel()).isEqualTo("08:00 - 10:00");
+        assertThat(confirmed.getTimeSlotLabel()).isEqualTo("Sáng (08:00 - 10:00)");
         assertThat(confirmed.getStaffName()).isEqualTo("Trần Mover");
         assertThat(confirmed.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         CustomerSurveyResponse notScheduled = result.get(0);

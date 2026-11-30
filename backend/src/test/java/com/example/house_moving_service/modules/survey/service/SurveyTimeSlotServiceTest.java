@@ -50,17 +50,17 @@ class SurveyTimeSlotServiceTest {
     }
 
     private SurveyTimeSlot slot(int id, String start, String end, boolean active) {
-        return SurveyTimeSlot.builder().id(id).startTime(t(start)).endTime(t(end)).isActive(active).build();
+        return SurveyTimeSlot.builder().id(id).label("Sáng").startTime(t(start)).endTime(t(end)).isActive(active).build();
     }
 
     private SurveyTimeSlotRequest request(String start, String end, Boolean active) {
-        return SurveyTimeSlotRequest.builder().startTime(t(start)).endTime(t(end)).isActive(active).build();
+        return SurveyTimeSlotRequest.builder().label(" Tối ").startTime(t(start)).endTime(t(end)).isActive(active).build();
     }
 
     // ---------- create ----------
 
     @Test
-    @DisplayName("create: Tạo hợp lệ, mặc định đang dùng, label dạng 'HH:mm - HH:mm'")
+    @DisplayName("create: Tạo hợp lệ, mặc định đang dùng, tên khung giờ được trim")
     void testCreate_Success() {
         when(surveyTimeSlotRepository.existsByStartTimeAndEndTime(t("18:00"), t("20:00"))).thenReturn(false);
         when(surveyTimeSlotRepository.existsOverlapping(t("18:00"), t("20:00"), null)).thenReturn(false);
@@ -74,7 +74,8 @@ class SurveyTimeSlotServiceTest {
 
         assertThat(response.getId()).isEqualTo(9);
         assertThat(response.getIsActive()).isTrue();
-        assertThat(response.getLabel()).isEqualTo("18:00 - 20:00");
+        assertThat(response.getLabel()).isEqualTo("Tối");
+        assertThat(response.getStartTime()).isEqualTo(t("18:00"));
     }
 
     @Test
@@ -165,7 +166,9 @@ class SurveyTimeSlotServiceTest {
 
         SurveyTimeSlotResponse response = surveyTimeSlotService.update(1, request("07:30", "09:30", null));
 
-        assertThat(response.getLabel()).isEqualTo("07:30 - 09:30");
+        assertThat(response.getLabel()).isEqualTo("Tối");
+        assertThat(response.getStartTime()).isEqualTo(t("07:30"));
+        assertThat(response.getEndTime()).isEqualTo(t("09:30"));
         assertThat(response.getIsActive()).isTrue();
     }
 

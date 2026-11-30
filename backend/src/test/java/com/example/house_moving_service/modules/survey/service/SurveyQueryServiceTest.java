@@ -103,7 +103,7 @@ class SurveyQueryServiceTest {
     private BookingSurvey scheduledSurvey(int id) {
         BookingSurvey s = survey(id, SurveyStatus.ASSIGNED);
         s.setSurveyDate(LocalDate.of(2026, 11, 3));
-        s.setTimeSlot(SurveyTimeSlot.builder().id(1).startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0))
+        s.setTimeSlot(SurveyTimeSlot.builder().id(1).label("Sáng").startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0))
                 .isActive(true).build());
         s.setSurveyStaff(Staff.builder().id(8L).staffCode("MV001").fullName("Trần Mover").build());
         return s;
@@ -140,7 +140,7 @@ class SurveyQueryServiceTest {
         assertThat(detail.getId()).isEqualTo(2);
         assertThat(detail.getBookingCode()).isEqualTo("BK-0007");
         assertThat(detail.getPickupAddress()).isEqualTo("12 Lê Lợi, Q1");
-        assertThat(detail.getTimeSlot().getLabel()).isEqualTo("08:00 - 10:00");
+        assertThat(detail.getTimeSlot().getLabel()).isEqualTo("Sáng");
         assertThat(detail.getStaff().getStaffCode()).isEqualTo("MV001");
         assertThat(detail.getRoute()).isSameAs(route);
         assertThat(detail.getCurrentDraft().id()).isEqualTo(30);
@@ -255,7 +255,7 @@ class SurveyQueryServiceTest {
 
     private static SurveyTimeSlotResponse slotResponse(int id, String start, String end) {
         return SurveyTimeSlotResponse.builder().id(id).startTime(LocalTime.parse(start)).endTime(LocalTime.parse(end))
-                .isActive(true).label(start + " - " + end).build();
+                .isActive(true).label("Sáng").build();
     }
 
     private void givenMover() {

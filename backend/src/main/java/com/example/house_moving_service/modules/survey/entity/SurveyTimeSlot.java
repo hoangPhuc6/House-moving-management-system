@@ -27,6 +27,10 @@ public class SurveyTimeSlot {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    // Tên buổi hiển thị cho khách, ví dụ Sáng / Chiều / Tối
+    @Column(name = "label", nullable = false, length = 50)
+    private String label;
+
     @Column(name = "start_time", nullable = false)
     private LocalTime startTime;
 

@@ -51,12 +51,12 @@ class CustomerSurveyControllerTest {
     @DisplayName("CUSTOMER xem lịch khảo sát đơn của mình → 200; id người gọi lấy từ token")
     void testCustomer_Ok() throws Exception {
         when(customerSurveyService.getByBooking(7, 21L)).thenReturn(List.of(
-                CustomerSurveyResponse.builder().id(40).status(SurveyStatus.ASSIGNED).timeSlotLabel("08:00 - 10:00").build()));
+                CustomerSurveyResponse.builder().id(40).status(SurveyStatus.ASSIGNED).timeSlotLabel("Sáng (08:30 - 11:30)").build()));
 
         mockMvc.perform(get(URL).with(user(principal(21L, RoleCode.CUSTOMER))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(40))
-                .andExpect(jsonPath("$.data[0].timeSlotLabel").value("08:00 - 10:00"))
+                .andExpect(jsonPath("$.data[0].timeSlotLabel").value("Sáng (08:30 - 11:30)"))
                 .andExpect(jsonPath("$.data[0].note").doesNotExist());
     }
 

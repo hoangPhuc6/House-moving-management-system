@@ -35,8 +35,13 @@ public class SurveyMapper {
                 .startTime(slot.getStartTime())
                 .endTime(slot.getEndTime())
                 .isActive(slot.getIsActive())
-                .label(slot.getStartTime().format(TIME_FORMAT) + " - " + slot.getEndTime().format(TIME_FORMAT))
+                .label(slot.getLabel())
                 .build();
+    }
+
+    // Chuỗi hiển thị cho khách, ví dụ "Sáng (08:30 - 11:30)"
+    private static String displayLabel(SurveyTimeSlot slot) {
+        return slot.getLabel() + " (" + slot.getStartTime().format(TIME_FORMAT) + " - " + slot.getEndTime().format(TIME_FORMAT) + ")";
     }
 
     public SurveyStaffResponse toStaffResponse(Staff staff) {
@@ -71,13 +76,12 @@ public class SurveyMapper {
 
     // Chỉ thông tin khách cần biết: không note nội bộ, không tệp đính kèm, không liên hệ riêng của nhân viên
     public CustomerSurveyResponse toCustomerResponse(BookingSurvey survey) {
-        SurveyTimeSlotResponse slot = toTimeSlotResponse(survey.getTimeSlot());
         return CustomerSurveyResponse.builder()
                 .id(survey.getId())
                 .surveyMethod(survey.getSurveyMethod())
                 .status(survey.getStatus())
                 .surveyDate(survey.getSurveyDate())
-                .timeSlotLabel(slot != null ? slot.getLabel() : null)
+                .timeSlotLabel(survey.getTimeSlot() != null ? displayLabel(survey.getTimeSlot()) : null)
                 .staffName(survey.getSurveyStaff() != null ? survey.getSurveyStaff().getFullName() : null)
                 .createdAt(survey.getCreatedAt())
                 .build();

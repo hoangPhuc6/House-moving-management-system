@@ -96,7 +96,7 @@ class SurveyQueryServiceIntegrationTest {
         SurveySummaryResponse first = page.getItems().get(0);
         assertThat(first.getPickupAddress()).isNotBlank();
         assertThat(first.getStaff().getFullName()).isNotBlank();
-        assertThat(first.getTimeSlot().getLabel()).isEqualTo("08:00 - 10:00");
+        assertThat(first.getTimeSlot().getLabel()).isEqualTo(slot0800.getLabel());
     }
 
     @Test

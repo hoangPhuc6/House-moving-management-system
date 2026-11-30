@@ -1,19 +1,21 @@
 package com.example.house_moving_service.modules.booking.controller.client;
 
-import com.example.house_moving_service.modules.booking.dto.request.BookingItemRequest;
+import com.example.house_moving_service.modules.booking.dto.request.BookingLocationRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.CoordinateRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
-import com.example.house_moving_service.modules.pricing.dto.request.LocationDto;
-import com.example.house_moving_service.modules.pricing.dto.request.RouteDto;
-import com.example.house_moving_service.modules.pricing.dto.request.ScheduleDto;
-import com.example.house_moving_service.modules.pricing.dto.request.ServiceItemDto;
+import com.example.house_moving_service.modules.booking.dto.request.RequestedServiceRequest;
+import com.example.house_moving_service.modules.booking.dto.request.RouteCheckRequest;
+import com.example.house_moving_service.modules.booking.dto.request.SurveyPreferenceRequest;
+import com.example.house_moving_service.modules.booking.dto.response.RouteCheckResponse;
+import com.example.house_moving_service.modules.booking.enums.HouseType;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
 import com.example.house_moving_service.modules.identity.entity.Role;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
-import com.example.house_moving_service.common.enums.PropertyType;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
@@ -94,51 +96,26 @@ class BookingControllerTest {
     }
 
     private CreateBookingRequest createValidCreateRequest() {
-        LocalDateTime now = LocalDateTime.now();
         return CreateBookingRequest.builder()
+                .serviceMode(ServiceMode.FULL_PACKAGE)
+                .desiredStartAt(LocalDateTime.now().plusDays(1))
                 .contactName("Nguyễn Văn A")
                 .contactPhone("0987654321")
                 .note("Dọn nhà cẩn thận, tránh va đập")
-                .schedule(ScheduleDto.builder()
-                        .desiredStartAt(now.plusDays(1))
-                        .desiredEndAt(now.plusDays(1).plusHours(4))
+                .pickup(BookingLocationRequest.builder()
+                        .province("TP. Hồ Chí Minh").ward("Phường Sài Gòn").street("123 Lê Lợi")
+                        .address("123 Lê Lợi, Phường Sài Gòn, TP.HCM")
+                        .lat(new BigDecimal("10.776889")).lng(new BigDecimal("106.700806"))
+                        .houseType(HouseType.GROUND_FLOOR).floor(0)
                         .build())
-                .route(RouteDto.builder()
-                        .pickup(LocationDto.builder()
-                                .address("123 Lê Lợi, Q1, TP.HCM")
-                                .lat(new BigDecimal("10.776889"))
-                                .lng(new BigDecimal("106.700806"))
-                                .propertyType(PropertyType.HOUSE)
-                                .floorNumber(0)
-                                .hasElevator(true)
-                                .walkingDistanceMeters(0)
-                                .build())
-                        .dropoff(LocationDto.builder()
-                                .address("456 Nguyễn Thị Minh Khai, Q3, TP.HCM")
-                                .lat(new BigDecimal("10.782622"))
-                                .lng(new BigDecimal("106.695844"))
-                                .propertyType(PropertyType.APARTMENT)
-                                .floorNumber(2)
-                                .hasElevator(false)
-                                .walkingDistanceMeters(20)
-                                .build())
-                        .manualDistanceKm(new BigDecimal("15.00"))
+                .dropoff(BookingLocationRequest.builder()
+                        .province("TP. Hồ Chí Minh").ward("Phường Xuân Hòa").street("456 Nguyễn Thị Minh Khai")
+                        .address("456 Nguyễn Thị Minh Khai, Phường Xuân Hòa, TP.HCM")
+                        .lat(new BigDecimal("10.782622")).lng(new BigDecimal("106.695844"))
+                        .houseType(HouseType.APARTMENT).floor(2)
                         .build())
-                .serviceItems(List.of(
-                        ServiceItemDto.builder().serviceId(1).quantity(1).build()
-                ))
-                .items(List.of(
-                        BookingItemRequest.builder()
-                                .itemName("Tủ lạnh Samsung 300L")
-                                .quantity(1)
-                                .estimatedVolumeM3(new BigDecimal("1.20"))
-                                .isFragile(false)
-                                .packingRequired(true)
-                                .disassemblyRequired(false)
-                                .note("Cần bọc màng PE chống xước")
-                                .build()
-                ))
-                .voucherCode("GIAM50K")
+                .services(List.of(RequestedServiceRequest.builder().serviceId(1).quantity(1).build()))
+                .survey(SurveyPreferenceRequest.builder().method(SurveyPreferenceRequest.VIDEO_CALL).build())
                 .build();
     }
 
@@ -228,10 +205,10 @@ class BookingControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/bookings - Thiếu thông tin lộ trình (Route rỗng) -> Trả về 400 Bad Request")
-    void createBooking_MissingRoute_Returns400BadRequest() throws Exception {
+    @DisplayName("POST /api/v1/bookings - Thiếu điểm đi -> Trả về 400 Bad Request")
+    void createBooking_MissingPickup_Returns400BadRequest() throws Exception {
         CreateBookingRequest request = createValidCreateRequest();
-        request.setRoute(null); // Vi phạm @NotNull
+        request.setPickup(null); // Vi phạm @NotNull
 
         CustomUserDetails userDetails = createMockCustomerUserDetails(10L, "customer@example.com");
 
@@ -241,7 +218,80 @@ class BookingControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_INVALID_INPUT.getCode()))
-                .andExpect(jsonPath("$.errors.route").exists());
+                .andExpect(jsonPath("$.errors.pickup").exists());
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/bookings - Hình thức khảo sát không thuộc PHOTO / VIDEO_CALL / ON_SITE -> 400")
+    void createBooking_InvalidSurveyMethod_Returns400BadRequest() throws Exception {
+        CreateBookingRequest request = createValidCreateRequest();
+        request.getSurvey().setMethod("ONSITE");
+
+        mockMvc.perform(post("/api/v1/bookings")
+                        .with(user(createMockCustomerUserDetails(10L, "customer@example.com")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.ERR_INVALID_INPUT.getCode()))
+                .andExpect(jsonPath("$.errors['survey.method']").exists());
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/bookings - Không chọn dịch vụ nào vẫn hợp lệ -> 201")
+    void createBooking_WithoutServices_Returns201() throws Exception {
+        CreateBookingRequest request = createValidCreateRequest();
+        request.setServices(List.of());
+        when(bookingService.createBooking(any(CreateBookingRequest.class), eq(10L)))
+                .thenReturn(createMockDetailResponse(1, 10L, "BKG2610190001", BookingStatus.NEW_PENDING_SURVEY));
+
+        mockMvc.perform(post("/api/v1/bookings")
+                        .with(user(createMockCustomerUserDetails(10L, "customer@example.com")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+    }
+
+    // =========================================================================
+    // POST /api/v1/bookings/route-check (Kiểm lộ trình trước khi đặt)
+    // =========================================================================
+
+    @Test
+    @DisplayName("POST /api/v1/bookings/route-check - Trả km, cờ ngoài vùng, có được khảo sát tận nơi -> 200")
+    void checkRoute_Success_Returns200() throws Exception {
+        RouteCheckRequest request = RouteCheckRequest.builder()
+                .pickup(CoordinateRequest.builder().lat(new BigDecimal("10.9")).lng(new BigDecimal("106.8")).build())
+                .dropoff(CoordinateRequest.builder().lat(new BigDecimal("10.78")).lng(new BigDecimal("106.69")).build())
+                .build();
+        when(bookingService.checkRoute(any(RouteCheckRequest.class))).thenReturn(RouteCheckResponse.builder()
+                .distanceKm(new BigDecimal("18.40")).depotToPickupKm(new BigDecimal("14.20"))
+                .depotToDropoffKm(new BigDecimal("6.10")).outOfServiceArea(false)
+                .serviceRadiusKm(new BigDecimal("20")).onSiteSurveyAllowed(false)
+                .freeSurveyRadiusKm(new BigDecimal("10")).build());
+
+        mockMvc.perform(post("/api/v1/bookings/route-check")
+                        .with(user(createMockCustomerUserDetails(10L, "customer@example.com")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.depotToPickupKm").value(14.20))
+                .andExpect(jsonPath("$.data.outOfServiceArea").value(false))
+                .andExpect(jsonPath("$.data.onSiteSurveyAllowed").value(false))
+                .andExpect(jsonPath("$.data.freeSurveyRadiusKm").value(10));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/bookings/route-check - Thiếu tọa độ điểm đến -> 400")
+    void checkRoute_MissingDropoff_Returns400() throws Exception {
+        RouteCheckRequest request = RouteCheckRequest.builder()
+                .pickup(CoordinateRequest.builder().lat(new BigDecimal("10.9")).lng(new BigDecimal("106.8")).build())
+                .build();
+
+        mockMvc.perform(post("/api/v1/bookings/route-check")
+                        .with(user(createMockCustomerUserDetails(10L, "customer@example.com")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.dropoff").exists());
     }
 
     // =========================================================================

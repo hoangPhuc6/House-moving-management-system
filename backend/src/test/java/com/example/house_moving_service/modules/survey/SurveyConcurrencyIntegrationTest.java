@@ -1,16 +1,15 @@
 package com.example.house_moving_service.modules.survey;
 
-import com.example.house_moving_service.common.enums.PropertyType;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.booking.dto.request.BookingLocationRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.SurveyPreferenceRequest;
+import com.example.house_moving_service.modules.booking.enums.HouseType;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.booking.service.BookingService;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
-import com.example.house_moving_service.modules.pricing.dto.request.LocationDto;
-import com.example.house_moving_service.modules.pricing.dto.request.RouteDto;
-import com.example.house_moving_service.modules.pricing.dto.request.ScheduleDto;
-import com.example.house_moving_service.modules.pricing.dto.request.ServiceItemDto;
 import com.example.house_moving_service.modules.survey.SurveyTestClockConfig.MutableClock;
 import com.example.house_moving_service.modules.survey.dto.request.CreateSurveyRequest;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
@@ -84,14 +83,16 @@ class SurveyConcurrencyIntegrationTest {
     // Đơn mới của customer1, ngày chuyển sau ngày khảo sát
     private Integer newBooking(Long customerUserId, Integer truckId) {
         LocalDateTime start = DAY.plusDays(9).atTime(8, 0);
-        LocationDto location = LocationDto.builder().address("1 Lê Lợi, Q1").lat(new BigDecimal("10.7769"))
-                .lng(new BigDecimal("106.7008")).propertyType(PropertyType.HOUSE)
-                .floorNumber(0).hasElevator(false).walkingDistanceMeters(0).build();
+        // Request đặt đơn theo schema mới: xe do Điều phối chọn khi báo giá nên truckId không gửi lúc đặt
+        BookingLocationRequest location = BookingLocationRequest.builder()
+                .province("TP. Hồ Chí Minh").ward("Phường Bến Nghé").street("1 Lê Lợi").address("1 Lê Lợi, Q1")
+                .lat(new BigDecimal("10.7769")).lng(new BigDecimal("106.7008"))
+                .houseType(HouseType.GROUND_FLOOR).floor(0).build();
         Integer id = bookingService.createBooking(CreateBookingRequest.builder()
+                .serviceMode(ServiceMode.FULL_PACKAGE).desiredStartAt(start)
                 .contactName("Test đồng thời").contactPhone("0912345678")
-                .schedule(ScheduleDto.builder().desiredStartAt(start).desiredEndAt(start.plusHours(4)).build())
-                .route(RouteDto.builder().pickup(location).dropoff(location).manualDistanceKm(new BigDecimal("5")).build())
-                .serviceItems(List.of(ServiceItemDto.builder().serviceId(truckId).quantity(1).build()))
+                .pickup(location).dropoff(location)
+                .survey(SurveyPreferenceRequest.builder().method(SurveyPreferenceRequest.VIDEO_CALL).build())
                 .build(), customerUserId).getId();
         createdBookingIds.add(id);
         return id;

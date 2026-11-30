@@ -2,6 +2,8 @@ package com.example.house_moving_service.modules.booking.controller.client;
 
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.RouteCheckRequest;
+import com.example.house_moving_service.modules.booking.dto.response.RouteCheckResponse;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
@@ -43,8 +45,15 @@ public class BookingController {
 
         private final BookingService bookingService;
 
+        @PostMapping("/route-check")
+        @Operation(summary = "Kiểm lộ trình trước khi đặt đơn", description = "Chỉ đọc, không lưu gì. Nhận tọa độ điểm đi, điểm đến; trả km (điểm đi → điểm đến, bãi → điểm đi, bãi → điểm đến), cờ ngoài bán kính phục vụ (báo giá sẽ có phí ngoài vùng) và có được khảo sát tận nơi không (điểm đi trong bán kính khảo sát tận nơi). Giao diện gọi sau bước chọn địa điểm để khóa ô khảo sát tận nơi.")
+        public ResponseEntity<ApiResponse<RouteCheckResponse>> checkRoute(
+                        @Valid @RequestBody RouteCheckRequest request) {
+                return ResponseEntity.ok(ApiResponse.ok(bookingService.checkRoute(request)));
+        }
+
         @PostMapping
-        @Operation(summary = "Khởi tạo đơn đặt dịch vụ chuyển nhà mới", description = "Tiếp nhận thông tin lộ trình, đồ đạc, dịch vụ kèm theo và voucher. Hệ thống sẽ tự động tính toán lại chi phí bằng Pricing Engine và lưu trữ giao dịch toàn vẹn.")
+        @Operation(summary = "Đặt đơn trọn gói", description = "Gói FULL_PACKAGE: lộ trình (địa chỉ 2 cấp, tọa độ, loại nhà, tầng), tiện ích bổ sung khách muốn (chỉ nhóm PACKING, ASSEMBLY, không bắt buộc), hình thức + lịch khảo sát. Đơn ở NEW_PENDING_SURVEY, chưa có giá (báo giá lập sau khảo sát). Khảo sát tận nơi chỉ khi điểm đi trong bán kính khảo sát tận nơi.")
         public ResponseEntity<ApiResponse<BookingDetailResponse>> createBooking(
                         @Valid @RequestBody CreateBookingRequest request,
                         @AuthenticationPrincipal CustomUserDetails userDetails) {
@@ -68,7 +77,7 @@ public class BookingController {
         }
 
         @GetMapping("/{id}")
-        @Operation(summary = "Xem thông tin chi tiết một đơn hàng theo ID", description = "Tra cứu đầy đủ thông tin đơn hàng gồm lộ trình, đồ đạc, dịch vụ, voucher và lịch sử trạng thái. Có cơ chế chống IDOR (chỉ chủ đơn mới được xem).")
+        @Operation(summary = "Xem thông tin chi tiết một đơn hàng theo ID", description = "Tra cứu đầy đủ thông tin đơn hàng gồm lộ trình, dịch vụ khách yêu cầu và nhật ký đơn. Có cơ chế chống IDOR (chỉ chủ đơn mới được xem).")
         public ResponseEntity<ApiResponse<BookingDetailResponse>> getBookingById(
                         @Parameter(description = "Mã định danh ID của đơn hàng", required = true) @PathVariable Integer id,
                         @AuthenticationPrincipal CustomUserDetails userDetails) {

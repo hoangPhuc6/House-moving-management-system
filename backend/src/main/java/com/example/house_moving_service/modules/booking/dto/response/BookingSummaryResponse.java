@@ -30,6 +30,13 @@ public class BookingSummaryResponse {
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private BigDecimal finalAmount;
 
+    /**
+     * Đơn chỉ thuê xe: số giờ thuê của cả đơn (xe và đội bốc vác dùng chung khoảng giờ này), tính từ lúc bắt đầu bốc ở
+     * điểm đi tới lúc dỡ xong ở điểm đến, gồm cả thời gian xe chạy. Tiền xe tính theo km, không theo giờ; tiền nhân công
+     * tính theo giờ. Làm lố thì quyết toán theo giờ thực tế, xong sớm vẫn tính đủ giờ thuê. Đơn trọn gói để trống.
+     */
+    private BigDecimal rentalHours;
+
     private String pickupAddress;
     private String dropoffAddress;
 

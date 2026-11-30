@@ -11,6 +11,7 @@ import com.example.house_moving_service.modules.booking.dto.request.CreateBookin
 import com.example.house_moving_service.modules.booking.dto.request.RequestedServiceRequest;
 import com.example.house_moving_service.modules.booking.dto.request.RouteCheckRequest;
 import com.example.house_moving_service.modules.booking.dto.request.SurveyPreferenceRequest;
+import com.example.house_moving_service.modules.booking.dto.response.BookingAuditLogResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingVehicleResponse;
@@ -704,14 +705,19 @@ class BookingServiceTest {
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.of(route));
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(List.of(service));
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(List.of(history));
-        when(bookingMapper.toDetailResponse(booking, route, List.of(service), List.of(history)))
+        // Nhật ký không đi qua toDetailResponse (sẽ nạp tài khoản người thao tác) mà qua dòng thời gian của khách
+        when(bookingMapper.toDetailResponse(booking, route, List.of(service), List.of()))
                 .thenReturn(expectedResponse);
+        List<BookingAuditLogResponse> timeline = List.of(BookingAuditLogResponse.builder().id(1)
+                .action("CREATE").newStatus(BookingStatus.NEW_PENDING_SURVEY).build());
+        when(bookingMapper.toCustomerTimeline(List.of(history))).thenReturn(timeline);
 
         BookingDetailResponse response = bookingService.getBookingById(100, userId);
 
         assertThat(response).isNotNull();
         assertThat(response.getId()).isEqualTo(100);
         assertThat(response.getBookingCode()).isEqualTo("BKG202610190001");
+        assertThat(response.getAuditLogs()).isSameAs(timeline);
     }
 
     @Test

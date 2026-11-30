@@ -198,7 +198,7 @@ public class BookingServiceImpl implements BookingService {
                 .build());
 
         log.info("Successfully created full-package booking code: {}", savedBooking.getBookingCode());
-        return bookingMapper.toDetailResponse(savedBooking, savedRoute, savedServices, savedHistories);
+        return toCustomerDetail(savedBooking, savedRoute, savedServices, savedHistories);
     }
 
     /**
@@ -261,7 +261,7 @@ public class BookingServiceImpl implements BookingService {
                 .build());
 
         log.info("Successfully created truck-only booking code: {}", savedBooking.getBookingCode());
-        BookingDetailResponse response = bookingMapper.toDetailResponse(savedBooking, savedRoute, savedServices, savedHistories);
+        BookingDetailResponse response = toCustomerDetail(savedBooking, savedRoute, savedServices, savedHistories);
         if (response != null) {
             response.setVehicles(bookingMapper.toVehicleResponses(savedVehicles));
             response.setPriceEstimate(price);
@@ -366,7 +366,7 @@ public class BookingServiceImpl implements BookingService {
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(id);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(id);
 
-        return withVehicles(bookingMapper.toDetailResponse(
+        return withVehicles(toCustomerDetail(
                 booking,
                 route,
                 services,
@@ -456,7 +456,7 @@ public class BookingServiceImpl implements BookingService {
 
         log.info("Successfully cancelled booking code: {}", updatedBooking.getBookingCode());
 
-        return withVehicles(bookingMapper.toDetailResponse(
+        return withVehicles(toCustomerDetail(
                 updatedBooking,
                 route,
                 services,
@@ -483,6 +483,19 @@ public class BookingServiceImpl implements BookingService {
                     });
         }
         return merged;
+    }
+
+    /**
+     * Chi tiết đơn trả cho khách: dòng thời gian chỉ gồm các dòng khách nên thấy, không nạp tài khoản người thao tác.
+     */
+    private BookingDetailResponse toCustomerDetail(Booking booking, BookingRoute route,
+            List<com.example.house_moving_service.modules.booking.entity.BookingService> services,
+            List<BookingAuditLog> auditLogs) {
+        BookingDetailResponse response = bookingMapper.toDetailResponse(booking, route, services, Collections.emptyList());
+        if (response != null) {
+            response.setAuditLogs(bookingMapper.toCustomerTimeline(auditLogs));
+        }
+        return response;
     }
 
     /** Đơn thuê xe: gắn các xe khách chọn vào response (đơn trọn gói không có xe nên danh sách rỗng). */

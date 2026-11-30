@@ -10,6 +10,7 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
 import com.example.house_moving_service.modules.identity.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -103,6 +105,7 @@ public class BookingMapper {
                 .serviceMode(booking.getServiceMode())
                 .status(booking.getStatus())
                 .finalAmount(booking.getFinalAmount())
+                .rentalHours(booking.getRentalHours())
                 .pickupAddress(pickupAddress)
                 .dropoffAddress(dropoffAddress)
                 .desiredStartAt(booking.getDesiredStartAt())
@@ -172,6 +175,40 @@ public class BookingMapper {
 
     public List<BookingVehicleResponse> toVehicleResponses(List<BookingVehicle> vehicles) {
         return vehicles == null ? Collections.emptyList() : vehicles.stream().map(this::toVehicleResponse).toList();
+    }
+
+    /**
+     * Dòng thời gian cho khách: chỉ các dòng đổi trạng thái và dòng giá chốt; không lộ người thao tác (chỉ vai trò);
+     * ghi chú chỉ giữ ở các dòng viết cho khách đọc (lý do hủy / từ chối / hết hạn, giá chốt). Không nạp tài khoản
+     * người thao tác.
+     */
+    public List<BookingAuditLogResponse> toCustomerTimeline(List<BookingAuditLog> entries) {
+        if (entries == null) {
+            return Collections.emptyList();
+        }
+        return entries.stream()
+                .filter(BookingMapper::isCustomerVisible)
+                .map(entry -> BookingAuditLogResponse.builder()
+                        .id(entry.getId())
+                        .actorRole(entry.getActorRole())
+                        .action(entry.getAction())
+                        .detail(CUSTOMER_DETAIL_ACTIONS.contains(entry.getAction()) ? entry.getDetail() : null)
+                        .oldStatus(entry.getOldStatus())
+                        .newStatus(entry.getNewStatus())
+                        .createdAt(entry.getCreatedAt())
+                        .build())
+                .toList();
+    }
+
+    // Dòng có ghi chú viết cho khách đọc
+    private static final Set<String> CUSTOMER_DETAIL_ACTIONS = Set.of(
+            BookingAuditAction.CANCELLED,
+            BookingAuditAction.REVIEW_REJECTED,
+            BookingAuditAction.QUOTE_EXPIRED,
+            BookingAuditAction.FINAL_AMOUNT_SET);
+
+    private static boolean isCustomerVisible(BookingAuditLog entry) {
+        return entry.getNewStatus() != null || BookingAuditAction.FINAL_AMOUNT_SET.equals(entry.getAction());
     }
 
     public BookingAuditLogResponse toAuditLogResponse(BookingAuditLog entry) {

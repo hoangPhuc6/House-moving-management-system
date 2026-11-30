@@ -38,7 +38,11 @@ public class BookingDetailResponse {
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private BigDecimal finalAmount;
 
-    // Đơn chỉ thuê xe: số giờ thuê
+    /**
+     * Đơn chỉ thuê xe: số giờ thuê của cả đơn (xe và đội bốc vác dùng chung khoảng giờ này), tính từ lúc bắt đầu bốc ở
+     * điểm đi tới lúc dỡ xong ở điểm đến, gồm cả thời gian xe chạy. Tiền xe tính theo km, không theo giờ; tiền nhân công
+     * tính theo giờ. Làm lố thì quyết toán theo giờ thực tế, xong sớm vẫn tính đủ giờ thuê. Đơn trọn gói để trống.
+     */
     private BigDecimal rentalHours;
 
     private CancelMode cancelMode;
@@ -70,7 +74,8 @@ public class BookingDetailResponse {
     // Đơn thuê xe vừa đặt: giá tính ngay lúc đặt (không lưu; báo giá chính thức lập khi Điều phối duyệt)
     private PricingResult priceEstimate;
 
-    // Nhật ký đơn (dòng thời gian), theo thứ tự ghi
+    // Nhật ký đơn (dòng thời gian), theo thứ tự ghi. API của khách chỉ trả các dòng khách nên thấy (xem
+    // BookingMapper.toCustomerTimeline); API quản lý trả toàn bộ
     @Builder.Default
     private List<BookingAuditLogResponse> auditLogs = new ArrayList<>();
 }

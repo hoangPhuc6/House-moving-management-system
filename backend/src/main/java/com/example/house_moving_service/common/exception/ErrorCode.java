@@ -45,7 +45,6 @@ public enum ErrorCode {
     ERR_BOOKING_START_IN_PAST(4006, HttpStatus.BAD_REQUEST, "Thời gian chuyển nhà phải ở tương lai"),
     ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED(4007, HttpStatus.BAD_REQUEST, "Điểm đi cách bãi xe %s km, ngoài bán kính khảo sát tận nơi %s km; chỉ chọn được khảo sát qua ảnh hoặc video call"),
     ERR_BOOKING_SERVICE_NOT_ALLOWED(4008, HttpStatus.BAD_REQUEST, "Dịch vụ \"%s\" do Điều phối chọn khi lập báo giá, khách không chọn lúc đặt đơn"),
-    ERR_BOOKING_SERVICE_MODE_UNSUPPORTED(4009, HttpStatus.BAD_REQUEST, "Chưa hỗ trợ đặt đơn theo gói %s"),
     ERR_SURVEY_NOT_FOUND(5001, HttpStatus.NOT_FOUND, "Không tìm thấy lịch khảo sát với ID: %s"),
     ERR_SURVEY_INVALID_STATUS(5002, HttpStatus.BAD_REQUEST, "Trạng thái khảo sát hiện tại không cho phép thực hiện thao tác này"),
     ERR_SURVEY_ACTIVE_EXISTS(5003, HttpStatus.CONFLICT, "Đơn hàng đã có lịch khảo sát đang hoạt động"),

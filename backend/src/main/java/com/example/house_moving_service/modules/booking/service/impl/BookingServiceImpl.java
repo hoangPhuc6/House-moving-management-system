@@ -4,6 +4,7 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.request.BookingLocationRequest;
+import com.example.house_moving_service.modules.booking.dto.request.BookingVehicleRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.RequestedServiceRequest;
@@ -15,6 +16,7 @@ import com.example.house_moving_service.modules.booking.dto.response.RouteCheckR
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
+import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
@@ -24,6 +26,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingAuditL
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingService;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
@@ -37,8 +40,16 @@ import com.example.house_moving_service.modules.identity.repository.CustomerRepo
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.pricing.dto.GeoPoint;
 import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
+import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
+import com.example.house_moving_service.modules.pricing.engine.model.SystemServiceCode;
 import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
+import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
+import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
 import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -67,6 +78,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingRepository bookingRepository;
     private final BookingRouteRepository bookingRouteRepository;
     private final BookingServiceRepository bookingServiceRepository;
+    private final BookingVehicleRepository bookingVehicleRepository;
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
     private final CustomerRepository customerRepository;
@@ -74,14 +86,20 @@ public class BookingServiceImpl implements BookingService {
     private final ServiceLookupService serviceLookupService;
     private final RouteDistanceHelper routeDistanceHelper;
     private final SurveyRadiusPolicy surveyRadiusPolicy;
+    private final TruckOnlyEstimateService truckOnlyEstimateService;
     private final BookingCodeGenerator bookingCodeGenerator;
     private final BookingMapper bookingMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    // Loại xe thuộc phần lịch xe chưa có hàm tra cứu: lấy reference qua JPA (loại xe đã được engine giá kiểm)
+    private final EntityManager entityManager;
 
-    // Nhóm dịch vụ khách được chọn lúc đặt trọn gói; xe, nhân công (LABOR), phụ phí (SURCHARGE) do Điều phối chọn
-    private static final Set<ServiceTypeCode> CUSTOMER_SELECTABLE_GROUPS =
+    // Nhóm dịch vụ khách được chọn lúc đặt. Trọn gói: tiện ích mong muốn (vật tư, tháo lắp).
+    // Thuê xe: chỉ vật tư đóng gói mua kèm (bán đứt); tháo lắp cần khảo sát và biên bản tình trạng nên chỉ ở trọn gói.
+    // Xe, nhân công (LABOR), phụ phí (SURCHARGE) khách không chọn qua danh sách dịch vụ
+    private static final Set<ServiceTypeCode> FULL_PACKAGE_SELECTABLE_GROUPS =
             EnumSet.of(ServiceTypeCode.PACKING, ServiceTypeCode.ASSEMBLY);
+    private static final Set<ServiceTypeCode> TRUCK_ONLY_SELECTABLE_GROUPS = EnumSet.of(ServiceTypeCode.PACKING);
 
     @Override
     @Transactional(readOnly = true)
@@ -103,15 +121,15 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public BookingDetailResponse createBooking(CreateBookingRequest request, Long currentUserId) {
-        log.info("Starting createBooking transaction for user: {}", currentUserId);
+        log.info("Starting createBooking ({}) for user: {}", request.getServiceMode(), currentUserId);
+        boolean fullPackage = request.getServiceMode() == ServiceMode.FULL_PACKAGE;
 
-        // 1. Gói: bước này nhận trọn gói; chỉ thuê xe làm ở bước sau
-        if (request.getServiceMode() != ServiceMode.FULL_PACKAGE) {
-            throw new AppException(ErrorCode.ERR_BOOKING_SERVICE_MODE_UNSUPPORTED, request.getServiceMode());
-        }
-        SurveyPreferenceRequest survey = request.getSurvey();
-        if (survey == null) {
+        // 1. Khảo sát: trọn gói bắt buộc chọn hình thức; thuê xe không khảo sát
+        if (fullPackage && request.getSurvey() == null) {
             throw new AppException(ErrorCode.ERR_INVALID_INPUT, "đơn trọn gói phải chọn hình thức khảo sát");
+        }
+        if (!fullPackage && request.getSurvey() != null) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "đơn thuê xe không có khảo sát");
         }
 
         // 2. Giờ chuyển nhà ở tương lai; không có mốc đặt trước tối thiểu
@@ -125,40 +143,150 @@ public class BookingServiceImpl implements BookingService {
         Customer customer = customerRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_CUSTOMER_NOT_FOUND));
 
-        // 4. Dịch vụ khách chọn: gộp trùng, kiểm tồn tại / đang hoạt động / đúng nhóm khách được chọn
+        // 4. Dịch vụ khách chọn: gộp trùng, kiểm tồn tại / đang hoạt động / đúng nhóm được chọn theo gói
         Map<Integer, RequestedServiceRequest> requested = mergeRequestedServices(request.getServices());
-        Map<Integer, Service> services = loadSelectableServices(requested.keySet());
+        Map<Integer, Service> services = loadSelectableServices(requested.keySet(),
+                fullPackage ? FULL_PACKAGE_SELECTABLE_GROUPS : TRUCK_ONLY_SELECTABLE_GROUPS);
 
         // 5. Km từ tọa độ (bãi → điểm đi, bãi → điểm đến, điểm đi → điểm đến); ngoài vùng chỉ lưu cờ, không chặn
-        BookingLocationRequest pickup = request.getPickup();
-        BookingLocationRequest dropoff = request.getDropoff();
         RouteDistances distances = routeDistanceHelper.resolveRouteDistances(
-                new GeoPoint(pickup.getLat(), pickup.getLng()),
-                new GeoPoint(dropoff.getLat(), dropoff.getLng()));
+                new GeoPoint(request.getPickup().getLat(), request.getPickup().getLng()),
+                new GeoPoint(request.getDropoff().getLat(), request.getDropoff().getLng()));
 
-        // 6. Khảo sát tận nơi chỉ khi điểm đi trong bán kính khảo sát (kiểm lại dù giao diện đã khóa)
+        return fullPackage
+                ? createFullPackage(request, currentUserId, customer, requested, services, distances)
+                : createTruckOnly(request, currentUserId, customer, requested, services, distances);
+    }
+
+    /** Trọn gói: chờ khảo sát, chưa có giá; báo phần khảo sát tạo hồ sơ khảo sát. */
+    private BookingDetailResponse createFullPackage(CreateBookingRequest request, Long currentUserId, Customer customer,
+            Map<Integer, RequestedServiceRequest> requested, Map<Integer, Service> services, RouteDistances distances) {
+        SurveyPreferenceRequest survey = request.getSurvey();
+
+        // Khảo sát tận nơi chỉ khi điểm đi trong bán kính khảo sát (kiểm lại dù giao diện đã khóa)
         if (SurveyPreferenceRequest.ON_SITE.equals(survey.getMethod())
                 && !surveyRadiusPolicy.isOnSiteAllowed(distances.depotToPickupKm())) {
             throw new AppException(ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED,
                     distances.depotToPickupKm(), surveyRadiusPolicy.freeSurveyRadiusKm());
         }
 
-        // 7. Lưu đơn: chờ khảo sát, chưa có giá (báo giá lập sau khảo sát)
-        Booking savedBooking = bookingRepository.save(Booking.builder()
+        Booking savedBooking = saveBooking(request, customer, ServiceMode.FULL_PACKAGE,
+                BookingStatus.NEW_PENDING_SURVEY, null);
+        BookingRoute savedRoute = saveRoute(savedBooking, request, distances);
+
+        // Dịch vụ khách yêu cầu (nguyện vọng, không giá); danh sách và giá chính thức ở báo giá
+        List<com.example.house_moving_service.modules.booking.entity.BookingService> toSave = new ArrayList<>();
+        addRequestedServices(toSave, savedBooking, requested, services);
+        List<com.example.house_moving_service.modules.booking.entity.BookingService> savedServices = saveServices(toSave);
+
+        List<BookingAuditLog> savedHistories = logCreated(savedBooking, currentUserId,
+                "Khách hàng tạo đơn, khảo sát " + survey.getMethod(), BookingStatus.NEW_PENDING_SURVEY);
+
+        // Báo phần khảo sát tạo hồ sơ khảo sát, chạy cùng transaction này
+        eventPublisher.publishEvent(BookingCreatedEvent.builder()
+                .bookingId(savedBooking.getId())
+                .customerUserId(currentUserId)
+                .serviceMode(ServiceMode.FULL_PACKAGE)
+                .surveyMethod(survey.getMethod())
+                .surveyDate(survey.getDate())
+                .surveyTimeSlotId(survey.getTimeSlotId())
+                .depotToPickupKm(distances.depotToPickupKm())
+                .build());
+
+        log.info("Successfully created full-package booking code: {}", savedBooking.getBookingCode());
+        return bookingMapper.toDetailResponse(savedBooking, savedRoute, savedServices, savedHistories);
+    }
+
+    /**
+     * Chỉ thuê xe: tính giá ngay (cũng là bước kiểm số giờ, xe, sức chở, vật tư), lưu đơn chờ Điều phối duyệt.
+     * Giá trả kèm để khách xem, không lưu; báo giá chính thức do hệ thống lập khi Điều phối duyệt.
+     */
+    private BookingDetailResponse createTruckOnly(CreateBookingRequest request, Long currentUserId, Customer customer,
+            Map<Integer, RequestedServiceRequest> requested, Map<Integer, Service> services, RouteDistances distances) {
+        Map<Integer, Integer> vehicles = mergeVehicles(request.getVehicles());
+        int workers = request.getWorkers() != null ? request.getWorkers() : 0;
+
+        PricingResult price = truckOnlyEstimateService.price(TruckOnlyOrder.builder()
+                .vehicles(vehicles.entrySet().stream().map(e -> new VehicleItem(e.getKey(), e.getValue())).toList())
+                .workers(workers)
+                .rentalHours(request.getRentalHours())
+                .floorsFrom(request.getPickup().getFloor())
+                .floorsTo(request.getDropoff().getFloor())
+                .materials(requested.values().stream()
+                        .map(item -> new ServiceItem(item.getServiceId(), BigDecimal.valueOf(item.getQuantity()), item.getNote()))
+                        .toList())
+                .build(), distances);
+
+        Booking savedBooking = saveBooking(request, customer, ServiceMode.TRUCK_ONLY,
+                BookingStatus.PENDING_REVIEW, request.getRentalHours());
+        BookingRoute savedRoute = saveRoute(savedBooking, request, distances);
+
+        // Xe khách chọn
+        List<BookingVehicle> vehiclesToSave = new ArrayList<>();
+        vehicles.forEach((vehicleTypeId, quantity) -> vehiclesToSave.add(BookingVehicle.builder()
+                .booking(savedBooking)
+                .vehicleType(entityManager.getReference(VehicleType.class, vehicleTypeId))
+                .quantity(quantity)
+                .build()));
+        List<BookingVehicle> savedVehicles = bookingVehicleRepository.saveAll(vehiclesToSave);
+
+        // Dòng nhân công: số người bốc vác gồm tài xế; 0 người thì không có dòng. Sau đó các dòng vật tư mua kèm
+        List<com.example.house_moving_service.modules.booking.entity.BookingService> toSave = new ArrayList<>();
+        if (workers > 0) {
+            Service labor = serviceLookupService.findByCode(SystemServiceCode.LABOR.name())
+                    .orElseThrow(() -> new AppException(ErrorCode.ERR_PRICE_SYSTEM_SERVICE_MISSING,
+                            SystemServiceCode.LABOR.name()));
+            toSave.add(com.example.house_moving_service.modules.booking.entity.BookingService.builder()
+                    .booking(savedBooking)
+                    .service(labor)
+                    .quantity(workers)
+                    .build());
+        }
+        addRequestedServices(toSave, savedBooking, requested, services);
+        List<com.example.house_moving_service.modules.booking.entity.BookingService> savedServices = saveServices(toSave);
+
+        List<BookingAuditLog> savedHistories = logCreated(savedBooking, currentUserId,
+                "Khách hàng đặt đơn thuê xe, chờ Điều phối duyệt", BookingStatus.PENDING_REVIEW);
+
+        // Thuê xe không khảo sát: phát event không có hình thức khảo sát để phần khảo sát bỏ qua
+        eventPublisher.publishEvent(BookingCreatedEvent.builder()
+                .bookingId(savedBooking.getId())
+                .customerUserId(currentUserId)
+                .serviceMode(ServiceMode.TRUCK_ONLY)
+                .depotToPickupKm(distances.depotToPickupKm())
+                .build());
+
+        log.info("Successfully created truck-only booking code: {}", savedBooking.getBookingCode());
+        BookingDetailResponse response = bookingMapper.toDetailResponse(savedBooking, savedRoute, savedServices, savedHistories);
+        if (response != null) {
+            response.setVehicles(bookingMapper.toVehicleResponses(savedVehicles));
+            response.setPriceEstimate(price);
+        }
+        return response;
+    }
+
+    private Booking saveBooking(CreateBookingRequest request, Customer customer, ServiceMode mode,
+            BookingStatus status, BigDecimal rentalHours) {
+        Booking saved = bookingRepository.save(Booking.builder()
                 .bookingCode(bookingCodeGenerator.generateUniqueBookingCode())
                 .customer(customer)
-                .serviceMode(ServiceMode.FULL_PACKAGE)
-                .status(BookingStatus.NEW_PENDING_SURVEY)
+                .serviceMode(mode)
+                .status(status)
+                .rentalHours(rentalHours)
                 .desiredStartAt(request.getDesiredStartAt())
                 .contactName(request.getContactName())
                 .contactPhone(request.getContactPhone())
                 .note(request.getNote())
                 .build());
-        log.debug("Saved booking header with id: {}, code: {}", savedBooking.getId(), savedBooking.getBookingCode());
+        log.debug("Saved booking header with id: {}, code: {}", saved.getId(), saved.getBookingCode());
+        return saved;
+    }
 
-        // 8. Lộ trình
-        BookingRoute savedRoute = bookingRouteRepository.save(BookingRoute.builder()
-                .booking(savedBooking)
+    private BookingRoute saveRoute(Booking booking, CreateBookingRequest request, RouteDistances distances) {
+        BookingLocationRequest pickup = request.getPickup();
+        BookingLocationRequest dropoff = request.getDropoff();
+        return bookingRouteRepository.save(BookingRoute.builder()
+                .booking(booking)
                 .pickupProvince(pickup.getProvince())
                 .pickupWard(pickup.getWard())
                 .pickupStreet(pickup.getStreet())
@@ -182,39 +310,38 @@ public class BookingServiceImpl implements BookingService {
                 .depotToDropoffKm(distances.depotToDropoffKm())
                 .outOfServiceArea(distances.outOfServiceArea())
                 .build());
+    }
 
-        // 9. Dịch vụ khách yêu cầu (nguyện vọng, không giá); danh sách và giá chính thức ở báo giá
-        List<com.example.house_moving_service.modules.booking.entity.BookingService> toSave = new ArrayList<>();
-        requested.forEach((serviceId, item) -> toSave.add(
+    private static void addRequestedServices(List<com.example.house_moving_service.modules.booking.entity.BookingService> target,
+            Booking booking, Map<Integer, RequestedServiceRequest> requested, Map<Integer, Service> services) {
+        requested.forEach((serviceId, item) -> target.add(
                 com.example.house_moving_service.modules.booking.entity.BookingService.builder()
-                        .booking(savedBooking)
+                        .booking(booking)
                         .service(services.get(serviceId))
                         .quantity(item.getQuantity())
                         .note(item.getNote())
                         .build()));
-        List<com.example.house_moving_service.modules.booking.entity.BookingService> savedServices =
-                toSave.isEmpty() ? Collections.emptyList() : bookingServiceRepository.saveAll(toSave);
+    }
 
-        // 10. Nhật ký đơn: dòng CREATE đầu tiên cho biết ai tạo đơn
-        BookingAuditLog created = bookingAuditLogger.logStatusChange(savedBooking.getId(), currentUserId,
-                BookingAuditAction.CREATE, "Khách hàng tạo đơn, khảo sát " + survey.getMethod(),
-                null, BookingStatus.NEW_PENDING_SURVEY);
-        List<BookingAuditLog> savedHistories = created != null ? List.of(created) : Collections.emptyList();
+    private List<com.example.house_moving_service.modules.booking.entity.BookingService> saveServices(
+            List<com.example.house_moving_service.modules.booking.entity.BookingService> toSave) {
+        return toSave.isEmpty() ? Collections.emptyList() : bookingServiceRepository.saveAll(toSave);
+    }
 
-        // 11. Báo phần khảo sát tạo hồ sơ khảo sát, chạy cùng transaction này
-        eventPublisher.publishEvent(BookingCreatedEvent.builder()
-                .bookingId(savedBooking.getId())
-                .customerUserId(currentUserId)
-                .serviceMode(ServiceMode.FULL_PACKAGE)
-                .surveyMethod(survey.getMethod())
-                .surveyDate(survey.getDate())
-                .surveyTimeSlotId(survey.getTimeSlotId())
-                .depotToPickupKm(distances.depotToPickupKm())
-                .build());
+    /** Dòng nhật ký CREATE đầu tiên cho biết ai tạo đơn. */
+    private List<BookingAuditLog> logCreated(Booking booking, Long actorUserId, String detail, BookingStatus status) {
+        BookingAuditLog created = bookingAuditLogger.logStatusChange(booking.getId(), actorUserId,
+                BookingAuditAction.CREATE, detail, null, status);
+        return created != null ? List.of(created) : Collections.emptyList();
+    }
 
-        log.info("Successfully created booking code: {}", savedBooking.getBookingCode());
-
-        return bookingMapper.toDetailResponse(savedBooking, savedRoute, savedServices, savedHistories);
+    /** Gộp xe trùng loại (cộng số xe), giữ thứ tự khách chọn; mỗi loại một dòng booking_vehicles. */
+    private static Map<Integer, Integer> mergeVehicles(List<BookingVehicleRequest> vehicles) {
+        Map<Integer, Integer> merged = new LinkedHashMap<>();
+        if (vehicles != null) {
+            vehicles.forEach(v -> merged.merge(v.getVehicleTypeId(), v.getQuantity(), Integer::sum));
+        }
+        return merged;
     }
 
     @Override
@@ -235,12 +362,12 @@ public class BookingServiceImpl implements BookingService {
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(id);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(id);
 
-        return bookingMapper.toDetailResponse(
+        return withVehicles(bookingMapper.toDetailResponse(
                 booking,
                 route,
                 services,
                 histories
-        );
+        ), id);
     }
 
     @Override
@@ -320,12 +447,12 @@ public class BookingServiceImpl implements BookingService {
 
         log.info("Successfully cancelled booking code: {}", updatedBooking.getBookingCode());
 
-        return bookingMapper.toDetailResponse(
+        return withVehicles(bookingMapper.toDetailResponse(
                 updatedBooking,
                 route,
                 services,
                 histories
-        );
+        ), id);
     }
 
     /** Gộp dịch vụ trùng (cộng số lượng, giữ ghi chú đầu tiên có nội dung), giữ thứ tự khách chọn. */
@@ -349,8 +476,17 @@ public class BookingServiceImpl implements BookingService {
         return merged;
     }
 
+    /** Đơn thuê xe: gắn các xe khách chọn vào response (đơn trọn gói không có xe nên danh sách rỗng). */
+    private BookingDetailResponse withVehicles(BookingDetailResponse response, Integer bookingId) {
+        if (response != null) {
+            response.setVehicles(bookingMapper.toVehicleResponses(
+                    bookingVehicleRepository.findAllByBookingIdOrderByIdAsc(bookingId)));
+        }
+        return response;
+    }
+
     /** Nạp dịch vụ theo id; không có → lỗi, ngừng hoạt động → lỗi, không thuộc nhóm khách được chọn → lỗi. */
-    private Map<Integer, Service> loadSelectableServices(Set<Integer> ids) {
+    private Map<Integer, Service> loadSelectableServices(Set<Integer> ids, Set<ServiceTypeCode> selectableGroups) {
         if (ids.isEmpty()) {
             return Map.of();
         }
@@ -365,7 +501,7 @@ public class BookingServiceImpl implements BookingService {
                 throw new AppException(ErrorCode.ERR_SERVICE_INACTIVE, service.getName());
             }
             ServiceTypeCode group = service.getServiceType() != null ? service.getServiceType().getCode() : null;
-            if (!CUSTOMER_SELECTABLE_GROUPS.contains(group)) {
+            if (!selectableGroups.contains(group)) {
                 throw new AppException(ErrorCode.ERR_BOOKING_SERVICE_NOT_ALLOWED, service.getName());
             }
         }

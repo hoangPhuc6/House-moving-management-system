@@ -75,6 +75,8 @@ public final class TruckOnlyPricingInputBuilder {
                 .estimatedHours(order.rentalHours())
                 .floorsFrom(order.floorsFrom())
                 .floorsTo(order.floorsTo())
+                // Vật tư mua kèm: engine kiểm phải là vật tư đóng gói (PACKING)
+                .materials(order.materials())
                 .build();
     }
 

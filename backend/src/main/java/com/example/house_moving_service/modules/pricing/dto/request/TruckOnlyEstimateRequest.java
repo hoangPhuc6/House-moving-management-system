@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.pricing.dto.request;
 
 import com.example.house_moving_service.modules.pricing.dto.GeoPoint;
 import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
 import lombok.Builder;
 
@@ -19,6 +20,7 @@ import java.util.List;
  * @param rentalHours số giờ thuê (tối thiểu 2, bước 0,5, tối đa 24)
  * @param floorsFrom  số lầu ở điểm đi (không bắt buộc, không tính tiền)
  * @param floorsTo    số lầu ở điểm đến (không bắt buộc, không tính tiền)
+ * @param materials   vật tư đóng gói mua kèm ({@code serviceId}, {@code quantity}), chỉ nhóm PACKING; không bắt buộc
  */
 @Builder
 public record TruckOnlyEstimateRequest(
@@ -28,7 +30,8 @@ public record TruckOnlyEstimateRequest(
         Integer workers,
         BigDecimal rentalHours,
         Integer floorsFrom,
-        Integer floorsTo
+        Integer floorsTo,
+        List<ServiceItem> materials
 ) {
 
     public TruckOnlyOrder toOrder() {
@@ -38,6 +41,7 @@ public record TruckOnlyEstimateRequest(
                 .rentalHours(rentalHours)
                 .floorsFrom(floorsFrom)
                 .floorsTo(floorsTo)
+                .materials(materials)
                 .build();
     }
 }

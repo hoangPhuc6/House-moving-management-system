@@ -17,6 +17,7 @@ import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
@@ -57,6 +58,8 @@ class BookingManagementServiceTest {
     private BookingRouteRepository bookingRouteRepository;
     @Mock
     private BookingServiceRepository bookingServiceRepository;
+    @Mock
+    private BookingVehicleRepository bookingVehicleRepository;
     @Mock
     private BookingAuditLogRepository bookingAuditLogRepository;
 

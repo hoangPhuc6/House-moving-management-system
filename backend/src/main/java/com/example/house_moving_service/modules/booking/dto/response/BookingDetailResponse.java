@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.booking.dto.response;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.enums.CancelMode;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
@@ -61,6 +62,13 @@ public class BookingDetailResponse {
 
     @Builder.Default
     private List<BookingServiceResponse> services = new ArrayList<>();
+
+    // Đơn thuê xe: các xe khách chọn
+    @Builder.Default
+    private List<BookingVehicleResponse> vehicles = new ArrayList<>();
+
+    // Đơn thuê xe vừa đặt: giá tính ngay lúc đặt (không lưu; báo giá chính thức lập khi Điều phối duyệt)
+    private PricingResult priceEstimate;
 
     // Nhật ký đơn (dòng thời gian), theo thứ tự ghi
     @Builder.Default

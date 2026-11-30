@@ -3,6 +3,8 @@ package com.example.house_moving_service.modules.booking.dto.request;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -12,12 +14,19 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Khách đặt đơn. Hiện nhận gói trọn gói (FULL_PACKAGE): không có giá lúc đặt, báo giá lập sau khảo sát.
+ * Khách đặt đơn.
+ * <ul>
+ *   <li>Trọn gói (FULL_PACKAGE): bắt buộc {@code survey}; {@code services} là tiện ích mong muốn (PACKING, ASSEMBLY);
+ *       không có giá lúc đặt, báo giá lập sau khảo sát.</li>
+ *   <li>Chỉ thuê xe (TRUCK_ONLY): bắt buộc {@code vehicles}, {@code rentalHours}; {@code workers} gồm tài xế (0 = chỉ
+ *       thuê xe); {@code services} là vật tư đóng gói mua kèm (bán đứt, chỉ PACKING); không có khảo sát; giá tính ngay.</li>
+ * </ul>
  */
 @Getter
 @Setter
@@ -54,12 +63,28 @@ public class CreateBookingRequest {
     @Valid
     private BookingLocationRequest dropoff;
 
-    // Tiện ích bổ sung khách muốn (vật tư đóng gói, tháo lắp); không bắt buộc. Xe, nhân công, phụ phí do Điều phối chọn
+    // Trọn gói: tiện ích mong muốn (vật tư đóng gói, tháo lắp). Thuê xe: vật tư đóng gói mua kèm. Không bắt buộc.
+    // Xe, nhân công, phụ phí không chọn ở đây
     @Valid
     @Builder.Default
     private List<RequestedServiceRequest> services = new ArrayList<>();
 
-    // Trọn gói bắt buộc có
+    // Trọn gói bắt buộc có; thuê xe không có
     @Valid
     private SurveyPreferenceRequest survey;
+
+    // ---------- Chỉ thuê xe ----------
+
+    // Các xe khách chọn, ít nhất 1 xe
+    @Valid
+    @Builder.Default
+    private List<BookingVehicleRequest> vehicles = new ArrayList<>();
+
+    // Số người bốc vác gồm tài xế (mỗi xe 1 tài xế, tiền lái nằm trong tiền xe); 0 hoặc trống = chỉ thuê xe
+    @Min(value = 0, message = "Số người bốc vác không được âm")
+    @Max(value = 100, message = "Số người bốc vác không được vượt quá 100")
+    private Integer workers;
+
+    // Số giờ thuê (tối thiểu, bước, tối đa kiểm theo cấu hình giá)
+    private BigDecimal rentalHours;
 }

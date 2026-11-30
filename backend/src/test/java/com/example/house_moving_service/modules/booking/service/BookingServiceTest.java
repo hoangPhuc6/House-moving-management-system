@@ -4,6 +4,7 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.request.BookingLocationRequest;
+import com.example.house_moving_service.modules.booking.dto.request.BookingVehicleRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CoordinateRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
@@ -12,10 +13,12 @@ import com.example.house_moving_service.modules.booking.dto.request.RouteCheckRe
 import com.example.house_moving_service.modules.booking.dto.request.SurveyPreferenceRequest;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingVehicleResponse;
 import com.example.house_moving_service.modules.booking.dto.response.RouteCheckResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
+import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
@@ -26,6 +29,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingAuditL
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.service.impl.BookingServiceImpl;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingCodeGenerator;
@@ -39,8 +43,15 @@ import com.example.house_moving_service.modules.identity.repository.CustomerRepo
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.pricing.dto.GeoPoint;
 import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
+import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
 import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
+import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
+import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
 import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,6 +116,12 @@ class BookingServiceTest {
     private RouteDistanceHelper routeDistanceHelper;
     @Mock
     private SurveyRadiusPolicy surveyRadiusPolicy;
+    @Mock
+    private TruckOnlyEstimateService truckOnlyEstimateService;
+    @Mock
+    private BookingVehicleRepository bookingVehicleRepository;
+    @Mock
+    private EntityManager entityManager;
     @Mock
     private BookingCodeGenerator bookingCodeGenerator;
     @Mock
@@ -417,17 +434,6 @@ class BookingServiceTest {
     }
 
     @Test
-    @DisplayName("Gói chỉ thuê xe chưa hỗ trợ ở bước này → lỗi")
-    void createBooking_TruckOnly_NotSupportedYet() {
-        request.setServiceMode(ServiceMode.TRUCK_ONLY);
-
-        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_SERVICE_MODE_UNSUPPORTED);
-        verifyNoInteractions(bookingRepository);
-    }
-
-    @Test
     @DisplayName("Trọn gói không chọn hình thức khảo sát → lỗi")
     void createBooking_MissingSurvey_Throws() {
         request.setSurvey(null);
@@ -468,6 +474,202 @@ class BookingServiceTest {
         when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BK-001");
         when(bookingRepository.save(any(Booking.class))).thenReturn(Booking.builder().id(1).bookingCode("BK-001").build());
         when(bookingRouteRepository.save(any(BookingRoute.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    // ==================== createBooking: chỉ thuê xe ====================
+
+    private static final int FIVE_TON = 5;
+    private static final int ONE_TON = 1;
+
+    private CreateBookingRequest truckRequest() {
+        request.setServiceMode(ServiceMode.TRUCK_ONLY);
+        request.setSurvey(null);
+        request.setVehicles(List.of(
+                BookingVehicleRequest.builder().vehicleTypeId(FIVE_TON).quantity(1).build(),
+                BookingVehicleRequest.builder().vehicleTypeId(ONE_TON).quantity(1).build()));
+        request.setWorkers(6);
+        request.setRentalHours(new BigDecimal("4"));
+        request.setServices(List.of(RequestedServiceRequest.builder().serviceId(201).quantity(20).build()));
+        return request;
+    }
+
+    private final PricingResult truckPrice = PricingResult.builder()
+            .lines(List.of())
+            .amount(new BigDecimal("3500000")).discountAmount(BigDecimal.ZERO)
+            .finalAmount(new BigDecimal("3500000")).depositRequired(new BigDecimal("700000"))
+            .build();
+
+    private void stubTruckFlow() {
+        stubCustomer();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(truckOnlyEstimateService.price(any(), any())).thenReturn(truckPrice);
+        when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BK-002");
+        when(bookingRepository.save(any(Booking.class))).thenReturn(Booking.builder().id(2).bookingCode("BK-002")
+                .customer(customer).serviceMode(ServiceMode.TRUCK_ONLY).status(BookingStatus.PENDING_REVIEW).build());
+        when(bookingRouteRepository.save(any(BookingRoute.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(bookingVehicleRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(entityManager.getReference(eq(VehicleType.class), any()))
+                .thenAnswer(inv -> VehicleType.builder().id(inv.getArgument(1)).build());
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
+                .thenReturn(BookingDetailResponse.builder().id(2).bookingCode("BK-002").build());
+        when(bookingMapper.toVehicleResponses(anyList())).thenReturn(List.of(
+                BookingVehicleResponse.builder().vehicleTypeId(FIVE_TON).quantity(1).build(),
+                BookingVehicleResponse.builder().vehicleTypeId(ONE_TON).quantity(1).build()));
+    }
+
+    @Test
+    @DisplayName("Thuê xe 5 tấn + 1,25 tấn, 6 người, 4 giờ, 20 thùng: chờ duyệt, lưu xe, dòng LABOR = 6 + vật tư, trả giá ngay")
+    void createTruckOnly_Success() {
+        truckRequest();
+        stubTruckFlow();
+        when(serviceLookupService.findAllByIds(any()))
+                .thenReturn(List.of(service(201, "Thùng carton", ServiceTypeCode.PACKING, true)));
+        Service labor = service(1, "Nhân công bốc xếp", ServiceTypeCode.LABOR, true);
+        when(serviceLookupService.findByCode("LABOR")).thenReturn(Optional.of(labor));
+
+        BookingDetailResponse response = bookingService.createBooking(request, userId);
+
+        // Giá tính từ đúng xe, người, giờ, tầng, vật tư khách chọn; trả kèm response, không lưu
+        ArgumentCaptor<TruckOnlyOrder> orderCaptor = ArgumentCaptor.forClass(TruckOnlyOrder.class);
+        verify(truckOnlyEstimateService).price(orderCaptor.capture(), eq(distances));
+        TruckOnlyOrder order = orderCaptor.getValue();
+        assertThat(order.vehicles()).containsExactly(new VehicleItem(FIVE_TON, 1), new VehicleItem(ONE_TON, 1));
+        assertThat(order.workers()).isEqualTo(6);
+        assertThat(order.rentalHours()).isEqualByComparingTo("4");
+        assertThat(order.floorsFrom()).isEqualTo(1);
+        assertThat(order.floorsTo()).isEqualTo(5);
+        assertThat(order.materials()).containsExactly(new ServiceItem(201, new BigDecimal("20"), null));
+        assertThat(response.getPriceEstimate()).isSameAs(truckPrice);
+        assertThat(response.getVehicles()).hasSize(2);
+
+        // Đơn: thuê xe, chờ Điều phối duyệt, lưu số giờ thuê, chưa có giá chốt
+        ArgumentCaptor<Booking> bookingCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(bookingCaptor.capture());
+        assertThat(bookingCaptor.getValue().getServiceMode()).isEqualTo(ServiceMode.TRUCK_ONLY);
+        assertThat(bookingCaptor.getValue().getStatus()).isEqualTo(BookingStatus.PENDING_REVIEW);
+        assertThat(bookingCaptor.getValue().getRentalHours()).isEqualByComparingTo("4");
+        assertThat(bookingCaptor.getValue().getFinalAmount()).isNull();
+
+        // Xe khách chọn
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<BookingVehicle>> vehiclesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(bookingVehicleRepository).saveAll(vehiclesCaptor.capture());
+        assertThat(vehiclesCaptor.getValue()).extracting(v -> v.getVehicleType().getId()).containsExactly(FIVE_TON, ONE_TON);
+        assertThat(vehiclesCaptor.getValue()).extracting(BookingVehicle::getQuantity).containsExactly(1, 1);
+
+        // Dịch vụ: dòng nhân công 6 người trước, rồi 20 thùng
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<com.example.house_moving_service.modules.booking.entity.BookingService>> servicesCaptor =
+                ArgumentCaptor.forClass(List.class);
+        verify(bookingServiceRepository).saveAll(servicesCaptor.capture());
+        assertThat(servicesCaptor.getValue()).extracting(bs -> bs.getService().getId()).containsExactly(1, 201);
+        assertThat(servicesCaptor.getValue())
+                .extracting(com.example.house_moving_service.modules.booking.entity.BookingService::getQuantity)
+                .containsExactly(6, 20);
+
+        // Nhật ký CREATE ở PENDING_REVIEW; event không có khảo sát; không kiểm bán kính khảo sát
+        verify(bookingAuditLogger).logStatusChange(eq(2), eq(userId), eq(BookingAuditAction.CREATE), any(),
+                eq(null), eq(BookingStatus.PENDING_REVIEW));
+        ArgumentCaptor<BookingCreatedEvent> eventCaptor = ArgumentCaptor.forClass(BookingCreatedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().serviceMode()).isEqualTo(ServiceMode.TRUCK_ONLY);
+        assertThat(eventCaptor.getValue().surveyMethod()).isNull();
+        verifyNoInteractions(surveyRadiusPolicy);
+    }
+
+    @Test
+    @DisplayName("Thuê xe 0 người, không mua vật tư: không có dòng LABOR, không lưu dòng dịch vụ nào")
+    void createTruckOnly_ZeroWorkers_NoLaborLine() {
+        truckRequest();
+        request.setWorkers(0);
+        request.setServices(List.of());
+        stubTruckFlow();
+
+        bookingService.createBooking(request, userId);
+
+        verify(serviceLookupService, never()).findByCode(any());
+        verify(bookingServiceRepository, never()).saveAll(anyList());
+        verify(bookingVehicleRepository).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("Thuê xe chọn trùng loại xe: gộp thành 1 dòng, cộng số xe")
+    void createTruckOnly_MergesSameVehicleType() {
+        truckRequest();
+        request.setWorkers(0);
+        request.setServices(List.of());
+        request.setVehicles(List.of(
+                BookingVehicleRequest.builder().vehicleTypeId(FIVE_TON).quantity(1).build(),
+                BookingVehicleRequest.builder().vehicleTypeId(FIVE_TON).quantity(2).build()));
+        stubTruckFlow();
+
+        bookingService.createBooking(request, userId);
+
+        ArgumentCaptor<TruckOnlyOrder> orderCaptor = ArgumentCaptor.forClass(TruckOnlyOrder.class);
+        verify(truckOnlyEstimateService).price(orderCaptor.capture(), any());
+        assertThat(orderCaptor.getValue().vehicles()).containsExactly(new VehicleItem(FIVE_TON, 3));
+    }
+
+    @Test
+    @DisplayName("Thuê xe chọn tháo lắp (ASSEMBLY) → 4008, không tính giá, không lưu gì")
+    void createTruckOnly_Assembly_Rejected() {
+        truckRequest();
+        request.setServices(List.of(RequestedServiceRequest.builder().serviceId(301).build()));
+        stubCustomer();
+        when(serviceLookupService.findAllByIds(any()))
+                .thenReturn(List.of(service(301, "Tháo lắp tủ", ServiceTypeCode.ASSEMBLY, true)));
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_SERVICE_NOT_ALLOWED);
+        verifyNoInteractions(truckOnlyEstimateService, bookingRepository);
+    }
+
+    @Test
+    @DisplayName("Thuê xe gửi kèm khảo sát → lỗi dữ liệu")
+    void createTruckOnly_WithSurvey_Rejected() {
+        truckRequest();
+        request.setSurvey(SurveyPreferenceRequest.builder().method(SurveyPreferenceRequest.VIDEO_CALL).build());
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_INVALID_INPUT);
+        verifyNoInteractions(bookingRepository);
+    }
+
+    @ParameterizedTest(name = "bước tính giá báo {0} → không lưu gì")
+    @EnumSource(value = ErrorCode.class, names = {"ERR_PRICE_RENTAL_HOURS_INVALID", "ERR_PRICE_WORKERS_EXCEED_CAPACITY",
+            "ERR_PRICE_VEHICLE_TYPE_UNKNOWN", "ERR_PRICE_INVALID_INPUT"})
+    @DisplayName("Thiếu / sai giờ thuê (3018), vượt sức chở (3016), loại xe lạ (3007), không có xe (3001): lỗi từ bước tính giá, không lưu gì")
+    void createTruckOnly_PricingErrors_NothingSaved(ErrorCode code) {
+        truckRequest();
+        request.setServices(List.of());
+        stubCustomer();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(truckOnlyEstimateService.price(any(), any())).thenThrow(new AppException(code, "x", "y"));
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", code);
+        verifyNoInteractions(bookingRepository, bookingVehicleRepository, bookingServiceRepository, eventPublisher);
+    }
+
+    @Test
+    @DisplayName("Gói trọn gói bỏ qua xe / người / giờ nếu có gửi: không tính giá, không lưu xe")
+    void createFullPackage_IgnoresTruckFields() {
+        request.setVehicles(List.of(BookingVehicleRequest.builder().vehicleTypeId(FIVE_TON).build()));
+        request.setWorkers(3);
+        request.setRentalHours(new BigDecimal("4"));
+        request.setServices(List.of());
+        stubCustomer();
+        stubSaveFlow();
+
+        bookingService.createBooking(request, userId);
+
+        verifyNoInteractions(truckOnlyEstimateService, bookingVehicleRepository);
+        ArgumentCaptor<Booking> bookingCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(bookingCaptor.capture());
+        assertThat(bookingCaptor.getValue().getRentalHours()).isNull();
     }
 
     // ==================== Tests for getBookingById ====================

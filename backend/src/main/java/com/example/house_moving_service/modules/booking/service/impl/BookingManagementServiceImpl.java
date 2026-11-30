@@ -17,6 +17,7 @@ import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
@@ -43,6 +44,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
     private final BookingRepository bookingRepository;
     private final BookingRouteRepository bookingRouteRepository;
     private final BookingServiceRepository bookingServiceRepository;
+    private final BookingVehicleRepository bookingVehicleRepository;
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
     private final UserRepository userRepository;
@@ -61,12 +63,12 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
 
-        return bookingMapper.toDetailResponse(
+        return withVehicles(bookingMapper.toDetailResponse(
                 booking,
                 route,
                 services,
                 histories
-        );
+        ), bookingId);
     }
 
     @Override
@@ -135,12 +137,21 @@ public class BookingManagementServiceImpl implements BookingManagementService {
 
         log.info("Successfully cancelled booking code: {} by management", updatedBooking.getBookingCode());
 
-        return bookingMapper.toDetailResponse(
+        return withVehicles(bookingMapper.toDetailResponse(
                 updatedBooking,
                 route,
                 services,
                 histories
-        );
+        ), bookingId);
+    }
+
+    /** Đơn thuê xe: gắn các xe khách chọn vào response (Điều phối cần xem khi duyệt). */
+    private BookingDetailResponse withVehicles(BookingDetailResponse response, Integer bookingId) {
+        if (response != null) {
+            response.setVehicles(bookingMapper.toVehicleResponses(
+                    bookingVehicleRepository.findAllByBookingIdOrderByIdAsc(bookingId)));
+        }
+        return response;
     }
 }
 

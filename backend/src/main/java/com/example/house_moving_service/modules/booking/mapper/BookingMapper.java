@@ -5,8 +5,10 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingRout
 import com.example.house_moving_service.modules.booking.dto.response.BookingServiceResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingAuditLogResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingVehicleResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
+import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
 import com.example.house_moving_service.modules.identity.mapper.UserMapper;
@@ -154,6 +156,22 @@ public class BookingMapper {
                 .quantity(bs.getQuantity() != null ? bs.getQuantity() : 1)
                 .note(bs.getNote())
                 .build();
+    }
+
+    public BookingVehicleResponse toVehicleResponse(BookingVehicle vehicle) {
+        if (vehicle == null) {
+            return null;
+        }
+        return BookingVehicleResponse.builder()
+                .id(vehicle.getId())
+                .vehicleTypeId(vehicle.getVehicleType() != null ? vehicle.getVehicleType().getId() : null)
+                .vehicleTypeName(vehicle.getVehicleType() != null ? vehicle.getVehicleType().getName() : null)
+                .quantity(vehicle.getQuantity())
+                .build();
+    }
+
+    public List<BookingVehicleResponse> toVehicleResponses(List<BookingVehicle> vehicles) {
+        return vehicles == null ? Collections.emptyList() : vehicles.stream().map(this::toVehicleResponse).toList();
     }
 
     public BookingAuditLogResponse toAuditLogResponse(BookingAuditLog entry) {

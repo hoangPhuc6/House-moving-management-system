@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.pricing.dto;
 
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
 import lombok.Builder;
 
@@ -15,6 +16,7 @@ import java.util.List;
  * @param rentalHours số giờ khách thuê (bookings.rental_hours)
  * @param floorsFrom  số lầu ở điểm đi nếu khách có ghi; chỉ để ghi căn cứ báo giá, không tính tiền
  * @param floorsTo    số lầu ở điểm đến nếu khách có ghi; chỉ để ghi căn cứ báo giá, không tính tiền
+ * @param materials   vật tư đóng gói khách mua kèm (bán đứt, chỉ nhóm PACKING); trống = không mua
  */
 @Builder
 public record TruckOnlyOrder(
@@ -22,6 +24,7 @@ public record TruckOnlyOrder(
         Integer workers,
         BigDecimal rentalHours,
         Integer floorsFrom,
-        Integer floorsTo
+        Integer floorsTo,
+        List<ServiceItem> materials
 ) {
 }

@@ -19,6 +19,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingAuditL
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
+import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.EnumSet;
 import java.util.Set;
 
 
@@ -42,6 +44,14 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
     private final BookingMapper bookingMapper;
+
+    // Đơn đã có báo giá và chưa kết thúc: báo giá đầu, bản sửa tại điểm đi, bản quyết toán đều chốt lại giá được
+    private static final Set<BookingStatus> QUOTE_ACCEPTABLE_STATUSES = EnumSet.of(
+            BookingStatus.SURVEYED_PENDING_CONFIRM,
+            BookingStatus.QUOTED_PENDING_SCHEDULE,
+            BookingStatus.ASSIGNED,
+            BookingStatus.IN_TRANSIT,
+            BookingStatus.PENDING_PAYMENT_OR_CLAIM);
 
     @Override
     public Booking getReference(Integer bookingId) {
@@ -171,6 +181,48 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
         bookingAuditLogger.logStatusChange(updatedBooking.getId(), actorUserId, action, note, oldStatus, to);
 
         log.info("Booking id: {} changed status {} -> {} by user: {}", bookingId, oldStatus, to, actorUserId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean expire(Integer bookingId, String reason) {
+        Booking booking = findBookingForUpdate(bookingId);
+        BookingStatus oldStatus = booking.getStatus();
+        // Khách vừa cọc / đã hủy trước lúc job tới: bỏ qua (đơn đã cọc không bao giờ hết hạn)
+        if (oldStatus != BookingStatus.SURVEYED_PENDING_CONFIRM
+                || !BookingStatusTransitions.isAllowed(oldStatus, BookingStatus.EXPIRED)) {
+            log.info("Skip expiring booking id: {} in status {}", bookingId, oldStatus);
+            return false;
+        }
+
+        booking.setStatus(BookingStatus.EXPIRED);
+        bookingRepository.save(booking);
+        // Không có người thao tác: logger ghi actor_role = SYSTEM
+        bookingAuditLogger.logStatusChange(bookingId, null, BookingAuditAction.QUOTE_EXPIRED,
+                reason != null && !reason.isBlank() ? reason.trim() : "Báo giá quá hạn, khách chưa cọc",
+                oldStatus, BookingStatus.EXPIRED);
+        log.info("Booking id: {} expired", bookingId);
+        return true;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void recordAcceptedQuote(Integer bookingId, BigDecimal finalAmount, Long actorUserId) {
+        if (finalAmount == null || finalAmount.signum() < 0) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "giá chốt phải có và không được âm");
+        }
+        Booking booking = findBookingForUpdate(bookingId);
+        if (!QUOTE_ACCEPTABLE_STATUSES.contains(booking.getStatus())) {
+            throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        }
+
+        BigDecimal previous = booking.getFinalAmount();
+        booking.setFinalAmount(finalAmount);
+        bookingRepository.save(booking);
+        bookingAuditLogger.log(bookingId, actorUserId, BookingAuditAction.FINAL_AMOUNT_SET,
+                "Giá chốt: " + NoteFormat.money(finalAmount) + " đ"
+                        + (previous != null ? " (trước đó " + NoteFormat.money(previous) + " đ)" : ""));
+        log.info("Booking id: {} final amount {} -> {}", bookingId, previous, finalAmount);
     }
 
     private Booking findBookingForUpdate(Integer bookingId) {

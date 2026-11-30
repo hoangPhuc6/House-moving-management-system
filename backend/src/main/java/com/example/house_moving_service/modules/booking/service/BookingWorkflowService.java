@@ -73,6 +73,24 @@ public interface BookingWorkflowService {
     void changeStatus(Integer bookingId, Set<BookingStatus> allowedFrom, BookingStatus to, Long actorUserId, String note);
 
     /**
+     * Đơn hết hạn vì báo giá quá hạn mà khách chưa cọc (job của phần báo giá gọi): SURVEYED_PENDING_CONFIRM → EXPIRED,
+     * nhật ký QUOTE_EXPIRED do hệ thống làm (actor_role = SYSTEM). Đơn được khóa dòng trong lúc kiểm.
+     * Đơn không còn ở SURVEYED_PENDING_CONFIRM (vừa cọc, đã hủy, đã hết hạn...) thì bỏ qua, không báo lỗi, để job chạy
+     * lại nhiều lần vẫn an toàn.
+     *
+     * @return true nếu đơn vừa chuyển EXPIRED; false nếu bỏ qua
+     */
+    boolean expire(Integer bookingId, String reason);
+
+    /**
+     * Ghi giá đã chốt (bookings.final_amount) mỗi khi một báo giá chuyển ACCEPTED: báo giá đầu, bản sửa tại điểm đi,
+     * bản quyết toán. Không đổi trạng thái đơn (chấp nhận báo giá chưa phải là cọc). Nhật ký FINAL_AMOUNT_SET.
+     * Nhận đơn từ SURVEYED_PENDING_CONFIRM tới PENDING_PAYMENT_OR_CLAIM; đơn chưa có báo giá hoặc đã kết thúc →
+     * ERR_BOOKING_INVALID_STATUS; số tiền trống hoặc âm → ERR_INVALID_INPUT.
+     */
+    void recordAcceptedQuote(Integer bookingId, BigDecimal finalAmount, Long actorUserId);
+
+    /**
      * Khóa dòng đơn (SELECT ... FOR UPDATE) đến hết transaction của người gọi rồi trả snapshot, để người gọi kiểm tra
      * trạng thái trước khi ghi (ví dụ addToTotalAmount). Phải gọi trong một transaction đang mở.
      */

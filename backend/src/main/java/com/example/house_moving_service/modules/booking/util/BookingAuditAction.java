@@ -18,6 +18,8 @@ public final class BookingAuditAction {
     public static final String REVIEW_REJECTED = "REVIEW_REJECTED";
     /** Báo giá quá hạn mà khách chưa chấp nhận, đơn chuyển EXPIRED (hệ thống làm). */
     public static final String QUOTE_EXPIRED = "QUOTE_EXPIRED";
+    /** Giá đã chốt của đơn (final_amount) được ghi khi một báo giá chuyển ACCEPTED (phần báo giá gọi). */
+    public static final String FINAL_AMOUNT_SET = "FINAL_AMOUNT_SET";
     /**
      * Mã chung khi module khác đổi trạng thái đơn qua changeStatus mà chưa có mã riêng.
      * Chủ module nên đổi sang mã của mình.

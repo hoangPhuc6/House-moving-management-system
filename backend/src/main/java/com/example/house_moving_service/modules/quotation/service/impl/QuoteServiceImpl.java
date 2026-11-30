@@ -304,6 +304,8 @@ public class QuoteServiceImpl implements QuoteService {
         // 2. Chốt tổng tiền theo báo giá. Trạng thái mới: khách chấp nhận báo giá không đổi trạng thái đơn
         // (vẫn SURVEYED_PENDING_CONFIRM, chờ cọc).
         // TODO(M5): bỏ đổi trạng thái ở đây, ghi bookings.final_amount bằng hàm của phần đặt đơn
+        // TODO(M5): thay setFinalAmount bằng BookingWorkflowService.recordAcceptedQuote(bookingId, finalAmount, actor)
+        //  (ghi final_amount qua phần đặt đơn, có nhật ký FINAL_AMOUNT_SET)
         BookingStatus oldStatus = booking.getStatus();
         booking.setFinalAmount(quotation.getFinalAmount());
         booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -294,6 +295,119 @@ class BookingWorkflowServiceTest {
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
         verify(bookingRepository, never()).save(any());
+    }
+
+    // ==================== Hết hạn và giá đã chốt (hàm cho phần báo giá) ====================
+
+    @Test
+    @DisplayName("expire: đơn chờ cọc → EXPIRED, nhật ký QUOTE_EXPIRED không có người thao tác (hệ thống), trả true")
+    void testExpire_PendingDeposit() {
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        boolean expired = bookingWorkflowService.expire(100, "  Báo giá v2 quá 24h  ");
+
+        assertThat(expired).isTrue();
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        verify(bookingRepository).save(booking);
+        verify(bookingAuditLogger).logStatusChange(100, null, BookingAuditAction.QUOTE_EXPIRED, "Báo giá v2 quá 24h",
+                BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.EXPIRED);
+    }
+
+    @Test
+    @DisplayName("expire: không ghi lý do → câu mặc định")
+    void testExpire_DefaultReason() {
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        bookingWorkflowService.expire(100, null);
+
+        verify(bookingAuditLogger).logStatusChange(100, null, BookingAuditAction.QUOTE_EXPIRED,
+                "Báo giá quá hạn, khách chưa cọc", BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.EXPIRED);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} → bỏ qua")
+    @org.junit.jupiter.params.provider.EnumSource(value = BookingStatus.class, names = {"QUOTED_PENDING_SCHEDULE", "ASSIGNED",
+            "IN_TRANSIT", "CANCELLED", "EXPIRED", "COMPLETED", "NEW_PENDING_SURVEY", "PENDING_REVIEW"})
+    @DisplayName("expire: đơn đã cọc / đã hủy / đã hết hạn / chưa có báo giá → bỏ qua, trả false, không ghi gì, không báo lỗi")
+    void testExpire_SkipsOtherStatuses(BookingStatus status) {
+        booking.setStatus(status);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        assertThat(bookingWorkflowService.expire(100, "Quá hạn")).isFalse();
+        assertThat(booking.getStatus()).isEqualTo(status);
+        verify(bookingRepository, never()).save(any());
+        verify(bookingAuditLogger, never()).logStatusChange(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("expire: đơn không tồn tại → ERR_BOOKING_NOT_FOUND")
+    void testExpire_NotFound() {
+        when(bookingRepository.findByIdForUpdate(999)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookingWorkflowService.expire(999, null))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("recordAcceptedQuote: lần đầu ghi giá chốt, trạng thái không đổi, nhật ký FINAL_AMOUNT_SET")
+    void testRecordAcceptedQuote_First() {
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        bookingWorkflowService.recordAcceptedQuote(100, new BigDecimal("3500000.00"), 7L);
+
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("3500000");
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        verify(bookingRepository).save(booking);
+        verify(bookingAuditLogger).log(100, 7L, BookingAuditAction.FINAL_AMOUNT_SET, "Giá chốt: 3.500.000 đ");
+    }
+
+    @Test
+    @DisplayName("recordAcceptedQuote: bản sửa khi xe đang chạy → ghi giá mới kèm giá trước đó")
+    void testRecordAcceptedQuote_Revised() {
+        booking.setStatus(BookingStatus.IN_TRANSIT);
+        booking.setFinalAmount(new BigDecimal("3200000"));
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        bookingWorkflowService.recordAcceptedQuote(100, new BigDecimal("3500000"), 8L);
+
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("3500000");
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.IN_TRANSIT);
+        verify(bookingAuditLogger).log(100, 8L, BookingAuditAction.FINAL_AMOUNT_SET,
+                "Giá chốt: 3.500.000 đ (trước đó 3.200.000 đ)");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} → lỗi")
+    @org.junit.jupiter.params.provider.EnumSource(value = BookingStatus.class, names = {"NEW_PENDING_SURVEY", "PENDING_REVIEW",
+            "COMPLETED", "CANCELLED", "EXPIRED"})
+    @DisplayName("recordAcceptedQuote: đơn chưa có báo giá hoặc đã kết thúc → ERR_BOOKING_INVALID_STATUS, không ghi gì")
+    void testRecordAcceptedQuote_InvalidStatus(BookingStatus status) {
+        booking.setStatus(status);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingWorkflowService.recordAcceptedQuote(100, new BigDecimal("100000"), 7L))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        assertThat(booking.getFinalAmount()).isNull();
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("recordAcceptedQuote: số tiền trống hoặc âm → ERR_INVALID_INPUT, không đọc đơn; 0 đồng vẫn hợp lệ")
+    void testRecordAcceptedQuote_InvalidAmount() {
+        for (BigDecimal amount : new BigDecimal[]{null, new BigDecimal("-1")}) {
+            assertThatThrownBy(() -> bookingWorkflowService.recordAcceptedQuote(100, amount, 7L))
+                    .isInstanceOf(AppException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_INVALID_INPUT);
+        }
+        verify(bookingRepository, never()).findByIdForUpdate(any());
+
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+        bookingWorkflowService.recordAcceptedQuote(100, BigDecimal.ZERO, 7L);
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("0");
     }
 
     @Test

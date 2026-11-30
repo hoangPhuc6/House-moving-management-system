@@ -9,6 +9,7 @@ import com.example.house_moving_service.modules.booking.enums.ActorRole;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
+import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.identity.entity.User;
@@ -51,6 +52,8 @@ class BookingRepositoryTest {
     private JdbcTemplate jdbc;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private BookingWorkflowService bookingWorkflowService;
 
     private Long customer1Id;
     private Long customer2Id;
@@ -203,5 +206,28 @@ class BookingRepositoryTest {
         assertThat(locked).isPresent();
         assertThat(locked.get().getBookingCode()).isEqualTo("BK-REPO-LOCK");
         assertThat(bookingRepository.findByIdForUpdate(-1)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Chủ đơn đọc bằng SQL: users.id và họ tên của tài khoản đặt đơn; getSnapshot dùng đúng giá trị đó")
+    void testCustomerAccountAndSnapshot() {
+        Booking booking = bookingRepository.saveAndFlush(newBooking("BK-REPO-SNAP", customer1Id, BookingStatus.NEW_PENDING_SURVEY));
+        String expectedName = jdbc.queryForObject("SELECT full_name FROM users WHERE id = ?", String.class, customer1UserId);
+        entityManager.clear();
+
+        BookingRepository.CustomerAccountView account = bookingRepository.findCustomerAccount(booking.getId()).orElseThrow();
+        assertThat(account.getUserId()).isEqualTo(customer1UserId);
+        assertThat(account.getFullName()).isEqualTo(expectedName);
+
+        var snapshot = bookingWorkflowService.getSnapshot(booking.getId());
+        assertThat(snapshot.customerUserId()).isEqualTo(customer1UserId);
+        assertThat(snapshot.customerName()).isEqualTo(expectedName);
+        assertThat(snapshot.bookingCode()).isEqualTo("BK-REPO-SNAP");
+    }
+
+    @Test
+    @DisplayName("findCustomerAccount: đơn không tồn tại → rỗng")
+    void testCustomerAccount_NotFound() {
+        assertThat(bookingRepository.findCustomerAccount(999_999)).isEmpty();
     }
 }

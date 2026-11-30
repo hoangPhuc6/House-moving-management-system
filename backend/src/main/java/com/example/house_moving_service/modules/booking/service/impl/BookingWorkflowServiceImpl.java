@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -81,13 +82,11 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
         return booking.getFinalAmount();
     }
 
+    // Chủ đơn đọc bằng SQL: entity Customer (phần tài khoản) còn theo schema cũ, và khóa của nó không phải users.id
     private BookingSnapshot toSnapshot(Booking booking) {
-        Long customerUserId = null;
-        String customerName = null;
-        if (booking.getCustomer() != null) {
-            customerUserId = booking.getCustomer().getId();
-            customerName = booking.getCustomer().getFullName();
-        }
+        Optional<BookingRepository.CustomerAccountView> account = bookingRepository.findCustomerAccount(booking.getId());
+        Long customerUserId = account.map(BookingRepository.CustomerAccountView::getUserId).orElse(null);
+        String customerName = account.map(BookingRepository.CustomerAccountView::getFullName).orElse(null);
 
         return BookingSnapshot.builder()
                 .id(booking.getId())

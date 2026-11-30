@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.booking.controller.management;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
@@ -69,5 +70,17 @@ public class ManagementBookingController {
                 BookingDetailResponse response = bookingManagementService.cancelBookingByManagement(id, request,
                                 userDetails.getId());
                 return ResponseEntity.ok(ApiResponse.success("Hủy đơn hàng thành công", response));
+        }
+
+        @PatchMapping("/{id}/review")
+        @Operation(summary = "Điều phối duyệt / từ chối đơn chỉ thuê xe", description = "Chỉ đơn TRUCK_ONLY đang PENDING_REVIEW (khác → 400 mã 4002). APPROVE: Điều phối xác nhận khung giờ đó còn xe và người, đơn chuyển SURVEYED_PENDING_CONFIRM và hệ thống lập báo giá gửi khách (phần báo giá làm sau). REJECT: bắt buộc lý do (thiếu → 400 mã 1001), đơn chuyển CANCELLED, không có cancel_mode vì chưa cọc. Không sửa xe / người / giờ ở bước này.")
+        public ResponseEntity<ApiResponse<BookingDetailResponse>> reviewBooking(
+                        @Parameter(description = "Mã định danh ID của đơn thuê xe", required = true) @PathVariable Integer id,
+                        @Valid @RequestBody ReviewBookingRequest request,
+                        @AuthenticationPrincipal CustomUserDetails userDetails) {
+                log.info("Management request to review booking id: {} by staff user: {}", id, userDetails.getId());
+                BookingDetailResponse response = bookingManagementService.reviewTruckOnlyBooking(id, request,
+                                userDetails.getId());
+                return ResponseEntity.ok(ApiResponse.success("Đã ghi nhận quyết định duyệt đơn", response));
         }
 }

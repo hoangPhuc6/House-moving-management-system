@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.booking.controller.management;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
@@ -31,6 +32,8 @@ import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -290,5 +293,66 @@ class ManagementBookingControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_BOOKING_INVALID_STATUS.getCode()));
     }
-}
 
+    // =========================================================================
+    // PATCH /api/v1/management/bookings/{id}/review (Duyệt đơn thuê xe)
+    // =========================================================================
+
+    @Test
+    @DisplayName("PATCH /{id}/review - Điều phối duyệt đơn thuê xe -> 200, trạng thái SURVEYED_PENDING_CONFIRM")
+    void reviewBooking_DispatcherApproves_Returns200() throws Exception {
+        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.DISPATCHER);
+        when(bookingManagementService.reviewTruckOnlyBooking(eq(200), any(ReviewBookingRequest.class), eq(2L)))
+                .thenReturn(createMockDetail(200, "BK-TRUCK-200", BookingStatus.SURVEYED_PENDING_CONFIRM));
+
+        mockMvc.perform(patch("/api/v1/management/bookings/200/review")
+                        .with(user(dispatcher))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\": \"APPROVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Đã ghi nhận quyết định duyệt đơn"))
+                .andExpect(jsonPath("$.data.status").value("SURVEYED_PENDING_CONFIRM"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/review - Thiếu decision -> 400 mã 1001")
+    void reviewBooking_MissingDecision_Returns400() throws Exception {
+        CustomUserDetails admin = createMockUserDetails(1L, "admin@example.com", RoleCode.ADMIN);
+
+        mockMvc.perform(patch("/api/v1/management/bookings/200/review")
+                        .with(user(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\": \"abc\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.ERR_INVALID_INPUT.getCode()))
+                .andExpect(jsonPath("$.errors.decision").exists());
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/review - Khách hàng gọi API duyệt -> 403")
+    void reviewBooking_Customer_Returns403() throws Exception {
+        CustomUserDetails customer = createMockUserDetails(10L, "customer@example.com", RoleCode.CUSTOMER);
+
+        mockMvc.perform(patch("/api/v1/management/bookings/200/review")
+                        .with(user(customer))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\": \"APPROVE\"}"))
+                .andExpect(status().isForbidden());
+        verify(bookingManagementService, never()).reviewTruckOnlyBooking(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/review - Đơn không ở PENDING_REVIEW -> 400 mã 4002")
+    void reviewBooking_InvalidStatus_Returns400() throws Exception {
+        CustomUserDetails admin = createMockUserDetails(1L, "admin@example.com", RoleCode.ADMIN);
+        when(bookingManagementService.reviewTruckOnlyBooking(eq(200), any(ReviewBookingRequest.class), eq(1L)))
+                .thenThrow(new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS));
+
+        mockMvc.perform(patch("/api/v1/management/bookings/200/review")
+                        .with(user(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"decision\": \"REJECT\", \"reason\": \"Hết xe\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.ERR_BOOKING_INVALID_STATUS.getCode()));
+    }
+}

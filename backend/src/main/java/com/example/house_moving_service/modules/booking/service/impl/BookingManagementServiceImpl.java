@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.booking.service.impl;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
@@ -11,6 +12,8 @@ import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.ReviewDecision;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
@@ -143,6 +146,52 @@ public class BookingManagementServiceImpl implements BookingManagementService {
                 services,
                 histories
         ), bookingId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public BookingDetailResponse reviewTruckOnlyBooking(Integer bookingId, ReviewBookingRequest request, Long staffUserId) {
+        log.info("Management review ({}) truck-only booking id: {} by staff user: {}",
+                request.getDecision(), bookingId, staffUserId);
+        String reason = request.getReason() != null && !request.getReason().isBlank() ? request.getReason().trim() : null;
+        if (request.getDecision() == ReviewDecision.REJECT && reason == null) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "phải ghi lý do từ chối để khách biết");
+        }
+
+        // Khóa dòng đơn: khách hủy hoặc người khác duyệt cùng lúc thì chờ, rồi kiểm lại trạng thái
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
+        if (booking.getServiceMode() != ServiceMode.TRUCK_ONLY || booking.getStatus() != BookingStatus.PENDING_REVIEW) {
+            throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        }
+        BookingStatus oldStatus = booking.getStatus();
+
+        if (request.getDecision() == ReviewDecision.APPROVE) {
+            // TODO(M6): kiểm khung giờ còn đủ xe (đúng loại, số lượng) và đủ người bằng hàm của phần xếp lịch;
+            //  chưa có thì Điều phối tự xác nhận trước khi bấm duyệt
+            booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
+            bookingRepository.save(booking);
+            bookingAuditLogger.logStatusChange(bookingId, staffUserId, BookingAuditAction.REVIEW_APPROVED,
+                    reason != null ? reason : "Điều phối xác nhận còn xe và người", oldStatus,
+                    BookingStatus.SURVEYED_PENDING_CONFIRM);
+            // TODO(M5): gọi hàm lập báo giá hệ thống cho đơn thuê xe (created_by = null) trong transaction này,
+            //  từ xe, số người, số giờ, km, vật tư đã lưu; lỗi thì thao tác duyệt rollback
+        } else {
+            // Từ chối: hủy đơn; chưa cọc nên không có cancel_mode
+            booking.setStatus(BookingStatus.CANCELLED);
+            booking.setCancelReason(reason);
+            booking.setCancelledAt(LocalDateTime.now());
+            bookingRepository.save(booking);
+            bookingAuditLogger.logStatusChange(bookingId, staffUserId, BookingAuditAction.REVIEW_REJECTED,
+                    reason, oldStatus, BookingStatus.CANCELLED);
+            // Báo module khác dọn dữ liệu liên quan, chạy cùng transaction này
+            eventPublisher.publishEvent(new BookingCancelledEvent(bookingId, staffUserId, reason));
+        }
+
+        BookingRoute route = bookingRouteRepository.findByBookingId(bookingId).orElse(null);
+        List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
+        List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
+        return withVehicles(bookingMapper.toDetailResponse(booking, route, services, histories), bookingId);
     }
 
     /** Đơn thuê xe: gắn các xe khách chọn vào response (Điều phối cần xem khi duyệt). */

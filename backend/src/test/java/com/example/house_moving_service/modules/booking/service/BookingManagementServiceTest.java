@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.booking.service;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
@@ -11,6 +12,9 @@ import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.ReviewDecision;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
@@ -45,6 +49,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -224,5 +229,137 @@ class BookingManagementServiceTest {
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
         verify(eventPublisher, never()).publishEvent(any());
     }
-}
 
+    // ==================== reviewTruckOnlyBooking ====================
+
+    private Booking pendingTruckOnly() {
+        return Booking.builder()
+                .id(200)
+                .bookingCode("BK-TRUCK-200")
+                .customer(customer)
+                .serviceMode(ServiceMode.TRUCK_ONLY)
+                .status(BookingStatus.PENDING_REVIEW)
+                .rentalHours(new BigDecimal("4"))
+                .build();
+    }
+
+    private void stubReload(Booking booking) {
+        when(bookingRouteRepository.findByBookingId(200)).thenReturn(Optional.empty());
+        when(bookingServiceRepository.findAllByBookingId(200)).thenReturn(Collections.emptyList());
+        when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(200)).thenReturn(Collections.emptyList());
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any())).thenAnswer(inv -> BookingDetailResponse.builder()
+                .id(200).status(((Booking) inv.getArgument(0)).getStatus()).build());
+    }
+
+    @Test
+    @DisplayName("Duyệt đơn thuê xe: PENDING_REVIEW → SURVEYED_PENDING_CONFIRM, nhật ký REVIEW_APPROVED, không hủy, không phát event")
+    void review_Approve() {
+        Booking booking = pendingTruckOnly();
+        when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+        stubReload(booking);
+
+        BookingDetailResponse response = bookingManagementService.reviewTruckOnlyBooking(200,
+                ReviewBookingRequest.builder().decision(ReviewDecision.APPROVE).build(), adminUserId);
+
+        assertThat(response.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        assertThat(booking.getCancelReason()).isNull();
+        assertThat(booking.getCancelledAt()).isNull();
+        verify(bookingAuditLogger).logStatusChange(eq(200), eq(adminUserId), eq(BookingAuditAction.REVIEW_APPROVED),
+                eq("Điều phối xác nhận còn xe và người"), eq(BookingStatus.PENDING_REVIEW),
+                eq(BookingStatus.SURVEYED_PENDING_CONFIRM));
+        verify(eventPublisher, never()).publishEvent(any());
+        verify(bookingVehicleRepository).findAllByBookingIdOrderByIdAsc(200);
+    }
+
+    @Test
+    @DisplayName("Duyệt kèm ghi chú: ghi chú vào nhật ký")
+    void review_ApproveWithNote() {
+        when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(pendingTruckOnly()));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+        stubReload(null);
+
+        bookingManagementService.reviewTruckOnlyBooking(200,
+                ReviewBookingRequest.builder().decision(ReviewDecision.APPROVE).reason("  Xe 5 tấn số 2 rảnh  ").build(),
+                adminUserId);
+
+        verify(bookingAuditLogger).logStatusChange(eq(200), eq(adminUserId), eq(BookingAuditAction.REVIEW_APPROVED),
+                eq("Xe 5 tấn số 2 rảnh"), any(), any());
+    }
+
+    @Test
+    @DisplayName("Từ chối: CANCELLED, lý do + thời điểm hủy, không cancel_mode, nhật ký REVIEW_REJECTED, phát event hủy")
+    void review_Reject() {
+        Booking booking = pendingTruckOnly();
+        when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+        stubReload(booking);
+
+        BookingDetailResponse response = bookingManagementService.reviewTruckOnlyBooking(200,
+                ReviewBookingRequest.builder().decision(ReviewDecision.REJECT)
+                        .reason("Hết xe 5 tấn ngày 05/12, mời đặt khung khác").build(), adminUserId);
+
+        assertThat(response.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelReason()).isEqualTo("Hết xe 5 tấn ngày 05/12, mời đặt khung khác");
+        assertThat(booking.getCancelledAt()).isNotNull();
+        assertThat(booking.getCancelMode()).isNull();
+        verify(bookingAuditLogger).logStatusChange(eq(200), eq(adminUserId), eq(BookingAuditAction.REVIEW_REJECTED),
+                eq("Hết xe 5 tấn ngày 05/12, mời đặt khung khác"), eq(BookingStatus.PENDING_REVIEW),
+                eq(BookingStatus.CANCELLED));
+        verify(eventPublisher).publishEvent(
+                new BookingCancelledEvent(200, adminUserId, "Hết xe 5 tấn ngày 05/12, mời đặt khung khác"));
+    }
+
+    @Test
+    @DisplayName("Từ chối không ghi lý do (trống / toàn khoảng trắng) → lỗi dữ liệu, không đọc đơn")
+    void review_RejectWithoutReason_Throws() {
+        for (String reason : new String[]{null, "   "}) {
+            assertThatThrownBy(() -> bookingManagementService.reviewTruckOnlyBooking(200,
+                    ReviewBookingRequest.builder().decision(ReviewDecision.REJECT).reason(reason).build(), adminUserId))
+                    .isInstanceOf(AppException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_INVALID_INPUT);
+        }
+        verify(bookingRepository, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    @DisplayName("Đơn thuê xe không còn ở PENDING_REVIEW (đã duyệt / đã hủy) → ERR_BOOKING_INVALID_STATUS, không đổi gì")
+    void review_NotPending_Throws() {
+        Booking booking = pendingTruckOnly();
+        booking.setStatus(BookingStatus.CANCELLED);
+        when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingManagementService.reviewTruckOnlyBooking(200,
+                ReviewBookingRequest.builder().decision(ReviewDecision.APPROVE).build(), adminUserId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        verify(bookingRepository, never()).save(any());
+        verify(bookingAuditLogger, never()).logStatusChange(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Đơn trọn gói không qua bước duyệt → ERR_BOOKING_INVALID_STATUS")
+    void review_FullPackage_Throws() {
+        Booking booking = pendingTruckOnly();
+        booking.setServiceMode(ServiceMode.FULL_PACKAGE);
+        booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
+        when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingManagementService.reviewTruckOnlyBooking(200,
+                ReviewBookingRequest.builder().decision(ReviewDecision.APPROVE).build(), adminUserId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("Đơn không tồn tại → ERR_BOOKING_NOT_FOUND")
+    void review_NotFound_Throws() {
+        when(bookingRepository.findByIdForUpdate(999)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookingManagementService.reviewTruckOnlyBooking(999,
+                ReviewBookingRequest.builder().decision(ReviewDecision.APPROVE).build(), adminUserId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
+    }
+}

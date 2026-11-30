@@ -1,7 +1,7 @@
 package com.example.house_moving_service.modules.booking.service;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
-import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ManagementCancelBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
@@ -24,7 +24,15 @@ import com.example.house_moving_service.modules.booking.repository.BookingServic
 import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
-import com.example.house_moving_service.modules.identity.repository.UserRepository;
+import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
+import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
+import com.example.house_moving_service.modules.booking.enums.CancelCause;
+import com.example.house_moving_service.modules.booking.enums.CancelMode;
+import com.example.house_moving_service.modules.booking.util.CancelModePolicy;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.example.house_moving_service.modules.booking.service.impl.BookingManagementServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +50,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -71,7 +82,7 @@ class BookingManagementServiceTest {
     @Mock
     private BookingAuditLogger bookingAuditLogger;
     @Mock
-    private UserRepository userRepository;
+    private PricingSettingsProvider pricingSettingsProvider;
     @Mock
     private BookingMapper bookingMapper;
     @Mock
@@ -87,6 +98,8 @@ class BookingManagementServiceTest {
 
     @BeforeEach
     void setUp() {
+        ReflectionTestUtils.setField(bookingManagementService, "clock",
+                Clock.fixed(NOW.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant(), ZoneId.of("Asia/Ho_Chi_Minh")));
         adminUserId = 99L;
         adminUser = User.builder().id(adminUserId).email("admin@housemoving.vn").isActive(true).build();
         customer = Customer.builder().id(1L).fullName("Le Van B").phoneNumber("0988776655").build();
@@ -167,67 +180,107 @@ class BookingManagementServiceTest {
 
     // ==================== cancelBookingByManagement ====================
 
-    @Test
-    @DisplayName("Management cancel: Should cancel booking at CONFIRMED state and record history")
-    void testCancelBookingByManagement_Success_ConfirmedState() {
-        booking.setStatus(BookingStatus.QUOTED_PENDING_SCHEDULE);
+    // NOW = 01/12/2026 09:00, mốc khóa 12 giờ
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 9, 0);
 
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Dispatcher hủy theo yêu cầu").build();
-
-        when(userRepository.findById(adminUserId)).thenReturn(Optional.of(adminUser));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
+    private void stubManagementCancel(Booking target) {
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(target));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(pricingSettingsProvider.get()).thenReturn(PricingSettingsSnapshot.builder().rescheduleLockHours(12).build());
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.empty());
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(Collections.emptyList());
-
-        BookingDetailResponse expectedDetail = BookingDetailResponse.builder()
-                .id(100)
-                .status(BookingStatus.CANCELLED)
-                .build();
         when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
-                .thenReturn(expectedDetail);
+                .thenReturn(BookingDetailResponse.builder().id(100).status(BookingStatus.CANCELLED).build());
+    }
 
-        BookingDetailResponse response = bookingManagementService.cancelBookingByManagement(100, cancelReq, adminUserId);
+    private static ManagementCancelBookingRequest cancel(CancelCause cause, String reason) {
+        return ManagementCancelBookingRequest.builder().cause(cause).reason(reason).build();
+    }
 
-        assertThat(response).isNotNull();
+    @ParameterizedTest(name = "{0}, {1}, giờ đi sau {2} giờ → {3}")
+    @CsvSource({
+            // Theo yêu cầu khách: như khách tự hủy
+            "QUOTED_PENDING_SCHEDULE, CUSTOMER_REQUEST, 24, REFUND_FULL",
+            "ASSIGNED, CUSTOMER_REQUEST, 5, FORFEIT",
+            // Khách khai sai không đồng ý giá mới: hoàn một phần, kể cả khi xe đang chạy (tại điểm đi)
+            "IN_TRANSIT, CUSTOMER_FAULT, -1, REFUND_PARTIAL",
+            "ASSIGNED, CUSTOMER_FAULT, 48, REFUND_PARTIAL",
+            // Công ty hủy: hoàn đủ, kể cả sát giờ hay xe đang chạy
+            "ASSIGNED, COMPANY, 2, REFUND_FULL",
+            "IN_TRANSIT, COMPANY, -2, REFUND_FULL"
+    })
+    @DisplayName("Đơn đã cọc: loại hủy suy từ nguyên nhân; lưu đủ, nhật ký có nguyên nhân + loại hủy, event mang loại hủy")
+    void managementCancel_Deposited(BookingStatus status, CancelCause cause, int hoursBeforeStart, CancelMode expected) {
+        booking.setStatus(status);
+        booking.setDesiredStartAt(NOW.plusHours(hoursBeforeStart));
+        stubManagementCancel(booking);
+
+        BookingDetailResponse response = bookingManagementService.cancelBookingByManagement(100,
+                cancel(cause, "  Lý do hủy  "), adminUserId);
+
         assertThat(response.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelMode()).isEqualTo(expected);
+        assertThat(booking.getCancelReason()).isEqualTo("Lý do hủy");
+        assertThat(booking.getCancelledAt()).isEqualTo(NOW);
+        verify(bookingAuditLogger).logStatusChange(eq(100), eq(adminUserId), eq(BookingAuditAction.CANCELLED),
+                eq("Điều phối hủy, " + CancelModePolicy.describeCause(cause) + " ("
+                        + CancelModePolicy.describe(expected) + "): Lý do hủy"),
+                eq(status), eq(BookingStatus.CANCELLED));
+        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, adminUserId, "Lý do hủy", expected));
+    }
 
-        // Lưu đơn và ghi nhật ký hủy (voucher nay áp trên báo giá, không hoàn lượt ở đây)
-        verify(bookingRepository).save(booking);
-        verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
+    @ParameterizedTest(name = "{0}: chưa cọc → không có loại hủy với mọi nguyên nhân")
+    @EnumSource(value = BookingStatus.class, names = {"NEW_PENDING_SURVEY", "PENDING_REVIEW", "SURVEYED_PENDING_CONFIRM"})
+    @DisplayName("Đơn chưa cọc (kể cả trọn gói quá giờ đi chưa khảo sát): hủy, cancel_mode trống")
+    void managementCancel_NotDeposited(BookingStatus status) {
+        for (CancelCause cause : CancelCause.values()) {
+            Booking target = Booking.builder().id(100).customer(customer).status(status)
+                    .desiredStartAt(NOW.minusHours(1)).build();
+            org.mockito.Mockito.reset(bookingRepository, eventPublisher);
+            stubManagementCancel(target);
 
-        // Verify event báo hủy đơn cho module khác
-        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, adminUserId, "Dispatcher hủy theo yêu cầu"));
+            bookingManagementService.cancelBookingByManagement(100, cancel(cause, "Hủy tay"), adminUserId);
+
+            assertThat(target.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+            assertThat(target.getCancelMode()).as("nguyên nhân %s", cause).isNull();
+            verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, adminUserId, "Hủy tay"));
+        }
     }
 
     @Test
-    @DisplayName("Management cancel: Should throw ERR_BOOKING_NOT_FOUND when booking does not exist")
-    void testCancelBookingByManagement_NotFound() {
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Hủy đơn").build();
-
-        when(userRepository.findById(adminUserId)).thenReturn(Optional.of(adminUser));
-        when(bookingRepository.findById(999)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> bookingManagementService.cancelBookingByManagement(999, cancelReq, adminUserId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
+    @DisplayName("Không gửi nguyên nhân → mặc định theo yêu cầu khách")
+    void managementCancel_DefaultCause() {
+        assertThat(ManagementCancelBookingRequest.builder().reason("x").build().getCause())
+                .isEqualTo(CancelCause.CUSTOMER_REQUEST);
     }
 
-    @Test
-    @DisplayName("Management cancel: Should throw ERR_BOOKING_INVALID_STATUS when booking is already CANCELLED")
-    void testCancelBookingByManagement_AlreadyCancelled() {
-        booking.setStatus(BookingStatus.CANCELLED);
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Hủy đơn").build();
+    @ParameterizedTest(name = "{0} → không hủy được")
+    @EnumSource(value = BookingStatus.class, names = {"PENDING_PAYMENT_OR_CLAIM", "COMPLETED", "CANCELLED", "EXPIRED"})
+    @DisplayName("Đã giao xong hoặc đã kết thúc → ERR_BOOKING_INVALID_STATUS, không đổi gì")
+    void managementCancel_NotCancellable(BookingStatus status) {
+        booking.setStatus(status);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
 
-        when(userRepository.findById(adminUserId)).thenReturn(Optional.of(adminUser));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
-
-        assertThatThrownBy(() -> bookingManagementService.cancelBookingByManagement(100, cancelReq, adminUserId))
+        assertThatThrownBy(() -> bookingManagementService.cancelBookingByManagement(100,
+                cancel(CancelCause.COMPANY, "Hủy"), adminUserId))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        assertThat(booking.getStatus()).isEqualTo(status);
+        verify(bookingRepository, never()).save(any());
         verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("Đơn không tồn tại → ERR_BOOKING_NOT_FOUND")
+    void testCancelBookingByManagement_NotFound() {
+        when(bookingRepository.findByIdForUpdate(999)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookingManagementService.cancelBookingByManagement(999,
+                cancel(CancelCause.COMPANY, "Hủy"), adminUserId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
     }
 
     // ==================== reviewTruckOnlyBooking ====================

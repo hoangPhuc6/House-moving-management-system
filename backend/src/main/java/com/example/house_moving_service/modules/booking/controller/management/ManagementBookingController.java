@@ -1,7 +1,7 @@
 package com.example.house_moving_service.modules.booking.controller.management;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
-import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ManagementCancelBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.common.dto.PageResponse;
@@ -61,10 +61,10 @@ public class ManagementBookingController {
         }
 
         @PatchMapping("/{id}/cancel")
-        @Operation(summary = "Quản trị viên / Điều phối viên hủy đơn hàng", description = "Cho phép can thiệp hủy đơn ở mọi giai đoạn (ngoại trừ đơn đã bị CANCELLED). Ghi nhận người thực hiện hủy là Admin/Dispatcher.")
+        @Operation(summary = "Điều phối / Admin hủy đơn", description = "Hủy được tới hết IN_TRANSIT (đã giao xong hoặc đã kết thúc → 400 mã 4002). Body: reason (bắt buộc), cause = CUSTOMER_REQUEST (mặc định, tính như khách tự hủy: đã cọc còn ≥ reschedule_lock_hours trước giờ đi → REFUND_FULL, dưới mốc → FORFEIT) | CUSTOMER_FAULT (khách khai sai không đồng ý giá mới → REFUND_PARTIAL) | COMPANY (công ty hủy → REFUND_FULL). Đơn chưa cọc thì cancel_mode trống. Tiền hoàn do phần thanh toán xử lý.")
         public ResponseEntity<ApiResponse<BookingDetailResponse>> cancelBooking(
                         @Parameter(description = "Mã định danh ID của đơn hàng cần hủy", required = true) @PathVariable Integer id,
-                        @Valid @RequestBody CancelBookingRequest request,
+                        @Valid @RequestBody ManagementCancelBookingRequest request,
                         @AuthenticationPrincipal CustomUserDetails userDetails) {
                 log.info("Management request to cancel booking id: {} by staff user: {}", id, userDetails.getId());
                 BookingDetailResponse response = bookingManagementService.cancelBookingByManagement(id, request,

@@ -2,7 +2,7 @@ package com.example.house_moving_service.modules.survey.service;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ManagementCancelBookingRequest;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
@@ -191,7 +191,7 @@ class SurveyManagementServiceIntegrationTest {
         bookingSurveyRepository.saveAndFlush(survey);
 
         bookingManagementService.cancelBookingByManagement(booking1.getId(),
-                CancelBookingRequest.builder().reason("Khách đổi ý").build(), actorId);
+                ManagementCancelBookingRequest.builder().reason("Khách đổi ý").build(), actorId);
         bookingSurveyRepository.flush();
 
         BookingSurvey after = bookingSurveyRepository.findById(created.getId()).orElseThrow();

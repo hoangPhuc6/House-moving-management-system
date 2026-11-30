@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.booking.util;
 
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.CancelCause;
 import com.example.house_moving_service.modules.booking.enums.CancelMode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -64,5 +65,34 @@ class CancelModePolicyTest {
         assertThat(CancelModePolicy.describe(null)).isEqualTo("chưa cọc, hủy miễn phí");
         assertThat(CancelModePolicy.describe(CancelMode.REFUND_FULL)).isEqualTo("hoàn toàn bộ cọc");
         assertThat(CancelModePolicy.describe(CancelMode.FORFEIT)).isEqualTo("mất cọc (hủy sát giờ đi)");
+    }
+
+    @Test
+    @DisplayName("Phía quản lý: chưa cọc → trống; yêu cầu khách như khách tự hủy; khai sai → hoàn một phần; công ty → hoàn đủ")
+    void forManagement() {
+        LocalDateTime soon = NOW.plusHours(2);
+        assertThat(CancelModePolicy.forManagement(CancelCause.COMPANY, BookingStatus.SURVEYED_PENDING_CONFIRM, soon, NOW, 12))
+                .isNull();
+        assertThat(CancelModePolicy.forManagement(CancelCause.CUSTOMER_REQUEST, BookingStatus.ASSIGNED, soon, NOW, 12))
+                .isEqualTo(CancelMode.FORFEIT);
+        assertThat(CancelModePolicy.forManagement(CancelCause.CUSTOMER_REQUEST, BookingStatus.ASSIGNED, NOW.plusDays(2), NOW, 12))
+                .isEqualTo(CancelMode.REFUND_FULL);
+        assertThat(CancelModePolicy.forManagement(CancelCause.CUSTOMER_FAULT, BookingStatus.IN_TRANSIT, soon, NOW, 12))
+                .isEqualTo(CancelMode.REFUND_PARTIAL);
+        assertThat(CancelModePolicy.forManagement(CancelCause.COMPANY, BookingStatus.IN_TRANSIT, NOW.minusHours(1), NOW, 12))
+                .isEqualTo(CancelMode.REFUND_FULL);
+        // Không có nguyên nhân → như yêu cầu khách
+        assertThat(CancelModePolicy.forManagement(null, BookingStatus.ASSIGNED, soon, NOW, 12)).isEqualTo(CancelMode.FORFEIT);
+    }
+
+    @Test
+    @DisplayName("Điều phối, Admin hủy được tới hết khi xe đang chạy; mọi trạng thái đó có bước sang CANCELLED")
+    void managementCancellableStatuses() {
+        assertThat(CancelModePolicy.MANAGEMENT_CANCELLABLE).containsExactlyInAnyOrder(
+                BookingStatus.NEW_PENDING_SURVEY, BookingStatus.PENDING_REVIEW, BookingStatus.SURVEYED_PENDING_CONFIRM,
+                BookingStatus.QUOTED_PENDING_SCHEDULE, BookingStatus.ASSIGNED, BookingStatus.IN_TRANSIT);
+        CancelModePolicy.MANAGEMENT_CANCELLABLE.forEach(s ->
+                assertThat(BookingStatusTransitions.isAllowed(s, BookingStatus.CANCELLED)).isTrue());
+        assertThat(CancelModePolicy.describeCause(CancelCause.CUSTOMER_FAULT)).isEqualTo("khách khai sai, không đồng ý giá mới");
     }
 }

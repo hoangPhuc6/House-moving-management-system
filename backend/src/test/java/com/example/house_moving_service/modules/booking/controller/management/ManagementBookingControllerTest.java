@@ -1,7 +1,8 @@
 package com.example.house_moving_service.modules.booking.controller.management;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
-import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ManagementCancelBookingRequest;
+import com.example.house_moving_service.modules.booking.enums.CancelCause;
 import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
@@ -17,6 +18,7 @@ import com.example.house_moving_service.modules.booking.service.BookingManagemen
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -30,6 +32,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -256,13 +259,13 @@ class ManagementBookingControllerTest {
     @DisplayName("PATCH /api/v1/management/bookings/{id}/cancel - Admin hủy đơn CONFIRMED -> Trả về 200 OK")
     void cancelBooking_ManagementCancelConfirmedOrder_Returns200() throws Exception {
         CustomUserDetails admin = createMockUserDetails(1L, "admin@example.com", RoleCode.ADMIN);
-        CancelBookingRequest request = CancelBookingRequest.builder()
+        ManagementCancelBookingRequest request = ManagementCancelBookingRequest.builder()
                 .reason("Khách hàng báo hủy gấp do thay đổi ngày nhận nhà")
                 .build();
 
         BookingDetailResponse detail = createMockDetail(100, "BKG100", BookingStatus.CANCELLED);
 
-        when(bookingManagementService.cancelBookingByManagement(eq(100), any(CancelBookingRequest.class), eq(1L)))
+        when(bookingManagementService.cancelBookingByManagement(eq(100), any(ManagementCancelBookingRequest.class), eq(1L)))
                 .thenReturn(detail);
 
         mockMvc.perform(patch("/api/v1/management/bookings/100/cancel")
@@ -279,11 +282,11 @@ class ManagementBookingControllerTest {
     @DisplayName("PATCH /api/v1/management/bookings/{id}/cancel - Đơn đã bị CANCELLED từ trước -> Trả về 400 Bad Request")
     void cancelBooking_AlreadyCancelled_Returns400() throws Exception {
         CustomUserDetails admin = createMockUserDetails(1L, "admin@example.com", RoleCode.ADMIN);
-        CancelBookingRequest request = CancelBookingRequest.builder()
+        ManagementCancelBookingRequest request = ManagementCancelBookingRequest.builder()
                 .reason("Hủy đơn đã bị hủy")
                 .build();
 
-        when(bookingManagementService.cancelBookingByManagement(eq(100), any(CancelBookingRequest.class), eq(1L)))
+        when(bookingManagementService.cancelBookingByManagement(eq(100), any(ManagementCancelBookingRequest.class), eq(1L)))
                 .thenThrow(new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS));
 
         mockMvc.perform(patch("/api/v1/management/bookings/100/cancel")
@@ -292,6 +295,51 @@ class ManagementBookingControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_BOOKING_INVALID_STATUS.getCode()));
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/cancel - Gửi nguyên nhân COMPANY -> service nhận đúng nguyên nhân")
+    void cancelBooking_WithCause_PassesCause() throws Exception {
+        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.DISPATCHER);
+        when(bookingManagementService.cancelBookingByManagement(eq(100), any(ManagementCancelBookingRequest.class), eq(2L)))
+                .thenReturn(createMockDetail(100, "BKG100", BookingStatus.CANCELLED));
+
+        mockMvc.perform(patch("/api/v1/management/bookings/100/cancel")
+                        .with(user(dispatcher))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\": \"Xe hỏng\", \"cause\": \"COMPANY\"}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<ManagementCancelBookingRequest> captor = ArgumentCaptor.forClass(ManagementCancelBookingRequest.class);
+        verify(bookingManagementService).cancelBookingByManagement(eq(100), captor.capture(), eq(2L));
+        assertThat(captor.getValue().getCause()).isEqualTo(CancelCause.COMPANY);
+        assertThat(captor.getValue().getReason()).isEqualTo("Xe hỏng");
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/cancel - Thiếu lý do -> 400 mã 1001")
+    void cancelBooking_MissingReason_Returns400() throws Exception {
+        CustomUserDetails admin = createMockUserDetails(1L, "admin@example.com", RoleCode.ADMIN);
+
+        mockMvc.perform(patch("/api/v1/management/bookings/100/cancel")
+                        .with(user(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cause\": \"COMPANY\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.reason").exists());
+        verify(bookingManagementService, never()).cancelBookingByManagement(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/cancel - Khách gọi API hủy phía quản lý -> 403")
+    void cancelBooking_Customer_Returns403() throws Exception {
+        CustomUserDetails customer = createMockUserDetails(10L, "customer@example.com", RoleCode.CUSTOMER);
+
+        mockMvc.perform(patch("/api/v1/management/bookings/100/cancel")
+                        .with(user(customer))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\": \"Hủy\"}"))
+                .andExpect(status().isForbidden());
     }
 
     // =========================================================================

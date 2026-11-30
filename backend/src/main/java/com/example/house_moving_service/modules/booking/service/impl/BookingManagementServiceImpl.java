@@ -1,7 +1,7 @@
 package com.example.house_moving_service.modules.booking.service.impl;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
-import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ManagementCancelBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
@@ -10,8 +10,8 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
-import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.CancelMode;
 import com.example.house_moving_service.modules.booking.enums.ReviewDecision;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.common.exception.AppException;
@@ -25,7 +25,8 @@ import com.example.house_moving_service.modules.booking.repository.BookingAuditL
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
-import com.example.house_moving_service.modules.identity.repository.UserRepository;
+import com.example.house_moving_service.modules.booking.util.CancelModePolicy;
+import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.booking.repository.specification.BookingSpecification;
 import com.example.house_moving_service.modules.booking.service.BookingManagementService;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -51,7 +53,8 @@ public class BookingManagementServiceImpl implements BookingManagementService {
     private final BookingVehicleRepository bookingVehicleRepository;
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
-    private final UserRepository userRepository;
+    private final PricingSettingsProvider pricingSettingsProvider;
+    private final Clock clock;
     private final BookingMapper bookingMapper;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -99,40 +102,43 @@ public class BookingManagementServiceImpl implements BookingManagementService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public BookingDetailResponse cancelBookingByManagement(Integer bookingId, CancelBookingRequest request, Long staffUserId) {
-        log.info("Management cancelling booking id: {} by staff user: {}", bookingId, staffUserId);
+    public BookingDetailResponse cancelBookingByManagement(Integer bookingId, ManagementCancelBookingRequest request,
+            Long staffUserId) {
+        log.info("Management cancelling booking id: {} by staff user: {}, cause: {}", bookingId, staffUserId,
+                request.getCause());
 
-        User staffUser = userRepository.findById(staffUserId)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_UNAUTHORIZED));
-
-        Booking booking = bookingRepository.findById(bookingId)
+        // Khóa dòng đơn: khách hủy / người khác thao tác cùng lúc thì chờ, rồi kiểm lại trạng thái
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
 
-        if (booking.getStatus() == BookingStatus.CANCELLED) {
+        // Điều phối / Admin hủy được tới hết khi xe đang chạy; đã giao xong hoặc đã kết thúc thì không
+        BookingStatus oldStatus = booking.getStatus();
+        if (!CancelModePolicy.MANAGEMENT_CANCELLABLE.contains(oldStatus)
+                || !BookingStatusTransitions.isAllowed(oldStatus, BookingStatus.CANCELLED)) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
-        String cancelReason = (request != null && request.getReason() != null && !request.getReason().trim().isEmpty())
-                ? request.getReason().trim()
-                : "Quản trị viên / Điều phối viên hủy đơn";
+        // Loại hủy suy từ nguyên nhân và việc đã cọc (Điều phối không chọn thẳng loại hủy)
+        // TODO(M6): giờ đi lấy giờ chạy theo lịch khi phần xếp lịch có hàm tra cứu; hiện dùng desired_start_at
+        LocalDateTime now = LocalDateTime.now(clock);
+        CancelMode cancelMode = CancelModePolicy.forManagement(request.getCause(), oldStatus,
+                booking.getDesiredStartAt(), now, pricingSettingsProvider.get().rescheduleLockHours());
+        String cancelReason = request.getReason().trim();
 
-        // Cập nhật trạng thái Booking sang CANCELLED, ghi lý do và thời điểm hủy
-        // (cancel_mode do Điều phối chọn / tính theo đã cọc làm ở bước hủy đơn mới)
-        BookingStatus oldStatus = booking.getStatus();
         booking.setStatus(BookingStatus.CANCELLED);
+        booking.setCancelMode(cancelMode);
         booking.setCancelReason(cancelReason);
-        booking.setCancelledAt(LocalDateTime.now());
+        booking.setCancelledAt(now);
         Booking updatedBooking = bookingRepository.save(booking);
 
-        // Ghi nhật ký đơn: hủy đơn, kèm trạng thái cũ / mới (vai trò Điều phối / Admin suy từ tài khoản)
+        // Nhật ký: nguyên nhân + loại hủy (vai trò Điều phối / Admin suy từ tài khoản)
         bookingAuditLogger.logStatusChange(bookingId, staffUserId, BookingAuditAction.CANCELLED,
-                cancelReason, oldStatus, BookingStatus.CANCELLED);
+                "Điều phối hủy, " + CancelModePolicy.describeCause(request.getCause()) + " ("
+                        + CancelModePolicy.describe(cancelMode) + "): " + cancelReason,
+                oldStatus, BookingStatus.CANCELLED);
 
-        // Báo cho module khác (survey...) dọn dữ liệu liên quan, chạy cùng transaction này
-        eventPublisher.publishEvent(new BookingCancelledEvent(bookingId, staffUserId, cancelReason));
-
-        // TODO(M5): voucher nay áp trên báo giá (quotations.voucher_id); hủy đơn sau khi khách đã chấp nhận
-        //  báo giá thì hoàn lượt voucher của báo giá đó ở phần báo giá
+        // Báo module khác dọn dữ liệu và phần thanh toán hoàn / giữ cọc theo loại hủy, chạy cùng transaction này
+        eventPublisher.publishEvent(new BookingCancelledEvent(bookingId, staffUserId, cancelReason, cancelMode));
 
         // Nạp đầy đủ các quan hệ con để trả về BookingDetailResponse chuẩn
         BookingRoute route = bookingRouteRepository.findByBookingId(bookingId).orElse(null);
@@ -184,7 +190,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
             // Từ chối: hủy đơn; chưa cọc nên không có cancel_mode
             booking.setStatus(BookingStatus.CANCELLED);
             booking.setCancelReason(reason);
-            booking.setCancelledAt(LocalDateTime.now());
+            booking.setCancelledAt(LocalDateTime.now(clock));
             bookingRepository.save(booking);
             bookingAuditLogger.logStatusChange(bookingId, staffUserId, BookingAuditAction.REVIEW_REJECTED,
                     reason, oldStatus, BookingStatus.CANCELLED);

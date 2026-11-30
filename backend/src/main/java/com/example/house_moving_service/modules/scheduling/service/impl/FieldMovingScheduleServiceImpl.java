@@ -44,9 +44,13 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleService {
 
-    private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.COMPLETED);
-    // Cho phép đi từ CONFIRMED vì hiện chưa có bước xếp lịch chuyển đơn sang SCHEDULED
-    private static final Set<BookingStatus> STARTABLE_BOOKING_STATUSES = EnumSet.of(BookingStatus.SCHEDULED, BookingStatus.CONFIRMED);
+    private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
+    // Cho phép đi từ QUOTED_PENDING_SCHEDULE vì hiện chưa có bước xếp lịch chuyển đơn sang ASSIGNED
+    // TODO(M7): theo luồng mới chỉ đi từ ASSIGNED; đơn sang IN_TRANSIT khi field_stage chuyển WORKING
+    // TODO(M7): bảng chuyển trạng thái đơn chỉ cho ASSIGNED → IN_TRANSIT (phải gán xe, người trước); đơn còn
+    //  QUOTED_PENDING_SCHEDULE sẽ bị changeStatus từ chối, nên bỏ QUOTED_PENDING_SCHEDULE khỏi tập này
+    private static final Set<BookingStatus> STARTABLE_BOOKING_STATUSES =
+            EnumSet.of(BookingStatus.ASSIGNED, BookingStatus.QUOTED_PENDING_SCHEDULE);
 
     private final MovingScheduleRepository movingScheduleRepository;
     private final ScheduleStaffAssignmentRepository staffAssignmentRepository;
@@ -95,7 +99,7 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
                 .forEach(v -> v.setStatus(VehicleStatus.IN_USE));
 
         // Đơn đã IN_PROGRESS (chuyến thứ hai trở đi) thì changeStatus bỏ qua
-        bookingWorkflowService.changeStatus(bookingId, STARTABLE_BOOKING_STATUSES, BookingStatus.IN_PROGRESS, userId,
+        bookingWorkflowService.changeStatus(bookingId, STARTABLE_BOOKING_STATUSES, BookingStatus.IN_TRANSIT, userId,
                 "Bắt đầu vận chuyển (chuyến #" + id + ")");
 
         log.info("Moving schedule id: {} started by supervisor id: {} at {}", id, userId, now);
@@ -145,8 +149,8 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
         Integer bookingId = schedule.getBooking().getId();
         boolean hasUnfinished = movingScheduleRepository.existsByBookingIdAndIdNotAndStatusIn(
                 bookingId, id, MovingScheduleStatus.UNFINISHED);
-        if (!hasUnfinished && bookingWorkflowService.getSnapshot(bookingId).status() == BookingStatus.IN_PROGRESS) {
-            bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.IN_PROGRESS), BookingStatus.COMPLETED,
+        if (!hasUnfinished && bookingWorkflowService.getSnapshot(bookingId).status() == BookingStatus.IN_TRANSIT) {
+            bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.IN_TRANSIT), BookingStatus.PENDING_PAYMENT_OR_CLAIM,
                     userId, "Hoàn tất vận chuyển (chuyến #" + id + ")");
         }
 

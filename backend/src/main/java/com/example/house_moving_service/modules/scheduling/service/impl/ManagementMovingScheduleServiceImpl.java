@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
 public class ManagementMovingScheduleServiceImpl implements ManagementMovingScheduleService {
 
     // CONFIRMED = đã đặt cọc, lập chuyến đầu tiên; SCHEDULED = đã có chuyến, thêm chuyến (chuyển nhà nhiều ngày)
-    static final Set<BookingStatus> SCHEDULABLE_BOOKING_STATUSES = EnumSet.of(BookingStatus.CONFIRMED, BookingStatus.SCHEDULED);
+    static final Set<BookingStatus> SCHEDULABLE_BOOKING_STATUSES = EnumSet.of(BookingStatus.QUOTED_PENDING_SCHEDULE, BookingStatus.ASSIGNED);
     // Chỉ sửa phân công khi chuyến chưa chạy
     static final Set<MovingScheduleStatus> EDITABLE_SCHEDULE_STATUSES = EnumSet.of(MovingScheduleStatus.PLANNED, MovingScheduleStatus.CONFIRMED);
 
@@ -98,7 +98,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         validateTimeRange(start, end, now);
 
         // Khóa dòng đơn và kiểm tra lại trạng thái (đơn có thể vừa bị hủy); đơn đã SCHEDULED thì không ghi lịch sử lần nữa
-        bookingWorkflowService.changeStatus(bookingId, SCHEDULABLE_BOOKING_STATUSES, BookingStatus.SCHEDULED, actorUserId,
+        bookingWorkflowService.changeStatus(bookingId, SCHEDULABLE_BOOKING_STATUSES, BookingStatus.ASSIGNED, actorUserId,
                 "Lập lịch vận chuyển " + describeRange(start, end));
 
         MovingSchedule schedule = MovingSchedule.builder()
@@ -340,11 +340,11 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
                 bookingId, scheduleId, MovingScheduleStatus.UNFINISHED);
         if (!hasUnfinished) {
             BookingStatus bookingStatus = bookingWorkflowService.getSnapshot(bookingId).status();
-            if (bookingStatus == BookingStatus.SCHEDULED) {
-                bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.SCHEDULED), BookingStatus.CONFIRMED,
+            if (bookingStatus == BookingStatus.ASSIGNED) {
+                bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.ASSIGNED), BookingStatus.QUOTED_PENDING_SCHEDULE,
                         actorUserId, "Hủy chuyến #" + scheduleId + ", đơn không còn chuyến nào: chờ lập lịch lại");
-            } else if (bookingStatus == BookingStatus.IN_PROGRESS) {
-                bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.IN_PROGRESS), BookingStatus.COMPLETED,
+            } else if (bookingStatus == BookingStatus.IN_TRANSIT) {
+                bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.IN_TRANSIT), BookingStatus.PENDING_PAYMENT_OR_CLAIM,
                         actorUserId, "Hủy chuyến #" + scheduleId + ", các chuyến còn lại đã hoàn tất");
             }
         }

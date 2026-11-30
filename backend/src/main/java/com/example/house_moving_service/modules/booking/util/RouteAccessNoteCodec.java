@@ -8,7 +8,12 @@ import lombok.NoArgsConstructor;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-
+/**
+ * Ghép / tách điều kiện ra vào thành chuỗi trong booking_routes.*_note.
+ *
+ * @deprecated Tầng và loại nhà đã có cột riêng (booking_routes.*_floor, *_house_type); số lầu, độ dài hẻm khi báo giá nằm trên quotations. Còn giữ vì phần khảo sát đang đọc / ghi; xóa khi phần khảo sát chuyển xong.
+ */
+@Deprecated(forRemoval = true)
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RouteAccessNoteCodec {
 

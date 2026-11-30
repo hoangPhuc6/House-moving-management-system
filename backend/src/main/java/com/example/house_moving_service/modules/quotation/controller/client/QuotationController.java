@@ -45,7 +45,7 @@ public class QuotationController {
         }
 
         @PatchMapping("/{quotationId}/accept")
-        @Operation(summary = "Chấp nhận báo giá", description = "Chỉ chấp nhận được báo giá đang SENT và còn hạn. Tổng tiền đơn được chốt theo báo giá và đơn chuyển sang APPROVED.")
+        @Operation(summary = "Chấp nhận báo giá", description = "Chỉ chấp nhận được báo giá đang SENT và còn hạn. Tổng tiền đơn được chốt theo báo giá; đơn vẫn SURVEYED_PENDING_CONFIRM, chờ cọc.")
         public ResponseEntity<ApiResponse<QuotationResponse>> acceptQuotation(
                         @Parameter(description = "Mã định danh ID của đơn hàng", required = true) @PathVariable Integer bookingId,
                         @Parameter(description = "Mã định danh ID của báo giá", required = true) @PathVariable Integer quotationId,

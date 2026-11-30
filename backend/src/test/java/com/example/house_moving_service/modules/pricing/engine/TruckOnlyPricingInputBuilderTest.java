@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
 import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
 import com.example.house_moving_service.modules.pricing.engine.model.PriceBook;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult.Line;
@@ -60,7 +61,7 @@ class TruckOnlyPricingInputBuilderTest {
     }
 
     @Test
-    @DisplayName("Dựng đầu vào: giờ dự kiến = số giờ thuê; km, xe, số người, số lầu chép sang; không vật tư, dịch vụ thêm")
+    @DisplayName("Dựng đầu vào: giờ dự kiến = số giờ thuê; km, xe, số người, số lầu chép sang; không mua vật tư thì danh sách rỗng")
     void build() {
         PricingInput input = TruckOnlyPricingInputBuilder.build(
                 order().rentalHours(new BigDecimal("3.5")).floorsFrom(4).build(), ROUTE, SETTINGS);
@@ -76,6 +77,29 @@ class TruckOnlyPricingInputBuilderTest {
         assertTrue(input.materials().isEmpty());
         assertTrue(input.extras().isEmpty());
         assertTrue(input.offCatalog().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Vật tư mua kèm chép sang đầu vào; giá có dòng vật tư 20 thùng × 25.000 = 500.000")
+    void materialsPriced() {
+        List<ServiceItem> materials = List.of(new ServiceItem(SampleOrder.CARTON_MEDIUM_ID, new BigDecimal("20")));
+        PricingInput input = TruckOnlyPricingInputBuilder.build(order().materials(materials).build(), ROUTE, SETTINGS);
+        assertEquals(materials, input.materials());
+
+        List<Line> lines = QuotePricingEngine.price(input, BOOK).lines().stream()
+                .filter(l -> l.category() == QuoteItemCategory.MATERIAL).toList();
+        assertEquals(1, lines.size());
+        assertEquals(SampleOrder.CARTON_MEDIUM_ID, lines.get(0).serviceId());
+        assertNumber("500000", lines.get(0).lineAmount());
+    }
+
+    @Test
+    @DisplayName("Vật tư mua kèm phải là nhóm đóng gói: chọn tháo lắp → 3017")
+    void materialMustBePacking() {
+        PricingInput input = TruckOnlyPricingInputBuilder.build(order()
+                .materials(List.of(new ServiceItem(SampleOrder.ASSEMBLY_ID, BigDecimal.ONE))).build(), ROUTE, SETTINGS);
+        AppException ex = assertThrows(AppException.class, () -> QuotePricingEngine.price(input, BOOK));
+        assertEquals(ErrorCode.ERR_PRICE_MATERIAL_NOT_PACKING, ex.getErrorCode());
     }
 
     @Test
@@ -142,15 +166,38 @@ class TruckOnlyPricingInputBuilderTest {
     }
 
     @Test
-    @DisplayName("Không có xe hoặc không có người (tài xế) → 3001")
-    void needsVehicleAndWorker() {
+    @DisplayName("Không có xe hoặc số người bốc vác âm → 3001")
+    void needsVehicle() {
         assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
                 () -> TruckOnlyPricingInputBuilder.build(order().vehicles(List.of()).build(), ROUTE, SETTINGS)).getErrorCode());
         assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
                 () -> TruckOnlyPricingInputBuilder.build(order().vehicles(null).build(), ROUTE, SETTINGS)).getErrorCode());
         assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
-                () -> TruckOnlyPricingInputBuilder.build(order().workers(0).build(), ROUTE, SETTINGS)).getErrorCode());
-        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, assertThrows(AppException.class,
-                () -> TruckOnlyPricingInputBuilder.build(order().workers(null).build(), ROUTE, SETTINGS)).getErrorCode());
+                () -> TruckOnlyPricingInputBuilder.build(order().workers(-1).build(), ROUTE, SETTINGS)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Chỉ thuê xe, không thuê bốc vác (0 hoặc trống): tài xế chỉ lái, tiền lái nằm trong tiền xe → không có dòng nhân công")
+    void noLoaders() {
+        for (Integer workers : new Integer[]{0, null}) {
+            PricingResult r = QuotePricingEngine.price(
+                    TruckOnlyPricingInputBuilder.build(order().workers(workers).rentalHours(new BigDecimal("4")).build(),
+                            ROUTE, SETTINGS), BOOK);
+
+            assertTrue(r.lines().stream().noneMatch(l -> l.category() == QuoteItemCategory.LABOR));
+            assertTrue(r.lines().stream().anyMatch(l -> l.category() == QuoteItemCategory.VEHICLE));
+            assertEquals(0, r.basis().workers());
+        }
+    }
+
+    @Test
+    @DisplayName("Chọn 1 người bốc vác với 1 xe: tài xế làm luôn, tính tiền 1 người × 160.000")
+    void oneLoaderIsTheDriver() {
+        List<Line> labor = QuotePricingEngine.price(
+                TruckOnlyPricingInputBuilder.build(order().workers(1).build(), ROUTE, SETTINGS), BOOK).lines().stream()
+                .filter(l -> l.category() == QuoteItemCategory.LABOR).toList();
+        assertEquals(1, labor.size());
+        assertNumber("1", labor.get(0).quantity());
+        assertNumber("160000", labor.get(0).lineAmount());
     }
 }

@@ -4,7 +4,12 @@ import lombok.Builder;
 
 import java.math.BigDecimal;
 
-/** Bản sao chỉ-đọc một món đồ khách đã khai báo, trả cho module khác qua BookingWorkflowService. */
+/**
+ * Bản sao chỉ-đọc một món đồ khách đã khai báo, trả cho module khác qua BookingWorkflowService.
+ *
+ * @deprecated Bảng booking_items không còn trong schema mới, đồ đạc nằm ở survey_items; xóa cùng BookingItem.
+ */
+@Deprecated
 @Builder
 public record BookingItemSnapshot(
         Integer id,

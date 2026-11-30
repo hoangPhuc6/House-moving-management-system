@@ -57,9 +57,8 @@ class QuotationExpiryQueryTest {
         booking = bookingRepository.save(Booking.builder()
                 .bookingCode("BKG-QEXP-" + System.currentTimeMillis())
                 .customer(customer)
-                .totalAmount(new BigDecimal("1000000.00"))
-                .discountAmount(BigDecimal.ZERO)
-                .status(BookingStatus.QUOTED)
+                .finalAmount(new BigDecimal("1000000.00"))
+                .status(BookingStatus.SURVEYED_PENDING_CONFIRM)
                 .contactName("Anh Test")
                 .contactPhone("0903333333")
                 .build());

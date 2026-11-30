@@ -17,6 +17,14 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+/**
+ * Đồ đạc khai báo theo đơn (bảng booking_items).
+ *
+ * @deprecated Schema mới bỏ bảng booking_items: đồ đạc ghi khi khảo sát (survey_items). Phần đặt đơn không
+ * còn đọc / ghi; còn giữ vì phần báo giá (quotation_items.booking_item_id) và khảo sát đang dùng, xóa khi
+ * các phần đó chuyển sang survey_items.
+ */
+@Deprecated
 @Entity
 @Table(name = "booking_items")
 @Getter

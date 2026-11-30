@@ -30,5 +30,7 @@ public class QuotationExpiryJob {
         if (expiredCount > 0) {
             log.info("Expired {} overdue quotation(s)", expiredCount);
         }
+        // TODO(M5): đơn có báo giá mới nhất vừa hết hạn mà khách chưa cọc thì gọi BookingWorkflowService.expire(bookingId,
+        //  lý do) để đơn chuyển EXPIRED (hàm tự bỏ qua đơn đã cọc / đã hủy, gọi lại nhiều lần vẫn an toàn)
     }
 }

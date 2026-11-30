@@ -50,7 +50,7 @@ public class FieldMovingScheduleController {
             summary = "Bắt đầu chuyến",
             description = "Chỉ giám sát viên. Chuyến phải CONFIRMED; chỉ trong ngày của giờ hẹn, sớm nhất 60 phút (cấu hình) "
                     + "trước giờ hẹn, bắt đầu muộn không bị chặn. Chuyến → IN_PROGRESS, ghi giờ bắt đầu thực tế; "
-                    + "đơn → IN_PROGRESS; xe đang AVAILABLE → IN_USE. Body không bắt buộc."
+                    + "đơn → IN_TRANSIT; xe đang AVAILABLE → IN_USE. Body không bắt buộc."
     )
     public ResponseEntity<ApiResponse<FieldMovingScheduleResponse>> start(
             @Parameter(description = "ID chuyến vận chuyển", required = true) @PathVariable Integer id,

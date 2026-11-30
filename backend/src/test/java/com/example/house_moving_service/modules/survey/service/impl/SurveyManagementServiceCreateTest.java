@@ -115,7 +115,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Đủ ngày + khung giờ + nhân viên → CONFIRMED, gắn khung giờ do validator trả về, trả chi tiết lịch mới")
     void testCreate_Full_Confirmed() {
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         SurveyTimeSlot slot = SurveyTimeSlot.builder().id(SLOT_ID).build();
         when(surveyScheduleValidator.validate(any())).thenReturn(slot);
@@ -136,7 +136,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Validator nhận đúng dữ liệu: ngày, khung giờ, nhân viên, ngày chuyển nhà; excludeSurveyId = null (tạo mới)")
     void testCreate_ValidatorReceivesScheduleCheck() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         when(staffLookupService.getReference(STAFF_ID)).thenReturn(Staff.builder().id(STAFF_ID).build());
         givenSaveSucceeds();
@@ -149,7 +149,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Thiếu nhân viên → PENDING; không lấy reference nhân viên")
     void testCreate_NoStaff_Pending() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         when(surveyScheduleValidator.validate(any())).thenReturn(SurveyTimeSlot.builder().id(SLOT_ID).build());
         givenSaveSucceeds();
@@ -167,7 +167,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Chỉ có phương thức (chưa xếp lịch) → PENDING, ngày / khung giờ / nhân viên đều trống")
     void testCreate_NothingScheduled_Pending() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         givenSaveSucceeds();
         CreateSurveyRequest request = CreateSurveyRequest.builder()
@@ -184,7 +184,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Có ghi chú → nối vào note với tag CREATE, người tạo và giờ Việt Nam")
     void testCreate_WithNote() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         givenSaveSucceeds();
         CreateSurveyRequest request = CreateSurveyRequest.builder()
@@ -198,7 +198,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Booking không ở PENDING / PENDING_SURVEY → ERR_SURVEY_BOOKING_INVALID_STATUS, không lưu")
     void testCreate_InvalidBookingStatus() {
-        for (BookingStatus status : new BookingStatus[]{BookingStatus.CANCELLED, BookingStatus.SURVEYING, BookingStatus.QUOTED}) {
+        for (BookingStatus status : new BookingStatus[]{BookingStatus.CANCELLED, BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.ASSIGNED}) {
             givenBooking(status);
 
             assertThatThrownBy(() -> service.create(fullRequest(), ACTOR_ID))
@@ -211,7 +211,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Booking đã có lịch khảo sát đang hoạt động → ERR_SURVEY_ACTIVE_EXISTS, không chạy validator")
     void testCreate_ActiveSurveyExists() {
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(bookingSurveyRepository.findFirstByBookingIdAndStatusIn(BOOKING_ID, SurveyStatus.ACTIVE))
                 .thenReturn(Optional.of(BookingSurvey.builder().id(1).build()));
 
@@ -224,7 +224,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Validator ném lỗi (vd. trùng lịch) → lỗi lan ra, không lưu, không đổi trạng thái booking")
     void testCreate_ValidatorFails() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         when(surveyScheduleValidator.validate(any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_STAFF_CONFLICT));
 
@@ -238,7 +238,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Tạo thành công không đổi trạng thái booking")
     void testCreate_DoesNotChangeBookingStatus() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         givenSaveSucceeds();
 

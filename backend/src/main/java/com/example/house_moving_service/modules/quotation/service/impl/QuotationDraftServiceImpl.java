@@ -235,6 +235,7 @@ public class QuotationDraftServiceImpl implements QuotationDraftService {
         return seeds.stream()
                 .map(seed -> QuotationItem.builder()
                         .quotation(draft)
+                        // TODO(M5): bảng booking_items không còn trong schema mới, bỏ liên kết này khi đổi quotation_items
                         .bookingItem(seed.bookingItemId() != null
                                 ? bookingWorkflowService.getItemReference(seed.bookingItemId())
                                 : null)

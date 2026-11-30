@@ -22,14 +22,14 @@ import com.example.house_moving_service.modules.booking.dto.request.BookingItemR
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
@@ -57,11 +57,13 @@ import java.util.Set;
 public class QuoteServiceImpl implements QuoteService {
 
     /**
-     * Trạng thái đơn cho phép lập báo giá. Khi module khảo sát hoàn thiện (chuyển đơn sang SURVEYING),
-     * nên thu hẹp còn SURVEYING + QUOTED và kiểm tra booking_surveys đã COMPLETED.
+     * Trạng thái đơn cho phép lập báo giá.
+     * TODO(M5): đổi tên tối thiểu theo trạng thái mới; luồng mới lập báo giá khi khảo sát SUBMITTED (trọn gói)
+     *  hoặc Điều phối duyệt (thuê xe), phát sinh sau cọc là version mới
      */
     private static final Set<BookingStatus> QUOTABLE_STATUSES = EnumSet.of(
-            BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.SURVEYING, BookingStatus.QUOTED);
+            BookingStatus.PENDING_REVIEW, BookingStatus.NEW_PENDING_SURVEY,
+            BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.QUOTED_PENDING_SCHEDULE);
 
     private static final Set<ErrorCode> VOUCHER_ERRORS =
             EnumSet.of(ErrorCode.ERR_VOUCHER_NOT_FOUND, ErrorCode.ERR_VOUCHER_EXPIRED, ErrorCode.ERR_VOUCHER_MIN_VALUE);
@@ -71,7 +73,7 @@ public class QuoteServiceImpl implements QuoteService {
     private final BookingItemRepository bookingItemRepository;
     private final BookingServiceRepository bookingServiceRepository;
     private final BookingVoucherRepository bookingVoucherRepository;
-    private final BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private final BookingAuditLogger bookingAuditLogger;
     private final QuotationRepository quotationRepository;
     private final UserRepository userRepository;
     private final VoucherService voucherService;
@@ -109,22 +111,21 @@ public class QuoteServiceImpl implements QuoteService {
                         .address(route.getPickupAddress())
                         .lat(route.getPickupLat())
                         .lng(route.getPickupLng())
-                        .propertyType(route.getPickupPropertyType())
                         .build())
                 .dropoff(LocationDto.builder()
                         .address(route.getDropoffAddress())
                         .lat(route.getDropoffLat())
                         .lng(route.getDropoffLng())
-                        .propertyType(route.getDropoffPropertyType())
                         .build())
                 .manualDistanceKm(distanceKm)
                 .build();
 
         ScheduleDto schedule = ScheduleDto.builder()
                 .desiredStartAt(booking.getDesiredStartAt())
-                .desiredEndAt(booking.getDesiredEndAt())
                 .build();
 
+        // TODO(M5): schema mới bỏ vouchers, booking_vouchers (module voucher đã @Deprecated, chờ xóa): bỏ luồng voucher,
+        //  giảm giá ghi trên báo giá (discount_amount) khi chuyển sang QuotePricingService
         // 3. Xác định voucher áp dụng: null = giữ voucher hiện tại, chuỗi rỗng = gỡ voucher, mã khác = đổi voucher
         List<BookingVoucher> currentVouchers = bookingVoucherRepository.findAllByBookingId(bookingId);
         BookingVoucher keptVoucher = currentVouchers.isEmpty() ? null : currentVouchers.get(0);
@@ -197,13 +198,14 @@ public class QuoteServiceImpl implements QuoteService {
         bookingRouteRepository.save(route);
 
         // 7. Ghi đè snapshot dịch vụ theo kết quả khảo sát
+        // TODO(M5): theo schema mới booking_services là dịch vụ khách yêu cầu lúc đặt (không có giá, mỗi dịch vụ
+        //  một dòng); giá nằm ở quotation_items. Không nên ghi đè bảng này khi lập báo giá
         bookingServiceRepository.deleteAll(bookingServiceRepository.findAllByBookingId(bookingId));
         List<com.example.house_moving_service.modules.booking.entity.BookingService> servicesToSave = new ArrayList<>();
         for (BreakdownItemDto breakdown : pricingResponse.getBreakdownItems()) {
             servicesToSave.add(com.example.house_moving_service.modules.booking.entity.BookingService.builder()
                     .booking(booking)
                     .service(serviceLookupService.getReference(breakdown.getServiceId()))
-                    .priceApplied(breakdown.getUnitPrice())
                     .quantity(toIntQuantity(breakdown.getQuantity()))
                     .note(breakdown.getNote())
                     .build());
@@ -243,8 +245,10 @@ public class QuoteServiceImpl implements QuoteService {
         Quotation savedQuotation = quotationRepository.save(quotation);
 
         // 11. Chuyển trạng thái sang QUOTED. Tổng tiền của đơn chỉ được chốt khi khách chấp nhận báo giá.
+        // TODO(M5): đổi trạng thái đơn qua BookingWorkflowService.transitionStatus(id, to, actor, "QUOTE_SENT", note)
+        //  để đi đúng bảng chuyển trạng thái (BookingStatusTransitions), không tự setStatus
         BookingStatus oldStatus = booking.getStatus();
-        booking.setStatus(BookingStatus.QUOTED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Booking updatedBooking = bookingRepository.save(booking);
 
         // 12. Ghi lịch sử chuyển đổi trạng thái
@@ -255,7 +259,7 @@ public class QuoteServiceImpl implements QuoteService {
         if (voucherChangeNote != null) {
             historyNote += " (" + voucherChangeNote + ")";
         }
-        saveHistory(updatedBooking, oldStatus, BookingStatus.QUOTED, staffUser, historyNote);
+        saveHistory(updatedBooking, oldStatus, BookingStatus.SURVEYED_PENDING_CONFIRM, staffUser, historyNote);
 
         log.info("Successfully quoted booking code: {} version: {} with final amount: {}",
                 updatedBooking.getBookingCode(), nextVersion, savedQuotation.getFinalAmount());
@@ -299,18 +303,21 @@ public class QuoteServiceImpl implements QuoteService {
         quotation.setAcceptedAt(LocalDateTime.now());
         Quotation savedQuotation = quotationRepository.save(quotation);
 
-        // 2. Chốt tổng tiền theo báo giá & chuyển đơn sang APPROVED
+        // 2. Chốt tổng tiền theo báo giá. Trạng thái mới: khách chấp nhận báo giá không đổi trạng thái đơn
+        // (vẫn SURVEYED_PENDING_CONFIRM, chờ cọc).
+        // TODO(M5): bỏ đổi trạng thái ở đây, ghi bookings.final_amount bằng hàm của phần đặt đơn
+        // TODO(M5): thay setFinalAmount bằng BookingWorkflowService.recordAcceptedQuote(bookingId, finalAmount, actor)
+        //  (ghi final_amount qua phần đặt đơn, có nhật ký FINAL_AMOUNT_SET)
         BookingStatus oldStatus = booking.getStatus();
-        booking.setTotalAmount(quotation.getFinalAmount());
-        booking.setDiscountAmount(quotation.getDiscountAmount());
-        booking.setStatus(BookingStatus.APPROVED);
+        booking.setFinalAmount(quotation.getFinalAmount());
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Booking updatedBooking = bookingRepository.save(booking);
 
-        saveHistory(updatedBooking, oldStatus, BookingStatus.APPROVED, currentUser,
+        saveHistory(updatedBooking, oldStatus, BookingStatus.SURVEYED_PENDING_CONFIRM, currentUser,
                 "Khách hàng chấp nhận báo giá phiên bản " + quotation.getVersion());
 
         log.info("Booking code: {} approved with final total: {}",
-                updatedBooking.getBookingCode(), updatedBooking.getTotalAmount());
+                updatedBooking.getBookingCode(), updatedBooking.getFinalAmount());
 
         return quotationMapper.toResponse(savedQuotation);
     }
@@ -407,7 +414,7 @@ public class QuoteServiceImpl implements QuoteService {
      * Báo giá khách được phản hồi: thuộc đơn, đơn đang QUOTED, báo giá đang SENT và còn hạn.
      */
     private Quotation findRespondableQuotation(Booking booking, Integer quotationId) {
-        if (booking.getStatus() != BookingStatus.QUOTED) {
+        if (booking.getStatus() != BookingStatus.SURVEYED_PENDING_CONFIRM) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
         Quotation quotation = quotationRepository.findByIdAndBookingId(quotationId, booking.getId())
@@ -421,14 +428,11 @@ public class QuoteServiceImpl implements QuoteService {
         return quotation;
     }
 
+    // TODO(M5): bảng booking_status_history không còn; tạm ghi nhật ký đơn (booking_audit_logs) với mã chung,
+    //  nên đổi sang mã riêng của báo giá (QUOTE_SENT, QUOTE_ACCEPTED...)
     private void saveHistory(Booking booking, BookingStatus oldStatus, BookingStatus newStatus, User changedBy, String note) {
-        bookingStatusHistoryRepository.save(BookingStatusHistory.builder()
-                .booking(booking)
-                .oldStatus(oldStatus)
-                .newStatus(newStatus)
-                .changedBy(changedBy)
-                .note(note)
-                .build());
+        bookingAuditLogger.logStatusChange(booking.getId(), changedBy != null ? changedBy.getId() : null,
+                BookingAuditAction.STATUS_CHANGED, note, oldStatus, newStatus);
     }
 
     private String trimToNull(String value) {

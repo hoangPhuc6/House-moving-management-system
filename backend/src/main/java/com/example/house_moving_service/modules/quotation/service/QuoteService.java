@@ -26,7 +26,7 @@ public interface QuoteService {
     List<QuotationResponse> getCustomerQuotations(Integer bookingId, Long currentUserId);
 
     /**
-     * Khách chấp nhận báo giá: báo giá -> ACCEPTED, chốt tổng tiền vào đơn và chuyển đơn sang APPROVED.
+     * Khách chấp nhận báo giá: báo giá -> ACCEPTED, chốt tổng tiền vào đơn; đơn vẫn SURVEYED_PENDING_CONFIRM (chờ cọc).
      */
     QuotationResponse acceptQuotation(Integer bookingId, Integer quotationId, Long currentUserId);
 

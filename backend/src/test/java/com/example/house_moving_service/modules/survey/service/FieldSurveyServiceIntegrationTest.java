@@ -3,7 +3,7 @@ package com.example.house_moving_service.modules.survey.service;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.repository.StaffRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
@@ -72,7 +72,7 @@ class FieldSurveyServiceIntegrationTest {
     @Autowired
     private BookingRepository bookingRepository;
     @Autowired
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogRepository bookingAuditLogRepository;
     @Autowired
     private BookingWorkflowService bookingWorkflowService;
     @Autowired
@@ -92,7 +92,7 @@ class FieldSurveyServiceIntegrationTest {
     void setUp() {
         booking = bookingRepository.findAll(PageRequest.of(0, 1)).getContent().get(0);
         bookingSurveyRepository.deleteAll(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(booking.getId()));
-        booking.setStatus(BookingStatus.PENDING_SURVEY);
+        booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         bookingRepository.saveAndFlush(booking);
 
         moverId = userRepository.findByEmail("mover1@housemoving.vn").orElseThrow().getId();
@@ -108,7 +108,7 @@ class FieldSurveyServiceIntegrationTest {
     @DisplayName("Bắt đầu: lịch IN_PROGRESS, bản nháp có đúng các dòng khách khai, booking SURVEYING + 1 dòng lịch sử, booking_items giữ nguyên")
     void testStart_FullFlow() {
         int declaredCount = bookingWorkflowService.getItems(booking.getId()).size();
-        int historyBefore = bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking.getId()).size();
+        int historyBefore = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking.getId()).size();
 
         FieldSurveyResponse result = fieldSurveyService.start(survey.getId(), moverId);
 
@@ -118,8 +118,8 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(result.getDraftItems()).allSatisfy(item -> assertThat(item.bookingItemId()).isNotNull());
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isPresent();
 
-        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.SURVEYING);
-        assertThat(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(booking.getId()))
+        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
+        assertThat(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking.getId()))
                 .hasSize(historyBefore + 1);
         assertThat(bookingWorkflowService.getItems(booking.getId())).hasSize(declaredCount);
     }
@@ -183,7 +183,7 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(done.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
         assertThat(done.getActualEndAt()).isAfterOrEqualTo(done.getActualStartAt());
         assertThat(done.getNote()).contains("[RESULT][user#" + moverId + "] Cầu thang hẹp");
-        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.SURVEYING);
+        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(booking.getId())).isTrue();
     }
 
@@ -198,7 +198,7 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(failed.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
         assertThat(failed.getDraftItems()).isNull();
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isEmpty();
-        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.PENDING_SURVEY);
+        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(booking.getId())).isFalse();
     }
 }

@@ -37,12 +37,12 @@ import java.util.Set;
 public class SurveyManagementServiceImpl implements SurveyManagementService {
 
     private static final Set<BookingStatus> BOOKING_STATUSES_FOR_CREATE =
-            EnumSet.of(BookingStatus.PENDING, BookingStatus.PENDING_SURVEY);
+            EnumSet.of(BookingStatus.NEW_PENDING_SURVEY);
     // Đã khảo sát (chờ / đã gửi báo giá); khách chưa chấp nhận báo giá thì còn khảo sát lại được
     private static final Set<BookingStatus> BOOKING_STATUSES_FOR_RESURVEY =
-            EnumSet.of(BookingStatus.SURVEYING, BookingStatus.QUOTED);
+            EnumSet.of(BookingStatus.NEW_PENDING_SURVEY, BookingStatus.SURVEYED_PENDING_CONFIRM);
     private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES =
-            EnumSet.of(BookingStatus.CANCELLED, BookingStatus.COMPLETED);
+            EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
     // Chưa bắt đầu khảo sát: còn phân công / dời lịch / hủy được
     private static final Set<SurveyStatus> EDITABLE_STATUSES = EnumSet.of(SurveyStatus.PENDING, SurveyStatus.CONFIRMED);
     // Đã tới nơi (chưa kịp bấm bắt đầu) hoặc đang khảo sát: báo thất bại được
@@ -97,7 +97,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
 
         // Báo giá nháp / đã gửi khách lập từ kết quả cũ hết hiệu lực; lần khảo sát mới sẽ mở version mới
         quotationDraftService.expireOpenQuotations(bookingId, "Khảo sát lại: " + reason);
-        bookingWorkflowService.changeStatus(bookingId, BOOKING_STATUSES_FOR_RESURVEY, BookingStatus.PENDING_SURVEY,
+        bookingWorkflowService.changeStatus(bookingId, BOOKING_STATUSES_FOR_RESURVEY, BookingStatus.NEW_PENDING_SURVEY,
                 actorId, "Khảo sát lại: " + reason);
 
         CreateSurveyRequest next = CreateSurveyRequest.builder()
@@ -208,9 +208,10 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
 
         // Đồ đạc ghi dở không dùng để báo giá được; lần khảo sát sau mở bản nháp mới
         quotationDraftService.expireDraft(bookingId, "Khảo sát thất bại: " + reason);
-        // Lịch CONFIRMED (chưa bắt đầu) thì booking chưa sang SURVEYING, không cần đổi
-        if (booking.status() == BookingStatus.SURVEYING) {
-            bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.SURVEYING), BookingStatus.PENDING_SURVEY,
+        // Trạng thái mới không có bước "đang khảo sát": đơn vẫn NEW_PENDING_SURVEY, changeStatus bỏ qua
+        // TODO(M4): bỏ khối này; bước khảo sát lấy từ booking_surveys.status
+        if (booking.status() == BookingStatus.NEW_PENDING_SURVEY) {
+            bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.NEW_PENDING_SURVEY,
                     actorId, "Khảo sát thất bại: " + reason);
         }
 

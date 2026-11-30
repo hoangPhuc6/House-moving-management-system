@@ -49,9 +49,11 @@ public class PaymentServiceImpl implements PaymentService {
         List<Payment> existingPayments = paymentRepository.findAllByBookingId(booking.getId());
 
         if (request.getPaymentType() == PaymentType.DEPOSIT) {
-            // Không được cọc nếu đơn chưa được duyệt báo giá (phải từ APPROVED trở đi)
-            if (booking.getStatus() != BookingStatus.APPROVED && booking.getStatus() != BookingStatus.CONFIRMED) {
-                log.warn("Booking id: {} is not in APPROVED/CONFIRMED status for deposit, current status: {}",
+            // Không được cọc nếu đơn chưa có báo giá (phải từ SURVEYED_PENDING_CONFIRM trở đi)
+            // TODO(M9): trạng thái đơn không còn phân biệt đã gửi / đã chấp nhận báo giá, nên kiểm báo giá ACCEPTED
+            if (booking.getStatus() != BookingStatus.SURVEYED_PENDING_CONFIRM
+                    && booking.getStatus() != BookingStatus.QUOTED_PENDING_SCHEDULE) {
+                log.warn("Booking id: {} is not in SURVEYED_PENDING_CONFIRM/QUOTED_PENDING_SCHEDULE status for deposit, current status: {}",
                         booking.getId(), booking.getStatus());
                 throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
             }
@@ -65,9 +67,10 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
 
-        // 3. Kiểm tra số tiền thanh toán không được vượt quá tổng giá trị đơn hàng
-        if (booking.getTotalAmount() != null && request.getAmount().compareTo(booking.getTotalAmount()) > 0) {
-            log.warn("Payment amount {} exceeds total booking amount {}", request.getAmount(), booking.getTotalAmount());
+        // 3. Kiểm tra số tiền thanh toán không được vượt quá giá đã chốt của đơn
+        // TODO(M9): đổi total_amount sang final_amount (giá báo giá ACCEPTED cuối cùng); chưa chốt (null) thì không kiểm
+        if (booking.getFinalAmount() != null && request.getAmount().compareTo(booking.getFinalAmount()) > 0) {
+            log.warn("Payment amount {} exceeds final booking amount {}", request.getAmount(), booking.getFinalAmount());
             throw new AppException(ErrorCode.ERR_INVALID_INPUT, "Số tiền thanh toán vượt quá tổng giá trị đơn hàng");
         }
 

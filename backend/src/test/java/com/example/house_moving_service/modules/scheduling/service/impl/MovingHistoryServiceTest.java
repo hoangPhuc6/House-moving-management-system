@@ -102,7 +102,7 @@ class MovingHistoryServiceTest {
 
     private void givenBookingOwnedBy(Long ownerId) {
         when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder()
-                .id(BOOKING_ID).bookingCode("BK-0007").status(BookingStatus.IN_PROGRESS).customerUserId(ownerId).build());
+                .id(BOOKING_ID).bookingCode("BK-0007").status(BookingStatus.IN_TRANSIT).customerUserId(ownerId).build());
     }
 
     private static void assertError(Runnable call, ErrorCode expected) {
@@ -178,7 +178,7 @@ class MovingHistoryServiceTest {
     @DisplayName("getManagementHistory: mọi chuyến kể cả đã hủy, nhật ký gốc, mọi phân công")
     void testManagementHistory() {
         when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder()
-                .id(BOOKING_ID).bookingCode("BK-0007").status(BookingStatus.IN_PROGRESS).build());
+                .id(BOOKING_ID).bookingCode("BK-0007").status(BookingStatus.IN_TRANSIT).build());
         MovingSchedule cancelled = schedule(1, MovingScheduleStatus.CANCELLED);
         cancelled.appendNote("CANCEL", 2L, "khách dời", T0);
         MovingSchedule active = schedule(2, MovingScheduleStatus.CONFIRMED);

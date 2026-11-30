@@ -1,67 +1,85 @@
 package com.example.house_moving_service.modules.booking.service;
 
-import com.example.house_moving_service.modules.booking.dto.request.BookingItemRequest;
-import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
-import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
-import com.example.house_moving_service.modules.pricing.dto.request.LocationDto;
-import com.example.house_moving_service.modules.pricing.dto.request.RouteDto;
-import com.example.house_moving_service.modules.pricing.dto.request.ScheduleDto;
-import com.example.house_moving_service.modules.pricing.dto.request.ServiceItemDto;
 import com.example.house_moving_service.common.dto.PageResponse;
-import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
-import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
-import com.example.house_moving_service.modules.pricing.dto.response.AppliedVoucherDto;
-import com.example.house_moving_service.modules.pricing.dto.response.BreakdownItemDto;
-import com.example.house_moving_service.modules.pricing.dto.response.FinancialSummaryDto;
-import com.example.house_moving_service.modules.pricing.dto.response.PricingCalculationResponse;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import java.util.Collections;
-import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
-import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
-import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
-import com.example.house_moving_service.modules.identity.entity.Customer;
-import com.example.house_moving_service.modules.catalog.entity.Service;
-import com.example.house_moving_service.modules.identity.entity.User;
-import com.example.house_moving_service.modules.pricing.service.PricingService;
-import com.example.house_moving_service.modules.voucher.entity.Voucher;
-import com.example.house_moving_service.modules.booking.enums.BookingStatus;
-import com.example.house_moving_service.common.enums.PropertyType;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.booking.dto.request.BookingLocationRequest;
+import com.example.house_moving_service.modules.booking.dto.request.BookingVehicleRequest;
+import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.CoordinateRequest;
+import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.RequestedServiceRequest;
+import com.example.house_moving_service.modules.booking.dto.request.RouteCheckRequest;
+import com.example.house_moving_service.modules.booking.dto.request.SurveyPreferenceRequest;
+import com.example.house_moving_service.modules.booking.dto.response.BookingAuditLogResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingVehicleResponse;
+import com.example.house_moving_service.modules.booking.dto.response.RouteCheckResponse;
+import com.example.house_moving_service.modules.booking.entity.Booking;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
+import com.example.house_moving_service.modules.booking.entity.BookingRoute;
+import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
+import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.CancelMode;
+import com.example.house_moving_service.modules.booking.enums.HouseType;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
+import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
+import com.example.house_moving_service.modules.booking.event.BookingCreatedEvent;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
-import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
-import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
-import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
-import com.example.house_moving_service.modules.catalog.service.impl.ServiceLookupServiceImpl;
-import com.example.house_moving_service.modules.identity.repository.UserRepository;
-import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
-import com.example.house_moving_service.modules.voucher.service.impl.VoucherServiceImpl;
+import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.service.impl.BookingServiceImpl;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingCodeGenerator;
+import com.example.house_moving_service.modules.catalog.entity.Service;
+import com.example.house_moving_service.modules.catalog.entity.ServiceType;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
+import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
+import com.example.house_moving_service.modules.identity.entity.Customer;
+import com.example.house_moving_service.modules.identity.entity.User;
+import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
+import com.example.house_moving_service.modules.identity.repository.UserRepository;
+import com.example.house_moving_service.modules.pricing.dto.GeoPoint;
+import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
+import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
+import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
+import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
+import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
+import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
+import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
+import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
-import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -72,37 +90,51 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class BookingServiceTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    // "Bây giờ" cố định: 2026-12-01 09:00 giờ Việt Nam
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 9, 0);
 
     @Mock
     private BookingRepository bookingRepository;
     @Mock
     private BookingRouteRepository bookingRouteRepository;
     @Mock
-    private BookingItemRepository bookingItemRepository;
-    @Mock
     private BookingServiceRepository bookingServiceRepository;
     @Mock
-    private BookingVoucherRepository bookingVoucherRepository;
+    private BookingAuditLogRepository bookingAuditLogRepository;
+
     @Mock
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogger bookingAuditLogger;
     @Mock
     private CustomerRepository customerRepository;
     @Mock
     private UserRepository userRepository;
     @Mock
-    private VoucherRepository voucherRepository;
+    private ServiceLookupService serviceLookupService;
     @Mock
-    private ServiceRepository serviceRepository;
+    private RouteDistanceHelper routeDistanceHelper;
     @Mock
-    private PricingService pricingService;
+    private SurveyRadiusPolicy surveyRadiusPolicy;
+    @Mock
+    private TruckOnlyEstimateService truckOnlyEstimateService;
+    @Mock
+    private PricingSettingsProvider pricingSettingsProvider;
+    @Mock
+    private BookingVehicleRepository bookingVehicleRepository;
+    @Mock
+    private EntityManager entityManager;
     @Mock
     private BookingCodeGenerator bookingCodeGenerator;
     @Mock
     private BookingMapper bookingMapper;
+    @Mock
+    private BookingPeopleLookup bookingPeopleLookup;
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
@@ -114,153 +146,314 @@ class BookingServiceTest {
     private Customer customer;
     private CreateBookingRequest request;
 
+    // Km mẫu: điểm đi cách bãi 14,2 km (ngoài bán kính khảo sát 10 km), điểm đến 6,1 km, đi → đến 18,4 km
+    private final RouteDistances distances = RouteDistances.builder()
+            .distanceKm(new BigDecimal("18.40"))
+            .depotToPickupKm(new BigDecimal("14.20"))
+            .depotToDropoffKm(new BigDecimal("6.10"))
+            .serviceRadiusKm(new BigDecimal("20"))
+            .outOfServiceArea(false)
+            .build();
+
     @BeforeEach
     void setUp() {
-        // VoucherServiceImpl thật bọc VoucherRepository mock: các stub/verify trên voucherRepository vẫn có hiệu lực
-        ReflectionTestUtils.setField(bookingService, "voucherService", new VoucherServiceImpl(voucherRepository));
-        ReflectionTestUtils.setField(bookingService, "serviceLookupService",
-                new ServiceLookupServiceImpl(serviceRepository));
+        ReflectionTestUtils.setField(bookingService, "clock", Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
 
         userId = 1L;
         user = User.builder().id(userId).email("customer@example.com").isActive(true).build();
         customer = Customer.builder().id(userId).user(user).fullName("Nguyen Van A").phoneNumber("0912345678").build();
 
-        ScheduleDto schedule = ScheduleDto.builder()
-                .desiredStartAt(LocalDateTime.now().plusDays(2))
-                .desiredEndAt(LocalDateTime.now().plusDays(2).plusHours(4))
-                .build();
-
-        RouteDto route = RouteDto.builder()
-                .pickup(LocationDto.builder()
-                        .address("123 Nguyen Trai, Q1, TP.HCM")
-                        .lat(BigDecimal.valueOf(10.768))
-                        .lng(BigDecimal.valueOf(106.690))
-                        .propertyType(PropertyType.HOUSE)
-                        .floorNumber(1)
-                        .hasElevator(false)
-                        .walkingDistanceMeters(10)
-                        .build())
-                .dropoff(LocationDto.builder()
-                        .address("456 Le Loi, Q1, TP.HCM")
-                        .lat(BigDecimal.valueOf(10.772))
-                        .lng(BigDecimal.valueOf(106.698))
-                        .propertyType(PropertyType.APARTMENT)
-                        .floorNumber(5)
-                        .hasElevator(true)
-                        .walkingDistanceMeters(0)
-                        .build())
-                .build();
-
         request = CreateBookingRequest.builder()
+                .serviceMode(ServiceMode.FULL_PACKAGE)
+                .desiredStartAt(NOW.plusDays(3))
                 .contactName("Nguyen Van A")
                 .contactPhone("0912345678")
                 .note("Don nha can than")
-                .schedule(schedule)
-                .route(route)
-                .serviceItems(List.of(ServiceItemDto.builder().serviceId(101).quantity(1).build()))
-                .items(List.of(BookingItemRequest.builder().itemName("Tu lanh").quantity(1).build()))
+                .pickup(BookingLocationRequest.builder()
+                        .province("TP. Hồ Chí Minh").ward("Phường Sài Gòn").street("123 Nguyễn Trãi")
+                        .address("123 Nguyễn Trãi, Phường Sài Gòn, TP. Hồ Chí Minh")
+                        .lat(new BigDecimal("10.768")).lng(new BigDecimal("106.690"))
+                        .houseType(HouseType.DEEP_ALLEY).floor(1).note("Hẻm 3m")
+                        .build())
+                .dropoff(BookingLocationRequest.builder()
+                        .province("TP. Hồ Chí Minh").ward("Phường Bến Thành").street("456 Lê Lợi")
+                        .address("456 Lê Lợi, Phường Bến Thành, TP. Hồ Chí Minh")
+                        .lat(new BigDecimal("10.772")).lng(new BigDecimal("106.698"))
+                        .houseType(HouseType.APARTMENT).floor(5)
+                        .build())
+                .services(List.of(
+                        RequestedServiceRequest.builder().serviceId(201).quantity(2).build(),
+                        RequestedServiceRequest.builder().serviceId(301).quantity(1).note("Tủ 3 cánh").build(),
+                        RequestedServiceRequest.builder().serviceId(201).quantity(1).note("Thùng lớn").build()))
+                .survey(SurveyPreferenceRequest.builder()
+                        .method(SurveyPreferenceRequest.VIDEO_CALL)
+                        .date(LocalDate.of(2026, 12, 2))
+                        .timeSlotId(3)
+                        .build())
                 .build();
     }
 
-    @Test
-    @DisplayName("Should create booking successfully with all 6 tables saved when voucher is valid")
-    void testCreateBooking_Success_WithVoucher() {
-        request.setVoucherCode("SALE50");
-
-        Voucher voucher = Voucher.builder()
-                .id(10)
-                .code("SALE50")
-                .isActive(true)
-                .startDate(LocalDateTime.now().minusDays(1))
-                .endDate(LocalDateTime.now().plusDays(5))
-                .totalUsageLimit(100)
-                .usagePerUserLimit(1)
-                .usedCount(5)
+    private static Service service(int id, String name, ServiceTypeCode group, boolean active) {
+        return Service.builder().id(id).name(name).isActive(active)
+                .serviceType(ServiceType.builder().code(group).build())
                 .build();
+    }
 
-        PricingCalculationResponse pricingResponse = PricingCalculationResponse.builder()
-                .calculatedDistanceKm(BigDecimal.valueOf(12.5))
-                .financialSummary(FinancialSummaryDto.builder()
-                        .subtotal(BigDecimal.valueOf(1000000))
-                        .discountAmount(BigDecimal.valueOf(50000))
-                        .finalTotal(BigDecimal.valueOf(950000))
-                        .build())
-                .breakdownItems(List.of(BreakdownItemDto.builder()
-                        .serviceId(101)
-                        .serviceName("Xe tai 1.5 tan")
-                        .quantity(1)
-                        .unitPrice(BigDecimal.valueOf(1000000))
-                        .totalPrice(BigDecimal.valueOf(1000000))
-                        .note("Xe van chuyen")
-                        .build()))
-                .appliedVoucher(AppliedVoucherDto.builder()
-                        .voucherId(10)
-                        .code("SALE50")
-                        .discountAmount(BigDecimal.valueOf(50000))
-                        .build())
-                .build();
-
-        Booking savedBooking = Booking.builder()
-                .id(1)
-                .bookingCode("BKG261018ABCD")
-                .customer(customer)
-                .createdBy(user)
-                .status(BookingStatus.PENDING_SURVEY)
-                .totalAmount(BigDecimal.valueOf(950000))
-                .discountAmount(BigDecimal.valueOf(50000))
-                .build();
-
+    private void stubCustomer() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(customerRepository.findById(userId)).thenReturn(Optional.of(customer));
-        when(voucherRepository.findByCodeWithLock("SALE50")).thenReturn(Optional.of(voucher));
-        when(bookingVoucherRepository.countByVoucherId(10)).thenReturn(5L);
-        when(bookingVoucherRepository.countByVoucherIdAndBooking_CustomerId(10, userId)).thenReturn(0L);
+    }
 
-        when(pricingService.calculatePrice(any(), eq(userId))).thenReturn(pricingResponse);
-        when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BKG261018ABCD");
+    private void stubSelectableServices() {
+        when(serviceLookupService.findAllByIds(any())).thenReturn(List.of(
+                service(201, "Thùng carton", ServiceTypeCode.PACKING, true),
+                service(301, "Tháo lắp tủ", ServiceTypeCode.ASSEMBLY, true)));
+    }
+
+    private Booking stubSaveFlow() {
+        Booking savedBooking = Booking.builder().id(1).bookingCode("BK-001").customer(customer)
+                .serviceMode(ServiceMode.FULL_PACKAGE).status(BookingStatus.NEW_PENDING_SURVEY).build();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BK-001");
         when(bookingRepository.save(any(Booking.class))).thenReturn(savedBooking);
+        when(bookingRouteRepository.save(any(BookingRoute.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
+                .thenReturn(BookingDetailResponse.builder().id(1).bookingCode("BK-001").build());
+        return savedBooking;
+    }
 
-        BookingRoute savedRoute = BookingRoute.builder().id(1).booking(savedBooking).build();
-        when(bookingRouteRepository.save(any(BookingRoute.class))).thenReturn(savedRoute);
+    // ==================== checkRoute ====================
 
-        Service serviceProxy = Service.builder().id(101).name("Xe tai 1.5 tan").build();
-        when(serviceRepository.getReferenceById(101)).thenReturn(serviceProxy);
-        when(voucherRepository.getReferenceById(10)).thenReturn(voucher);
+    @Test
+    @DisplayName("checkRoute: trả km, cờ ngoài vùng của bản đồ và có được khảo sát tận nơi theo quy tắc bán kính")
+    void checkRoute_MapsDistancesAndSurveyRule() {
+        when(routeDistanceHelper.resolveRouteDistances(
+                new GeoPoint(new BigDecimal("10.9"), new BigDecimal("106.8")),
+                new GeoPoint(new BigDecimal("10.78"), new BigDecimal("106.69")))).thenReturn(distances);
+        when(surveyRadiusPolicy.isOnSiteAllowed(new BigDecimal("14.20"))).thenReturn(false);
+        when(surveyRadiusPolicy.freeSurveyRadiusKm()).thenReturn(new BigDecimal("10"));
 
-        when(bookingStatusHistoryRepository.save(any(BookingStatusHistory.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        RouteCheckResponse response = bookingService.checkRoute(RouteCheckRequest.builder()
+                .pickup(CoordinateRequest.builder().lat(new BigDecimal("10.9")).lng(new BigDecimal("106.8")).build())
+                .dropoff(CoordinateRequest.builder().lat(new BigDecimal("10.78")).lng(new BigDecimal("106.69")).build())
+                .build());
 
-        when(bookingMapper.toDetailResponse(any(), any(), any(), any(), any(), any()))
-                .thenReturn(BookingDetailResponse.builder()
-                        .id(1)
-                        .bookingCode("BKG261018ABCD")
-                        .totalAmount(BigDecimal.valueOf(950000))
-                        .discountAmount(BigDecimal.valueOf(50000))
-                        .build());
+        assertThat(response.distanceKm()).isEqualByComparingTo("18.40");
+        assertThat(response.depotToPickupKm()).isEqualByComparingTo("14.20");
+        assertThat(response.depotToDropoffKm()).isEqualByComparingTo("6.10");
+        assertThat(response.outOfServiceArea()).isFalse();
+        assertThat(response.serviceRadiusKm()).isEqualByComparingTo("20");
+        assertThat(response.onSiteSurveyAllowed()).isFalse();
+        assertThat(response.freeSurveyRadiusKm()).isEqualByComparingTo("10");
+    }
+
+    // ==================== createBooking ====================
+
+    @Test
+    @DisplayName("Tạo đơn trọn gói: lưu đơn chờ khảo sát không giá, lộ trình đủ cột + km, dịch vụ gộp trùng, nhật ký, phát event")
+    void createBooking_Success_SavesAllAndPublishesEvent() {
+        stubCustomer();
+        stubSelectableServices();
+        stubSaveFlow();
 
         BookingDetailResponse response = bookingService.createBooking(request, userId);
+        assertThat(response.getBookingCode()).isEqualTo("BK-001");
 
-        assertThat(response).isNotNull();
-        assertThat(response.getBookingCode()).isEqualTo("BKG261018ABCD");
-        assertThat(response.getTotalAmount()).isEqualByComparingTo("950000");
+        // Đơn: trọn gói, chờ khảo sát, chưa có giá
+        ArgumentCaptor<Booking> bookingCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(bookingCaptor.capture());
+        Booking booking = bookingCaptor.getValue();
+        assertThat(booking.getServiceMode()).isEqualTo(ServiceMode.FULL_PACKAGE);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
+        assertThat(booking.getFinalAmount()).isNull();
+        assertThat(booking.getDesiredStartAt()).isEqualTo(NOW.plusDays(3));
+        assertThat(booking.getCustomer()).isSameAs(customer);
 
-        // Verify that all 6 tables received their saves
-        verify(bookingRepository).save(any(Booking.class));
-        verify(bookingRouteRepository).save(any(BookingRoute.class));
-        verify(bookingItemRepository).saveAll(anyList());
-        verify(bookingServiceRepository).saveAll(anyList());
-        verify(bookingVoucherRepository).save(any(BookingVoucher.class));
-        verify(bookingStatusHistoryRepository).save(any(BookingStatusHistory.class));
-
-        // Chuỗi điều kiện ra vào giữ đúng định dạng cũ sau khi chuyển sang RouteAccessNoteCodec
+        // Lộ trình: địa chỉ 2 cấp, loại nhà, tầng, ghi chú thường, km từ bản đồ
         ArgumentCaptor<BookingRoute> routeCaptor = ArgumentCaptor.forClass(BookingRoute.class);
         verify(bookingRouteRepository).save(routeCaptor.capture());
-        assertThat(routeCaptor.getValue().getPickupNote()).isEqualTo("Tầng: 1, Thang máy: Không, Cự ly hẻm: 10m");
-        assertThat(routeCaptor.getValue().getDropoffNote()).isEqualTo("Tầng: 5, Thang máy: Có, Cự ly hẻm: 0m");
+        BookingRoute route = routeCaptor.getValue();
+        assertThat(route.getPickupProvince()).isEqualTo("TP. Hồ Chí Minh");
+        assertThat(route.getPickupWard()).isEqualTo("Phường Sài Gòn");
+        assertThat(route.getPickupStreet()).isEqualTo("123 Nguyễn Trãi");
+        assertThat(route.getPickupHouseType()).isEqualTo(HouseType.DEEP_ALLEY);
+        assertThat(route.getPickupFloor()).isEqualTo(1);
+        assertThat(route.getPickupNote()).isEqualTo("Hẻm 3m");
+        assertThat(route.getDropoffWard()).isEqualTo("Phường Bến Thành");
+        assertThat(route.getDropoffHouseType()).isEqualTo(HouseType.APARTMENT);
+        assertThat(route.getDropoffFloor()).isEqualTo(5);
+        assertThat(route.getEstimatedDistanceKm()).isEqualByComparingTo("18.40");
+        assertThat(route.getDepotToPickupKm()).isEqualByComparingTo("14.20");
+        assertThat(route.getDepotToDropoffKm()).isEqualByComparingTo("6.10");
+        assertThat(route.isOutOfServiceArea()).isFalse();
+
+        // Dịch vụ: 201 chọn 2 lần → 1 dòng số lượng 3, giữ ghi chú có nội dung; thứ tự khách chọn
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<com.example.house_moving_service.modules.booking.entity.BookingService>> servicesCaptor =
+                ArgumentCaptor.forClass(List.class);
+        verify(bookingServiceRepository).saveAll(servicesCaptor.capture());
+        List<com.example.house_moving_service.modules.booking.entity.BookingService> saved = servicesCaptor.getValue();
+        assertThat(saved).extracting(bs -> bs.getService().getId()).containsExactly(201, 301);
+        assertThat(saved).extracting(com.example.house_moving_service.modules.booking.entity.BookingService::getQuantity)
+                .containsExactly(3, 1);
+        assertThat(saved).extracting(com.example.house_moving_service.modules.booking.entity.BookingService::getNote)
+                .containsExactly("Thùng lớn", "Tủ 3 cánh");
+
+        // Nhật ký CREATE
+        verify(bookingAuditLogger).logStatusChange(eq(1), eq(userId), eq(BookingAuditAction.CREATE), any(),
+                eq(null), eq(BookingStatus.NEW_PENDING_SURVEY));
+
+        // Event cho phần khảo sát
+        ArgumentCaptor<BookingCreatedEvent> eventCaptor = ArgumentCaptor.forClass(BookingCreatedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue()).isEqualTo(BookingCreatedEvent.builder()
+                .bookingId(1).customerUserId(userId).serviceMode(ServiceMode.FULL_PACKAGE)
+                .surveyMethod("VIDEO_CALL").surveyDate(LocalDate.of(2026, 12, 2)).surveyTimeSlotId(3)
+                .depotToPickupKm(new BigDecimal("14.20"))
+                .build());
+
+        // VIDEO_CALL không cần kiểm bán kính
+        verify(surveyRadiusPolicy, never()).isOnSiteAllowed(any());
     }
 
     @Test
-    @DisplayName("Should throw ERR_CUSTOMER_NOT_FOUND when user has no customer profile")
+    @DisplayName("Không chọn dịch vụ nào vẫn đặt được, không lưu dòng dịch vụ")
+    void createBooking_WithoutServices_Succeeds() {
+        request.setServices(List.of());
+        stubCustomer();
+        stubSaveFlow();
+
+        bookingService.createBooking(request, userId);
+
+        verifyNoInteractions(serviceLookupService);
+        verify(bookingServiceRepository, never()).saveAll(anyList());
+        verify(eventPublisher).publishEvent(any(BookingCreatedEvent.class));
+    }
+
+    @Test
+    @DisplayName("Ngoài vùng phục vụ: vẫn nhận đơn, lưu cờ out_of_service_area")
+    void createBooking_OutOfServiceArea_StillAcceptedAndFlagged() {
+        request.setServices(List.of());
+        stubCustomer();
+        stubSaveFlow();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(RouteDistances.builder()
+                .distanceKm(new BigDecimal("30")).depotToPickupKm(new BigDecimal("8"))
+                .depotToDropoffKm(new BigDecimal("26")).serviceRadiusKm(new BigDecimal("20"))
+                .outOfServiceArea(true).build());
+
+        bookingService.createBooking(request, userId);
+
+        ArgumentCaptor<BookingRoute> routeCaptor = ArgumentCaptor.forClass(BookingRoute.class);
+        verify(bookingRouteRepository).save(routeCaptor.capture());
+        assertThat(routeCaptor.getValue().isOutOfServiceArea()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Khảo sát tận nơi, điểm đi trong bán kính → nhận đơn")
+    void createBooking_OnSiteInsideRadius_Succeeds() {
+        request.getSurvey().setMethod(SurveyPreferenceRequest.ON_SITE);
+        request.setServices(List.of());
+        stubCustomer();
+        stubSaveFlow();
+        when(surveyRadiusPolicy.isOnSiteAllowed(new BigDecimal("14.20"))).thenReturn(true);
+
+        bookingService.createBooking(request, userId);
+
+        verify(bookingRepository).save(any(Booking.class));
+    }
+
+    @Test
+    @DisplayName("Khảo sát tận nơi, điểm đi ngoài bán kính → lỗi, không lưu gì")
+    void createBooking_OnSiteOutsideRadius_Throws() {
+        request.getSurvey().setMethod(SurveyPreferenceRequest.ON_SITE);
+        stubCustomer();
+        stubSelectableServices();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(surveyRadiusPolicy.isOnSiteAllowed(new BigDecimal("14.20"))).thenReturn(false);
+        when(surveyRadiusPolicy.freeSurveyRadiusKm()).thenReturn(new BigDecimal("10"));
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED);
+        verify(bookingRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("Giờ chuyển nhà đúng bây giờ hoặc trong quá khứ → lỗi")
+    void createBooking_StartNotInFuture_Throws() {
+        request.setDesiredStartAt(NOW);
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_START_IN_PAST);
+        verifyNoInteractions(bookingRepository, routeDistanceHelper);
+    }
+
+    @Test
+    @DisplayName("Giờ chuyển nhà ngay sau bây giờ 1 phút vẫn nhận (không có mốc đặt trước tối thiểu)")
+    void createBooking_StartJustAfterNow_Succeeds() {
+        request.setDesiredStartAt(NOW.plusMinutes(1));
+        request.setServices(List.of());
+        stubCustomer();
+        stubSaveFlow();
+
+        bookingService.createBooking(request, userId);
+
+        verify(bookingRepository).save(any(Booking.class));
+    }
+
+    @ParameterizedTest(name = "nhóm {0} → lỗi")
+    @EnumSource(value = ServiceTypeCode.class, names = {"LABOR", "SURCHARGE"})
+    @DisplayName("Khách gửi dịch vụ nhân công / phụ phí (Điều phối chọn) → lỗi, không lưu gì")
+    void createBooking_StaffOnlyServiceGroup_Throws(ServiceTypeCode group) {
+        request.setServices(List.of(RequestedServiceRequest.builder().serviceId(501).quantity(2).build()));
+        stubCustomer();
+        when(serviceLookupService.findAllByIds(any())).thenReturn(List.of(service(501, "Nhân công bốc xếp", group, true)));
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_SERVICE_NOT_ALLOWED);
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Dịch vụ không tồn tại → ERR_SERVICE_NOT_FOUND")
+    void createBooking_UnknownService_Throws() {
+        request.setServices(List.of(RequestedServiceRequest.builder().serviceId(999).build()));
+        stubCustomer();
+        when(serviceLookupService.findAllByIds(any())).thenReturn(List.of());
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SERVICE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("Dịch vụ ngừng hoạt động → ERR_SERVICE_INACTIVE")
+    void createBooking_InactiveService_Throws() {
+        request.setServices(List.of(RequestedServiceRequest.builder().serviceId(201).build()));
+        stubCustomer();
+        when(serviceLookupService.findAllByIds(any()))
+                .thenReturn(List.of(service(201, "Thùng carton", ServiceTypeCode.PACKING, false)));
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SERVICE_INACTIVE);
+    }
+
+    @Test
+    @DisplayName("Trọn gói không chọn hình thức khảo sát → lỗi")
+    void createBooking_MissingSurvey_Throws() {
+        request.setSurvey(null);
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_INVALID_INPUT);
+    }
+
+    @Test
+    @DisplayName("Tài khoản chưa có hồ sơ khách hàng → ERR_CUSTOMER_NOT_FOUND")
     void testCreateBooking_CustomerNotFound() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(customerRepository.findById(userId)).thenReturn(Optional.empty());
@@ -271,92 +464,221 @@ class BookingServiceTest {
     }
 
     @Test
-    @DisplayName("Should throw exception when saving history fails (verifying rollback triggering)")
+    @DisplayName("Ghi nhật ký lỗi → ném lỗi ra ngoài để transaction rollback, không phát event")
     void testCreateBooking_WhenSavingHistoryFails_ThenRollbackAll() {
-        request.setVoucherCode(null);
-
-        PricingCalculationResponse pricingResponse = PricingCalculationResponse.builder()
-                .calculatedDistanceKm(BigDecimal.valueOf(10.0))
-                .financialSummary(FinancialSummaryDto.builder()
-                        .subtotal(BigDecimal.valueOf(500000))
-                        .discountAmount(BigDecimal.ZERO)
-                        .finalTotal(BigDecimal.valueOf(500000))
-                        .build())
-                .breakdownItems(Collections.emptyList())
-                .build();
-
-        Booking savedBooking = Booking.builder()
-                .id(1)
-                .bookingCode("BKG261018ABCD")
-                .customer(customer)
-                .createdBy(user)
-                .status(BookingStatus.PENDING_SURVEY)
-                .totalAmount(BigDecimal.valueOf(500000))
-                .discountAmount(BigDecimal.ZERO)
-                .build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(customerRepository.findById(userId)).thenReturn(Optional.of(customer));
-        when(pricingService.calculatePrice(any(), eq(userId))).thenReturn(pricingResponse);
-        when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BKG261018ABCD");
-        when(bookingRepository.save(any(Booking.class))).thenReturn(savedBooking);
-        when(bookingRouteRepository.save(any(BookingRoute.class))).thenReturn(BookingRoute.builder().id(1).build());
-
-        // Mock historyRepository.save() ném Exception
-        when(bookingStatusHistoryRepository.save(any(BookingStatusHistory.class)))
+        request.setServices(List.of());
+        stubCustomer();
+        stubSaveFlowWithoutMapper();
+        when(bookingAuditLogger.logStatusChange(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new RuntimeException("Database error on history insert"));
 
         assertThatThrownBy(() -> bookingService.createBooking(request, userId))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("Database error on history insert");
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    private void stubSaveFlowWithoutMapper() {
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BK-001");
+        when(bookingRepository.save(any(Booking.class))).thenReturn(Booking.builder().id(1).bookingCode("BK-001").build());
+        when(bookingRouteRepository.save(any(BookingRoute.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    // ==================== createBooking: chỉ thuê xe ====================
+
+    private static final int FIVE_TON = 5;
+    private static final int ONE_TON = 1;
+
+    private CreateBookingRequest truckRequest() {
+        request.setServiceMode(ServiceMode.TRUCK_ONLY);
+        request.setSurvey(null);
+        request.setVehicles(List.of(
+                BookingVehicleRequest.builder().vehicleTypeId(FIVE_TON).quantity(1).build(),
+                BookingVehicleRequest.builder().vehicleTypeId(ONE_TON).quantity(1).build()));
+        request.setWorkers(6);
+        request.setRentalHours(new BigDecimal("4"));
+        request.setServices(List.of(RequestedServiceRequest.builder().serviceId(201).quantity(20).build()));
+        return request;
+    }
+
+    private final PricingResult truckPrice = PricingResult.builder()
+            .lines(List.of())
+            .amount(new BigDecimal("3500000")).discountAmount(BigDecimal.ZERO)
+            .finalAmount(new BigDecimal("3500000")).depositRequired(new BigDecimal("700000"))
+            .build();
+
+    private void stubTruckFlow() {
+        stubCustomer();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(truckOnlyEstimateService.price(any(), any())).thenReturn(truckPrice);
+        when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BK-002");
+        when(bookingRepository.save(any(Booking.class))).thenReturn(Booking.builder().id(2).bookingCode("BK-002")
+                .customer(customer).serviceMode(ServiceMode.TRUCK_ONLY).status(BookingStatus.PENDING_REVIEW).build());
+        when(bookingRouteRepository.save(any(BookingRoute.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(bookingVehicleRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(entityManager.getReference(eq(VehicleType.class), any()))
+                .thenAnswer(inv -> VehicleType.builder().id(inv.getArgument(1)).build());
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
+                .thenReturn(BookingDetailResponse.builder().id(2).bookingCode("BK-002").build());
+        when(bookingMapper.toVehicleResponses(anyList())).thenReturn(List.of(
+                BookingVehicleResponse.builder().vehicleTypeId(FIVE_TON).quantity(1).build(),
+                BookingVehicleResponse.builder().vehicleTypeId(ONE_TON).quantity(1).build()));
     }
 
     @Test
-    @DisplayName("Should throw ERR_VOUCHER_LIMIT_REACHED when total usage limit is exceeded")
-    void testCreateBooking_VoucherTotalLimitReached() {
-        request.setVoucherCode("LIMITED");
+    @DisplayName("Thuê xe 5 tấn + 1,25 tấn, 6 người, 4 giờ, 20 thùng: chờ duyệt, lưu xe, dòng LABOR = 6 + vật tư, trả giá ngay")
+    void createTruckOnly_Success() {
+        truckRequest();
+        stubTruckFlow();
+        when(serviceLookupService.findAllByIds(any()))
+                .thenReturn(List.of(service(201, "Thùng carton", ServiceTypeCode.PACKING, true)));
+        Service labor = service(1, "Nhân công bốc xếp", ServiceTypeCode.LABOR, true);
+        when(serviceLookupService.findByCode("LABOR")).thenReturn(Optional.of(labor));
 
-        Voucher voucher = Voucher.builder()
-                .id(20)
-                .code("LIMITED")
-                .isActive(true)
-                .startDate(LocalDateTime.now().minusDays(1))
-                .endDate(LocalDateTime.now().plusDays(5))
-                .totalUsageLimit(10)
-                .build();
+        BookingDetailResponse response = bookingService.createBooking(request, userId);
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(customerRepository.findById(userId)).thenReturn(Optional.of(customer));
-        when(voucherRepository.findByCodeWithLock("LIMITED")).thenReturn(Optional.of(voucher));
-        when(bookingVoucherRepository.countByVoucherId(20)).thenReturn(10L); // Limit reached
+        // Giá tính từ đúng xe, người, giờ, tầng, vật tư khách chọn; trả kèm response, không lưu
+        ArgumentCaptor<TruckOnlyOrder> orderCaptor = ArgumentCaptor.forClass(TruckOnlyOrder.class);
+        verify(truckOnlyEstimateService).price(orderCaptor.capture(), eq(distances));
+        TruckOnlyOrder order = orderCaptor.getValue();
+        assertThat(order.vehicles()).containsExactly(new VehicleItem(FIVE_TON, 1), new VehicleItem(ONE_TON, 1));
+        assertThat(order.workers()).isEqualTo(6);
+        assertThat(order.rentalHours()).isEqualByComparingTo("4");
+        assertThat(order.floorsFrom()).isEqualTo(1);
+        assertThat(order.floorsTo()).isEqualTo(5);
+        assertThat(order.materials()).containsExactly(new ServiceItem(201, new BigDecimal("20"), null));
+        assertThat(response.getPriceEstimate()).isSameAs(truckPrice);
+        assertThat(response.getVehicles()).hasSize(2);
 
-        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_VOUCHER_LIMIT_REACHED);
+        // Đơn: thuê xe, chờ Điều phối duyệt, lưu số giờ thuê, chưa có giá chốt
+        ArgumentCaptor<Booking> bookingCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(bookingCaptor.capture());
+        assertThat(bookingCaptor.getValue().getServiceMode()).isEqualTo(ServiceMode.TRUCK_ONLY);
+        assertThat(bookingCaptor.getValue().getStatus()).isEqualTo(BookingStatus.PENDING_REVIEW);
+        assertThat(bookingCaptor.getValue().getRentalHours()).isEqualByComparingTo("4");
+        assertThat(bookingCaptor.getValue().getFinalAmount()).isNull();
+
+        // Xe khách chọn
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<BookingVehicle>> vehiclesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(bookingVehicleRepository).saveAll(vehiclesCaptor.capture());
+        assertThat(vehiclesCaptor.getValue()).extracting(v -> v.getVehicleType().getId()).containsExactly(FIVE_TON, ONE_TON);
+        assertThat(vehiclesCaptor.getValue()).extracting(BookingVehicle::getQuantity).containsExactly(1, 1);
+
+        // Dịch vụ: dòng nhân công 6 người trước, rồi 20 thùng
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<com.example.house_moving_service.modules.booking.entity.BookingService>> servicesCaptor =
+                ArgumentCaptor.forClass(List.class);
+        verify(bookingServiceRepository).saveAll(servicesCaptor.capture());
+        assertThat(servicesCaptor.getValue()).extracting(bs -> bs.getService().getId()).containsExactly(1, 201);
+        assertThat(servicesCaptor.getValue())
+                .extracting(com.example.house_moving_service.modules.booking.entity.BookingService::getQuantity)
+                .containsExactly(6, 20);
+
+        // Nhật ký CREATE ở PENDING_REVIEW; event không có khảo sát; không kiểm bán kính khảo sát
+        verify(bookingAuditLogger).logStatusChange(eq(2), eq(userId), eq(BookingAuditAction.CREATE), any(),
+                eq(null), eq(BookingStatus.PENDING_REVIEW));
+        ArgumentCaptor<BookingCreatedEvent> eventCaptor = ArgumentCaptor.forClass(BookingCreatedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().serviceMode()).isEqualTo(ServiceMode.TRUCK_ONLY);
+        assertThat(eventCaptor.getValue().surveyMethod()).isNull();
+        verifyNoInteractions(surveyRadiusPolicy);
     }
 
     @Test
-    @DisplayName("Should throw ERR_VOUCHER_LIMIT_REACHED when user usage limit is exceeded")
-    void testCreateBooking_VoucherUserLimitReached() {
-        request.setVoucherCode("LIMITED_USER");
+    @DisplayName("Thuê xe 0 người, không mua vật tư: không có dòng LABOR, không lưu dòng dịch vụ nào")
+    void createTruckOnly_ZeroWorkers_NoLaborLine() {
+        truckRequest();
+        request.setWorkers(0);
+        request.setServices(List.of());
+        stubTruckFlow();
 
-        Voucher voucher = Voucher.builder()
-                .id(21)
-                .code("LIMITED_USER")
-                .isActive(true)
-                .startDate(LocalDateTime.now().minusDays(1))
-                .endDate(LocalDateTime.now().plusDays(5))
-                .usagePerUserLimit(1)
-                .build();
+        bookingService.createBooking(request, userId);
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(customerRepository.findById(userId)).thenReturn(Optional.of(customer));
-        when(voucherRepository.findByCodeWithLock("LIMITED_USER")).thenReturn(Optional.of(voucher));
-        when(bookingVoucherRepository.countByVoucherIdAndBooking_CustomerId(21, userId)).thenReturn(1L); // Limit reached
+        verify(serviceLookupService, never()).findByCode(any());
+        verify(bookingServiceRepository, never()).saveAll(anyList());
+        verify(bookingVehicleRepository).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("Thuê xe chọn trùng loại xe: gộp thành 1 dòng, cộng số xe")
+    void createTruckOnly_MergesSameVehicleType() {
+        truckRequest();
+        request.setWorkers(0);
+        request.setServices(List.of());
+        request.setVehicles(List.of(
+                BookingVehicleRequest.builder().vehicleTypeId(FIVE_TON).quantity(1).build(),
+                BookingVehicleRequest.builder().vehicleTypeId(FIVE_TON).quantity(2).build()));
+        stubTruckFlow();
+
+        bookingService.createBooking(request, userId);
+
+        ArgumentCaptor<TruckOnlyOrder> orderCaptor = ArgumentCaptor.forClass(TruckOnlyOrder.class);
+        verify(truckOnlyEstimateService).price(orderCaptor.capture(), any());
+        assertThat(orderCaptor.getValue().vehicles()).containsExactly(new VehicleItem(FIVE_TON, 3));
+    }
+
+    @Test
+    @DisplayName("Thuê xe chọn tháo lắp (ASSEMBLY) → 4008, không tính giá, không lưu gì")
+    void createTruckOnly_Assembly_Rejected() {
+        truckRequest();
+        request.setServices(List.of(RequestedServiceRequest.builder().serviceId(301).build()));
+        stubCustomer();
+        when(serviceLookupService.findAllByIds(any()))
+                .thenReturn(List.of(service(301, "Tháo lắp tủ", ServiceTypeCode.ASSEMBLY, true)));
 
         assertThatThrownBy(() -> bookingService.createBooking(request, userId))
                 .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_VOUCHER_LIMIT_REACHED);
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_SERVICE_NOT_ALLOWED);
+        verifyNoInteractions(truckOnlyEstimateService, bookingRepository);
+    }
+
+    @Test
+    @DisplayName("Thuê xe gửi kèm khảo sát → lỗi dữ liệu")
+    void createTruckOnly_WithSurvey_Rejected() {
+        truckRequest();
+        request.setSurvey(SurveyPreferenceRequest.builder().method(SurveyPreferenceRequest.VIDEO_CALL).build());
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_INVALID_INPUT);
+        verifyNoInteractions(bookingRepository);
+    }
+
+    @ParameterizedTest(name = "bước tính giá báo {0} → không lưu gì")
+    @EnumSource(value = ErrorCode.class, names = {"ERR_PRICE_RENTAL_HOURS_INVALID", "ERR_PRICE_WORKERS_EXCEED_CAPACITY",
+            "ERR_PRICE_VEHICLE_TYPE_UNKNOWN", "ERR_PRICE_INVALID_INPUT"})
+    @DisplayName("Thiếu / sai giờ thuê (3018), vượt sức chở (3016), loại xe lạ (3007), không có xe (3001): lỗi từ bước tính giá, không lưu gì")
+    void createTruckOnly_PricingErrors_NothingSaved(ErrorCode code) {
+        truckRequest();
+        request.setServices(List.of());
+        stubCustomer();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(truckOnlyEstimateService.price(any(), any())).thenThrow(new AppException(code, "x", "y"));
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", code);
+        verifyNoInteractions(bookingRepository, bookingVehicleRepository, bookingServiceRepository, eventPublisher);
+    }
+
+    @Test
+    @DisplayName("Gói trọn gói bỏ qua xe / người / giờ nếu có gửi: không tính giá, không lưu xe")
+    void createFullPackage_IgnoresTruckFields() {
+        request.setVehicles(List.of(BookingVehicleRequest.builder().vehicleTypeId(FIVE_TON).build()));
+        request.setWorkers(3);
+        request.setRentalHours(new BigDecimal("4"));
+        request.setServices(List.of());
+        stubCustomer();
+        stubSaveFlow();
+
+        bookingService.createBooking(request, userId);
+
+        verifyNoInteractions(truckOnlyEstimateService, bookingVehicleRepository);
+        ArgumentCaptor<Booking> bookingCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(bookingCaptor.capture());
+        assertThat(bookingCaptor.getValue().getRentalHours()).isNull();
     }
 
     // ==================== Tests for getBookingById ====================
@@ -368,15 +690,13 @@ class BookingServiceTest {
                 .id(100)
                 .bookingCode("BKG202610190001")
                 .customer(customer)
-                .status(BookingStatus.PENDING_SURVEY)
-                .totalAmount(BigDecimal.valueOf(1000000))
+                .status(BookingStatus.NEW_PENDING_SURVEY)
+                .finalAmount(BigDecimal.valueOf(1000000))
                 .build();
 
         BookingRoute route = BookingRoute.builder().id(1).booking(booking).pickupAddress("123 A").dropoffAddress("456 B").build();
-        BookingItem item = BookingItem.builder().id(1).booking(booking).itemName("Ban lam viec").quantity(1).build();
         com.example.house_moving_service.modules.booking.entity.BookingService service = com.example.house_moving_service.modules.booking.entity.BookingService.builder().id(1).booking(booking).build();
-        BookingVoucher voucher = BookingVoucher.builder().id(1).booking(booking).build();
-        BookingStatusHistory history = BookingStatusHistory.builder().id(1).booking(booking).newStatus(BookingStatus.PENDING_SURVEY).build();
+        BookingAuditLog history = BookingAuditLog.builder().id(1).booking(booking).newStatus(BookingStatus.NEW_PENDING_SURVEY).build();
 
         BookingDetailResponse expectedResponse = BookingDetailResponse.builder()
                 .id(100)
@@ -385,18 +705,23 @@ class BookingServiceTest {
 
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.of(route));
-        when(bookingItemRepository.findAllByBookingId(100)).thenReturn(List.of(item));
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(List.of(service));
-        when(bookingVoucherRepository.findAllByBookingId(100)).thenReturn(List.of(voucher));
-        when(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(100)).thenReturn(List.of(history));
-        when(bookingMapper.toDetailResponse(booking, route, List.of(item), List.of(service), List.of(voucher), List.of(history)))
+        when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(List.of(history));
+        // Nhật ký không đi qua toDetailResponse (sẽ nạp tài khoản người thao tác) mà qua dòng thời gian của khách
+        when(bookingMapper.toDetailResponse(booking, route, List.of(service), List.of()))
                 .thenReturn(expectedResponse);
+        List<BookingAuditLogResponse> timeline = List.of(BookingAuditLogResponse.builder().id(1)
+                .action("CREATE").newStatus(BookingStatus.NEW_PENDING_SURVEY).build());
+        when(bookingMapper.toCustomerTimeline(List.of(history))).thenReturn(timeline);
+        when(bookingPeopleLookup.customerAccountName(100)).thenReturn("Nguyen Van A");
 
         BookingDetailResponse response = bookingService.getBookingById(100, userId);
 
         assertThat(response).isNotNull();
         assertThat(response.getId()).isEqualTo(100);
         assertThat(response.getBookingCode()).isEqualTo("BKG202610190001");
+        assertThat(response.getAuditLogs()).isSameAs(timeline);
+        assertThat(response.getCustomerName()).isEqualTo("Nguyen Van A");
     }
 
     @Test
@@ -452,129 +777,135 @@ class BookingServiceTest {
     @DisplayName("getCustomerBookings: Should filter by status when status is provided")
     void testGetCustomerBookings_WithStatus_Success() {
         Pageable pageable = PageRequest.of(0, 10);
-        Booking booking = Booking.builder().id(100).status(BookingStatus.CONFIRMED).customer(customer).build();
+        Booking booking = Booking.builder().id(100).status(BookingStatus.QUOTED_PENDING_SCHEDULE).customer(customer).build();
         Page<Booking> page = new PageImpl<>(List.of(booking), pageable, 1);
 
-        BookingSummaryResponse summary = BookingSummaryResponse.builder().id(100).status(BookingStatus.CONFIRMED).build();
+        BookingSummaryResponse summary = BookingSummaryResponse.builder().id(100).status(BookingStatus.QUOTED_PENDING_SCHEDULE).build();
 
-        when(bookingRepository.findAllByCustomerIdAndStatus(userId, BookingStatus.CONFIRMED, pageable)).thenReturn(page);
+        when(bookingRepository.findAllByCustomerIdAndStatus(userId, BookingStatus.QUOTED_PENDING_SCHEDULE, pageable)).thenReturn(page);
         when(bookingMapper.toSummaryResponse(booking)).thenReturn(summary);
 
-        PageResponse<BookingSummaryResponse> response = bookingService.getCustomerBookings(userId, BookingStatus.CONFIRMED, pageable);
+        PageResponse<BookingSummaryResponse> response = bookingService.getCustomerBookings(userId, BookingStatus.QUOTED_PENDING_SCHEDULE, pageable);
 
         assertThat(response).isNotNull();
         assertThat(response.getItems()).hasSize(1);
-        assertThat(response.getItems().get(0).getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(response.getItems().get(0).getStatus()).isEqualTo(BookingStatus.QUOTED_PENDING_SCHEDULE);
     }
 
     // ==================== Tests for cancelBooking ====================
 
-    @Test
-    @DisplayName("cancelBooking: Should cancel booking and record status history when in PENDING_SURVEY")
-    void testCancelBooking_Success() {
-        Booking booking = Booking.builder()
-                .id(100)
-                .bookingCode("BKG001")
-                .status(BookingStatus.PENDING_SURVEY)
-                .customer(customer)
-                .build();
+    // NOW = 01/12/2026 09:00; mốc khóa 12 giờ → giờ đi từ 01/12/2026 21:00 trở đi là đủ sớm
+    private Booking bookingInStatus(BookingStatus status, LocalDateTime startAt) {
+        return Booking.builder().id(100).bookingCode("BK-2026-0100").customer(customer)
+                .status(status).desiredStartAt(startAt).build();
+    }
 
-        Voucher voucher = Voucher.builder().id(10).code("VOUCHER10").usedCount(3).build();
-        BookingVoucher bv = BookingVoucher.builder().id(1).booking(booking).voucher(voucher).build();
-
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Thay doi ke hoach").build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
+    private void stubCancelFlow(Booking booking) {
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(bookingVoucherRepository.findAllByBookingId(100)).thenReturn(List.of(bv));
-        when(voucherRepository.findById(10)).thenReturn(Optional.of(voucher));
+        when(pricingSettingsProvider.get()).thenReturn(PricingSettingsSnapshot.builder().rescheduleLockHours(12).build());
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.empty());
-        when(bookingItemRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
-        when(bookingStatusHistoryRepository.findAllByBookingIdOrderByChangedAtAsc(100)).thenReturn(Collections.emptyList());
+        when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(Collections.emptyList());
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
+                .thenReturn(BookingDetailResponse.builder().id(100).status(BookingStatus.CANCELLED).build());
+    }
 
-        BookingDetailResponse expectedDetail = BookingDetailResponse.builder()
-                .id(100)
-                .status(BookingStatus.CANCELLED)
-                .build();
-        when(bookingMapper.toDetailResponse(any(), any(), any(), any(), any(), any()))
-                .thenReturn(expectedDetail);
+    private static CancelBookingRequest reason(String text) {
+        return CancelBookingRequest.builder().reason(text).build();
+    }
 
-        BookingDetailResponse response = bookingService.cancelBooking(100, cancelReq, userId);
+    @ParameterizedTest(name = "{0}: chưa cọc → hủy miễn phí, không có loại hủy")
+    @EnumSource(value = BookingStatus.class, names = {"NEW_PENDING_SURVEY", "PENDING_REVIEW", "SURVEYED_PENDING_CONFIRM"})
+    @DisplayName("Khách hủy đơn chưa cọc (trọn gói chờ khảo sát, thuê xe chờ duyệt, đã có báo giá chưa cọc)")
+    void cancel_NotDeposited(BookingStatus status) {
+        Booking booking = bookingInStatus(status, NOW.plusHours(2));
+        stubCancelFlow(booking);
 
-        assertThat(response).isNotNull();
+        BookingDetailResponse response = bookingService.cancelBooking(100, reason("  Thay đổi kế hoạch  "), userId);
+
         assertThat(response.getStatus()).isEqualTo(BookingStatus.CANCELLED);
-
-        // Verify booking status changed and saved
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
-        verify(bookingRepository).save(booking);
+        assertThat(booking.getCancelMode()).isNull();
+        assertThat(booking.getCancelReason()).isEqualTo("Thay đổi kế hoạch");
+        assertThat(booking.getCancelledAt()).isEqualTo(NOW);
+        verify(bookingAuditLogger).logStatusChange(eq(100), eq(userId), eq(BookingAuditAction.CANCELLED),
+                eq("Khách hủy (chưa cọc, hủy miễn phí): Thay đổi kế hoạch"), eq(status), eq(BookingStatus.CANCELLED));
+        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, userId, "Thay đổi kế hoạch"));
+    }
 
-        // Verify history saved
-        verify(bookingStatusHistoryRepository).save(any(BookingStatusHistory.class));
+    @ParameterizedTest(name = "{0}, giờ đi sau {1} giờ → {2}")
+    @CsvSource({
+            // Đủ sớm (còn ≥ 12 giờ, đúng mốc 12 giờ vẫn được hoàn)
+            "QUOTED_PENDING_SCHEDULE, 72, REFUND_FULL",
+            "ASSIGNED, 13, REFUND_FULL",
+            "ASSIGNED, 12, REFUND_FULL",
+            // Sát giờ (còn < 12 giờ) hoặc đã quá giờ đi
+            "QUOTED_PENDING_SCHEDULE, 11, FORFEIT",
+            "ASSIGNED, 1, FORFEIT",
+            "QUOTED_PENDING_SCHEDULE, -3, FORFEIT"
+    })
+    @DisplayName("Khách hủy đơn đã cọc: còn ≥ 12 giờ trước giờ đi → hoàn đủ, dưới 12 giờ → mất cọc; event mang loại hủy")
+    void cancel_Deposited(BookingStatus status, int hoursBeforeStart, CancelMode expected) {
+        Booking booking = bookingInStatus(status, NOW.plusHours(hoursBeforeStart));
+        stubCancelFlow(booking);
 
-        // Verify voucher usedCount decremented
-        assertThat(voucher.getUsedCount()).isEqualTo(2);
-        verify(voucherRepository).save(voucher);
+        bookingService.cancelBooking(100, reason("Đổi ngày chuyển"), userId);
 
-        // Verify event báo hủy đơn cho module khác
-        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, userId, "Thay doi ke hoach"));
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelMode()).isEqualTo(expected);
+        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, userId, "Đổi ngày chuyển", expected));
     }
 
     @Test
-    @DisplayName("cancelBooking: Should throw ERR_BOOKING_NOT_FOUND when booking does not exist")
+    @DisplayName("Đúng 12 giờ trừ 1 phút trước giờ đi → mất cọc")
+    void cancel_OneMinuteInsideLock_Forfeit() {
+        Booking booking = bookingInStatus(BookingStatus.ASSIGNED, NOW.plusHours(12).minusMinutes(1));
+        stubCancelFlow(booking);
+
+        bookingService.cancelBooking(100, reason("Bận việc"), userId);
+
+        assertThat(booking.getCancelMode()).isEqualTo(CancelMode.FORFEIT);
+        verify(bookingAuditLogger).logStatusChange(eq(100), eq(userId), eq(BookingAuditAction.CANCELLED),
+                eq("Khách hủy (mất cọc (hủy sát giờ đi)): Bận việc"), eq(BookingStatus.ASSIGNED), eq(BookingStatus.CANCELLED));
+    }
+
+    @ParameterizedTest(name = "{0} → khách không được hủy")
+    @EnumSource(value = BookingStatus.class, names = {"IN_TRANSIT", "PENDING_PAYMENT_OR_CLAIM", "COMPLETED", "CANCELLED", "EXPIRED"})
+    @DisplayName("Xe đã chạy hoặc đơn đã kết thúc → ERR_BOOKING_INVALID_STATUS, không đổi gì")
+    void cancel_NotCancellableByCustomer(BookingStatus status) {
+        Booking booking = bookingInStatus(status, NOW.plusDays(1));
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.cancelBooking(100, reason("Hủy"), userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        assertThat(booking.getStatus()).isEqualTo(status);
+        verify(bookingRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("Đơn không tồn tại → ERR_BOOKING_NOT_FOUND")
     void testCancelBooking_NotFound() {
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Huy don").build();
+        when(bookingRepository.findByIdForUpdate(999)).thenReturn(Optional.empty());
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(999)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> bookingService.cancelBooking(999, cancelReq, userId))
+        assertThatThrownBy(() -> bookingService.cancelBooking(999, reason("Hủy"), userId))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("cancelBooking: Should throw ERR_BOOKING_FORBIDDEN on IDOR attack")
+    @DisplayName("Hủy đơn của khách khác (IDOR) → ERR_BOOKING_FORBIDDEN, không đổi gì")
     void testCancelBooking_IdorAttack_ThrowsForbidden() {
-        Customer otherCustomer = Customer.builder().id(99L).build();
-        Booking otherBooking = Booking.builder().id(100).customer(otherCustomer).status(BookingStatus.PENDING_SURVEY).build();
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Huy don").build();
+        Booking otherBooking = Booking.builder().id(100).customer(Customer.builder().id(99L).build())
+                .status(BookingStatus.NEW_PENDING_SURVEY).build();
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(otherBooking));
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(otherBooking));
-
-        assertThatThrownBy(() -> bookingService.cancelBooking(100, cancelReq, userId))
+        assertThatThrownBy(() -> bookingService.cancelBooking(100, reason("Hủy"), userId))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("cancelBooking: Should throw ERR_BOOKING_INVALID_STATUS when booking is CONFIRMED")
-    void testCancelBooking_WhenStatusIsConfirmed_ThrowsInvalidStatus() {
-        Booking booking = Booking.builder().id(100).customer(customer).status(BookingStatus.CONFIRMED).build();
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Huy don").build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
-
-        assertThatThrownBy(() -> bookingService.cancelBooking(100, cancelReq, userId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
-        verify(eventPublisher, never()).publishEvent(any());
-    }
-
-    @Test
-    @DisplayName("cancelBooking: Should throw ERR_BOOKING_INVALID_STATUS when booking is already CANCELLED")
-    void testCancelBooking_WhenAlreadyCancelled_ThrowsInvalidStatus() {
-        Booking booking = Booking.builder().id(100).customer(customer).status(BookingStatus.CANCELLED).build();
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Huy don").build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
-
-        assertThatThrownBy(() -> bookingService.cancelBooking(100, cancelReq, userId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        assertThat(otherBooking.getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
+        verify(bookingRepository, never()).save(any());
     }
 }

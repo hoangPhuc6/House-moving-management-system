@@ -13,6 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+/**
+ * Cài đặt nghiệp vụ voucher.
+ *
+ * @deprecated Cần-làm giao phần đặt đơn xóa module voucher: schema mới không còn bảng vouchers, booking_vouchers
+ * (giảm giá nằm trên báo giá). Phần đặt đơn đã thôi dùng. Còn giữ vì luồng voucher của báo giá (QuoteServiceImpl)
+ * và engine giá cũ (PricingEngine) đang gọi; xóa cùng lúc phần báo giá chuyển sang QuotePricingService.
+ */
+@Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
 @Slf4j

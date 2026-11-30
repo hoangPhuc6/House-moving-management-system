@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.pricing.controller;
 
 import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
+import com.jayway.jsonpath.JsonPath;
 import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,6 +15,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -108,6 +111,28 @@ class TruckOnlyEstimateIntegrationTest {
                 .andExpect(jsonPath("$.data.lines[5].lineAmount").value(960000))
                 .andExpect(jsonPath("$.data.lines[5].note").value("6 người × 2 giờ (dự kiến 4h)"))
                 .andExpect(jsonPath("$.data.basis.estimatedHours").value(4));
+    }
+
+    @Test
+    @DisplayName("Mua kèm 20 thùng (vật tư đóng gói đầu tiên trong seed): có dòng MATERIAL = 20 × đơn giá")
+    void withMaterials() throws Exception {
+        Map<String, Object> carton = jdbc.queryForMap("""
+                SELECT s.id, s.base_price FROM services s JOIN service_types t ON t.id = s.service_type_id
+                WHERE t.code = 'PACKING' AND s.is_active ORDER BY s.id LIMIT 1""");
+        String body = body(6, "2").replace("\"floorsFrom\": 3}",
+                "\"floorsFrom\": 3, \"materials\": [{\"serviceId\": " + carton.get("id") + ", \"quantity\": 20}]}");
+        BigDecimal expected = new BigDecimal(carton.get("base_price").toString()).multiply(new BigDecimal("20"));
+
+        String json = mockMvc.perform(post(URL).with(user("lan@example.com").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        List<Object> amounts = JsonPath.read(json, "$.data.lines[?(@.category == 'MATERIAL')].lineAmount");
+        List<Object> quantities = JsonPath.read(json, "$.data.lines[?(@.category == 'MATERIAL')].quantity");
+        assertEquals(1, amounts.size());
+        assertEquals(0, new BigDecimal(quantities.get(0).toString()).compareTo(new BigDecimal("20")));
+        assertEquals(0, new BigDecimal(amounts.get(0).toString()).compareTo(expected));
     }
 
     @Test

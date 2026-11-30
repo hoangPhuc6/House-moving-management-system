@@ -30,6 +30,19 @@ public class BookingSpecification {
                 predicates.add(cb.equal(root.get("status"), filter.getStatus()));
             }
 
+            // Lọc theo gói (trọn gói / chỉ thuê xe)
+            if (filter.getServiceMode() != null) {
+                predicates.add(cb.equal(root.get("serviceMode"), filter.getServiceMode()));
+            }
+
+            // Lọc theo khoảng giờ đi (desired_start_at)
+            if (filter.getStartFrom() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("desiredStartAt"), filter.getStartFrom()));
+            }
+            if (filter.getStartTo() != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("desiredStartAt"), filter.getStartTo()));
+            }
+
             // 2. Tìm theo mã đơn hàng (không phân biệt hoa/thường, partial match)
             if (filter.getBookingCode() != null && !filter.getBookingCode().trim().isEmpty()) {
                 String codePattern = "%" + filter.getBookingCode().trim().toLowerCase() + "%";

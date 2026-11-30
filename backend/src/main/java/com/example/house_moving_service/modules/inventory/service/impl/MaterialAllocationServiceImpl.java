@@ -254,6 +254,8 @@ public class MaterialAllocationServiceImpl implements MaterialAllocationService 
         }
 
         // Tiền vật tư cộng vào đơn đúng một lần, sau khi mọi dòng đã chốt
+        // TODO(M8): addToTotalAmount không còn cộng gì (bảng bookings không còn total_amount); tiền vật tư
+        //  phải đi qua dòng MATERIAL của báo giá
         if (total.signum() > 0) {
             bookingWorkflowService.addToTotalAmount(schedule.bookingId(), total);
         }

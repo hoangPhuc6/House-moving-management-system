@@ -64,7 +64,7 @@ class CustomerSurchargeServiceTest {
         SurchargeSupport support = new SurchargeSupport(surchargeRepository, null, bookingWorkflowService, null, null);
         service = new CustomerSurchargeServiceImpl(surchargeRepository, bookingWorkflowService, support, new SurchargeMapper(), CLOCK);
 
-        lenient().when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        lenient().when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
         lenient().when(surchargeRepository.save(any(BookingSurcharge.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -140,7 +140,7 @@ class CustomerSurchargeServiceTest {
     @DisplayName("accept: khóa phụ phí rồi khóa đơn, cộng amount vào tổng tiền đơn, → ACCEPTED + customerRespondedAt")
     void testAccept_Success() {
         givenLocked(surcharge(SURCHARGE_ID, BOOKING_ID, SurchargeStatus.WAITING_CUSTOMER, "100000"));
-        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
         when(bookingWorkflowService.addToTotalAmount(BOOKING_ID, new BigDecimal("100000"))).thenReturn(new BigDecimal("5100000"));
 
         CustomerSurchargeResponse response = service.accept(BOOKING_ID, SURCHARGE_ID, CUSTOMER_ID);

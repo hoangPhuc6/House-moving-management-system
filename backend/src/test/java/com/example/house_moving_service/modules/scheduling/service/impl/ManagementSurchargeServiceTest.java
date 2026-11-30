@@ -146,7 +146,7 @@ class ManagementSurchargeServiceTest {
         assertError(() -> service.create(BOOKING_ID, request(SurchargeType.OTHER, null, null, BigDecimal.TEN), DISPATCHER_ID),
                 ErrorCode.ERR_SURCHARGE_BOOKING_INVALID_STATUS);
 
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
         when(movingScheduleRepository.findById(SCHEDULE_ID))
                 .thenReturn(Optional.of(schedule(OTHER_BOOKING_ID, MovingScheduleStatus.CONFIRMED)));
         assertError(() -> service.create(BOOKING_ID, request(SurchargeType.OTHER, SCHEDULE_ID, null, BigDecimal.TEN), DISPATCHER_ID),
@@ -161,7 +161,7 @@ class ManagementSurchargeServiceTest {
     @Test
     @DisplayName("create: DISASSEMBLY thiếu serviceId / dịch vụ sai nhóm / ngừng hoạt động / dịch vụ hệ thống → 8206; sự cố khác đơn → 8206")
     void testCreate_InvalidReference() {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
         assertError(() -> service.create(BOOKING_ID, request(SurchargeType.DISASSEMBLY, null, null, null), DISPATCHER_ID),
                 ErrorCode.ERR_SURCHARGE_REFERENCE_INVALID);
@@ -191,7 +191,7 @@ class ManagementSurchargeServiceTest {
     @Test
     @DisplayName("create: DISASSEMBLY lấy base_price của dịch vụ; → WAITING_CUSTOMER, requestedBy = reviewedBy = điều phối, có sentToCustomerAt")
     void testCreate_Success() {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_PROGRESS));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_TRANSIT));
         when(movingScheduleRepository.findById(SCHEDULE_ID))
                 .thenReturn(Optional.of(schedule(BOOKING_ID, MovingScheduleStatus.IN_PROGRESS)));
         when(serviceLookupService.findAllByIds(List.of(40)))
@@ -217,7 +217,7 @@ class ManagementSurchargeServiceTest {
         assertError(() -> service.send(SURCHARGE_ID, null, DISPATCHER_ID), ErrorCode.ERR_SURCHARGE_INVALID_STATUS);
 
         givenLocked(surcharge(SURCHARGE_ID, SurchargeType.NO_ELEVATOR, SurchargeStatus.PROPOSED, 2, "200000"));
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
         assertError(() -> service.send(SURCHARGE_ID,
                 SendSurchargeRequest.builder().unitPrice(new BigDecimal("1000")).build(), DISPATCHER_ID),
                 ErrorCode.ERR_SURCHARGE_INVALID_AMOUNT);
@@ -228,7 +228,7 @@ class ManagementSurchargeServiceTest {
     @Test
     @DisplayName("send: loại danh mục sửa quantity → tính lại amount giữ đơn giá; WAITING_TIME sửa được đơn giá; → WAITING_CUSTOMER")
     void testSend_Success() {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.CONFIRMED));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
         givenLocked(surcharge(SURCHARGE_ID, SurchargeType.NO_ELEVATOR, SurchargeStatus.PROPOSED, 2, "200000"));
         SurchargeResponse stairs = service.send(SURCHARGE_ID,
@@ -283,7 +283,7 @@ class ManagementSurchargeServiceTest {
     @Test
     @DisplayName("getByBooking: tổng theo từng trạng thái, acceptedTotal, uncollectedTotal, id khoản đang chặn")
     void testGetByBooking() {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_PROGRESS));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.IN_TRANSIT));
         BookingSurcharge collected = surcharge(1, SurchargeType.OTHER, SurchargeStatus.ACCEPTED, 1, "100000");
         collected.setCollectedAt(NOW);
         collected.setPaymentId(77);

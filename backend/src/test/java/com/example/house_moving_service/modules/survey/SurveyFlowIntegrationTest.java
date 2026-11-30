@@ -10,7 +10,7 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingService;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
@@ -106,7 +106,7 @@ class SurveyFlowIntegrationTest {
     @Autowired private SurveyCompletionChecker surveyCompletionChecker;
     @Autowired private BookingRepository bookingRepository;
     @Autowired private BookingRouteRepository bookingRouteRepository;
-    @Autowired private BookingStatusHistoryRepository historyRepository;
+    @Autowired private BookingAuditLogRepository historyRepository;
     @Autowired private BookingSurveyRepository bookingSurveyRepository;
     @Autowired private SurveyAttachmentRepository attachmentRepository;
     @Autowired private SurveyTimeSlotRepository timeSlotRepository;
@@ -147,9 +147,9 @@ class SurveyFlowIntegrationTest {
         Booking booking = bookingRepository.findById(id).orElseThrow();
         bookingSurveyRepository.deleteAll(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(id));
         quotationRepository.deleteAll(quotationRepository.findAllByBookingIdOrderByVersionDesc(id));
-        booking.setStatus(BookingStatus.PENDING_SURVEY);
+        booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         booking.setDesiredStartAt(DAY.plusDays(5).atTime(8, 0));
-        booking.setDesiredEndAt(DAY.plusDays(5).atTime(12, 0));
+        
         return bookingRepository.saveAndFlush(booking);
     }
 
@@ -193,7 +193,7 @@ class SurveyFlowIntegrationTest {
     @Test
     @DisplayName("IT1 — Luồng chuẩn: dispatcher tạo → MOVER bắt đầu → sửa/thêm/xóa đồ → ra vào → ảnh → hoàn tất")
     void it1_happyPath() {
-        int historyBefore = historyRepository.findAllByBookingIdOrderByChangedAtAsc(bookingA.getId()).size();
+        int historyBefore = historyRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingA.getId()).size();
         var declaredBefore = bookingWorkflowService.getItems(bookingA.getId());
 
         SurveyDetailResponse created = createSurvey(bookingA, slot1, mover1Id, dispatcherId);
@@ -226,8 +226,8 @@ class SurveyFlowIntegrationTest {
         assertThat(done.getActualStartAt()).isBefore(done.getActualEndAt());
         assertThat(attachmentRepository.findAllBySurveyIdOrderByCreatedAtAsc(id)).hasSize(1);
         // Booking: SURVEYING + 1 dòng lịch sử (PENDING_SURVEY → SURVEYING)
-        assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.SURVEYING);
-        assertThat(historyRepository.findAllByBookingIdOrderByChangedAtAsc(bookingA.getId())).hasSize(historyBefore + 1);
+        assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
+        assertThat(historyRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingA.getId())).hasSize(historyBefore + 1);
         // Quotation v1 DRAFT gắn với lịch, đồ đạc đúng, giá 0
         QuotationDraftDto draft = quotationDraftService.findCurrentDraft(bookingA.getId()).orElseThrow();
         assertThat(draft.version()).isEqualTo(1);
@@ -317,7 +317,7 @@ class SurveyFlowIntegrationTest {
                     assertThat(q.getVersion()).isEqualTo(1);
                     assertThat(q.getStatus()).isEqualTo(QuotationStatus.EXPIRED);
                 });
-        assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.PENDING_SURVEY);
+        assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(bookingA.getId())).isFalse();
     }
 
@@ -334,7 +334,7 @@ class SurveyFlowIntegrationTest {
         clock.set(DAY.atTime(slot1.getStartTime()).plusHours(1));
         SurveyDetailResponse second = managementService.resurvey(firstId, ResurveyRequest.builder()
                 .reason("Khách thêm đồ").surveyDate(DAY).timeSlotId(slot2.getId()).staffId(mover1Id).build(), dispatcherId);
-        assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.PENDING_SURVEY);
+        assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
 
         FieldSurveyResponse restarted = startAt(second.getId(), slot2, mover1Id);
 

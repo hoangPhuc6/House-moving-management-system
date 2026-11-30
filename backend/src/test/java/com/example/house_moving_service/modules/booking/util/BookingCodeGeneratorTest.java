@@ -1,63 +1,77 @@
 package com.example.house_moving_service.modules.booking.util;
 
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
 class BookingCodeGeneratorTest {
 
-    @Mock
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private BookingRepository bookingRepository;
 
-    @InjectMocks
-    private BookingCodeGenerator bookingCodeGenerator;
+    @BeforeEach
+    void setUp() {
+        bookingRepository = mock(BookingRepository.class);
+    }
 
-    @Test
-    @DisplayName("Should generate code with prefix BKG and valid length")
-    void testGenerateRawCode_Format() {
-        String code = BookingCodeGenerator.generateRawCode();
+    private BookingCodeGenerator generatorAt(LocalDateTime vnTime) {
+        return new BookingCodeGenerator(bookingRepository, Clock.fixed(vnTime.atZone(VN).toInstant(), VN));
+    }
 
-        assertThat(code).isNotNull();
-        assertThat(code).startsWith("BKG");
-        // BKG (3) + yyMMdd (6) + random (4) = 13 chars
-        assertThat(code).hasSize(13);
+    @ParameterizedTest(name = "({0}, {1}) → {2}")
+    @CsvSource({
+            "2026, 1, BK-2026-0001",
+            "2026, 37, BK-2026-0037",
+            "2026, 9999, BK-2026-9999",
+            "2026, 10000, BK-2026-10000"
+    })
+    @DisplayName("Định dạng BK-YYYY-NNNN, tối thiểu 4 chữ số")
+    void format(int year, int sequence, String expected) {
+        assertThat(BookingCodeGenerator.format(year, sequence)).isEqualTo(expected);
     }
 
     @Test
-    @DisplayName("Should return code on first attempt when no collision")
-    void testGenerateUniqueBookingCode_FirstAttemptSuccess() {
-        when(bookingRepository.existsByBookingCode(anyString())).thenReturn(false);
+    @DisplayName("Chưa có đơn nào trong năm → BK-2026-0001; khóa trước rồi mới đọc số lớn nhất")
+    void firstOfYear() {
+        when(bookingRepository.findMaxCodeSequence("BK-2026-", 8)).thenReturn(0);
 
-        String uniqueCode = bookingCodeGenerator.generateUniqueBookingCode();
+        String code = generatorAt(LocalDateTime.of(2026, 3, 15, 10, 0)).generateUniqueBookingCode();
 
-        assertThat(uniqueCode).isNotNull();
-        assertThat(uniqueCode).startsWith("BKG");
-        verify(bookingRepository, times(1)).existsByBookingCode(anyString());
+        assertThat(code).isEqualTo("BK-2026-0001");
+        InOrder order = inOrder(bookingRepository);
+        order.verify(bookingRepository).lockAdvisory(BookingCodeGenerator.LOCK_KEY);
+        order.verify(bookingRepository).findMaxCodeSequence("BK-2026-", 8);
     }
 
     @Test
-    @DisplayName("Should retry when collision occurs and succeed on subsequent attempt")
-    void testGenerateUniqueBookingCode_RetryOnCollision() {
-        when(bookingRepository.existsByBookingCode(anyString()))
-                .thenReturn(true)  // 1st collision
-                .thenReturn(false); // 2nd success
+    @DisplayName("Đã có BK-2026-0037 → BK-2026-0038")
+    void nextAfterMax() {
+        when(bookingRepository.findMaxCodeSequence("BK-2026-", 8)).thenReturn(37);
 
-        String uniqueCode = bookingCodeGenerator.generateUniqueBookingCode();
+        assertThat(generatorAt(LocalDateTime.of(2026, 11, 30, 9, 0)).generateUniqueBookingCode())
+                .isEqualTo("BK-2026-0038");
+    }
 
-        assertThat(uniqueCode).isNotNull();
-        assertThat(uniqueCode).startsWith("BKG");
-        verify(bookingRepository, times(2)).existsByBookingCode(anyString());
+    @Test
+    @DisplayName("Năm theo giờ Việt Nam: 00:30 ngày 01/01/2027 giờ VN (vẫn là 2026 giờ UTC) → đếm lại BK-2027-0001")
+    void yearFollowsVietnamTime() {
+        when(bookingRepository.findMaxCodeSequence("BK-2027-", 8)).thenReturn(0);
+
+        assertThat(generatorAt(LocalDateTime.of(2027, 1, 1, 0, 30)).generateUniqueBookingCode())
+                .isEqualTo("BK-2027-0001");
     }
 }
-

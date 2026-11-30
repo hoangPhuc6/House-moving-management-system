@@ -1,32 +1,28 @@
 package com.example.house_moving_service.modules.booking.mapper;
 
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingServiceResponse;
-import com.example.house_moving_service.modules.booking.dto.response.BookingStatusHistoryResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingAuditLogResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
-import com.example.house_moving_service.modules.booking.dto.response.BookingVoucherResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingVehicleResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
-import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
+import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
+import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
+import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
-import com.example.house_moving_service.modules.identity.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
 public class BookingMapper {
-
-    private final UserMapper userMapper;
 
     /**
      * Chuyển đổi sang BookingDetailResponse nhận trực tiếp các sub-entities đã lưu
@@ -35,44 +31,37 @@ public class BookingMapper {
     public BookingDetailResponse toDetailResponse(
             Booking booking,
             BookingRoute route,
-            List<BookingItem> items,
             List<com.example.house_moving_service.modules.booking.entity.BookingService> services,
-            List<BookingVoucher> vouchers,
-            List<BookingStatusHistory> statusHistories) {
+            List<BookingAuditLog> auditLogs) {
         if (booking == null) {
             return null;
         }
 
-        String customerName = null;
-        Long customerId = null;
-        if (booking.getCustomer() != null) {
-            customerId = booking.getCustomer().getId();
-            customerName = booking.getCustomer().getFullName();
-        }
+        // Chỉ lấy id từ quan hệ (không nạp entity khách); tên chủ tài khoản do service điền qua BookingPeopleLookup
+        Long customerId = booking.getCustomer() != null ? booking.getCustomer().getId() : null;
 
         return BookingDetailResponse.builder()
                 .id(booking.getId())
                 .bookingCode(booking.getBookingCode())
                 .customerId(customerId)
-                .customerName(customerName)
                 .contactName(booking.getContactName())
                 .contactPhone(booking.getContactPhone())
+                .serviceMode(booking.getServiceMode())
                 .status(booking.getStatus())
-                .totalAmount(booking.getTotalAmount())
-                .discountAmount(booking.getDiscountAmount())
+                .finalAmount(booking.getFinalAmount())
+                .rentalHours(booking.getRentalHours())
+                .cancelMode(booking.getCancelMode())
+                .cancelReason(booking.getCancelReason())
+                .cancelledAt(booking.getCancelledAt())
                 .note(booking.getNote())
                 .desiredStartAt(booking.getDesiredStartAt())
-                .desiredEndAt(booking.getDesiredEndAt())
                 .createdAt(booking.getCreatedAt())
                 .updatedAt(booking.getUpdatedAt())
                 .route(toRouteResponse(route))
-                .items(items != null ? items.stream().map(this::toItemResponse).toList() : Collections.emptyList())
                 .services(services != null ? services.stream().map(this::toServiceResponse).toList()
                         : Collections.emptyList())
-                .vouchers(vouchers != null ? vouchers.stream().map(this::toVoucherResponse).toList()
-                        : Collections.emptyList())
-                .statusHistories(
-                        statusHistories != null ? statusHistories.stream().map(this::toStatusHistoryResponse).toList()
+                .auditLogs(
+                        auditLogs != null ? auditLogs.stream().map(this::toAuditLogResponse).toList()
                                 : Collections.emptyList())
                 .build();
     }
@@ -88,10 +77,8 @@ public class BookingMapper {
         return toDetailResponse(
                 booking,
                 booking.getRoute(),
-                booking.getItems(),
                 booking.getServices(),
-                booking.getVouchers(),
-                booking.getStatusHistories());
+                booking.getAuditLogs());
     }
 
     /**
@@ -108,9 +95,12 @@ public class BookingMapper {
         return BookingSummaryResponse.builder()
                 .id(booking.getId())
                 .bookingCode(booking.getBookingCode())
+                .serviceMode(booking.getServiceMode())
                 .status(booking.getStatus())
-                .totalAmount(booking.getTotalAmount())
-                .discountAmount(booking.getDiscountAmount())
+                .finalAmount(booking.getFinalAmount())
+                .rentalHours(booking.getRentalHours())
+                .contactName(booking.getContactName())
+                .contactPhone(booking.getContactPhone())
                 .pickupAddress(pickupAddress)
                 .dropoffAddress(dropoffAddress)
                 .desiredStartAt(booking.getDesiredStartAt())
@@ -124,35 +114,30 @@ public class BookingMapper {
         }
         return BookingRouteResponse.builder()
                 .id(route.getId())
+                .pickupProvince(route.getPickupProvince())
+                .pickupWard(route.getPickupWard())
+                .pickupStreet(route.getPickupStreet())
                 .pickupAddress(route.getPickupAddress())
                 .pickupLat(route.getPickupLat())
                 .pickupLng(route.getPickupLng())
-                .pickupPropertyType(route.getPickupPropertyType())
+                .pickupHouseType(route.getPickupHouseType())
+                .pickupFloor(route.getPickupFloor())
                 .pickupNote(route.getPickupNote())
+                .dropoffProvince(route.getDropoffProvince())
+                .dropoffWard(route.getDropoffWard())
+                .dropoffStreet(route.getDropoffStreet())
                 .dropoffAddress(route.getDropoffAddress())
                 .dropoffLat(route.getDropoffLat())
                 .dropoffLng(route.getDropoffLng())
-                .dropoffPropertyType(route.getDropoffPropertyType())
+                .dropoffHouseType(route.getDropoffHouseType())
+                .dropoffFloor(route.getDropoffFloor())
                 .dropoffNote(route.getDropoffNote())
                 .estimatedDistanceKm(route.getEstimatedDistanceKm())
+                .depotToPickupKm(route.getDepotToPickupKm())
+                .depotToDropoffKm(route.getDepotToDropoffKm())
+                .outOfServiceArea(route.isOutOfServiceArea())
                 .pickupAccess(RouteAccessNoteCodec.parse(route.getPickupNote()))
                 .dropoffAccess(RouteAccessNoteCodec.parse(route.getDropoffNote()))
-                .build();
-    }
-
-    public BookingItemResponse toItemResponse(BookingItem item) {
-        if (item == null) {
-            return null;
-        }
-        return BookingItemResponse.builder()
-                .id(item.getId())
-                .itemName(item.getItemName())
-                .quantity(item.getQuantity())
-                .estimatedVolumeM3(item.getEstimatedVolumeM3())
-                .isFragile(item.getIsFragile())
-                .packingRequired(item.getPackingRequired())
-                .disassemblyRequired(item.getDisassemblyRequired())
-                .note(item.getNote())
                 .build();
     }
 
@@ -161,59 +146,94 @@ public class BookingMapper {
         if (bs == null) {
             return null;
         }
-        Integer serviceId = bs.getService() != null ? bs.getService().getId() : null;
-        String serviceName = bs.getService() != null ? bs.getService().getName() : null;
-        BigDecimal priceApplied = bs.getPriceApplied();
-        Integer quantity = bs.getQuantity() != null ? bs.getQuantity() : 1;
-        BigDecimal totalPrice = priceApplied != null
-                ? priceApplied.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
-
         return BookingServiceResponse.builder()
                 .id(bs.getId())
-                .serviceId(serviceId)
-                .serviceName(serviceName)
-                .priceApplied(priceApplied)
-                .quantity(quantity)
-                .totalPrice(totalPrice)
+                .serviceId(bs.getService() != null ? bs.getService().getId() : null)
+                .serviceName(bs.getService() != null ? bs.getService().getName() : null)
+                .unit(bs.getService() != null ? bs.getService().getUnit() : null)
+                .quantity(bs.getQuantity() != null ? bs.getQuantity() : 1)
                 .note(bs.getNote())
-                .autoApplied(bs.getService() != null && bs.getService().getCode() != null)
                 .build();
     }
 
-    public BookingVoucherResponse toVoucherResponse(BookingVoucher bv) {
-        if (bv == null) {
+    public BookingVehicleResponse toVehicleResponse(BookingVehicle vehicle) {
+        if (vehicle == null) {
             return null;
         }
-        Integer voucherId = bv.getVoucher() != null ? bv.getVoucher().getId() : null;
-        String code = bv.getVoucher() != null ? bv.getVoucher().getCode() : null;
-        String title = bv.getVoucher() != null ? bv.getVoucher().getTitle() : null;
-
-        return BookingVoucherResponse.builder()
-                .id(bv.getId())
-                .voucherId(voucherId)
-                .voucherCode(code)
-                .voucherTitle(title)
-                .discountAmount(bv.getDiscountAmount())
-                .appliedDate(bv.getAppliedDate())
+        return BookingVehicleResponse.builder()
+                .id(vehicle.getId())
+                .vehicleTypeId(vehicle.getVehicleType() != null ? vehicle.getVehicleType().getId() : null)
+                .vehicleTypeName(vehicle.getVehicleType() != null ? vehicle.getVehicleType().getName() : null)
+                .quantity(vehicle.getQuantity())
                 .build();
     }
 
-    public BookingStatusHistoryResponse toStatusHistoryResponse(BookingStatusHistory bsh) {
-        if (bsh == null) {
+    public List<BookingVehicleResponse> toVehicleResponses(List<BookingVehicle> vehicles) {
+        return vehicles == null ? Collections.emptyList() : vehicles.stream().map(this::toVehicleResponse).toList();
+    }
+
+    /**
+     * Dòng thời gian cho khách: chỉ các dòng đổi trạng thái và dòng giá chốt; không lộ người thao tác (chỉ vai trò);
+     * ghi chú chỉ giữ ở các dòng viết cho khách đọc (lý do hủy / từ chối / hết hạn, giá chốt). Không nạp tài khoản
+     * người thao tác.
+     */
+    public List<BookingAuditLogResponse> toCustomerTimeline(List<BookingAuditLog> entries) {
+        if (entries == null) {
+            return Collections.emptyList();
+        }
+        return entries.stream()
+                .filter(BookingMapper::isCustomerVisible)
+                .map(entry -> BookingAuditLogResponse.builder()
+                        .id(entry.getId())
+                        .actorRole(entry.getActorRole())
+                        .action(entry.getAction())
+                        .detail(CUSTOMER_DETAIL_ACTIONS.contains(entry.getAction()) ? entry.getDetail() : null)
+                        .oldStatus(entry.getOldStatus())
+                        .newStatus(entry.getNewStatus())
+                        .createdAt(entry.getCreatedAt())
+                        .build())
+                .toList();
+    }
+
+    // Dòng có ghi chú viết cho khách đọc
+    private static final Set<String> CUSTOMER_DETAIL_ACTIONS = Set.of(
+            BookingAuditAction.CANCELLED,
+            BookingAuditAction.REVIEW_REJECTED,
+            BookingAuditAction.QUOTE_EXPIRED,
+            BookingAuditAction.FINAL_AMOUNT_SET);
+
+    private static boolean isCustomerVisible(BookingAuditLog entry) {
+        return entry.getNewStatus() != null || BookingAuditAction.FINAL_AMOUNT_SET.equals(entry.getAction());
+    }
+
+    /** Toàn bộ nhật ký cho phía quản lý, kèm tên người thao tác đã tra sẵn (users.id → họ tên). */
+    public List<BookingAuditLogResponse> toAuditLogResponses(List<BookingAuditLog> entries, Map<Long, String> actorNames) {
+        if (entries == null) {
+            return Collections.emptyList();
+        }
+        return entries.stream().map(entry -> {
+            BookingAuditLogResponse response = toAuditLogResponse(entry);
+            if (response.getActorUserId() != null && actorNames != null) {
+                response.setActorName(actorNames.get(response.getActorUserId()));
+            }
+            return response;
+        }).toList();
+    }
+
+    /** Một dòng nhật ký, không có tên người thao tác (không nạp entity tài khoản). */
+    public BookingAuditLogResponse toAuditLogResponse(BookingAuditLog entry) {
+        if (entry == null) {
             return null;
         }
-        Long changedById = bsh.getChangedBy() != null ? bsh.getChangedBy().getId() : null;
-        String changedByName = bsh.getChangedBy() != null ? userMapper.getFullName(bsh.getChangedBy()) : null;
-
-        return BookingStatusHistoryResponse.builder()
-                .id(bsh.getId())
-                .oldStatus(bsh.getOldStatus())
-                .newStatus(bsh.getNewStatus())
-                .changedById(changedById)
-                .changedByName(changedByName)
-                .changedAt(bsh.getChangedAt())
-                .note(bsh.getNote())
+        return BookingAuditLogResponse.builder()
+                .id(entry.getId())
+                .actorUserId(entry.getActorUser() != null ? entry.getActorUser().getId() : null)
+                .actorRole(entry.getActorRole())
+                .action(entry.getAction())
+                .detail(entry.getDetail())
+                .oldStatus(entry.getOldStatus())
+                .newStatus(entry.getNewStatus())
+                .createdAt(entry.getCreatedAt())
                 .build();
     }
 }

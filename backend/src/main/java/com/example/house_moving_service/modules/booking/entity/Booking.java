@@ -1,8 +1,9 @@
 package com.example.house_moving_service.modules.booking.entity;
 
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.CancelMode;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.identity.entity.Customer;
-import com.example.house_moving_service.modules.identity.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -41,22 +42,16 @@ public class Booking {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(name = "booking_code", nullable = false, unique = true, length = 50)
+    @Column(name = "booking_code", unique = true, length = 30)
     private String bookingCode;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "created_by")
-    private User createdBy;
-
-    @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
-    private BigDecimal totalAmount;
-
-    @Column(name = "discount_amount", nullable = false, precision = 12, scale = 2)
-    private BigDecimal discountAmount;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "service_mode", nullable = false, length = 50)
+    private ServiceMode serviceMode;
 
     @Column(name = "note", columnDefinition = "text")
     private String note;
@@ -65,17 +60,34 @@ public class Booking {
     @Column(name = "status", nullable = false, length = 50)
     private BookingStatus status;
 
-    @Column(name = "desired_start_at")
+    // Ngày + giờ khách muốn xe bắt đầu đi; giờ chạy thật nằm ở moving_schedules
+    @Column(name = "desired_start_at", nullable = false)
     private LocalDateTime desiredStartAt;
-
-    @Column(name = "desired_end_at")
-    private LocalDateTime desiredEndAt;
 
     @Column(name = "contact_name", length = 255)
     private String contactName;
 
     @Column(name = "contact_phone", length = 20)
     private String contactPhone;
+
+    // Đơn chỉ thuê xe: số giờ khách thuê. Đơn trọn gói để trống
+    @Column(name = "rental_hours", precision = 4, scale = 1)
+    private BigDecimal rentalHours;
+
+    // Tự ghi = final_amount của báo giá ACCEPTED cuối cùng; null = chưa chốt. Tiền đền khiếu nại không trừ vào đây
+    @Column(name = "final_amount", precision = 12, scale = 2)
+    private BigDecimal finalAmount;
+
+    // Cách xử lý cọc khi hủy; trống khi hủy lúc chưa cọc
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancel_mode", length = 50)
+    private CancelMode cancelMode;
+
+    @Column(name = "cancel_reason", columnDefinition = "text")
+    private String cancelReason;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -89,24 +101,26 @@ public class Booking {
     private BookingRoute route;
 
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
-    private List<BookingItem> items;
-
-    @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
     private List<BookingService> services;
 
+    // Đơn chỉ thuê xe: các xe khách tự chọn
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
-    private List<BookingVoucher> vouchers;
+    private List<BookingVehicle> vehicles;
 
+    // Nhật ký hoạt động của đơn (booking_audit_logs)
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
-    private List<BookingStatusHistory> statusHistories;
+    private List<BookingAuditLog> auditLogs;
 
     @jakarta.persistence.PrePersist
     public void prePersist() {
-        if (this.discountAmount == null) {
-            this.discountAmount = BigDecimal.ZERO;
+        if (this.serviceMode == null) {
+            this.serviceMode = ServiceMode.FULL_PACKAGE;
         }
+        // Trọn gói bắt đầu chờ khảo sát; chỉ thuê xe bắt đầu chờ Điều phối duyệt
         if (this.status == null) {
-            this.status = BookingStatus.PENDING_SURVEY;
+            this.status = this.serviceMode == ServiceMode.TRUCK_ONLY
+                    ? BookingStatus.PENDING_REVIEW
+                    : BookingStatus.NEW_PENDING_SURVEY;
         }
     }
 }

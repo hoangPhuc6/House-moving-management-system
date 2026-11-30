@@ -21,14 +21,13 @@ import com.example.house_moving_service.modules.quotation.service.impl.QuoteServ
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
-import com.example.house_moving_service.modules.booking.entity.BookingStatusHistory;
 import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
-import com.example.house_moving_service.modules.booking.repository.BookingStatusHistoryRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.identity.entity.User;
@@ -80,7 +79,7 @@ class QuoteServiceTest {
     @Mock
     private BookingVoucherRepository bookingVoucherRepository;
     @Mock
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private BookingAuditLogger bookingAuditLogger;
     @Mock
     private QuotationRepository quotationRepository;
     @Mock
@@ -117,9 +116,8 @@ class QuoteServiceTest {
                 .id(100)
                 .bookingCode("BKG20261019001")
                 .customer(customer)
-                .status(BookingStatus.PENDING)
-                .totalAmount(BigDecimal.valueOf(1500000))
-                .discountAmount(BigDecimal.valueOf(50000))
+                .status(BookingStatus.PENDING_REVIEW)
+                .finalAmount(BigDecimal.valueOf(1500000))
                 .build();
     }
 
@@ -241,23 +239,22 @@ class QuoteServiceTest {
         assertThat(quotation.getItems().get(0).getLineAmount()).isEqualByComparingTo("2000000");
         assertThat(response.getFinalAmount()).isEqualByComparingTo("1920000");
 
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.QUOTED);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
         // Tổng tiền đơn chưa đổi cho tới khi khách chấp nhận báo giá
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo("1500000");
-        assertThat(booking.getDiscountAmount()).isEqualByComparingTo("50000");
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("1500000");
         assertThat(bookingVoucher.getDiscountAmount()).isEqualByComparingTo("80000");
         assertThat(route.getEstimatedDistanceKm()).isEqualByComparingTo("12.5");
 
         verify(bookingServiceRepository).saveAll(anyList());
         verify(bookingVoucherRepository).save(bookingVoucher);
         verify(bookingItemRepository, never()).findAllByBookingId(any());
-        verify(bookingStatusHistoryRepository).save(any(BookingStatusHistory.class));
+        verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("Management quote: Re-quote should expire previous SENT quotation and bump version")
     void testCreateQuote_RequoteExpiresPrevious() {
-        booking.setStatus(BookingStatus.QUOTED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Quotation previous = sentQuotation(7, 2);
 
         stubQuoteContext(quoteRoute(), Collections.emptyList());
@@ -272,7 +269,7 @@ class QuoteServiceTest {
         Quotation quotation = captureSavedQuotation();
         assertThat(quotation.getVersion()).isEqualTo(3);
         assertThat(quotation.getStatus()).isEqualTo(QuotationStatus.SENT);
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.QUOTED);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
     }
 
     @Test
@@ -350,7 +347,7 @@ class QuoteServiceTest {
         verify(bookingVoucherRepository).delete(bookingVoucher);
         verify(bookingVoucherRepository, never()).save(any(BookingVoucher.class));
         assertThat(voucher.getUsedCount()).isEqualTo(2);
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.QUOTED);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
 
         Quotation quotation = captureSavedQuotation();
         assertThat(quotation.getDiscountAmount()).isEqualByComparingTo("0");
@@ -447,13 +444,13 @@ class QuoteServiceTest {
         verify(bookingVoucherRepository, never()).delete(any(BookingVoucher.class));
         verify(quotationRepository, never()).save(any(Quotation.class));
         assertThat(oldVoucher.getUsedCount()).isEqualTo(3);
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING_REVIEW);
     }
 
     @Test
     @DisplayName("Management quote: Should throw ERR_BOOKING_INVALID_STATUS when booking is past the quoting stage")
     void testCreateQuote_InvalidStatus() {
-        booking.setStatus(BookingStatus.APPROVED);
+        booking.setStatus(BookingStatus.IN_TRANSIT);
 
         when(userRepository.findById(adminUserId)).thenReturn(Optional.of(adminUser));
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
@@ -469,7 +466,7 @@ class QuoteServiceTest {
     @Test
     @DisplayName("Accept quotation: Should mark ACCEPTED, lock booking total and move booking to APPROVED")
     void testAcceptQuotation_Success() {
-        booking.setStatus(BookingStatus.QUOTED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Quotation quotation = sentQuotation(7, 2);
 
         when(userRepository.findById(customerUserId)).thenReturn(Optional.of(customerUser));
@@ -482,20 +479,17 @@ class QuoteServiceTest {
 
         assertThat(response.getStatus()).isEqualTo(QuotationStatus.ACCEPTED);
         assertThat(quotation.getAcceptedAt()).isNotNull();
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.APPROVED);
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo("1900000");
-        assertThat(booking.getDiscountAmount()).isEqualByComparingTo("100000");
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("1900000");
 
-        ArgumentCaptor<BookingStatusHistory> historyCaptor = ArgumentCaptor.forClass(BookingStatusHistory.class);
-        verify(bookingStatusHistoryRepository).save(historyCaptor.capture());
-        assertThat(historyCaptor.getValue().getOldStatus()).isEqualTo(BookingStatus.QUOTED);
-        assertThat(historyCaptor.getValue().getNewStatus()).isEqualTo(BookingStatus.APPROVED);
+        verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(),
+                eq(BookingStatus.SURVEYED_PENDING_CONFIRM), eq(BookingStatus.SURVEYED_PENDING_CONFIRM));
     }
 
     @Test
     @DisplayName("Accept quotation: Expired quotation should throw ERR_QUOTATION_EXPIRED")
     void testAcceptQuotation_Expired() {
-        booking.setStatus(BookingStatus.QUOTED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Quotation quotation = sentQuotation(7, 2);
         quotation.setValidUntil(LocalDateTime.now().minusMinutes(1));
 
@@ -506,14 +500,14 @@ class QuoteServiceTest {
         assertThatThrownBy(() -> quoteService.acceptQuotation(100, 7, customerUserId))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_EXPIRED);
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.QUOTED);
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo("1500000");
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("1500000");
     }
 
     @Test
     @DisplayName("Accept quotation: Quotation no longer SENT should throw ERR_QUOTATION_INVALID_STATUS")
     void testAcceptQuotation_NotSent() {
-        booking.setStatus(BookingStatus.QUOTED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Quotation quotation = sentQuotation(7, 1);
         quotation.setStatus(QuotationStatus.EXPIRED);
 
@@ -529,7 +523,7 @@ class QuoteServiceTest {
     @Test
     @DisplayName("Accept quotation: Other customer's booking should throw ERR_BOOKING_FORBIDDEN")
     void testAcceptQuotation_Forbidden() {
-        booking.setStatus(BookingStatus.QUOTED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Long otherUserId = 2L;
 
         when(userRepository.findById(otherUserId)).thenReturn(Optional.of(User.builder().id(otherUserId).build()));
@@ -544,7 +538,7 @@ class QuoteServiceTest {
     @Test
     @DisplayName("Reject quotation: Should mark REJECTED and keep booking QUOTED with history note")
     void testRejectQuotation_Success() {
-        booking.setStatus(BookingStatus.QUOTED);
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Quotation quotation = sentQuotation(7, 2);
 
         when(userRepository.findById(customerUserId)).thenReturn(Optional.of(customerUser));
@@ -556,12 +550,11 @@ class QuoteServiceTest {
                 RejectQuotationRequest.builder().reason(" Giá cao quá ").build(), customerUserId);
 
         assertThat(response.getStatus()).isEqualTo(QuotationStatus.REJECTED);
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.QUOTED);
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo("1500000");
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        assertThat(booking.getFinalAmount()).isEqualByComparingTo("1500000");
         verify(bookingRepository, never()).save(any(Booking.class));
 
-        ArgumentCaptor<BookingStatusHistory> historyCaptor = ArgumentCaptor.forClass(BookingStatusHistory.class);
-        verify(bookingStatusHistoryRepository).save(historyCaptor.capture());
-        assertThat(historyCaptor.getValue().getNote()).isEqualTo("Khách hàng từ chối báo giá phiên bản 2: Giá cao quá");
+        verify(bookingAuditLogger).logStatusChange(any(), any(), any(),
+                eq("Khách hàng từ chối báo giá phiên bản 2: Giá cao quá"), any(), any());
     }
 }

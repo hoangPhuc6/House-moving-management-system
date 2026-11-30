@@ -1,7 +1,8 @@
 package com.example.house_moving_service.modules.booking.controller.management;
 
 import com.example.house_moving_service.modules.booking.dto.request.BookingManagementFilterRequest;
-import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ManagementCancelBookingRequest;
+import com.example.house_moving_service.modules.booking.dto.request.ReviewBookingRequest;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
@@ -40,7 +41,7 @@ public class ManagementBookingController {
         private final BookingManagementService bookingManagementService;
 
         @GetMapping
-        @Operation(summary = "Tìm kiếm và lọc danh sách đơn hàng toàn hệ thống", description = "Hỗ trợ lọc đa tiêu chí bằng JPA Specification: theo trạng thái, mã đơn, số điện thoại, tên khách, khoảng thời gian tạo đơn kèm phân trang.")
+        @Operation(summary = "Tìm kiếm và lọc danh sách đơn hàng toàn hệ thống", description = "Lọc kết hợp: status, serviceMode (FULL_PACKAGE / TRUCK_ONLY), bookingCode, customerName / customerPhone (tìm theo NGƯỜI LIÊN HỆ của đơn, không phải chủ tài khoản), fromDate / toDate (ngày tạo đơn), startFrom / startTo (giờ đi). Có phân trang. Mỗi dòng có tên, SĐT người liên hệ.")
         public ResponseEntity<ApiResponse<PageResponse<BookingSummaryResponse>>> searchBookings(
                         BookingManagementFilterRequest filter,
                         @PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
@@ -51,7 +52,7 @@ public class ManagementBookingController {
         }
 
         @GetMapping("/{id}")
-        @Operation(summary = "Xem thông tin chi tiết một đơn hàng bất kỳ", description = "Tra cứu toàn diện thông tin đơn hàng mà không bị hạn chế bởi IDOR (Admin & Dispatcher có toàn quyền xem).")
+        @Operation(summary = "Xem thông tin chi tiết một đơn hàng bất kỳ", description = "Đủ thông tin đơn (Admin, Điều phối xem mọi đơn): customerName = tên chủ tài khoản đặt đơn, contactName / contactPhone = người liên hệ; lộ trình, dịch vụ, xe (đơn thuê xe), giá chốt, thông tin hủy; toàn bộ nhật ký kèm tên người thao tác.")
         public ResponseEntity<ApiResponse<BookingDetailResponse>> getBookingDetail(
                         @Parameter(description = "Mã định danh ID của đơn hàng", required = true) @PathVariable Integer id) {
                 log.info("Management request to get booking detail for id: {}", id);
@@ -60,14 +61,26 @@ public class ManagementBookingController {
         }
 
         @PatchMapping("/{id}/cancel")
-        @Operation(summary = "Quản trị viên / Điều phối viên hủy đơn hàng", description = "Cho phép can thiệp hủy đơn ở mọi giai đoạn (ngoại trừ đơn đã bị CANCELLED). Ghi nhận người thực hiện hủy là Admin/Dispatcher.")
+        @Operation(summary = "Điều phối / Admin hủy đơn", description = "Hủy được tới hết IN_TRANSIT (đã giao xong hoặc đã kết thúc → 400 mã 4002). Body: reason (bắt buộc), cause = CUSTOMER_REQUEST (mặc định, tính như khách tự hủy: đã cọc còn ≥ reschedule_lock_hours trước giờ đi → REFUND_FULL, dưới mốc → FORFEIT) | CUSTOMER_FAULT (khách khai sai không đồng ý giá mới → REFUND_PARTIAL) | COMPANY (công ty hủy → REFUND_FULL). Đơn chưa cọc thì cancel_mode trống. Tiền hoàn do phần thanh toán xử lý.")
         public ResponseEntity<ApiResponse<BookingDetailResponse>> cancelBooking(
                         @Parameter(description = "Mã định danh ID của đơn hàng cần hủy", required = true) @PathVariable Integer id,
-                        @Valid @RequestBody CancelBookingRequest request,
+                        @Valid @RequestBody ManagementCancelBookingRequest request,
                         @AuthenticationPrincipal CustomUserDetails userDetails) {
                 log.info("Management request to cancel booking id: {} by staff user: {}", id, userDetails.getId());
                 BookingDetailResponse response = bookingManagementService.cancelBookingByManagement(id, request,
                                 userDetails.getId());
                 return ResponseEntity.ok(ApiResponse.success("Hủy đơn hàng thành công", response));
+        }
+
+        @PatchMapping("/{id}/review")
+        @Operation(summary = "Điều phối duyệt / từ chối đơn chỉ thuê xe", description = "Chỉ đơn TRUCK_ONLY đang PENDING_REVIEW (khác → 400 mã 4002). APPROVE: Điều phối xác nhận khung giờ đó còn xe và người, đơn chuyển SURVEYED_PENDING_CONFIRM và hệ thống lập báo giá gửi khách (phần báo giá làm sau). REJECT: bắt buộc lý do (thiếu → 400 mã 1001), đơn chuyển CANCELLED, không có cancel_mode vì chưa cọc. Không sửa xe / người / giờ ở bước này.")
+        public ResponseEntity<ApiResponse<BookingDetailResponse>> reviewBooking(
+                        @Parameter(description = "Mã định danh ID của đơn thuê xe", required = true) @PathVariable Integer id,
+                        @Valid @RequestBody ReviewBookingRequest request,
+                        @AuthenticationPrincipal CustomUserDetails userDetails) {
+                log.info("Management request to review booking id: {} by staff user: {}", id, userDetails.getId());
+                BookingDetailResponse response = bookingManagementService.reviewTruckOnlyBooking(id, request,
+                                userDetails.getId());
+                return ResponseEntity.ok(ApiResponse.success("Đã ghi nhận quyết định duyệt đơn", response));
         }
 }

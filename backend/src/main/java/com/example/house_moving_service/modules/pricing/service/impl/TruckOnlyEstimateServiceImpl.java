@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.pricing.service.impl;
 
 import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
+import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
 import com.example.house_moving_service.modules.pricing.dto.request.TruckOnlyEstimateRequest;
 import com.example.house_moving_service.modules.pricing.engine.QuotePricingEngine;
 import com.example.house_moving_service.modules.pricing.engine.TruckOnlyPricingInputBuilder;
@@ -30,7 +31,16 @@ public class TruckOnlyEstimateServiceImpl implements TruckOnlyEstimateService {
         TruckOnlyPricingInputBuilder.validateRentalHours(request.rentalHours(), book.settings());
 
         RouteDistances route = routeDistanceHelper.resolveRouteDistances(request.pickup(), request.dropoff());
-        PricingInput input = TruckOnlyPricingInputBuilder.build(request.toOrder(), route, book.settings());
+        return price(request.toOrder(), route, book);
+    }
+
+    @Override
+    public PricingResult price(TruckOnlyOrder order, RouteDistances route) {
+        return price(order, route, priceBookLoader.load());
+    }
+
+    private static PricingResult price(TruckOnlyOrder order, RouteDistances route, PriceBook book) {
+        PricingInput input = TruckOnlyPricingInputBuilder.build(order, route, book.settings());
         return QuotePricingEngine.price(input, book);
     }
 }

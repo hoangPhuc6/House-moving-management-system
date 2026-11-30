@@ -47,7 +47,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
 
     private static final int DEFAULT_RANGE_DAYS = 7;
     private static final int MAX_RANGE_DAYS = 31;
-    private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.COMPLETED);
+    private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
     private static final Set<SurveyStatus> STATUSES_WITH_DRAFT = EnumSet.of(SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED);
 
     private final BookingSurveyRepository bookingSurveyRepository;
@@ -102,10 +102,12 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         survey.setActualStartAt(now);
         bookingSurveyRepository.saveAndFlush(survey);
 
-        // Đang SURVEYING sẵn thì changeStatus bỏ qua
-        bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.PENDING, BookingStatus.PENDING_SURVEY),
-                BookingStatus.SURVEYING, userId, "Bắt đầu khảo sát (lịch #" + id + ")");
+        // Trạng thái mới không có bước "đang khảo sát": đơn vẫn NEW_PENDING_SURVEY nên changeStatus bỏ qua
+        // TODO(M4): bỏ lời gọi này; bước khảo sát lấy từ booking_surveys.status
+        bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
+                BookingStatus.NEW_PENDING_SURVEY, userId, "Bắt đầu khảo sát (lịch #" + id + ")");
         // Lần đầu: đồ đạc copy từ khách khai; khảo sát lại: quotation tự copy từ báo giá gần nhất
+        // TODO(M4): đặt đơn không còn ghi booking_items nên danh sách này rỗng với đơn mới; đồ đạc ghi vào survey_items
         List<DraftItemSeed> seeds = bookingWorkflowService.getItems(bookingId).stream()
                 .map(FieldSurveyServiceImpl::toSeed)
                 .toList();
@@ -271,6 +273,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
                     .map(draft -> quotationDraftService.listItems(draft.id()))
                     .orElse(null);
         }
+        // TODO(M4): getItems đã @Deprecated (bỏ booking_items), đổi sang đồ đạc của survey_items
         return surveyMapper.toFieldResponse(survey, booking, bookingWorkflowService.getRoute(bookingId),
                 bookingWorkflowService.getItems(bookingId), draftItems);
     }

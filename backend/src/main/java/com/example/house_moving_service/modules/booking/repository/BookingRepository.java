@@ -38,4 +38,23 @@ public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaS
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.id = :id")
     Optional<Booking> findByIdForUpdate(@Param("id") Integer id);
+
+    /**
+     * Khóa tư vấn (advisory lock) của PostgreSQL theo khóa số, giữ đến hết transaction đang chạy: các lần cấp mã
+     * đơn chạy lần lượt, đơn sau chỉ đọc số lớn nhất khi đơn trước đã lưu xong. Luôn trả 1.
+     */
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(:key)) AS locked", nativeQuery = true)
+    Integer lockAdvisory(@Param("key") long key);
+
+    /**
+     * Số thứ tự lớn nhất của các mã đơn có tiền tố cho trước (ví dụ "BK-2026-" → 37 nếu đã có "BK-2026-0037");
+     * so theo số chứ không theo chuỗi (10000 lớn hơn 9999); bỏ qua mã không đúng dạng. Chưa có mã nào → 0.
+     */
+    @Query(value = """
+            SELECT COALESCE(MAX(CAST(SUBSTRING(booking_code FROM :prefixLength + 1) AS integer)), 0)
+            FROM bookings
+            WHERE booking_code LIKE CONCAT(:prefix, '%')
+              AND SUBSTRING(booking_code FROM :prefixLength + 1) ~ '^[0-9]{1,9}$'
+            """, nativeQuery = true)
+    int findMaxCodeSequence(@Param("prefix") String prefix, @Param("prefixLength") int prefixLength);
 }

@@ -95,7 +95,7 @@ class SurveyAttachmentServiceTest {
     private BookingSurvey givenSurvey(SurveyStatus status, Long staffId) {
         BookingSurvey survey = BookingSurvey.builder()
                 .id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
-                .surveyMethod(SurveyMethod.ONSITE).status(status)
+                .surveyMethod(SurveyMethod.ON_SITE).status(status)
                 .surveyStaff(staffId != null ? Staff.builder().id(staffId).build() : null)
                 .build();
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey));
@@ -136,7 +136,7 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("MOVER upload ảnh hợp lệ khi IN_PROGRESS → lưu file với key surveys/{booking}/{survey}/{uuid}.jpg, fileType IMAGE")
     void testUpload_MoverImage() {
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(storageProvider.getIfAvailable()).thenReturn(storage);
         when(storage.generateAccessUrl(anyString(), any(Duration.class))).thenReturn("http://minio/signed");
         when(staffLookupService.findSummary(MOVER_ID)).thenReturn(Optional.of(StaffSummary.builder().fullName("Trần Mover").build()));
@@ -159,13 +159,13 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("Quản lý upload cho lịch đã COMPLETED → được (bổ sung ảnh khách gửi)")
     void testUpload_ManagementOnCompleted() {
-        givenSurvey(SurveyStatus.COMPLETED, MOVER_ID);
+        givenSurvey(SurveyStatus.SUBMITTED, MOVER_ID);
         when(storageProvider.getIfAvailable()).thenReturn(storage);
         givenSaveSucceeds();
 
-        service.upload(SURVEY_ID, file("ban_ve.pdf", "application/pdf", SurveyAttachmentPolicyTest.PDF), DISPATCHER_ID, true);
+        service.upload(SURVEY_ID, file("phong_khach.png", "image/png", SurveyAttachmentPolicyTest.PNG), DISPATCHER_ID, true);
 
-        verify(storage).upload(anyString(), any(), anyLong(), eq("application/pdf"));
+        verify(storage).upload(anyString(), any(), anyLong(), eq("image/png"));
     }
 
     @Test
@@ -178,15 +178,15 @@ class SurveyAttachmentServiceTest {
     }
 
     @Test
-    @DisplayName("MOVER upload khi lịch CONFIRMED / COMPLETED → ERR_SURVEY_INVALID_STATUS; lịch người khác → ERR_SURVEY_FORBIDDEN")
+    @DisplayName("MOVER upload khi lịch PENDING / SUBMITTED → ERR_SURVEY_INVALID_STATUS; lịch người khác → ERR_SURVEY_FORBIDDEN")
     void testUpload_MoverRules() {
-        givenSurvey(SurveyStatus.CONFIRMED, MOVER_ID);
+        givenSurvey(SurveyStatus.PENDING, MOVER_ID);
         assertError(() -> service.upload(SURVEY_ID, jpeg(), MOVER_ID, false), ErrorCode.ERR_SURVEY_INVALID_STATUS);
 
-        givenSurvey(SurveyStatus.COMPLETED, MOVER_ID);
+        givenSurvey(SurveyStatus.SUBMITTED, MOVER_ID);
         assertError(() -> service.upload(SURVEY_ID, jpeg(), MOVER_ID, false), ErrorCode.ERR_SURVEY_INVALID_STATUS);
 
-        givenSurvey(SurveyStatus.IN_PROGRESS, OTHER_MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, OTHER_MOVER_ID);
         assertError(() -> service.upload(SURVEY_ID, jpeg(), MOVER_ID, false), ErrorCode.ERR_SURVEY_FORBIDDEN);
 
         verifyNoInteractions(storage, surveyAttachmentRepository);
@@ -195,7 +195,7 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("File .exe đổi tên .jpg → ERR_FILE_INVALID_TYPE, không lên nơi lưu trữ")
     void testUpload_RenamedExecutable() {
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
 
         assertError(() -> service.upload(SURVEY_ID, file("anh.jpg", "image/jpeg", SurveyAttachmentPolicyTest.EXE), MOVER_ID, false),
                 ErrorCode.ERR_FILE_INVALID_TYPE);
@@ -205,7 +205,7 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("Đã có 50 tệp → ERR_SURVEY_ATTACHMENT_LIMIT ('tối đa 50 tệp')")
     void testUpload_TotalLimit() {
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(surveyAttachmentRepository.countBySurveyId(SURVEY_ID)).thenReturn(50L);
 
         assertThatThrownBy(() -> service.upload(SURVEY_ID, jpeg(), MOVER_ID, false))
@@ -218,7 +218,7 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("Đã có 5 video → thêm video bị chặn ('tối đa 5 video'), nhưng thêm ảnh vẫn được")
     void testUpload_VideoLimit() {
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(surveyAttachmentRepository.countBySurveyId(SURVEY_ID)).thenReturn(12L);
         when(surveyAttachmentRepository.countBySurveyIdAndFileType(SURVEY_ID, AttachmentType.VIDEO)).thenReturn(5L);
 
@@ -237,7 +237,7 @@ class SurveyAttachmentServiceTest {
     @DisplayName("Giới hạn đọc từ cấu hình: max-attachments = 3 → đã có 3 tệp thì bị chặn")
     void testUpload_LimitFromConfig() {
         surveyProperties.setMaxAttachments(3);
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(surveyAttachmentRepository.countBySurveyId(SURVEY_ID)).thenReturn(3L);
 
         assertError(() -> service.upload(SURVEY_ID, jpeg(), MOVER_ID, false), ErrorCode.ERR_SURVEY_ATTACHMENT_LIMIT);
@@ -246,7 +246,7 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("Chưa cấu hình nơi lưu trữ → ERR_FILE_STORAGE; nơi lưu trữ lỗi → ERR_FILE_STORAGE, không lưu DB")
     void testUpload_StorageMissingOrFailing() {
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(storageProvider.getIfAvailable()).thenReturn(null);
         assertError(() -> service.upload(SURVEY_ID, jpeg(), MOVER_ID, false), ErrorCode.ERR_FILE_STORAGE);
 
@@ -261,7 +261,7 @@ class SurveyAttachmentServiceTest {
     @DisplayName("DB lỗi sau khi file đã lên nơi lưu trữ → transaction rollback thì file vừa upload bị xóa")
     void testUpload_DbFails_FileDeletedOnRollback() {
         TransactionSynchronizationManager.initSynchronization();
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(storageProvider.getIfAvailable()).thenReturn(storage);
         when(userLookupService.getUserReference(MOVER_ID)).thenReturn(User.builder().id(MOVER_ID).build());
         when(surveyAttachmentRepository.saveAndFlush(any())).thenThrow(new RuntimeException("DB down"));
@@ -321,7 +321,7 @@ class SurveyAttachmentServiceTest {
     @DisplayName("delete: MOVER xóa tệp của mình khi IN_PROGRESS → xóa DB, file chỉ bị xóa sau khi commit")
     void testDelete_MoverOwnFile_FileDeletedAfterCommit() {
         TransactionSynchronizationManager.initSynchronization();
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         SurveyAttachment attachment = givenAttachment(MOVER_ID);
         when(storageProvider.getIfAvailable()).thenReturn(storage);
 
@@ -337,7 +337,7 @@ class SurveyAttachmentServiceTest {
     @DisplayName("delete: xóa file sau commit bị lỗi → chỉ ghi log, không ném lỗi")
     void testDelete_StorageFailsAfterCommit_Swallowed() {
         TransactionSynchronizationManager.initSynchronization();
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         givenAttachment(MOVER_ID);
         when(storageProvider.getIfAvailable()).thenReturn(storage);
         doThrow(new StorageException("down", null)).when(storage).delete(anyString());
@@ -351,7 +351,7 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("delete: MOVER xóa tệp người khác tải lên → ERR_SURVEY_FORBIDDEN; quản lý xóa được")
     void testDelete_OtherUploader() {
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         SurveyAttachment attachment = givenAttachment(DISPATCHER_ID);
         assertError(() -> service.delete(SURVEY_ID, 100, MOVER_ID, false), ErrorCode.ERR_SURVEY_FORBIDDEN);
 
@@ -362,10 +362,10 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("delete: lịch COMPLETED, hoặc đã từng hoàn tất rồi bị khảo sát lại → không ai xóa được")
     void testDelete_CompletedOrOnceCompleted() {
-        givenSurvey(SurveyStatus.COMPLETED, MOVER_ID);
+        givenSurvey(SurveyStatus.SUBMITTED, MOVER_ID);
         assertError(() -> service.delete(SURVEY_ID, 100, DISPATCHER_ID, true), ErrorCode.ERR_SURVEY_INVALID_STATUS);
 
-        BookingSurvey resurveyed = givenSurvey(SurveyStatus.RESURVEY_REQUIRED, MOVER_ID);
+        BookingSurvey resurveyed = givenSurvey(SurveyStatus.CANCELLED, MOVER_ID);
         resurveyed.setActualEndAt(LocalDateTime.of(2026, 11, 1, 10, 0));
         assertError(() -> service.delete(SURVEY_ID, 100, DISPATCHER_ID, true), ErrorCode.ERR_SURVEY_INVALID_STATUS);
 
@@ -375,7 +375,7 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("delete: tệp không thuộc lịch này → ERR_SURVEY_ATTACHMENT_NOT_FOUND")
     void testDelete_NotFound() {
-        givenSurvey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurvey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(surveyAttachmentRepository.findByIdAndSurveyId(999, SURVEY_ID)).thenReturn(Optional.empty());
 
         assertError(() -> service.delete(SURVEY_ID, 999, DISPATCHER_ID, true), ErrorCode.ERR_SURVEY_ATTACHMENT_NOT_FOUND);

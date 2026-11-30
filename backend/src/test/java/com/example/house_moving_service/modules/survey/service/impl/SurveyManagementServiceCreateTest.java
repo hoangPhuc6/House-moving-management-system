@@ -101,7 +101,7 @@ class SurveyManagementServiceCreateTest {
 
     private static CreateSurveyRequest fullRequest() {
         return CreateSurveyRequest.builder()
-                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ONSITE)
+                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ON_SITE)
                 .surveyDate(SURVEY_DATE).timeSlotId(SLOT_ID).staffId(STAFF_ID)
                 .build();
     }
@@ -126,7 +126,7 @@ class SurveyManagementServiceCreateTest {
 
         assertThat(result.getId()).isEqualTo(40);
         BookingSurvey saved = captureSaved();
-        assertThat(saved.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(saved.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(saved.getTimeSlot()).isSameAs(slot);
         assertThat(saved.getSurveyStaff().getId()).isEqualTo(STAFF_ID);
         assertThat(saved.getSurveyDate()).isEqualTo(SURVEY_DATE);
@@ -171,7 +171,7 @@ class SurveyManagementServiceCreateTest {
         givenNoActiveSurvey();
         givenSaveSucceeds();
         CreateSurveyRequest request = CreateSurveyRequest.builder()
-                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.PHONE).build();
+                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.VIDEO_CALL).build();
 
         service.create(request, ACTOR_ID);
 
@@ -188,7 +188,7 @@ class SurveyManagementServiceCreateTest {
         givenNoActiveSurvey();
         givenSaveSucceeds();
         CreateSurveyRequest request = CreateSurveyRequest.builder()
-                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ONSITE).note("  Gọi trước 30 phút  ").build();
+                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ON_SITE).note("  Gọi trước 30 phút  ").build();
 
         service.create(request, ACTOR_ID);
 
@@ -242,7 +242,7 @@ class SurveyManagementServiceCreateTest {
         givenNoActiveSurvey();
         givenSaveSucceeds();
 
-        service.create(CreateSurveyRequest.builder().bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ONSITE).build(), ACTOR_ID);
+        service.create(CreateSurveyRequest.builder().bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ON_SITE).build(), ACTOR_ID);
 
         verify(bookingWorkflowService, never()).changeStatus(anyInt(), any(), any(), any(), any());
     }

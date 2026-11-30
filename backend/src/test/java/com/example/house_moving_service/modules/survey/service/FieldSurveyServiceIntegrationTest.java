@@ -99,7 +99,7 @@ class FieldSurveyServiceIntegrationTest {
         SurveyTimeSlot slot0800 = surveyTimeSlotRepository.findAllByOrderByStartTimeAsc().get(0);
         // Dựng lịch CONFIRMED thẳng qua repository (không qua validator, vì "hôm nay" của validator cũng là DAY)
         survey = bookingSurveyRepository.saveAndFlush(BookingSurvey.builder()
-                .booking(booking).surveyMethod(SurveyMethod.ONSITE).status(SurveyStatus.CONFIRMED)
+                .booking(booking).surveyMethod(SurveyMethod.ON_SITE).status(SurveyStatus.ASSIGNED)
                 .surveyDate(DAY).timeSlot(slot0800).surveyStaff(staffRepository.getReferenceById(moverId))
                 .build());
     }
@@ -112,7 +112,7 @@ class FieldSurveyServiceIntegrationTest {
 
         FieldSurveyResponse result = fieldSurveyService.start(survey.getId(), moverId);
 
-        assertThat(result.getStatus()).isEqualTo(SurveyStatus.IN_PROGRESS);
+        assertThat(result.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(result.getActualStartAt()).isEqualTo(DAY.atTime(8, 30));
         assertThat(result.getDraftItems()).hasSize(declaredCount);
         assertThat(result.getDraftItems()).allSatisfy(item -> assertThat(item.bookingItemId()).isNotNull());
@@ -180,7 +180,7 @@ class FieldSurveyServiceIntegrationTest {
         FieldSurveyResponse done = fieldSurveyService.complete(survey.getId(),
                 CompleteSurveyRequest.builder().resultNote("Cầu thang hẹp").build(), moverId);
 
-        assertThat(done.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
+        assertThat(done.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         assertThat(done.getActualEndAt()).isAfterOrEqualTo(done.getActualStartAt());
         assertThat(done.getNote()).contains("[RESULT][user#" + moverId + "] Cầu thang hẹp");
         assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
@@ -188,14 +188,14 @@ class FieldSurveyServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("MOVER báo thất bại → RESURVEY_REQUIRED, booking về PENDING_SURVEY, bản nháp hết hiệu lực, checker false")
+    @DisplayName("MOVER báo thất bại → CANCELLED, booking về PENDING_SURVEY, bản nháp hết hiệu lực, checker false")
     void testMoverFail() {
         fieldSurveyService.start(survey.getId(), moverId);
 
         FieldSurveyResponse failed = fieldSurveyService.fail(survey.getId(),
                 FailSurveyRequest.builder().reason("Khách vắng nhà").build(), moverId);
 
-        assertThat(failed.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
+        assertThat(failed.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
         assertThat(failed.getDraftItems()).isNull();
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isEmpty();
         assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);

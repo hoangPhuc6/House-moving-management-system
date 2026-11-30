@@ -89,7 +89,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     private BookingSurvey givenSurvey(SurveyStatus status, LocalDate date, SurveyTimeSlot slot, Long staffId) {
         BookingSurvey survey = BookingSurvey.builder()
                 .id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
-                .surveyMethod(SurveyMethod.ONSITE).status(status)
+                .surveyMethod(SurveyMethod.ON_SITE).status(status)
                 .surveyDate(date).timeSlot(slot).surveyStaff(staffId != null ? staff(staffId) : null)
                 .build();
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey));
@@ -128,7 +128,7 @@ class SurveyManagementServiceAssignRescheduleTest {
         SurveyDetailResponse result = service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID);
 
         assertThat(result.getId()).isEqualTo(SURVEY_ID);
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(survey.getSurveyStaff().getId()).isEqualTo(NEW_STAFF);
         assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][ASSIGN][user#3] Phân công: (chưa có) → user#8");
         verify(surveyScheduleValidator).validate(new ScheduleCheck(DAY, SLOT_0800.getId(), NEW_STAFF, DESIRED_START, SURVEY_ID));
@@ -152,21 +152,21 @@ class SurveyManagementServiceAssignRescheduleTest {
     @Test
     @DisplayName("assign: CONFIRMED đổi người → vẫn CONFIRMED; note ghi người cũ → người mới")
     void testAssign_ConfirmedChangeStaff() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
         givenDetailReturned();
 
         service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID);
 
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(survey.getNote()).endsWith("Phân công: user#5 → user#8");
     }
 
     @Test
     @DisplayName("assign: phân công lại đúng người đang phụ trách → không kiểm tra, không lưu, không ghi note")
     void testAssign_SameStaff_NoChange() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenDetailReturned();
 
@@ -178,9 +178,9 @@ class SurveyManagementServiceAssignRescheduleTest {
     }
 
     @Test
-    @DisplayName("assign: lịch đã IN_PROGRESS / COMPLETED → ERR_SURVEY_INVALID_STATUS")
+    @DisplayName("assign: lịch đã SUBMITTED / CANCELLED → ERR_SURVEY_INVALID_STATUS")
     void testAssign_InvalidStatus() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED, SurveyStatus.CANCELLED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.SUBMITTED, SurveyStatus.CANCELLED}) {
             givenSurvey(status, DAY, SLOT_0800, OLD_STAFF);
 
             assertError(() -> service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
@@ -200,7 +200,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @DisplayName("assign: đơn đã hủy / hoàn tất → ERR_SURVEY_BOOKING_INVALID_STATUS")
     void testAssign_BookingClosed() {
         for (BookingStatus status : new BookingStatus[]{BookingStatus.CANCELLED, BookingStatus.COMPLETED}) {
-            givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
+            givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
             givenBooking(status);
 
             assertError(() -> service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID), ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
@@ -211,7 +211,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @Test
     @DisplayName("assign: validator báo trùng → lỗi lan ra, lịch giữ người cũ, không lưu")
     void testAssign_ValidatorFails() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_STAFF_CONFLICT));
 
@@ -231,7 +231,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @Test
     @DisplayName("reschedule: dời sang ngày / khung giờ mới, giữ người và phương thức; note có lịch cũ → mới + lý do")
     void testReschedule_Success_KeepStaffAndMethod() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         LocalDate newDay = DAY.plusDays(2);
         when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_1330);
@@ -243,10 +243,10 @@ class SurveyManagementServiceAssignRescheduleTest {
         assertThat(survey.getSurveyDate()).isEqualTo(newDay);
         assertThat(survey.getTimeSlot()).isSameAs(SLOT_1330);
         assertThat(survey.getSurveyStaff().getId()).isEqualTo(OLD_STAFF);
-        assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.ONSITE);
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.ON_SITE);
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][RESCHEDULE][user#3] "
-                + "2026-11-03 08:00-10:00, user#5, ONSITE → 2026-11-05 13:30-15:30, user#5, ONSITE. Lý do: Khách bận buổi sáng");
+                + "2026-11-03 08:00-10:00, user#5, ON_SITE → 2026-11-05 13:30-15:30, user#5, ON_SITE. Lý do: Khách bận buổi sáng");
         verify(bookingSurveyRepository).saveAndFlush(survey);
         verify(staffLookupService, never()).getReference(any());
     }
@@ -254,18 +254,18 @@ class SurveyManagementServiceAssignRescheduleTest {
     @Test
     @DisplayName("reschedule: kèm đổi người và phương thức → validator kiểm tra người mới; lịch nhận người / phương thức mới")
     void testReschedule_ChangeStaffAndMethod() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_0800);
         when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
         givenDetailReturned();
 
-        service.reschedule(SURVEY_ID, rescheduleTo(DAY.plusDays(1), SLOT_0800.getId(), NEW_STAFF, SurveyMethod.ONLINE), ACTOR_ID);
+        service.reschedule(SURVEY_ID, rescheduleTo(DAY.plusDays(1), SLOT_0800.getId(), NEW_STAFF, SurveyMethod.VIDEO_CALL), ACTOR_ID);
 
         verify(surveyScheduleValidator).validate(new ScheduleCheck(DAY.plusDays(1), SLOT_0800.getId(), NEW_STAFF, DESIRED_START, SURVEY_ID));
         assertThat(survey.getSurveyStaff().getId()).isEqualTo(NEW_STAFF);
-        assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.ONLINE);
-        assertThat(survey.getNote()).contains("→ 2026-11-04 08:00-10:00, user#8, ONLINE");
+        assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
+        assertThat(survey.getNote()).contains("→ 2026-11-04 08:00-10:00, user#8, VIDEO_CALL");
     }
 
     @Test
@@ -279,7 +279,7 @@ class SurveyManagementServiceAssignRescheduleTest {
         service.reschedule(SURVEY_ID, rescheduleTo(DAY, SLOT_0800.getId(), null, null), ACTOR_ID);
 
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.PENDING);
-        assertThat(survey.getNote()).contains("(chưa có ngày) (chưa có khung giờ), (chưa có), ONSITE → 2026-11-03 08:00-10:00, (chưa có), ONSITE");
+        assertThat(survey.getNote()).contains("(chưa có ngày) (chưa có khung giờ), (chưa có), ON_SITE → 2026-11-03 08:00-10:00, (chưa có), ON_SITE");
     }
 
     @Test
@@ -292,13 +292,13 @@ class SurveyManagementServiceAssignRescheduleTest {
 
         service.reschedule(SURVEY_ID, rescheduleTo(DAY, SLOT_0800.getId(), null, null), ACTOR_ID);
 
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
     }
 
     @Test
     @DisplayName("reschedule: validator báo trùng → lỗi lan ra, lịch giữ nguyên, không lưu")
     void testReschedule_ValidatorFails() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_STAFF_CONFLICT));
 
@@ -311,19 +311,9 @@ class SurveyManagementServiceAssignRescheduleTest {
     }
 
     @Test
-    @DisplayName("reschedule: lịch đã IN_PROGRESS → ERR_SURVEY_INVALID_STATUS (đã bắt đầu thì không dời được)")
-    void testReschedule_InProgress() {
-        givenSurvey(SurveyStatus.IN_PROGRESS, DAY, SLOT_0800, OLD_STAFF);
-
-        assertError(() -> service.reschedule(SURVEY_ID, rescheduleTo(DAY.plusDays(1), SLOT_1330.getId(), null, null), ACTOR_ID),
-                ErrorCode.ERR_SURVEY_INVALID_STATUS);
-        verifyNoInteractions(surveyScheduleValidator);
-    }
-
-    @Test
     @DisplayName("reschedule: đơn đã hủy → ERR_SURVEY_BOOKING_INVALID_STATUS")
     void testReschedule_BookingCancelled() {
-        givenSurvey(SurveyStatus.CONFIRMED, DAY, SLOT_0800, OLD_STAFF);
+        givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.CANCELLED);
 
         assertError(() -> service.reschedule(SURVEY_ID, rescheduleTo(DAY.plusDays(1), SLOT_1330.getId(), null, null), ACTOR_ID),

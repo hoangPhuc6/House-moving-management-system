@@ -93,7 +93,7 @@ class FieldSurveyServiceTest {
         return BookingSurvey.builder()
                 .id(SURVEY_ID)
                 .booking(Booking.builder().id(BOOKING_ID).bookingCode("BK-0007").build())
-                .surveyMethod(SurveyMethod.ONSITE).status(status).surveyDate(TODAY)
+                .surveyMethod(SurveyMethod.ON_SITE).status(status).surveyDate(TODAY)
                 .surveyStaff(staffId != null ? Staff.builder().id(staffId).build() : null)
                 .build();
     }
@@ -110,7 +110,7 @@ class FieldSurveyServiceTest {
     @DisplayName("getMySurveys: không truyền ngày → hôm nay đến 7 ngày sau, mọi trạng thái, chỉ lịch của người gọi")
     void testGetMySurveys_Defaults() {
         when(bookingSurveyRepository.findByStaffAndDateRange(MOVER_ID, TODAY, TODAY.plusDays(7), EnumSet.allOf(SurveyStatus.class)))
-                .thenReturn(List.of(survey(SurveyStatus.CONFIRMED, MOVER_ID)));
+                .thenReturn(List.of(survey(SurveyStatus.ASSIGNED, MOVER_ID)));
 
         assertThat(service.getMySurveys(MOVER_ID, null, null, null))
                 .singleElement()
@@ -121,10 +121,10 @@ class FieldSurveyServiceTest {
     @DisplayName("getMySurveys: chỉ truyền from → to = from + 7; lọc theo một trạng thái")
     void testGetMySurveys_FromAndStatus() {
         LocalDate from = TODAY.plusDays(3);
-        when(bookingSurveyRepository.findByStaffAndDateRange(MOVER_ID, from, from.plusDays(7), EnumSet.of(SurveyStatus.COMPLETED)))
+        when(bookingSurveyRepository.findByStaffAndDateRange(MOVER_ID, from, from.plusDays(7), EnumSet.of(SurveyStatus.SUBMITTED)))
                 .thenReturn(List.of());
 
-        assertThat(service.getMySurveys(MOVER_ID, from, null, SurveyStatus.COMPLETED)).isEmpty();
+        assertThat(service.getMySurveys(MOVER_ID, from, null, SurveyStatus.SUBMITTED)).isEmpty();
     }
 
     @Test
@@ -158,7 +158,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("getMySurvey: lịch CONFIRMED của mình → có liên hệ, tuyến đường, đồ khách khai; chưa có bản nháp")
     void testGetMySurvey_Confirmed_NoDraft() {
-        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.CONFIRMED, MOVER_ID)));
+        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.ASSIGNED, MOVER_ID)));
         givenBookingData();
 
         FieldSurveyResponse result = service.getMySurvey(SURVEY_ID, MOVER_ID);
@@ -174,7 +174,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("getMySurvey: lịch IN_PROGRESS mới nhất → có đồ đạc trên bản nháp")
     void testGetMySurvey_InProgress_WithDraft() {
-        BookingSurvey inProgress = survey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        BookingSurvey inProgress = survey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(inProgress));
         when(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(Optional.of(inProgress));
         givenBookingData();
@@ -191,7 +191,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("getMySurvey: lịch COMPLETED nhưng không phải lần mới nhất → không hiện bản nháp của lần sau")
     void testGetMySurvey_CompletedNotLatest_NoDraft() {
-        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.COMPLETED, MOVER_ID)));
+        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.SUBMITTED, MOVER_ID)));
         when(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(BOOKING_ID))
                 .thenReturn(Optional.of(BookingSurvey.builder().id(99).build()));
         givenBookingData();
@@ -203,7 +203,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("getMySurvey: lịch của MOVER khác / chưa phân công → ERR_SURVEY_FORBIDDEN, không lộ dữ liệu đơn")
     void testGetMySurvey_NotOwner() {
-        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.CONFIRMED, OTHER_MOVER_ID)));
+        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.ASSIGNED, OTHER_MOVER_ID)));
         assertError(() -> service.getMySurvey(SURVEY_ID, MOVER_ID), ErrorCode.ERR_SURVEY_FORBIDDEN);
 
         when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.PENDING, null)));
@@ -223,7 +223,7 @@ class FieldSurveyServiceTest {
     // ---------- start (bây giờ = 2026-11-02 09:00, cho phép sớm 60 phút) ----------
 
     private BookingSurvey givenConfirmedSurveyAt(LocalDate date, String slotStart, Long staffId) {
-        BookingSurvey s = survey(SurveyStatus.CONFIRMED, staffId);
+        BookingSurvey s = survey(SurveyStatus.ASSIGNED, staffId);
         s.setSurveyDate(date);
         s.setTimeSlot(SurveyTimeSlot.builder().id(1)
                 .startTime(LocalTime.parse(slotStart)).endTime(LocalTime.parse(slotStart).plusHours(2)).build());
@@ -257,7 +257,7 @@ class FieldSurveyServiceTest {
 
         FieldSurveyResponse result = service.start(SURVEY_ID, MOVER_ID);
 
-        assertThat(s.getStatus()).isEqualTo(SurveyStatus.IN_PROGRESS);
+        assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(s.getActualStartAt()).isEqualTo(TODAY.atTime(9, 0));
         verify(bookingSurveyRepository).saveAndFlush(s);
         verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
@@ -274,7 +274,7 @@ class FieldSurveyServiceTest {
         givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
         givenResponseData(ok);
         service.start(SURVEY_ID, MOVER_ID);
-        assertThat(ok.getStatus()).isEqualTo(SurveyStatus.IN_PROGRESS);
+        assertThat(ok.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
 
         givenConfirmedSurveyAt(TODAY, "10:01", MOVER_ID);
         assertError(() -> service.start(SURVEY_ID, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_DATE);
@@ -299,7 +299,7 @@ class FieldSurveyServiceTest {
 
         service.start(SURVEY_ID, MOVER_ID);
 
-        assertThat(s.getStatus()).isEqualTo(SurveyStatus.IN_PROGRESS);
+        assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
     }
 
     @Test
@@ -310,7 +310,7 @@ class FieldSurveyServiceTest {
             givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
 
             assertError(() -> service.start(SURVEY_ID, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_DATE);
-            assertThat(s.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+            assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         }
         verify(quotationDraftService, never()).openDraftForSurvey(any(), any(), any(), anyList());
     }
@@ -325,9 +325,9 @@ class FieldSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("start: lịch PENDING / IN_PROGRESS / COMPLETED → ERR_SURVEY_INVALID_STATUS")
+    @DisplayName("start: lịch PENDING / SUBMITTED → ERR_SURVEY_INVALID_STATUS")
     void testStart_InvalidStatus() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.SUBMITTED}) {
             BookingSurvey s = givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
             s.setStatus(status);
 
@@ -378,7 +378,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("addItem: IN_PROGRESS → thêm vào bản nháp hiện tại; tên được trim, boolean null → false, không có giá")
     void testAddItem_Success() {
-        givenSurveyForEditing(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
         givenCurrentDraft(30);
         QuotationItemDto created = QuotationItemDto.builder().id(5).itemName("Sofa góc").build();
         when(quotationDraftService.addItem(eq(30), any(DraftItemCommand.class))).thenReturn(created);
@@ -391,7 +391,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("updateItem / deleteItem: gọi quotation với đúng bản nháp và id dòng")
     void testUpdateAndDeleteItem() {
-        givenSurveyForEditing(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
         givenCurrentDraft(30);
 
         service.updateItem(SURVEY_ID, 5, sofa(), MOVER_ID);
@@ -402,9 +402,9 @@ class FieldSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("Sửa đồ khi lịch CONFIRMED / COMPLETED / RESURVEY_REQUIRED → ERR_SURVEY_INVALID_STATUS, không đụng bản nháp")
+    @DisplayName("Sửa đồ khi lịch PENDING / SUBMITTED / CANCELLED → ERR_SURVEY_INVALID_STATUS, không đụng bản nháp")
     void testItems_InvalidStatus() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.CONFIRMED, SurveyStatus.COMPLETED, SurveyStatus.RESURVEY_REQUIRED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.SUBMITTED, SurveyStatus.CANCELLED}) {
             givenSurveyForEditing(status, MOVER_ID);
 
             assertError(() -> service.addItem(SURVEY_ID, sofa(), MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
@@ -415,7 +415,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("Sửa đồ khi không còn bản nháp (vd. đơn vừa bị hủy) → ERR_SURVEY_INVALID_STATUS")
     void testItems_NoDraft() {
-        givenSurveyForEditing(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
         givenCurrentDraft(null);
 
         assertError(() -> service.deleteItem(SURVEY_ID, 6, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
@@ -425,7 +425,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("Sửa đồ trên lịch của MOVER khác → ERR_SURVEY_FORBIDDEN")
     void testItems_NotOwner() {
-        givenSurveyForEditing(SurveyStatus.IN_PROGRESS, OTHER_MOVER_ID);
+        givenSurveyForEditing(SurveyStatus.ASSIGNED, OTHER_MOVER_ID);
 
         assertError(() -> service.updateItem(SURVEY_ID, 5, sofa(), MOVER_ID), ErrorCode.ERR_SURVEY_FORBIDDEN);
         verifyNoInteractions(quotationDraftService);
@@ -434,7 +434,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("Dòng không thuộc bản nháp → lỗi ERR_QUOTATION_ITEM_NOT_FOUND từ quotation lan ra")
     void testItems_ItemNotInDraft() {
-        givenSurveyForEditing(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        givenSurveyForEditing(SurveyStatus.ASSIGNED, MOVER_ID);
         givenCurrentDraft(30);
         when(quotationDraftService.updateItem(eq(30), eq(999), any()))
                 .thenThrow(new AppException(ErrorCode.ERR_QUOTATION_ITEM_NOT_FOUND, 999));
@@ -458,7 +458,7 @@ class FieldSurveyServiceTest {
 
     // Lịch IN_PROGRESS của mình + tuyến đường hiện tại; phần dựng response sau khi cập nhật để mock trả rỗng
     private BookingSurvey givenRouteEditing(RouteAccessInfo pickup, RouteAccessInfo dropoff) {
-        BookingSurvey s = survey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        BookingSurvey s = survey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(s));
         when(bookingWorkflowService.getRoute(BOOKING_ID))
                 .thenReturn(BookingRouteResponse.builder().pickupAccess(pickup).dropoffAccess(dropoff).build());
@@ -521,13 +521,13 @@ class FieldSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("updateRouteAccess: lịch không IN_PROGRESS → ERR_SURVEY_INVALID_STATUS; lịch người khác → ERR_SURVEY_FORBIDDEN")
+    @DisplayName("updateRouteAccess: lịch không ASSIGNED → ERR_SURVEY_INVALID_STATUS; lịch người khác → ERR_SURVEY_FORBIDDEN")
     void testUpdateRouteAccess_InvalidStatusAndNotOwner() {
         RouteAccessRequest request = routeRequest(access(2, false, 0, null), access(1, false, 0, null));
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.CONFIRMED, MOVER_ID)));
+        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.PENDING, MOVER_ID)));
         assertError(() -> service.updateRouteAccess(SURVEY_ID, request, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
 
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.IN_PROGRESS, OTHER_MOVER_ID)));
+        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.ASSIGNED, OTHER_MOVER_ID)));
         assertError(() -> service.updateRouteAccess(SURVEY_ID, request, MOVER_ID), ErrorCode.ERR_SURVEY_FORBIDDEN);
 
         verifyNoInteractions(bookingWorkflowService);
@@ -537,7 +537,7 @@ class FieldSurveyServiceTest {
 
     // Lịch IN_PROGRESS của mình + bản nháp 30 + phần dựng response
     private BookingSurvey givenInProgressWithDraft(long itemCount) {
-        BookingSurvey s = survey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        BookingSurvey s = survey(SurveyStatus.ASSIGNED, MOVER_ID);
         s.setActualStartAt(TODAY.atTime(8, 10));
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(s));
         when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.of(QuotationDraftDto.builder().id(30).build()));
@@ -562,10 +562,10 @@ class FieldSurveyServiceTest {
         FieldSurveyResponse result = service.complete(SURVEY_ID,
                 CompleteSurveyRequest.builder().resultNote("  Cầu thang hẹp, phải tháo cửa tủ lạnh  ").build(), MOVER_ID);
 
-        assertThat(s.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
+        assertThat(s.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         assertThat(s.getActualEndAt()).isEqualTo(TODAY.atTime(9, 0));
         assertThat(s.getNote()).isEqualTo("[2026-11-02 09:00][RESULT][user#8] Cầu thang hẹp, phải tháo cửa tủ lạnh");
-        assertThat(result.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
+        assertThat(result.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         verify(bookingSurveyRepository).saveAndFlush(s);
         verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
     }
@@ -580,7 +580,7 @@ class FieldSurveyServiceTest {
 
         service.complete(SURVEY_ID, null, MOVER_ID);
 
-        assertThat(s.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
+        assertThat(s.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         assertThat(s.getNote()).isNull();
     }
 
@@ -590,18 +590,18 @@ class FieldSurveyServiceTest {
         BookingSurvey s = givenInProgressWithDraft(0);
 
         assertError(() -> service.complete(SURVEY_ID, null, MOVER_ID), ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE);
-        assertThat(s.getStatus()).isEqualTo(SurveyStatus.IN_PROGRESS);
+        assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(s.getActualEndAt()).isNull();
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    @DisplayName("complete: lịch CONFIRMED (chưa bắt đầu) → ERR_SURVEY_INVALID_STATUS; lịch người khác → ERR_SURVEY_FORBIDDEN")
+    @DisplayName("complete: lịch PENDING (chưa phân) → ERR_SURVEY_INVALID_STATUS; lịch người khác → ERR_SURVEY_FORBIDDEN")
     void testComplete_InvalidStatusAndNotOwner() {
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.CONFIRMED, MOVER_ID)));
+        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.PENDING, MOVER_ID)));
         assertError(() -> service.complete(SURVEY_ID, null, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
 
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.IN_PROGRESS, OTHER_MOVER_ID)));
+        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.ASSIGNED, OTHER_MOVER_ID)));
         assertError(() -> service.complete(SURVEY_ID, null, MOVER_ID), ErrorCode.ERR_SURVEY_FORBIDDEN);
 
         verifyNoInteractions(quotationDraftService);
@@ -610,7 +610,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("fail: đúng người → khóa lịch rồi gọi SurveyManagementService.fail với đúng tham số")
     void testFail_DelegatesWithLock() {
-        BookingSurvey s = survey(SurveyStatus.IN_PROGRESS, MOVER_ID);
+        BookingSurvey s = survey(SurveyStatus.ASSIGNED, MOVER_ID);
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(s));
         givenResponseAfterFinish(s);
         FailSurveyRequest request = FailSurveyRequest.builder().reason("Khách vắng nhà").build();
@@ -624,7 +624,7 @@ class FieldSurveyServiceTest {
     @Test
     @DisplayName("fail: lịch của MOVER khác → ERR_SURVEY_FORBIDDEN, không gọi SurveyManagementService")
     void testFail_NotOwner() {
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.IN_PROGRESS, OTHER_MOVER_ID)));
+        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.ASSIGNED, OTHER_MOVER_ID)));
 
         assertError(() -> service.fail(SURVEY_ID, FailSurveyRequest.builder().reason("x").build(), MOVER_ID),
                 ErrorCode.ERR_SURVEY_FORBIDDEN);

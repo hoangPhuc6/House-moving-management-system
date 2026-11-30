@@ -48,7 +48,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
     private static final int DEFAULT_RANGE_DAYS = 7;
     private static final int MAX_RANGE_DAYS = 31;
     private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
-    private static final Set<SurveyStatus> STATUSES_WITH_DRAFT = EnumSet.of(SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED);
+    private static final Set<SurveyStatus> STATUSES_WITH_DRAFT = EnumSet.of(SurveyStatus.ASSIGNED, SurveyStatus.SUBMITTED);
 
     private final BookingSurveyRepository bookingSurveyRepository;
     private final BookingWorkflowService bookingWorkflowService;
@@ -87,7 +87,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
     @Transactional(rollbackFor = Exception.class)
     public FieldSurveyResponse start(Integer id, Long userId) {
         BookingSurvey survey = loadOwnedForUpdate(id, userId);
-        if (survey.getStatus() != SurveyStatus.CONFIRMED) {
+        if (survey.getStatus() != SurveyStatus.ASSIGNED) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
         Integer bookingId = survey.getBooking().getId();
@@ -98,7 +98,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         LocalDateTime now = LocalDateTime.now(clock);
         ensureCanStartAt(survey, now);
 
-        survey.setStatus(SurveyStatus.IN_PROGRESS);
+        survey.setStatus(SurveyStatus.ASSIGNED);
         survey.setActualStartAt(now);
         bookingSurveyRepository.saveAndFlush(survey);
 
@@ -196,7 +196,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         }
 
         LocalDateTime now = LocalDateTime.now(clock);
-        survey.setStatus(SurveyStatus.COMPLETED);
+        survey.setStatus(SurveyStatus.SUBMITTED);
         survey.setActualEndAt(now);
         String resultNote = request != null ? request.getResultNote() : null;
         if (resultNote != null && !resultNote.isBlank()) {
@@ -228,7 +228,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
     // Lịch của mình, đã khóa, đang IN_PROGRESS: điều kiện chung của mọi thao tác ghi kết quả khảo sát
     private BookingSurvey loadInProgress(Integer id, Long userId) {
         BookingSurvey survey = loadOwnedForUpdate(id, userId);
-        if (survey.getStatus() != SurveyStatus.IN_PROGRESS) {
+        if (survey.getStatus() != SurveyStatus.ASSIGNED) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
         return survey;

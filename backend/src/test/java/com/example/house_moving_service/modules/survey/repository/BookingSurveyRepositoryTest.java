@@ -76,7 +76,7 @@ class BookingSurveyRepositoryTest {
     private BookingSurvey survey(Booking booking, SurveyStatus status, Staff staff, LocalDate date, SurveyTimeSlot slot) {
         return BookingSurvey.builder()
                 .booking(booking)
-                .surveyMethod(SurveyMethod.ONSITE)
+                .surveyMethod(SurveyMethod.ON_SITE)
                 .status(status)
                 .surveyStaff(staff)
                 .surveyDate(date)
@@ -90,9 +90,9 @@ class BookingSurveyRepositoryTest {
     @DisplayName("Lưu khảo sát CONFIRMED với nhân viên seed: FK survey_staff_id -> staff(user_id) hợp lệ, status mặc định PENDING khi không truyền")
     void testSave_ValidSurvey() {
         BookingSurvey saved = bookingSurveyRepository.saveAndFlush(
-                survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot0800));
+                survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot0800));
         BookingSurvey pending = bookingSurveyRepository.saveAndFlush(BookingSurvey.builder()
-                .booking(booking2).surveyMethod(SurveyMethod.PHONE).build());
+                .booking(booking2).surveyMethod(SurveyMethod.VIDEO_CALL).build());
 
         assertThat(saved.getId()).isNotNull();
         assertThat(saved.getCreatedAt()).isNotNull();
@@ -107,7 +107,7 @@ class BookingSurveyRepositoryTest {
         Staff notStaff = staffRepository.getReferenceById(customerUserId);
 
         assertThatThrownBy(() -> bookingSurveyRepository.saveAndFlush(
-                survey(booking1, SurveyStatus.CONFIRMED, notStaff, DAY, slot0800)))
+                survey(booking1, SurveyStatus.ASSIGNED, notStaff, DAY, slot0800)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_booking_surveys_staff");
     }
@@ -118,7 +118,7 @@ class BookingSurveyRepositoryTest {
         bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.PENDING, null, null, null));
 
         assertThatThrownBy(() -> bookingSurveyRepository.saveAndFlush(
-                survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot0800)))
+                survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot0800)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_booking_surveys_one_active_per_booking");
     }
@@ -127,8 +127,8 @@ class BookingSurveyRepositoryTest {
     @DisplayName("1 khảo sát đang hoạt động + nhiều khảo sát đã kết thúc cùng booking là hợp lệ")
     void testActivePlusFinishedSurveysSameBooking_Allowed() {
         bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.CANCELLED, null, null, null));
-        bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.RESURVEY_REQUIRED, mover1, DAY, slot0800));
-        bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY.plusDays(1), slot0800));
+        bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.CANCELLED, mover1, DAY, slot0800));
+        bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY.plusDays(1), slot0800));
 
         assertThat(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(booking1.getId())).hasSize(3);
     }
@@ -136,10 +136,10 @@ class BookingSurveyRepositoryTest {
     @Test
     @DisplayName("Cùng nhân viên / ngày / khung giờ, cả hai CONFIRMED vi phạm uq_booking_surveys_staff_slot")
     void testSameStaffSlot_Violation() {
-        bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot0800));
+        bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot0800));
 
         assertThatThrownBy(() -> bookingSurveyRepository.saveAndFlush(
-                survey(booking2, SurveyStatus.CONFIRMED, mover1, DAY, slot0800)))
+                survey(booking2, SurveyStatus.ASSIGNED, mover1, DAY, slot0800)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_booking_surveys_staff_slot");
     }
@@ -149,7 +149,7 @@ class BookingSurveyRepositoryTest {
     void testSameStaffSlot_OneCancelled_Allowed() {
         bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.CANCELLED, mover1, DAY, slot0800));
         BookingSurvey confirmed = bookingSurveyRepository.saveAndFlush(
-                survey(booking2, SurveyStatus.CONFIRMED, mover1, DAY, slot0800));
+                survey(booking2, SurveyStatus.ASSIGNED, mover1, DAY, slot0800));
 
         assertThat(confirmed.getId()).isNotNull();
     }
@@ -158,7 +158,7 @@ class BookingSurveyRepositoryTest {
     @DisplayName("CONFIRMED thiếu nhân viên vi phạm chk_booking_surveys_scheduled_fields")
     void testConfirmedWithoutStaff_ViolatesCheck() {
         assertThatThrownBy(() -> bookingSurveyRepository.saveAndFlush(
-                survey(booking1, SurveyStatus.CONFIRMED, null, DAY, slot0800)))
+                survey(booking1, SurveyStatus.ASSIGNED, null, DAY, slot0800)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("chk_booking_surveys_scheduled_fields");
     }
@@ -166,7 +166,7 @@ class BookingSurveyRepositoryTest {
     @Test
     @DisplayName("actual_end_at trước actual_start_at vi phạm chk_booking_surveys_actual_range")
     void testActualEndBeforeStart_ViolatesCheck() {
-        BookingSurvey s = survey(booking1, SurveyStatus.COMPLETED, mover1, DAY, slot0800);
+        BookingSurvey s = survey(booking1, SurveyStatus.SUBMITTED, mover1, DAY, slot0800);
         s.setActualStartAt(LocalDateTime.of(2099, 1, 5, 9, 0));
         s.setActualEndAt(LocalDateTime.of(2099, 1, 5, 8, 0));
 
@@ -181,7 +181,7 @@ class BookingSurveyRepositoryTest {
     @DisplayName("existsSurveySlotConflict: tạo mới (excludeId = null) phát hiện được lịch trùng; đổi lịch bỏ qua chính nó")
     void testExistsSurveySlotConflict_CreateAndReschedule() {
         BookingSurvey confirmed = bookingSurveyRepository.saveAndFlush(
-                survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot0800));
+                survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot0800));
         EnumSet<SurveyStatus> occupying = EnumSet.copyOf(SurveyStatus.OCCUPYING_SLOT);
 
         // Tạo lịch mới trùng giờ: phải phát hiện (hàm sinh từ tên ...AndIdNot(null) sẽ trả false ở đây)
@@ -195,7 +195,7 @@ class BookingSurveyRepositoryTest {
     @Test
     @DisplayName("existsSurveySlotConflict: khác ngày / khác khung giờ / khác nhân viên / lịch đã hủy đều không trùng")
     void testExistsSurveySlotConflict_NoConflict() {
-        bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot0800));
+        bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot0800));
         bookingSurveyRepository.saveAndFlush(survey(booking2, SurveyStatus.CANCELLED, mover1, DAY, slot1000));
         EnumSet<SurveyStatus> occupying = EnumSet.copyOf(SurveyStatus.OCCUPYING_SLOT);
 
@@ -210,15 +210,15 @@ class BookingSurveyRepositoryTest {
     @Test
     @DisplayName("findByStaffAndDateRange: chỉ trả lịch trong khoảng ngày, đúng trạng thái, sắp theo ngày rồi giờ")
     void testFindByStaffAndDateRange() {
-        BookingSurvey morning = bookingSurveyRepository.save(survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot0800));
-        BookingSurvey later = bookingSurveyRepository.save(survey(booking1, SurveyStatus.COMPLETED, mover1, DAY, slot1000));
+        BookingSurvey morning = bookingSurveyRepository.save(survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot0800));
+        BookingSurvey later = bookingSurveyRepository.save(survey(booking1, SurveyStatus.SUBMITTED, mover1, DAY, slot1000));
         bookingSurveyRepository.save(survey(booking2, SurveyStatus.CANCELLED, mover1, DAY.plusDays(1), slot0800));
-        bookingSurveyRepository.save(survey(booking2, SurveyStatus.CONFIRMED, mover1, DAY.plusDays(5), slot0800));
+        bookingSurveyRepository.save(survey(booking2, SurveyStatus.ASSIGNED, mover1, DAY.plusDays(5), slot0800));
         bookingSurveyRepository.flush();
 
         List<BookingSurvey> result = bookingSurveyRepository.findByStaffAndDateRange(
                 mover1.getId(), DAY, DAY.plusDays(1),
-                EnumSet.of(SurveyStatus.CONFIRMED, SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED));
+                EnumSet.of(SurveyStatus.ASSIGNED, SurveyStatus.ASSIGNED, SurveyStatus.SUBMITTED));
 
         assertThat(result).extracting(BookingSurvey::getId).containsExactly(morning.getId(), later.getId());
         assertThat(result.get(0).getTimeSlot().getStartTime()).isEqualTo(slot0800.getStartTime());
@@ -229,7 +229,7 @@ class BookingSurveyRepositoryTest {
     void testFindActiveLatestAndLock() {
         bookingSurveyRepository.saveAndFlush(survey(booking1, SurveyStatus.CANCELLED, null, null, null));
         BookingSurvey active = bookingSurveyRepository.saveAndFlush(
-                survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot0800));
+                survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot0800));
 
         assertThat(bookingSurveyRepository.findFirstByBookingIdAndStatusIn(booking1.getId(), SurveyStatus.ACTIVE))
                 .get().extracting(BookingSurvey::getId).isEqualTo(active.getId());
@@ -238,14 +238,14 @@ class BookingSurveyRepositoryTest {
         assertThat(bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(booking1.getId()))
                 .isPresent();
         assertThat(bookingSurveyRepository.findByIdForUpdate(active.getId()))
-                .get().extracting(BookingSurvey::getStatus).isEqualTo(SurveyStatus.CONFIRMED);
+                .get().extracting(BookingSurvey::getStatus).isEqualTo(SurveyStatus.ASSIGNED);
     }
 
     @Test
     @DisplayName("BookingSurveySpecification: lọc theo nhân viên + mã đơn + khoảng ngày, phân trang (query lấy dữ liệu và query đếm)")
     void testSpecification_FilterAndPaginate() {
-        bookingSurveyRepository.save(survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot0800));
-        bookingSurveyRepository.save(survey(booking2, SurveyStatus.CONFIRMED, mover2, DAY, slot0800));
+        bookingSurveyRepository.save(survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot0800));
+        bookingSurveyRepository.save(survey(booking2, SurveyStatus.ASSIGNED, mover2, DAY, slot0800));
         bookingSurveyRepository.flush();
 
         SurveyFilterRequest filter = SurveyFilterRequest.builder()
@@ -253,8 +253,8 @@ class BookingSurveyRepositoryTest {
                 .bookingCode(booking1.getBookingCode().toLowerCase())
                 .dateFrom(DAY)
                 .dateTo(DAY)
-                .status(SurveyStatus.CONFIRMED)
-                .method(SurveyMethod.ONSITE)
+                .status(SurveyStatus.ASSIGNED)
+                .method(SurveyMethod.ON_SITE)
                 .build();
 
         Page<BookingSurvey> page = bookingSurveyRepository.findAll(

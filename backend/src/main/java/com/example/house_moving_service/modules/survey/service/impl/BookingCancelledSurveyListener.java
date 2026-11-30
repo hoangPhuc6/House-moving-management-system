@@ -15,7 +15,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 
 /**
- * Đơn hàng bị hủy → hủy lịch khảo sát đang hoạt động (kể cả IN_PROGRESS) và cho báo giá đang mở hết hiệu lực.
+ * Đơn hàng bị hủy → hủy lịch khảo sát đang mở (PENDING, ASSIGNED) và cho báo giá đang mở hết hiệu lực.
  * Chạy đồng bộ trong transaction hủy đơn: lỗi ở đây làm thao tác hủy đơn rollback, không để dữ liệu lệch nhau.
  * Chỉ phụ thuộc repository + QuotationDraftService (không dùng SurveyManagementService) để bean nhỏ, không vòng.
  */
@@ -49,7 +49,7 @@ public class BookingCancelledSurveyListener {
         SurveyStatus oldStatus = survey.getStatus();
         survey.setStatus(SurveyStatus.CANCELLED);
         survey.appendNote("CANCEL", actorUserId,
-                oldStatus == SurveyStatus.IN_PROGRESS ? reason + " (đang khảo sát dở)" : reason,
+                reason,
                 LocalDateTime.now(clock));
         bookingSurveyRepository.save(survey);
         log.info("Cancelled survey id: {} ({}) because booking id: {} was cancelled",

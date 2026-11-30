@@ -75,7 +75,7 @@ class SurveyManagementServiceCancelFailTest {
     private BookingSurvey givenSurvey(SurveyStatus status) {
         BookingSurvey survey = BookingSurvey.builder()
                 .id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
-                .surveyMethod(SurveyMethod.ONSITE).status(status)
+                .surveyMethod(SurveyMethod.ON_SITE).status(status)
                 .build();
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey));
         return survey;
@@ -109,7 +109,7 @@ class SurveyManagementServiceCancelFailTest {
     @Test
     @DisplayName("cancel: PENDING / CONFIRMED → CANCELLED + note CANCEL; không đổi booking, không đụng báo giá")
     void testCancel_Success() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.CONFIRMED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.ASSIGNED}) {
             BookingSurvey survey = givenSurvey(status);
             givenDetailReturned();
 
@@ -123,9 +123,9 @@ class SurveyManagementServiceCancelFailTest {
     }
 
     @Test
-    @DisplayName("cancel: IN_PROGRESS / COMPLETED / CANCELLED → ERR_SURVEY_INVALID_STATUS, không lưu")
+    @DisplayName("cancel: SUBMITTED / CANCELLED → ERR_SURVEY_INVALID_STATUS, không lưu")
     void testCancel_InvalidStatus() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED, SurveyStatus.CANCELLED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.SUBMITTED, SurveyStatus.CANCELLED}) {
             givenSurvey(status);
 
             assertError(() -> service.cancel(SURVEY_ID, cancelReason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
@@ -144,15 +144,15 @@ class SurveyManagementServiceCancelFailTest {
     // ---------- fail ----------
 
     @Test
-    @DisplayName("fail: IN_PROGRESS → RESURVEY_REQUIRED + note FAIL; bản nháp EXPIRED; booking SURVEYING → PENDING_SURVEY")
+    @DisplayName("fail: IN_PROGRESS → CANCELLED + note FAIL; bản nháp EXPIRED; booking SURVEYING → PENDING_SURVEY")
     void testFail_InProgress() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.IN_PROGRESS);
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenDetailReturned();
 
         service.fail(SURVEY_ID, failReason(" Khách vắng nhà "), ACTOR_ID);
 
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
         assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][FAIL][user#3] Khách vắng nhà");
         verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Khách vắng nhà");
         verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
@@ -161,15 +161,15 @@ class SurveyManagementServiceCancelFailTest {
     }
 
     @Test
-    @DisplayName("fail: CONFIRMED (chưa bấm bắt đầu, booking chưa SURVEYING) → RESURVEY_REQUIRED, không đổi trạng thái booking")
+    @DisplayName("fail: CONFIRMED (chưa bấm bắt đầu, booking chưa SURVEYING) → CANCELLED, không đổi trạng thái booking")
     void testFail_ConfirmedBeforeStart() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED);
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenDetailReturned();
 
         service.fail(SURVEY_ID, failReason("Không vào được chung cư"), ACTOR_ID);
 
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
         verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Không vào được chung cư");
         // Trạng thái mới không có bước "đang khảo sát": lời gọi giữ đơn ở NEW_PENDING_SURVEY (changeStatus bỏ qua)
         verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
@@ -179,7 +179,7 @@ class SurveyManagementServiceCancelFailTest {
     @Test
     @DisplayName("fail: PENDING / COMPLETED → ERR_SURVEY_INVALID_STATUS, không đụng booking / báo giá")
     void testFail_InvalidStatus() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.COMPLETED, SurveyStatus.RESURVEY_REQUIRED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.SUBMITTED, SurveyStatus.CANCELLED}) {
             givenSurvey(status);
 
             assertError(() -> service.fail(SURVEY_ID, failReason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
@@ -190,7 +190,7 @@ class SurveyManagementServiceCancelFailTest {
     @Test
     @DisplayName("fail: đơn đã hủy → ERR_SURVEY_BOOKING_INVALID_STATUS")
     void testFail_BookingCancelled() {
-        givenSurvey(SurveyStatus.IN_PROGRESS);
+        givenSurvey(SurveyStatus.ASSIGNED);
         givenBooking(BookingStatus.CANCELLED);
 
         assertError(() -> service.fail(SURVEY_ID, failReason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
@@ -200,7 +200,7 @@ class SurveyManagementServiceCancelFailTest {
     @Test
     @DisplayName("fail: đổi trạng thái booking lỗi → lỗi lan ra (transaction rollback cả survey lẫn báo giá)")
     void testFail_BookingChangeFails() {
-        givenSurvey(SurveyStatus.IN_PROGRESS);
+        givenSurvey(SurveyStatus.ASSIGNED);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         doThrow(new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS))
                 .when(bookingWorkflowService).changeStatus(any(), any(), any(), any(), any());

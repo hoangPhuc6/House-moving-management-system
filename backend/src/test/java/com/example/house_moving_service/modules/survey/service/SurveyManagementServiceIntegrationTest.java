@@ -91,7 +91,7 @@ class SurveyManagementServiceIntegrationTest {
 
     private CreateSurveyRequest request(Booking booking) {
         return CreateSurveyRequest.builder()
-                .bookingId(booking.getId()).surveyMethod(SurveyMethod.ONSITE)
+                .bookingId(booking.getId()).surveyMethod(SurveyMethod.ON_SITE)
                 .surveyDate(DAY).timeSlotId(slot.getId()).staffId(moverId)
                 .note("Khách dặn gọi trước")
                 .build();
@@ -103,7 +103,7 @@ class SurveyManagementServiceIntegrationTest {
         SurveyDetailResponse detail = surveyManagementService.create(request(booking1), actorId);
 
         assertThat(detail.getId()).isNotNull();
-        assertThat(detail.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(detail.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(detail.getBookingCode()).isEqualTo(booking1.getBookingCode());
         assertThat(detail.getTimeSlot().getId()).isEqualTo(slot.getId());
         assertThat(detail.getStaff().getUserId()).isEqualTo(moverId);
@@ -127,7 +127,7 @@ class SurveyManagementServiceIntegrationTest {
     void testCreate_ActiveExists() {
         surveyManagementService.create(request(booking1), actorId);
         CreateSurveyRequest second = CreateSurveyRequest.builder()
-                .bookingId(booking1.getId()).surveyMethod(SurveyMethod.PHONE).build();
+                .bookingId(booking1.getId()).surveyMethod(SurveyMethod.VIDEO_CALL).build();
 
         assertThatThrownBy(() -> surveyManagementService.create(second, actorId))
                 .isInstanceOf(AppException.class)
@@ -142,11 +142,11 @@ class SurveyManagementServiceIntegrationTest {
         SurveyDetailResponse created = surveyManagementService.create(request(booking1), actorId);
 
         SurveyDetailResponse moved = surveyManagementService.reschedule(created.getId(), RescheduleSurveyRequest.builder()
-                .surveyDate(DAY).timeSlotId(slot.getId()).surveyMethod(SurveyMethod.ONLINE)
+                .surveyDate(DAY).timeSlotId(slot.getId()).surveyMethod(SurveyMethod.VIDEO_CALL)
                 .reason("Khách muốn gọi video").build(), actorId);
 
-        assertThat(moved.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
-        assertThat(moved.getSurveyMethod()).isEqualTo(SurveyMethod.ONLINE);
+        assertThat(moved.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
+        assertThat(moved.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
         assertThat(moved.getNote()).contains("[RESCHEDULE]").contains("Lý do: Khách muốn gọi video");
     }
 
@@ -175,7 +175,7 @@ class SurveyManagementServiceIntegrationTest {
         SurveyDetailResponse assigned = surveyManagementService.assign(created.getId(),
                 AssignSurveyStaffRequest.builder().staffId(moverId).build(), actorId);
 
-        assertThat(assigned.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(assigned.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(assigned.getStaff().getUserId()).isEqualTo(moverId);
         assertThat(assigned.getNote()).contains("[ASSIGN][user#" + actorId + "] Phân công: (chưa có) → user#" + moverId);
     }
@@ -187,7 +187,7 @@ class SurveyManagementServiceIntegrationTest {
     void testBookingCancelled_SurveyCancelledByListener() {
         SurveyDetailResponse created = surveyManagementService.create(request(booking1), actorId);
         BookingSurvey survey = bookingSurveyRepository.findById(created.getId()).orElseThrow();
-        survey.setStatus(SurveyStatus.IN_PROGRESS);
+        survey.setStatus(SurveyStatus.ASSIGNED);
         bookingSurveyRepository.saveAndFlush(survey);
 
         bookingManagementService.cancelBookingByManagement(booking1.getId(),
@@ -200,11 +200,11 @@ class SurveyManagementServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Thất bại khi booking SURVEYING → survey RESURVEY_REQUIRED, booking PENDING_SURVEY có lịch sử; tạo được lịch mới")
+    @DisplayName("Thất bại khi booking SURVEYING → survey CANCELLED, booking PENDING_SURVEY có lịch sử; tạo được lịch mới")
     void testFail_BookingBackToPendingSurvey_ThenCreateAgain() {
         SurveyDetailResponse created = surveyManagementService.create(request(booking1), actorId);
         BookingSurvey survey = bookingSurveyRepository.findById(created.getId()).orElseThrow();
-        survey.setStatus(SurveyStatus.IN_PROGRESS);
+        survey.setStatus(SurveyStatus.ASSIGNED);
         bookingSurveyRepository.saveAndFlush(survey);
         booking1.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         bookingRepository.saveAndFlush(booking1);
@@ -213,7 +213,7 @@ class SurveyManagementServiceIntegrationTest {
         SurveyDetailResponse failed = surveyManagementService.fail(created.getId(),
                 FailSurveyRequest.builder().reason("Khách vắng nhà").build(), actorId);
 
-        assertThat(failed.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
+        assertThat(failed.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
         assertThat(bookingRepository.findById(booking1.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         List<BookingAuditLog> history = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking1.getId());
         assertThat(history).hasSize(historyBefore + 1);
@@ -234,19 +234,19 @@ class SurveyManagementServiceIntegrationTest {
         surveyManagementService.cancel(created.getId(), CancelSurveyRequest.builder().reason("Xếp nhầm").build(), actorId);
 
         SurveyDetailResponse other = surveyManagementService.create(request(booking2), actorId);
-        assertThat(other.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(other.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
     }
 
     // ---------- 4.6.6: khảo sát lại ----------
 
     @Test
-    @DisplayName("Khảo sát lại: lịch cũ RESURVEY_REQUIRED, bản nháp EXPIRED, booking PENDING_SURVEY có lịch sử, lịch mới mới nhất trước")
+    @DisplayName("Khảo sát lại: lịch cũ giữ SUBMITTED, bản nháp EXPIRED, booking PENDING_SURVEY có lịch sử, lịch mới mới nhất trước")
     void testResurvey_FullFlow() {
         SurveyDetailResponse first = surveyManagementService.create(request(booking1), actorId);
         // Giả lập MOVER đã khảo sát xong (task 4.7): mở bản nháp, lịch COMPLETED, booking SURVEYING
         quotationDraftService.openDraftForSurvey(booking1.getId(), first.getId(), moverId, List.of());
         BookingSurvey done = bookingSurveyRepository.findById(first.getId()).orElseThrow();
-        done.setStatus(SurveyStatus.COMPLETED);
+        done.setStatus(SurveyStatus.SUBMITTED);
         bookingSurveyRepository.saveAndFlush(done);
         booking1.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         bookingRepository.saveAndFlush(booking1);
@@ -257,13 +257,13 @@ class SurveyManagementServiceIntegrationTest {
                 .build(), actorId);
 
         assertThat(next.getId()).isNotEqualTo(first.getId());
-        assertThat(next.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(next.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(next.getNote()).contains("[RESURVEY]").contains("Khảo sát lại từ lịch #" + first.getId());
         assertThat(next.getCurrentDraft()).isNull();
         assertThat(next.getPreviousSurveys()).extracting(s -> s.getId()).containsExactly(first.getId());
 
         assertThat(bookingSurveyRepository.findById(first.getId()).orElseThrow().getStatus())
-                .isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
+                .isEqualTo(SurveyStatus.SUBMITTED);
         assertThat(quotationDraftService.findCurrentDraft(booking1.getId())).isEmpty();
         assertThat(bookingRepository.findById(booking1.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking1.getId()))

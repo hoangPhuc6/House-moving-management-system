@@ -51,7 +51,7 @@ class CustomerSurveyControllerTest {
     @DisplayName("CUSTOMER xem lịch khảo sát đơn của mình → 200; id người gọi lấy từ token")
     void testCustomer_Ok() throws Exception {
         when(customerSurveyService.getByBooking(7, 21L)).thenReturn(List.of(
-                CustomerSurveyResponse.builder().id(40).status(SurveyStatus.CONFIRMED).timeSlotLabel("08:00 - 10:00").build()));
+                CustomerSurveyResponse.builder().id(40).status(SurveyStatus.ASSIGNED).timeSlotLabel("08:00 - 10:00").build()));
 
         mockMvc.perform(get(URL).with(user(principal(21L, RoleCode.CUSTOMER))))
                 .andExpect(status().isOk())

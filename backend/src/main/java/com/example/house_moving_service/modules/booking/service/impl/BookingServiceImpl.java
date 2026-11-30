@@ -52,6 +52,7 @@ import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelp
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
 import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -170,7 +171,7 @@ public class BookingServiceImpl implements BookingService {
         SurveyPreferenceRequest survey = request.getSurvey();
 
         // Khảo sát tận nơi chỉ khi điểm đi trong bán kính khảo sát (kiểm lại dù giao diện đã khóa)
-        if (SurveyPreferenceRequest.ON_SITE.equals(survey.getMethod())
+        if (survey.getMethod() == SurveyMethod.ON_SITE
                 && !surveyRadiusPolicy.isOnSiteAllowed(distances.depotToPickupKm())) {
             throw new AppException(ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED,
                     distances.depotToPickupKm(), surveyRadiusPolicy.freeSurveyRadiusKm());

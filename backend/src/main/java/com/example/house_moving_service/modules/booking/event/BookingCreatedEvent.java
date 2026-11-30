@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.booking.event;
 
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import lombok.Builder;
 
 import java.math.BigDecimal;
@@ -15,7 +16,7 @@ import java.time.LocalDate;
  * @param bookingId         đơn vừa tạo
  * @param customerUserId    tài khoản khách đặt đơn
  * @param serviceMode       gói dịch vụ
- * @param surveyMethod      PHOTO / VIDEO_CALL / ON_SITE; null nếu gói không khảo sát
+ * @param surveyMethod      hình thức khảo sát; null nếu gói không khảo sát
  * @param surveyDate        ngày hẹn khảo sát (có thể null)
  * @param surveyTimeSlotId  khung giờ hẹn khảo sát (có thể null)
  * @param depotToPickupKm   km bãi xe → điểm đi (đã dùng kiểm bán kính khảo sát tận nơi)
@@ -25,7 +26,7 @@ public record BookingCreatedEvent(
         Integer bookingId,
         Long customerUserId,
         ServiceMode serviceMode,
-        String surveyMethod,
+        SurveyMethod surveyMethod,
         LocalDate surveyDate,
         Integer surveyTimeSlotId,
         BigDecimal depotToPickupKm

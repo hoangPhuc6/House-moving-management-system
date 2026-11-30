@@ -82,7 +82,7 @@ class SurveyManagementServiceResurveyTest {
     private BookingSurvey givenOldSurvey(SurveyStatus status) {
         BookingSurvey survey = BookingSurvey.builder()
                 .id(OLD_ID).booking(Booking.builder().id(BOOKING_ID).build())
-                .surveyMethod(SurveyMethod.ONSITE).status(status)
+                .surveyMethod(SurveyMethod.ON_SITE).status(status)
                 .build();
         when(bookingSurveyRepository.findByIdForUpdate(OLD_ID)).thenReturn(Optional.of(survey));
         return survey;
@@ -130,9 +130,9 @@ class SurveyManagementServiceResurveyTest {
     }
 
     @Test
-    @DisplayName("Từ COMPLETED mới nhất: lịch cũ RESURVEY_REQUIRED + note; báo giá hết hiệu lực; booking → PENDING_SURVEY; trả lịch MỚI")
+    @DisplayName("Từ COMPLETED mới nhất: lịch cũ giữ SUBMITTED + note; báo giá hết hiệu lực; booking → PENDING_SURVEY; trả lịch MỚI")
     void testResurvey_Success_WithoutSchedule() {
-        BookingSurvey old = givenOldSurvey(SurveyStatus.COMPLETED);
+        BookingSurvey old = givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(OLD_ID);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNewSurveyCanBeCreated();
@@ -140,7 +140,7 @@ class SurveyManagementServiceResurveyTest {
         SurveyDetailResponse result = service.resurvey(OLD_ID, reason("  Khách mua thêm sofa  "), ACTOR_ID);
 
         assertThat(result.getId()).isEqualTo(NEW_ID);
-        assertThat(old.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
+        assertThat(old.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         assertThat(old.getNote()).isEqualTo("[2026-11-02 09:00][RESURVEY][user#3] Khách mua thêm sofa");
         verify(quotationDraftService).expireOpenQuotations(BOOKING_ID, "Khảo sát lại: Khách mua thêm sofa");
         verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY, BookingStatus.SURVEYED_PENDING_CONFIRM),
@@ -148,14 +148,14 @@ class SurveyManagementServiceResurveyTest {
 
         BookingSurvey created = capturedNewSurvey();
         assertThat(created.getStatus()).isEqualTo(SurveyStatus.PENDING);
-        assertThat(created.getSurveyMethod()).isEqualTo(SurveyMethod.ONSITE);
+        assertThat(created.getSurveyMethod()).isEqualTo(SurveyMethod.ON_SITE);
         assertThat(created.getNote()).isEqualTo("[2026-11-02 09:00][RESURVEY][user#3] Khảo sát lại từ lịch #40: Khách mua thêm sofa");
     }
 
     @Test
     @DisplayName("Kèm ngày + khung giờ + nhân viên + phương thức → lịch mới CONFIRMED; validator nhận excludeSurveyId = null")
     void testResurvey_WithSchedule_Confirmed() {
-        givenOldSurvey(SurveyStatus.COMPLETED);
+        givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(OLD_ID);
         givenBooking(BookingStatus.SURVEYED_PENDING_CONFIRM);
         givenNewSurveyCanBeCreated();
@@ -163,20 +163,20 @@ class SurveyManagementServiceResurveyTest {
         when(surveyScheduleValidator.validate(any())).thenReturn(SurveyTimeSlot.builder().id(1).build());
         when(staffLookupService.getReference(STAFF_ID)).thenReturn(Staff.builder().id(STAFF_ID).build());
 
-        service.resurvey(OLD_ID, ResurveyRequest.builder().reason("Khách mua thêm sofa").surveyMethod(SurveyMethod.ONLINE)
+        service.resurvey(OLD_ID, ResurveyRequest.builder().reason("Khách mua thêm sofa").surveyMethod(SurveyMethod.VIDEO_CALL)
                 .surveyDate(day).timeSlotId(1).staffId(STAFF_ID).build(), ACTOR_ID);
 
         verify(surveyScheduleValidator).validate(new ScheduleCheck(day, 1, STAFF_ID, null, null));
         BookingSurvey created = capturedNewSurvey();
-        assertThat(created.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
-        assertThat(created.getSurveyMethod()).isEqualTo(SurveyMethod.ONLINE);
+        assertThat(created.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
+        assertThat(created.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
         assertThat(created.getSurveyStaff().getId()).isEqualTo(STAFF_ID);
     }
 
     @Test
     @DisplayName("Thứ tự: lịch cũ rời trạng thái → báo giá hết hiệu lực → booking đổi trạng thái → mới tạo lịch mới")
     void testResurvey_Order() {
-        givenOldSurvey(SurveyStatus.COMPLETED);
+        givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(OLD_ID);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNewSurveyCanBeCreated();
@@ -193,13 +193,13 @@ class SurveyManagementServiceResurveyTest {
     @Test
     @DisplayName("Khách đã chấp nhận báo giá → ERR_QUOTATION_ALREADY_ACCEPTED, không đổi gì")
     void testResurvey_AcceptedQuotation() {
-        BookingSurvey old = givenOldSurvey(SurveyStatus.COMPLETED);
+        BookingSurvey old = givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(OLD_ID);
         givenBooking(BookingStatus.SURVEYED_PENDING_CONFIRM);
         when(quotationDraftService.hasAcceptedQuotation(BOOKING_ID)).thenReturn(true);
 
         assertError(() -> service.resurvey(OLD_ID, reason("x"), ACTOR_ID), ErrorCode.ERR_QUOTATION_ALREADY_ACCEPTED);
-        assertThat(old.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
+        assertThat(old.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         verify(quotationDraftService, never()).expireOpenQuotations(any(), any());
         verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
     }
@@ -207,7 +207,7 @@ class SurveyManagementServiceResurveyTest {
     @Test
     @DisplayName("Lịch COMPLETED nhưng không phải lần mới nhất → ERR_SURVEY_INVALID_STATUS")
     void testResurvey_NotLatest() {
-        givenOldSurvey(SurveyStatus.COMPLETED);
+        givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(99);
 
         assertError(() -> service.resurvey(OLD_ID, reason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
@@ -217,7 +217,7 @@ class SurveyManagementServiceResurveyTest {
     @Test
     @DisplayName("Lịch chưa hoàn tất (CONFIRMED / IN_PROGRESS) → ERR_SURVEY_INVALID_STATUS")
     void testResurvey_NotCompleted() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.CONFIRMED, SurveyStatus.IN_PROGRESS, SurveyStatus.RESURVEY_REQUIRED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.ASSIGNED, SurveyStatus.CANCELLED}) {
             givenOldSurvey(status);
 
             assertError(() -> service.resurvey(OLD_ID, reason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
@@ -229,7 +229,7 @@ class SurveyManagementServiceResurveyTest {
     @DisplayName("Booking không ở SURVEYING / QUOTED (vd. đã hủy, đã duyệt) → ERR_SURVEY_BOOKING_INVALID_STATUS")
     void testResurvey_InvalidBookingStatus() {
         for (BookingStatus status : new BookingStatus[]{BookingStatus.CANCELLED, BookingStatus.QUOTED_PENDING_SCHEDULE, BookingStatus.PENDING_REVIEW}) {
-            givenOldSurvey(SurveyStatus.COMPLETED);
+            givenOldSurvey(SurveyStatus.SUBMITTED);
             givenLatest(OLD_ID);
             givenBooking(status);
 
@@ -241,7 +241,7 @@ class SurveyManagementServiceResurveyTest {
     @Test
     @DisplayName("Lịch mới bị validator chặn (trùng lịch MOVER) → lỗi lan ra để transaction hoàn tác các bước trước")
     void testResurvey_NewScheduleInvalid_Propagates() {
-        givenOldSurvey(SurveyStatus.COMPLETED);
+        givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(OLD_ID);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(bookingSurveyRepository.findFirstByBookingIdAndStatusIn(BOOKING_ID, SurveyStatus.ACTIVE)).thenReturn(Optional.empty());

@@ -61,7 +61,7 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
             }
         } else {
             requireOwner(survey, userId);
-            if (survey.getStatus() != SurveyStatus.IN_PROGRESS) {
+            if (survey.getStatus() != SurveyStatus.ASSIGNED) {
                 throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
             }
         }
@@ -114,7 +114,7 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
             requireOwner(survey, userId);
         }
         // Đã từng hoàn tất (kể cả sau đó bị khảo sát lại) thì tệp là bằng chứng của kết quả đó
-        if (survey.getActualEndAt() != null || survey.getStatus() == SurveyStatus.COMPLETED) {
+        if (survey.getActualEndAt() != null || survey.getStatus() == SurveyStatus.SUBMITTED) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
         SurveyAttachment attachment = surveyAttachmentRepository.findByIdAndSurveyId(attachmentId, surveyId)

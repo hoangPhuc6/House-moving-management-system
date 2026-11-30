@@ -97,11 +97,11 @@ class SurveyQueryServiceTest {
     }
 
     private BookingSurvey survey(int id, SurveyStatus status) {
-        return BookingSurvey.builder().id(id).booking(booking).surveyMethod(SurveyMethod.ONSITE).status(status).build();
+        return BookingSurvey.builder().id(id).booking(booking).surveyMethod(SurveyMethod.ON_SITE).status(status).build();
     }
 
     private BookingSurvey scheduledSurvey(int id) {
-        BookingSurvey s = survey(id, SurveyStatus.CONFIRMED);
+        BookingSurvey s = survey(id, SurveyStatus.ASSIGNED);
         s.setSurveyDate(LocalDate.of(2026, 11, 3));
         s.setTimeSlot(SurveyTimeSlot.builder().id(1).startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0))
                 .isActive(true).build());
@@ -125,7 +125,7 @@ class SurveyQueryServiceTest {
     @DisplayName("getDetail: lần khảo sát mới nhất → có bản nháp + dòng báo giá; previousSurveys không chứa chính nó")
     void testGetDetail_Latest_HasDraft() {
         BookingSurvey latest = scheduledSurvey(2);
-        BookingSurvey old = survey(1, SurveyStatus.RESURVEY_REQUIRED);
+        BookingSurvey old = survey(1, SurveyStatus.CANCELLED);
         when(bookingSurveyRepository.findById(2)).thenReturn(Optional.of(latest));
         when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(List.of(latest, old));
         BookingRouteResponse route = BookingRouteResponse.builder().pickupAddress("12 Lê Lợi, Q1").build();
@@ -152,7 +152,7 @@ class SurveyQueryServiceTest {
     @DisplayName("getDetail: lần khảo sát cũ → không hiện bản nháp, không hỏi quotation")
     void testGetDetail_Old_NoDraft() {
         BookingSurvey latest = scheduledSurvey(2);
-        BookingSurvey old = survey(1, SurveyStatus.RESURVEY_REQUIRED);
+        BookingSurvey old = survey(1, SurveyStatus.CANCELLED);
         when(bookingSurveyRepository.findById(1)).thenReturn(Optional.of(old));
         when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(List.of(latest, old));
 
@@ -267,7 +267,7 @@ class SurveyQueryServiceTest {
     }
 
     private BookingSurvey surveyAtSlot(int surveyId, int slotId) {
-        BookingSurvey s = survey(surveyId, SurveyStatus.CONFIRMED);
+        BookingSurvey s = survey(surveyId, SurveyStatus.ASSIGNED);
         s.setTimeSlot(SurveyTimeSlot.builder().id(slotId).build());
         return s;
     }

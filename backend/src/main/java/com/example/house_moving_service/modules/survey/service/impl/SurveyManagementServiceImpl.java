@@ -44,9 +44,9 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
     private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES =
             EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
     // Chưa bắt đầu khảo sát: còn phân công / dời lịch / hủy được
-    private static final Set<SurveyStatus> EDITABLE_STATUSES = EnumSet.of(SurveyStatus.PENDING, SurveyStatus.CONFIRMED);
+    private static final Set<SurveyStatus> EDITABLE_STATUSES = EnumSet.of(SurveyStatus.PENDING, SurveyStatus.ASSIGNED);
     // Đã tới nơi (chưa kịp bấm bắt đầu) hoặc đang khảo sát: báo thất bại được
-    private static final Set<SurveyStatus> FAILABLE_STATUSES = EnumSet.of(SurveyStatus.CONFIRMED, SurveyStatus.IN_PROGRESS);
+    private static final Set<SurveyStatus> FAILABLE_STATUSES = EnumSet.of(SurveyStatus.ASSIGNED);
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final BookingSurveyRepository bookingSurveyRepository;
@@ -72,7 +72,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
     @Transactional(rollbackFor = Exception.class)
     public SurveyDetailResponse resurvey(Integer id, ResurveyRequest request, Long actorId) {
         BookingSurvey oldSurvey = loadForUpdate(id);
-        requireStatus(oldSurvey, EnumSet.of(SurveyStatus.COMPLETED));
+        requireStatus(oldSurvey, EnumSet.of(SurveyStatus.SUBMITTED));
         Integer bookingId = oldSurvey.getBooking().getId();
         // Chỉ khảo sát lại từ lần mới nhất: lần cũ hơn đã có lần sau thay thế
         boolean isLatest = bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(bookingId)
@@ -91,7 +91,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         }
 
         String reason = request.getReason().trim();
-        oldSurvey.setStatus(SurveyStatus.RESURVEY_REQUIRED);
+        // Lần cũ giữ SUBMITTED: là căn cứ của báo giá đã gửi; khảo sát lại là một lần khảo sát mới
         oldSurvey.appendNote("RESURVEY", actorId, reason, LocalDateTime.now(clock));
         bookingSurveyRepository.saveAndFlush(oldSurvey);
 
@@ -202,7 +202,8 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         requireBookingOpen(booking);
 
         String reason = request.getReason().trim();
-        survey.setStatus(SurveyStatus.RESURVEY_REQUIRED);
+        // Thất bại: lần này bỏ; lần mới tạo ở luồng khảo sát lại / thất bại
+        survey.setStatus(SurveyStatus.CANCELLED);
         survey.appendNote("FAIL", actorId, reason, LocalDateTime.now(clock));
         bookingSurveyRepository.saveAndFlush(survey);
 
@@ -288,6 +289,6 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         boolean scheduled = survey.getSurveyDate() != null
                 && survey.getTimeSlot() != null
                 && survey.getSurveyStaff() != null;
-        return scheduled ? SurveyStatus.CONFIRMED : SurveyStatus.PENDING;
+        return scheduled ? SurveyStatus.ASSIGNED : SurveyStatus.PENDING;
     }
 }

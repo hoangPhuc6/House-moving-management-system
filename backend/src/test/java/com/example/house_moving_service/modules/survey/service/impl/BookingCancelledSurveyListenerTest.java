@@ -51,7 +51,7 @@ class BookingCancelledSurveyListenerTest {
 
     private BookingSurvey survey(SurveyStatus status) {
         return BookingSurvey.builder().id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
-                .surveyMethod(SurveyMethod.ONSITE).status(status).build();
+                .surveyMethod(SurveyMethod.ON_SITE).status(status).build();
     }
 
     // Lần tìm đầu thấy lịch đang hoạt động; lần đọc có khóa trả trạng thái mới nhất (lockedState)
@@ -66,7 +66,7 @@ class BookingCancelledSurveyListenerTest {
     @Test
     @DisplayName("Có lịch CONFIRMED → CANCELLED, note 'Đơn hàng bị hủy: lý do'; báo giá đang mở (DRAFT + SENT) hết hiệu lực")
     void testConfirmedSurvey_Cancelled() {
-        BookingSurvey locked = givenActiveSurvey(SurveyStatus.CONFIRMED, SurveyStatus.CONFIRMED);
+        BookingSurvey locked = givenActiveSurvey(SurveyStatus.ASSIGNED, SurveyStatus.ASSIGNED);
 
         listener.onBookingCancelled(new BookingCancelledEvent(BOOKING_ID, ACTOR_ID, " Khách đổi ý "));
 
@@ -74,17 +74,6 @@ class BookingCancelledSurveyListenerTest {
         assertThat(locked.getNote()).isEqualTo("[2026-11-02 14:00][CANCEL][user#12] Đơn hàng bị hủy: Khách đổi ý");
         verify(bookingSurveyRepository).save(locked);
         verify(quotationDraftService).expireOpenQuotations(BOOKING_ID, "Đơn hàng bị hủy: Khách đổi ý");
-    }
-
-    @Test
-    @DisplayName("Lịch đang IN_PROGRESS vẫn bị hủy; note ghi rõ 'đang khảo sát dở'")
-    void testInProgressSurvey_Cancelled() {
-        BookingSurvey locked = givenActiveSurvey(SurveyStatus.IN_PROGRESS, SurveyStatus.IN_PROGRESS);
-
-        listener.onBookingCancelled(new BookingCancelledEvent(BOOKING_ID, ACTOR_ID, "Khách đổi ý"));
-
-        assertThat(locked.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-        assertThat(locked.getNote()).endsWith("Đơn hàng bị hủy: Khách đổi ý (đang khảo sát dở)");
     }
 
     @Test
@@ -103,11 +92,11 @@ class BookingCancelledSurveyListenerTest {
     @Test
     @DisplayName("Lịch vừa được hoàn tất ngay trước khi khóa → không ghi đè trạng thái COMPLETED")
     void testSurveyFinishedBeforeLock_NotOverwritten() {
-        BookingSurvey locked = givenActiveSurvey(SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED);
+        BookingSurvey locked = givenActiveSurvey(SurveyStatus.ASSIGNED, SurveyStatus.SUBMITTED);
 
         listener.onBookingCancelled(new BookingCancelledEvent(BOOKING_ID, ACTOR_ID, "Khách đổi ý"));
 
-        assertThat(locked.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
+        assertThat(locked.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         assertThat(locked.getNote()).isNull();
         verify(bookingSurveyRepository, never()).save(any());
     }

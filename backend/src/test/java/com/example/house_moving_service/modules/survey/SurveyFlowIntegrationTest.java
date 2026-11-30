@@ -159,7 +159,7 @@ class SurveyFlowIntegrationTest {
 
     private SurveyDetailResponse createSurvey(Booking booking, SurveyTimeSlot slot, Long staffId, Long actorId) {
         return managementService.create(CreateSurveyRequest.builder()
-                .bookingId(booking.getId()).surveyMethod(SurveyMethod.ONSITE)
+                .bookingId(booking.getId()).surveyMethod(SurveyMethod.ON_SITE)
                 .surveyDate(DAY).timeSlotId(slot.getId()).staffId(staffId).note("Khách hẹn trước")
                 .build(), actorId);
     }
@@ -197,7 +197,7 @@ class SurveyFlowIntegrationTest {
         var declaredBefore = bookingWorkflowService.getItems(bookingA.getId());
 
         SurveyDetailResponse created = createSurvey(bookingA, slot1, mover1Id, dispatcherId);
-        assertThat(created.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(created.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         Integer id = created.getId();
 
         FieldSurveyResponse started = startAt(id, slot1, mover1Id);
@@ -222,7 +222,7 @@ class SurveyFlowIntegrationTest {
         FieldSurveyResponse done = fieldSurveyService.complete(id, CompleteSurveyRequest.builder().resultNote("OK").build(), mover1Id);
 
         // Survey
-        assertThat(done.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
+        assertThat(done.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         assertThat(done.getActualStartAt()).isBefore(done.getActualEndAt());
         assertThat(attachmentRepository.findAllBySurveyIdOrderByCreatedAtAsc(id)).hasSize(1);
         // Booking: SURVEYING + 1 dòng lịch sử (PENDING_SURVEY → SURVEYING)
@@ -257,7 +257,7 @@ class SurveyFlowIntegrationTest {
 
         startAt(id, slot1, mover1Id);
 
-        assertThat(surveyStatus(id)).isEqualTo(SurveyStatus.IN_PROGRESS);
+        assertThat(surveyStatus(id)).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(bookingA.getId())).isFalse();
         // Chưa có đồ thì không hoàn tất được (bản nháp có đồ khách khai thì bỏ hết trước)
         quotationDraftService.listItems(quotationDraftService.findCurrentDraft(bookingA.getId()).orElseThrow().id())
@@ -272,7 +272,7 @@ class SurveyFlowIntegrationTest {
 
         assertErrorCode(() -> createSurvey(bookingB, slot1, mover1Id, adminId), ErrorCode.ERR_SURVEY_STAFF_CONFLICT);
         // Khung khác hoặc nhân viên khác thì được
-        assertThat(createSurvey(bookingB, slot1, mover2Id, adminId).getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(createSurvey(bookingB, slot1, mover2Id, adminId).getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
     }
 
     @Test
@@ -284,10 +284,10 @@ class SurveyFlowIntegrationTest {
                 .surveyDate(DAY).timeSlotId(slot2.getId()).reason("Khách bận buổi sáng").build(), dispatcherId);
 
         assertThat(moved.getTimeSlot().getId()).isEqualTo(slot2.getId());
-        assertThat(moved.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(moved.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(moved.getNote()).contains("[RESCHEDULE]").contains("→").contains("Khách bận buổi sáng");
         // Khung cũ của mover1 đã trống
-        assertThat(createSurvey(bookingB, slot1, mover1Id, dispatcherId).getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(createSurvey(bookingB, slot1, mover1Id, dispatcherId).getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
     }
 
     @Test
@@ -299,19 +299,19 @@ class SurveyFlowIntegrationTest {
                 CancelSurveyRequest.builder().reason("Khách xin dời sang tuần sau").build(), dispatcherId);
 
         assertThat(cancelled.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-        assertThat(createSurvey(bookingA, slot2, mover1Id, dispatcherId).getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(createSurvey(bookingA, slot2, mover1Id, dispatcherId).getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(surveyQueryService.getByBooking(bookingA.getId())).hasSize(2);
     }
 
     @Test
-    @DisplayName("IT6 — Khảo sát thất bại: RESURVEY_REQUIRED, báo giá v1 EXPIRED, booking về PENDING_SURVEY")
+    @DisplayName("IT6 — Khảo sát thất bại: CANCELLED, báo giá v1 EXPIRED, booking về PENDING_SURVEY")
     void it6_fail() {
         Integer id = createSurvey(bookingA, slot1, mover1Id, dispatcherId).getId();
         startAt(id, slot1, mover1Id);
 
         fieldSurveyService.fail(id, FailSurveyRequest.builder().reason("Khách vắng nhà").build(), mover1Id);
 
-        assertThat(surveyStatus(id)).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
+        assertThat(surveyStatus(id)).isEqualTo(SurveyStatus.CANCELLED);
         assertThat(quotationRepository.findTopByBookingIdOrderByVersionDesc(bookingA.getId()).orElseThrow())
                 .satisfies(q -> {
                     assertThat(q.getVersion()).isEqualTo(1);
@@ -322,7 +322,7 @@ class SurveyFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("IT7 — Khảo sát lại sau khi hoàn tất: lịch cũ RESURVEY_REQUIRED, v1 EXPIRED, v2 DRAFT copy đồ từ v1")
+    @DisplayName("IT7 — Khảo sát lại sau khi hoàn tất: lịch cũ giữ SUBMITTED, v1 EXPIRED, v2 DRAFT copy đồ từ v1")
     void it7_resurvey() {
         Integer firstId = createSurvey(bookingA, slot1, mover1Id, dispatcherId).getId();
         startAt(firstId, slot1, mover1Id);
@@ -338,8 +338,8 @@ class SurveyFlowIntegrationTest {
 
         FieldSurveyResponse restarted = startAt(second.getId(), slot2, mover1Id);
 
-        assertThat(surveyStatus(firstId)).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
-        assertThat(restarted.getStatus()).isEqualTo(SurveyStatus.IN_PROGRESS);
+        assertThat(surveyStatus(firstId)).isEqualTo(SurveyStatus.SUBMITTED);
+        assertThat(restarted.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(quotationRepository.findById(v1Id).orElseThrow().getStatus()).isEqualTo(QuotationStatus.EXPIRED);
         QuotationDraftDto v2 = quotationDraftService.findCurrentDraft(bookingA.getId()).orElseThrow();
         assertThat(v2.version()).isEqualTo(2);
@@ -364,7 +364,7 @@ class SurveyFlowIntegrationTest {
         assertErrorCode(() -> managementService.resurvey(id, ResurveyRequest.builder()
                         .reason("Khách đổi ý").surveyDate(DAY).timeSlotId(slot2.getId()).staffId(mover1Id).build(), dispatcherId),
                 ErrorCode.ERR_QUOTATION_ALREADY_ACCEPTED);
-        assertThat(surveyStatus(id)).isEqualTo(SurveyStatus.COMPLETED);
+        assertThat(surveyStatus(id)).isEqualTo(SurveyStatus.SUBMITTED);
     }
 
     @Test
@@ -392,7 +392,7 @@ class SurveyFlowIntegrationTest {
                         .with(user(new CustomUserDetails(userRepository.findByEmail("mover2@housemoving.vn").orElseThrow()))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_SURVEY_FORBIDDEN.getCode()));
-        assertThat(surveyStatus(id)).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(surveyStatus(id)).isEqualTo(SurveyStatus.ASSIGNED);
 
         mockMvc.perform(get("/api/v1/bookings/{bookingId}/surveys", bookingA.getId())
                         .with(user(new CustomUserDetails(userRepository.findByEmail("customer2@gmail.com").orElseThrow()))))

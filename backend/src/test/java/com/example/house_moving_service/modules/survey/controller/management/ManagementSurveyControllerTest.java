@@ -82,7 +82,7 @@ class ManagementSurveyControllerTest {
     }
 
     private static SurveySummaryResponse summary(int id) {
-        return SurveySummaryResponse.builder().id(id).bookingId(7).bookingCode("BK-0007").status(SurveyStatus.CONFIRMED).build();
+        return SurveySummaryResponse.builder().id(id).bookingId(7).bookingCode("BK-0007").status(SurveyStatus.ASSIGNED).build();
     }
 
     private static PageResponse<SurveySummaryResponse> page(SurveySummaryResponse... items) {
@@ -99,7 +99,7 @@ class ManagementSurveyControllerTest {
         for (String role : List.of("ADMIN", "DISPATCHER")) {
             mockMvc.perform(get(SURVEYS_URL)
                             .param("dateFrom", "2026-11-01")
-                            .param("status", "CONFIRMED")
+                            .param("status", "ASSIGNED")
                             .param("bookingCode", "BK")
                             .with(user(role.toLowerCase() + "@housemoving.vn").roles(role)))
                     .andExpect(status().isOk())
@@ -111,7 +111,7 @@ class ManagementSurveyControllerTest {
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(surveyQueryService, times(2)).search(filter.capture(), pageable.capture());
         assertThat(filter.getValue().getDateFrom()).isEqualTo(LocalDate.of(2026, 11, 1));
-        assertThat(filter.getValue().getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(filter.getValue().getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(filter.getValue().getBookingCode()).isEqualTo("BK");
         assertThat(pageable.getValue().getPageNumber()).isZero();
         assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
@@ -185,14 +185,14 @@ class ManagementSurveyControllerTest {
 
     // ---------- Tạo lịch ----------
 
-    private static final String CREATE_BODY = "{\"bookingId\":7,\"surveyMethod\":\"ONSITE\","
+    private static final String CREATE_BODY = "{\"bookingId\":7,\"surveyMethod\":\"ON_SITE\","
             + "\"surveyDate\":\"2026-11-03\",\"timeSlotId\":2,\"staffId\":8}";
 
     @Test
     @DisplayName("POST - ADMIN và DISPATCHER tạo lịch → 201; id người tạo lấy từ token, body bind đúng")
     void testCreate_AdminAndDispatcher() throws Exception {
         when(surveyManagementService.create(any(CreateSurveyRequest.class), any()))
-                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CONFIRMED).build());
+                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
         for (RoleCode role : List.of(RoleCode.ADMIN, RoleCode.DISPATCHER)) {
             mockMvc.perform(post(SURVEYS_URL)
@@ -202,7 +202,7 @@ class ManagementSurveyControllerTest {
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.message").value("Tạo lịch khảo sát thành công"))
                     .andExpect(jsonPath("$.data.id").value(40))
-                    .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+                    .andExpect(jsonPath("$.data.status").value("ASSIGNED"));
         }
 
         ArgumentCaptor<CreateSurveyRequest> request = ArgumentCaptor.forClass(CreateSurveyRequest.class);
@@ -308,7 +308,7 @@ class ManagementSurveyControllerTest {
     @DisplayName("PATCH assign - DISPATCHER → 200, id người thao tác lấy từ token")
     void testAssign_Dispatcher() throws Exception {
         when(surveyManagementService.assign(eq(40), any(AssignSurveyStaffRequest.class), eq(3L)))
-                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CONFIRMED).build());
+                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
         mockMvc.perform(patch(SURVEYS_URL + "/40/assign")
                         .with(user(principal(3L, RoleCode.DISPATCHER)))
@@ -316,7 +316,7 @@ class ManagementSurveyControllerTest {
                         .content("{\"staffId\":8}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Phân công nhân viên khảo sát thành công"))
-                .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+                .andExpect(jsonPath("$.data.status").value("ASSIGNED"));
     }
 
     @Test
@@ -340,7 +340,7 @@ class ManagementSurveyControllerTest {
     @DisplayName("PATCH reschedule - ADMIN → 200")
     void testReschedule_Admin() throws Exception {
         when(surveyManagementService.reschedule(eq(40), any(RescheduleSurveyRequest.class), eq(1L)))
-                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CONFIRMED).build());
+                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
         mockMvc.perform(patch(SURVEYS_URL + "/40/reschedule")
                         .with(user(principal(1L, RoleCode.ADMIN)))
@@ -410,7 +410,7 @@ class ManagementSurveyControllerTest {
     @DisplayName("PATCH fail - ADMIN → 200; lịch PENDING → 400 ERR_SURVEY_INVALID_STATUS")
     void testFail() throws Exception {
         when(surveyManagementService.fail(eq(40), any(FailSurveyRequest.class), eq(1L)))
-                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.RESURVEY_REQUIRED).build());
+                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CANCELLED).build());
         when(surveyManagementService.fail(eq(41), any(FailSurveyRequest.class), any()))
                 .thenThrow(new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS));
 
@@ -420,7 +420,7 @@ class ManagementSurveyControllerTest {
                         .content("{\"reason\":\"Khách vắng nhà\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Đã ghi nhận khảo sát thất bại"))
-                .andExpect(jsonPath("$.data.status").value("RESURVEY_REQUIRED"));
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
         mockMvc.perform(patch(SURVEYS_URL + "/41/fail")
                         .with(user(principal(1L, RoleCode.ADMIN)))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -476,7 +476,7 @@ class ManagementSurveyControllerTest {
     @Test
     @DisplayName("POST attachments - DISPATCHER → 201, gọi service với isManagement = true; MOVER gọi vùng MANAGEMENT → 403")
     void testUploadAttachment() throws Exception {
-        MockMultipartFile pdf = new MockMultipartFile("file", "ban_ve.pdf", "application/pdf", "%PDF-1.7".getBytes());
+        MockMultipartFile pdf = new MockMultipartFile("file", "phong_khach.jpg", "image/jpeg", new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
         when(surveyAttachmentService.upload(eq(40), any(), eq(3L), eq(true)))
                 .thenReturn(SurveyAttachmentResponse.builder().id(101).build());
 

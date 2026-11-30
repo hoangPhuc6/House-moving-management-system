@@ -22,7 +22,7 @@ public class SurveyCompletionCheckerImpl implements SurveyCompletionChecker {
     public boolean isLatestSurveyCompleted(Integer bookingId) {
         // Đang khảo sát lại thì lần mới nhất chưa COMPLETED, dù có lần cũ đã COMPLETED
         return bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(bookingId)
-                .map(survey -> survey.getStatus() == SurveyStatus.COMPLETED)
+                .map(survey -> survey.getStatus() == SurveyStatus.SUBMITTED)
                 .orElse(false);
     }
 }

@@ -56,7 +56,7 @@ class CustomerSurveyServiceTest {
 
     private static BookingSurvey confirmedSurvey() {
         return BookingSurvey.builder()
-                .id(40).surveyMethod(SurveyMethod.ONSITE).status(SurveyStatus.CONFIRMED)
+                .id(40).surveyMethod(SurveyMethod.ON_SITE).status(SurveyStatus.ASSIGNED)
                 .surveyDate(LocalDate.of(2026, 11, 3))
                 .timeSlot(SurveyTimeSlot.builder().id(1).startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0)).build())
                 .surveyStaff(Staff.builder().id(8L).staffCode("MV001").fullName("Trần Mover").build())
@@ -68,7 +68,7 @@ class CustomerSurveyServiceTest {
     @DisplayName("Chủ đơn xem được: ngày, khung giờ dạng chữ, tên nhân viên, trạng thái; theo thứ tự repository (mới nhất trước)")
     void testOwnerSeesSurveys() {
         givenBookingOwnedBy(OWNER_ID);
-        BookingSurvey pending = BookingSurvey.builder().id(41).surveyMethod(SurveyMethod.PHONE).status(SurveyStatus.PENDING).build();
+        BookingSurvey pending = BookingSurvey.builder().id(41).surveyMethod(SurveyMethod.VIDEO_CALL).status(SurveyStatus.PENDING).build();
         when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(List.of(pending, confirmedSurvey()));
 
         List<CustomerSurveyResponse> result = service.getByBooking(BOOKING_ID, OWNER_ID);
@@ -77,7 +77,7 @@ class CustomerSurveyServiceTest {
         CustomerSurveyResponse confirmed = result.get(1);
         assertThat(confirmed.getTimeSlotLabel()).isEqualTo("08:00 - 10:00");
         assertThat(confirmed.getStaffName()).isEqualTo("Trần Mover");
-        assertThat(confirmed.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(confirmed.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         CustomerSurveyResponse notScheduled = result.get(0);
         assertThat(notScheduled.getSurveyDate()).isNull();
         assertThat(notScheduled.getTimeSlotLabel()).isNull();

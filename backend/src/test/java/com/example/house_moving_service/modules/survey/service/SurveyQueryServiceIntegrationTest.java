@@ -74,7 +74,7 @@ class SurveyQueryServiceIntegrationTest {
 
     private BookingSurvey survey(Booking booking, SurveyStatus status, Staff staff, LocalDate date, SurveyTimeSlot slot) {
         return bookingSurveyRepository.save(BookingSurvey.builder()
-                .booking(booking).surveyMethod(SurveyMethod.ONSITE).status(status)
+                .booking(booking).surveyMethod(SurveyMethod.ON_SITE).status(status)
                 .surveyStaff(staff).surveyDate(date).timeSlot(slot)
                 .build());
     }
@@ -83,8 +83,8 @@ class SurveyQueryServiceIntegrationTest {
     @DisplayName("search không truyền sort: sắp theo ngày rồi giờ bắt đầu; tổng số đúng; có địa chỉ lấy hàng và nhân viên")
     void testSearch_DefaultSortOnRealDb() {
         BookingSurvey b1NextDay = survey(booking1, SurveyStatus.CANCELLED, mover1, DAY.plusDays(1), slot0800);
-        BookingSurvey b1At10 = survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot1000);
-        BookingSurvey b2At08 = survey(booking2, SurveyStatus.CONFIRMED, mover2, DAY, slot0800);
+        BookingSurvey b1At10 = survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot1000);
+        BookingSurvey b2At08 = survey(booking2, SurveyStatus.ASSIGNED, mover2, DAY, slot0800);
         bookingSurveyRepository.flush();
 
         SurveyFilterRequest filter = SurveyFilterRequest.builder().dateFrom(DAY).dateTo(DAY.plusDays(1)).build();
@@ -103,8 +103,8 @@ class SurveyQueryServiceIntegrationTest {
     @DisplayName("search phân trang: trang 2 cỡ 2 trả phần tử còn lại, totalElements vẫn là tổng")
     void testSearch_Pagination() {
         survey(booking1, SurveyStatus.CANCELLED, mover1, DAY.plusDays(1), slot0800);
-        survey(booking1, SurveyStatus.CONFIRMED, mover1, DAY, slot1000);
-        BookingSurvey last = survey(booking2, SurveyStatus.CONFIRMED, mover2, DAY.plusDays(2), slot0800);
+        survey(booking1, SurveyStatus.ASSIGNED, mover1, DAY, slot1000);
+        BookingSurvey last = survey(booking2, SurveyStatus.ASSIGNED, mover2, DAY.plusDays(2), slot0800);
         bookingSurveyRepository.flush();
 
         SurveyFilterRequest filter = SurveyFilterRequest.builder().dateFrom(DAY).dateTo(DAY.plusDays(2)).build();

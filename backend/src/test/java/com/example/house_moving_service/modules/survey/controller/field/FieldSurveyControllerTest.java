@@ -72,14 +72,14 @@ class FieldSurveyControllerTest {
     @Test
     @DisplayName("GET danh sách - MOVER → 200; id người gọi lấy từ token, query param bind đúng")
     void testGetMySurveys_Mover() throws Exception {
-        when(fieldSurveyService.getMySurveys(8L, LocalDate.of(2026, 11, 2), null, SurveyStatus.CONFIRMED))
+        when(fieldSurveyService.getMySurveys(8L, LocalDate.of(2026, 11, 2), null, SurveyStatus.ASSIGNED))
                 .thenReturn(List.of(SurveySummaryResponse.builder().id(40).bookingCode("BK-0007").build()));
 
-        mockMvc.perform(get(URL).param("from", "2026-11-02").param("status", "CONFIRMED")
+        mockMvc.perform(get(URL).param("from", "2026-11-02").param("status", "ASSIGNED")
                         .with(user(principal(8L, RoleCode.MOVER))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].bookingCode").value("BK-0007"));
-        verify(fieldSurveyService).getMySurveys(8L, LocalDate.of(2026, 11, 2), null, SurveyStatus.CONFIRMED);
+        verify(fieldSurveyService).getMySurveys(8L, LocalDate.of(2026, 11, 2), null, SurveyStatus.ASSIGNED);
     }
 
     @Test
@@ -110,7 +110,7 @@ class FieldSurveyControllerTest {
     @DisplayName("GET chi tiết - MOVER → 200")
     void testGetMySurvey_Mover() throws Exception {
         when(fieldSurveyService.getMySurvey(40, 8L))
-                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.CONFIRMED).build());
+                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
         mockMvc.perform(get(URL + "/40").with(user(principal(8L, RoleCode.MOVER))))
                 .andExpect(status().isOk())
@@ -131,12 +131,12 @@ class FieldSurveyControllerTest {
     @DisplayName("PATCH start - MOVER → 200; DISPATCHER → 403")
     void testStart() throws Exception {
         when(fieldSurveyService.start(40, 8L))
-                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.IN_PROGRESS).build());
+                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
         mockMvc.perform(patch(URL + "/40/start").with(user(principal(8L, RoleCode.MOVER))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Đã bắt đầu khảo sát"))
-                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"));
+                .andExpect(jsonPath("$.data.status").value("ASSIGNED"));
         mockMvc.perform(patch(URL + "/40/start").with(user(principal(3L, RoleCode.DISPATCHER))))
                 .andExpect(status().isForbidden());
     }
@@ -213,7 +213,7 @@ class FieldSurveyControllerTest {
     @DisplayName("PUT route-access - MOVER → 200; DISPATCHER → 403")
     void testUpdateRouteAccess() throws Exception {
         when(fieldSurveyService.updateRouteAccess(eq(40), any(), eq(8L)))
-                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.IN_PROGRESS).build());
+                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
         mockMvc.perform(put(URL + "/40/route-access").with(user(principal(8L, RoleCode.MOVER)))
                         .contentType(MediaType.APPLICATION_JSON).content(ROUTE_BODY))
@@ -243,13 +243,13 @@ class FieldSurveyControllerTest {
     @DisplayName("PATCH complete - có body → 200; không gửi body → 200 (service nhận null)")
     void testComplete() throws Exception {
         when(fieldSurveyService.complete(eq(40), any(), eq(8L)))
-                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.COMPLETED).build());
+                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.SUBMITTED).build());
 
         mockMvc.perform(patch(URL + "/40/complete").with(user(principal(8L, RoleCode.MOVER)))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"resultNote\":\"Cầu thang hẹp\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Đã hoàn tất khảo sát"))
-                .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+                .andExpect(jsonPath("$.data.status").value("SUBMITTED"));
         mockMvc.perform(patch(URL + "/40/complete").with(user(principal(8L, RoleCode.MOVER))))
                 .andExpect(status().isOk());
         verify(fieldSurveyService).complete(40, null, 8L);
@@ -274,12 +274,12 @@ class FieldSurveyControllerTest {
     @DisplayName("PATCH fail - MOVER → 200; thiếu lý do → 400; DISPATCHER → 403")
     void testFail() throws Exception {
         when(fieldSurveyService.fail(eq(40), any(), eq(8L)))
-                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.RESURVEY_REQUIRED).build());
+                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.CANCELLED).build());
 
         mockMvc.perform(patch(URL + "/40/fail").with(user(principal(8L, RoleCode.MOVER)))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Khách vắng nhà\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("RESURVEY_REQUIRED"));
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
         mockMvc.perform(patch(URL + "/40/fail").with(user(principal(8L, RoleCode.MOVER)))
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())

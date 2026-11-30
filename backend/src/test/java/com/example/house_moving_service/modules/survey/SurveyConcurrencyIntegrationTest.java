@@ -92,7 +92,7 @@ class SurveyConcurrencyIntegrationTest {
                 .serviceMode(ServiceMode.FULL_PACKAGE).desiredStartAt(start)
                 .contactName("Test đồng thời").contactPhone("0912345678")
                 .pickup(location).dropoff(location)
-                .survey(SurveyPreferenceRequest.builder().method(SurveyPreferenceRequest.VIDEO_CALL).build())
+                .survey(SurveyPreferenceRequest.builder().method(SurveyMethod.VIDEO_CALL).build())
                 .build(), customerUserId).getId();
         createdBookingIds.add(id);
         return id;
@@ -118,7 +118,7 @@ class SurveyConcurrencyIntegrationTest {
                 go.await();
                 try {
                     return managementService.create(CreateSurveyRequest.builder()
-                            .bookingId(bookingId).surveyMethod(SurveyMethod.ONSITE)
+                            .bookingId(bookingId).surveyMethod(SurveyMethod.ON_SITE)
                             .surveyDate(DAY).timeSlotId(slot.getId()).staffId(moverId)
                             .build(), dispatcherId);
                 } catch (RuntimeException ex) {

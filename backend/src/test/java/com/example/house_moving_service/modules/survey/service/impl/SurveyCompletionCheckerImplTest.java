@@ -46,7 +46,7 @@ class SurveyCompletionCheckerImplTest {
     @Test
     @DisplayName("Lần mới nhất COMPLETED → true")
     void testLatestCompleted() {
-        givenLatest(SurveyStatus.COMPLETED);
+        givenLatest(SurveyStatus.SUBMITTED);
 
         assertThat(checker.isLatestSurveyCompleted(BOOKING_ID)).isTrue();
     }
@@ -55,7 +55,7 @@ class SurveyCompletionCheckerImplTest {
     @DisplayName("Lần mới nhất ở mọi trạng thái khác COMPLETED → false (kể cả đang khảo sát lại sau một lần COMPLETED cũ)")
     void testLatestNotCompleted() {
         for (SurveyStatus status : SurveyStatus.values()) {
-            if (status == SurveyStatus.COMPLETED) {
+            if (status == SurveyStatus.SUBMITTED) {
                 continue;
             }
             givenLatest(status);

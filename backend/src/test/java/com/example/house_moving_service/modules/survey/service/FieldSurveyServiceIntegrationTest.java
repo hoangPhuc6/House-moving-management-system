@@ -101,7 +101,7 @@ class FieldSurveyServiceIntegrationTest {
         // Dựng lịch CONFIRMED thẳng qua repository (không qua validator, vì "hôm nay" của validator cũng là DAY)
         survey = bookingSurveyRepository.saveAndFlush(BookingSurvey.builder()
                 .booking(booking).surveyMethod(SurveyMethod.ON_SITE).status(SurveyStatus.ASSIGNED)
-                .surveyDate(DAY).timeSlot(slot0800).surveyStaff(staffRepository.getReferenceById(moverId))
+                .surveyDate(DAY).timeSlot(slot0800).surveyStaffId(moverId.intValue())
                 .build());
     }
 

@@ -8,8 +8,6 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.entity.Staff;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.dto.request.CreateSurveyRequest;
@@ -68,8 +66,6 @@ class SurveyManagementServiceCreateTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
-    private StaffLookupService staffLookupService;
-    @Mock
     private SurveyScheduleValidator surveyScheduleValidator;
     @Mock
     private SurveyQueryService surveyQueryService;
@@ -84,7 +80,7 @@ class SurveyManagementServiceCreateTest {
 
     @BeforeEach
     void setUp() {
-        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
+        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
                 surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyRadiusPolicy, CLOCK);
     }
 
@@ -128,7 +124,7 @@ class SurveyManagementServiceCreateTest {
         givenNoActiveSurvey();
         SurveyTimeSlot slot = SurveyTimeSlot.builder().id(SLOT_ID).build();
         when(surveyScheduleValidator.validate(any())).thenReturn(slot);
-        when(staffLookupService.getReference(STAFF_ID)).thenReturn(Staff.builder().id(STAFF_ID).build());
+        when(bookingSurveyRepository.findSurveyorByUserId(STAFF_ID)).thenReturn(Optional.of(surveyor(STAFF_ID)));
         givenSaveSucceeds();
 
         SurveyDetailResponse result = service.create(fullRequest(), ACTOR_ID);
@@ -137,7 +133,7 @@ class SurveyManagementServiceCreateTest {
         BookingSurvey saved = captureSaved();
         assertThat(saved.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(saved.getTimeSlot()).isSameAs(slot);
-        assertThat(saved.getSurveyStaff().getId()).isEqualTo(STAFF_ID);
+        assertThat(saved.getSurveyorUserId()).isEqualTo(STAFF_ID);
         assertThat(saved.getSurveyDate()).isEqualTo(SURVEY_DATE);
         assertThat(saved.getAssignedBy()).isEqualTo(ACTOR_ID);
         assertThat(saved.getAssignedAt()).isNotNull();
@@ -149,7 +145,7 @@ class SurveyManagementServiceCreateTest {
     void testCreate_ValidatorReceivesScheduleCheck() {
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
-        when(staffLookupService.getReference(STAFF_ID)).thenReturn(Staff.builder().id(STAFF_ID).build());
+        when(bookingSurveyRepository.findSurveyorByUserId(STAFF_ID)).thenReturn(Optional.of(surveyor(STAFF_ID)));
         givenSaveSucceeds();
 
         service.create(fullRequest(), ACTOR_ID);
@@ -171,8 +167,8 @@ class SurveyManagementServiceCreateTest {
 
         BookingSurvey saved = captureSaved();
         assertThat(saved.getStatus()).isEqualTo(SurveyStatus.PENDING);
-        assertThat(saved.getSurveyStaff()).isNull();
-        verify(staffLookupService, never()).getReference(anyLong());
+        assertThat(saved.getSurveyStaffId()).isNull();
+        verify(bookingSurveyRepository, never()).findSurveyorByUserId(any());
     }
 
     @Test
@@ -258,5 +254,25 @@ class SurveyManagementServiceCreateTest {
         service.create(CreateSurveyRequest.builder().bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ON_SITE).build(), ACTOR_ID);
 
         verify(bookingWorkflowService, never()).changeStatus(anyInt(), any(), any(), any(), any());
+    }
+
+    // Hồ sơ staff giả: staff.id = 100 + users.id
+    private static BookingSurveyRepository.SurveyorView surveyor(long userId) {
+        return new BookingSurveyRepository.SurveyorView() {
+            @Override
+            public Integer getStaffId() {
+                return 100 + (int) userId;
+            }
+
+            @Override
+            public String getFullName() {
+                return "Người khảo sát " + userId;
+            }
+
+            @Override
+            public String getStaffCode() {
+                return "NV-" + userId;
+            }
+        };
     }
 }

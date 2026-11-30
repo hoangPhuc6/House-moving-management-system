@@ -80,7 +80,7 @@ class BookingCreatedSurveyListenerTest {
         assertThat(saved.getStatus()).isEqualTo(SurveyStatus.PENDING);
         assertThat(saved.getSurveyDate()).isEqualTo(DAY);
         assertThat(saved.getTimeSlot()).isSameAs(SLOT);
-        assertThat(saved.getSurveyStaff()).isNull();
+        assertThat(saved.getSurveyStaffId()).isNull();
     }
 
     @Test

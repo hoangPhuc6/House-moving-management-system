@@ -77,7 +77,7 @@ class BookingSurveyRepositoryTest {
                 .booking(booking)
                 .surveyMethod(SurveyMethod.ON_SITE)
                 .status(status)
-                .surveyStaff(staff)
+                .surveyStaffId(staff != null ? staff.getId().intValue() : null)
                 .surveyDate(date)
                 .timeSlot(slot)
                 .build();

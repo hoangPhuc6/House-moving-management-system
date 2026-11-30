@@ -6,7 +6,6 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.dto.request.AssignSurveyStaffRequest;
 import com.example.house_moving_service.modules.survey.dto.request.CancelSurveyRequest;
@@ -57,7 +56,6 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
 
     private final BookingSurveyRepository bookingSurveyRepository;
     private final BookingWorkflowService bookingWorkflowService;
-    private final StaffLookupService staffLookupService;
     private final SurveyScheduleValidator surveyScheduleValidator;
     private final SurveyQueryService surveyQueryService;
     private final QuotationDraftService quotationDraftService;
@@ -131,7 +129,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         requireBookingOpen(booking);
 
         Long newStaffId = request.getStaffId();
-        Long oldStaffId = survey.getSurveyStaff() != null ? survey.getSurveyStaff().getId() : null;
+        Long oldStaffId = survey.getSurveyorUserId();
         if (newStaffId.equals(oldStaffId)) {
             return surveyQueryService.getDetail(id);
         }
@@ -182,7 +180,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
             slotId = request.getTimeSlotId();
         }
 
-        Long oldStaffId = survey.getSurveyStaff() != null ? survey.getSurveyStaff().getId() : null;
+        Long oldStaffId = survey.getSurveyorUserId();
         Long staffId = request.getStaffId() != null ? request.getStaffId() : oldStaffId;
         // excludeSurveyId = id: dời sang khung giờ mà chính lịch này đang giữ không bị tính là trùng
         SurveyTimeSlot slot = surveyScheduleValidator.validate(new ScheduleCheck(
@@ -301,9 +299,11 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         }
     }
 
-    // Ghi người khảo sát cùng người phân, giờ phân, ghi chú phân (assign_note)
+    // Ghi người khảo sát (staffId là users.id, bảng lưu staff.id) cùng người phân, giờ phân, ghi chú phân (assign_note)
     private void markAssigned(BookingSurvey survey, Long staffId, Long actorId, String assignNote) {
-        survey.setSurveyStaff(staffLookupService.getReference(staffId));
+        BookingSurveyRepository.SurveyorView surveyor = bookingSurveyRepository.findSurveyorByUserId(staffId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_STAFF_INVALID, staffId));
+        survey.assignSurveyor(surveyor.getStaffId(), staffId, surveyor.getFullName(), surveyor.getStaffCode());
         survey.setAssignedBy(actorId);
         survey.setAssignedAt(LocalDateTime.now(clock));
         survey.setAssignNote(assignNote != null && !assignNote.isBlank() ? assignNote.trim() : null);
@@ -315,7 +315,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         String slot = survey.getTimeSlot() != null
                 ? survey.getTimeSlot().getStartTime().format(TIME_FORMAT) + "-" + survey.getTimeSlot().getEndTime().format(TIME_FORMAT)
                 : "(chưa có khung giờ)";
-        Long staffId = survey.getSurveyStaff() != null ? survey.getSurveyStaff().getId() : null;
+        Long staffId = survey.getSurveyorUserId();
         return date + " " + slot + ", " + describeStaff(staffId) + ", " + survey.getSurveyMethod();
     }
 
@@ -325,6 +325,6 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
 
     // Đã có người khảo sát là ASSIGNED, chưa có là PENDING (qua ảnh cũng vậy, không cần lịch)
     private SurveyStatus resolveScheduledStatus(BookingSurvey survey) {
-        return survey.getSurveyStaff() != null ? SurveyStatus.ASSIGNED : SurveyStatus.PENDING;
+        return survey.hasSurveyor() ? SurveyStatus.ASSIGNED : SurveyStatus.PENDING;
     }
 }

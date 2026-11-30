@@ -75,7 +75,7 @@ class SurveyQueryServiceIntegrationTest {
     private BookingSurvey survey(Booking booking, SurveyStatus status, Staff staff, LocalDate date, SurveyTimeSlot slot) {
         return bookingSurveyRepository.save(BookingSurvey.builder()
                 .booking(booking).surveyMethod(SurveyMethod.ON_SITE).status(status)
-                .surveyStaff(staff).surveyDate(date).timeSlot(slot)
+                .surveyStaffId(staff != null ? staff.getId().intValue() : null).surveyDate(date).timeSlot(slot)
                 .build());
     }
 

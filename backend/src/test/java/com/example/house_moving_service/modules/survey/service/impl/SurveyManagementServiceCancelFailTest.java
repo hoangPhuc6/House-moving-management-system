@@ -8,7 +8,6 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.dto.request.CancelSurveyRequest;
@@ -60,8 +59,6 @@ class SurveyManagementServiceCancelFailTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
-    private StaffLookupService staffLookupService;
-    @Mock
     private SurveyScheduleValidator surveyScheduleValidator;
     @Mock
     private SurveyQueryService surveyQueryService;
@@ -76,7 +73,7 @@ class SurveyManagementServiceCancelFailTest {
 
     @BeforeEach
     void setUp() {
-        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
+        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
                 surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyRadiusPolicy, CLOCK);
     }
 

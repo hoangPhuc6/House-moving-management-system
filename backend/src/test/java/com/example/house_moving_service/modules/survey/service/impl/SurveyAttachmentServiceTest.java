@@ -7,7 +7,6 @@ import com.example.house_moving_service.common.storage.StorageException;
 import com.example.house_moving_service.common.storage.StorageProperties;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
-import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.identity.service.UserLookupService;
@@ -98,7 +97,7 @@ class SurveyAttachmentServiceTest {
         BookingSurvey survey = BookingSurvey.builder()
                 .id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
                 .surveyMethod(SurveyMethod.ON_SITE).status(status)
-                .surveyStaff(staffId != null ? Staff.builder().id(staffId).build() : null)
+                .surveyStaffId(staffId != null ? 100 + (int) (long) staffId : null).surveyorUserId(staffId)
                 .build();
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey));
         return survey;
@@ -287,7 +286,7 @@ class SurveyAttachmentServiceTest {
     @Test
     @DisplayName("list: quản lý xem mọi lịch; tên người tải lên tra mỗi người một lần; chưa cấu hình lưu trữ → accessUrl null")
     void testList_ManagementWithoutStorage() {
-        BookingSurvey survey = BookingSurvey.builder().id(SURVEY_ID).surveyStaff(Staff.builder().id(MOVER_ID).build()).build();
+        BookingSurvey survey = BookingSurvey.builder().id(SURVEY_ID).surveyStaffId(108).surveyorUserId(MOVER_ID).build();
         when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey));
         User mover = User.builder().id(MOVER_ID).build();
         when(surveyAttachmentRepository.findAllBySurveyIdOrderByCreatedAtAsc(SURVEY_ID)).thenReturn(List.of(
@@ -308,7 +307,7 @@ class SurveyAttachmentServiceTest {
     @DisplayName("list: MOVER xem lịch của người khác → ERR_SURVEY_FORBIDDEN")
     void testList_MoverNotOwner() {
         when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(
-                BookingSurvey.builder().id(SURVEY_ID).surveyStaff(Staff.builder().id(OTHER_MOVER_ID).build()).build()));
+                BookingSurvey.builder().id(SURVEY_ID).surveyStaffId(109).surveyorUserId(OTHER_MOVER_ID).build()));
 
         assertError(() -> service.list(SURVEY_ID, MOVER_ID, false), ErrorCode.ERR_SURVEY_FORBIDDEN);
     }

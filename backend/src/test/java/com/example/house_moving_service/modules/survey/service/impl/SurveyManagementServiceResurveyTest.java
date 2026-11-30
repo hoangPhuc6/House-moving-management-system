@@ -8,8 +8,6 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.entity.Staff;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.dto.request.ResurveyRequest;
@@ -65,8 +63,6 @@ class SurveyManagementServiceResurveyTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
-    private StaffLookupService staffLookupService;
-    @Mock
     private SurveyScheduleValidator surveyScheduleValidator;
     @Mock
     private SurveyQueryService surveyQueryService;
@@ -81,7 +77,7 @@ class SurveyManagementServiceResurveyTest {
 
     @BeforeEach
     void setUp() {
-        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
+        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
                 surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyRadiusPolicy, CLOCK);
     }
 
@@ -167,7 +163,7 @@ class SurveyManagementServiceResurveyTest {
         givenNewSurveyCanBeCreated();
         LocalDate day = TODAY.plusDays(2);
         when(surveyScheduleValidator.validate(any())).thenReturn(SurveyTimeSlot.builder().id(1).build());
-        when(staffLookupService.getReference(STAFF_ID)).thenReturn(Staff.builder().id(STAFF_ID).build());
+        when(bookingSurveyRepository.findSurveyorByUserId(STAFF_ID)).thenReturn(Optional.of(surveyor(STAFF_ID)));
 
         service.resurvey(OLD_ID, ResurveyRequest.builder().reason("Khách mua thêm sofa").surveyMethod(SurveyMethod.VIDEO_CALL)
                 .surveyDate(day).timeSlotId(1).staffId(STAFF_ID).build(), ACTOR_ID);
@@ -176,7 +172,7 @@ class SurveyManagementServiceResurveyTest {
         BookingSurvey created = capturedNewSurvey();
         assertThat(created.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(created.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
-        assertThat(created.getSurveyStaff().getId()).isEqualTo(STAFF_ID);
+        assertThat(created.getSurveyorUserId()).isEqualTo(STAFF_ID);
     }
 
     @Test
@@ -258,5 +254,25 @@ class SurveyManagementServiceResurveyTest {
         assertError(() -> service.resurvey(OLD_ID, ResurveyRequest.builder().reason("x")
                 .surveyDate(TODAY.plusDays(1)).timeSlotId(1).staffId(STAFF_ID).build(), ACTOR_ID), ErrorCode.ERR_SURVEY_STAFF_CONFLICT);
         verify(surveyQueryService, never()).getDetail(any());
+    }
+
+    // Hồ sơ staff giả: staff.id = 100 + users.id
+    private static BookingSurveyRepository.SurveyorView surveyor(long userId) {
+        return new BookingSurveyRepository.SurveyorView() {
+            @Override
+            public Integer getStaffId() {
+                return 100 + (int) userId;
+            }
+
+            @Override
+            public String getFullName() {
+                return "Người khảo sát " + userId;
+            }
+
+            @Override
+            public String getStaffCode() {
+                return "NV-" + userId;
+            }
+        };
     }
 }

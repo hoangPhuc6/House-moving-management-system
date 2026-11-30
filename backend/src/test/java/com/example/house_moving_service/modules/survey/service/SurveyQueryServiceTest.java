@@ -8,7 +8,6 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
-import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
 import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
@@ -105,7 +104,7 @@ class SurveyQueryServiceTest {
         s.setSurveyDate(LocalDate.of(2026, 11, 3));
         s.setTimeSlot(SurveyTimeSlot.builder().id(1).label("Sáng").startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0))
                 .isActive(true).build());
-        s.setSurveyStaff(Staff.builder().id(8L).staffCode("MV001").fullName("Trần Mover").build());
+        s.assignSurveyor(108, 8L, "Trần Mover", "MV001");
         return s;
     }
 

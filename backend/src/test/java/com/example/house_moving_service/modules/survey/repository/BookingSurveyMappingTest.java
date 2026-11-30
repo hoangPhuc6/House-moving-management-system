@@ -109,6 +109,7 @@ class BookingSurveyMappingTest {
         assertThat(found.getAssignedBy()).isNull();
         assertThat(found.getAssignedAt()).isNull();
         assertThat(found.getAssignNote()).isNull();
-        assertThat(found.getSurveyStaff()).isNull();
+        assertThat(found.getSurveyStaffId()).isNull();
+        assertThat(found.getSurveyorUserId()).isNull();
     }
 }

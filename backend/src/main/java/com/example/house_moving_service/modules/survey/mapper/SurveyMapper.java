@@ -4,7 +4,6 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingItem
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
 import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
 import com.example.house_moving_service.modules.survey.dto.response.CustomerSurveyResponse;
@@ -44,14 +43,14 @@ public class SurveyMapper {
         return slot.getLabel() + " (" + slot.getStartTime().format(TIME_FORMAT) + " - " + slot.getEndTime().format(TIME_FORMAT) + ")";
     }
 
-    public SurveyStaffResponse toStaffResponse(Staff staff) {
-        if (staff == null) {
+    public SurveyStaffResponse toStaffResponse(BookingSurvey survey) {
+        if (!survey.hasSurveyor()) {
             return null;
         }
         return SurveyStaffResponse.builder()
-                .userId(staff.getId())
-                .staffCode(staff.getStaffCode())
-                .fullName(staff.getFullName())
+                .userId(survey.getSurveyorUserId())
+                .staffCode(survey.getSurveyorCode())
+                .fullName(survey.getSurveyorName())
                 .build();
     }
 
@@ -68,7 +67,7 @@ public class SurveyMapper {
                 .surveyMethod(survey.getSurveyMethod())
                 .surveyDate(survey.getSurveyDate())
                 .timeSlot(toTimeSlotResponse(survey.getTimeSlot()))
-                .staff(toStaffResponse(survey.getSurveyStaff()))
+                .staff(toStaffResponse(survey))
                 .status(survey.getStatus())
                 .createdAt(survey.getCreatedAt())
                 .build();
@@ -82,7 +81,7 @@ public class SurveyMapper {
                 .status(survey.getStatus())
                 .surveyDate(survey.getSurveyDate())
                 .timeSlotLabel(survey.getTimeSlot() != null ? displayLabel(survey.getTimeSlot()) : null)
-                .staffName(survey.getSurveyStaff() != null ? survey.getSurveyStaff().getFullName() : null)
+                .staffName(survey.getSurveyorName())
                 .createdAt(survey.getCreatedAt())
                 .build();
     }

@@ -9,8 +9,6 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.entity.Staff;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.dto.request.AssignSurveyStaffRequest;
@@ -73,8 +71,6 @@ class SurveyManagementServiceAssignRescheduleTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
-    private StaffLookupService staffLookupService;
-    @Mock
     private SurveyScheduleValidator surveyScheduleValidator;
     @Mock
     private SurveyQueryService surveyQueryService;
@@ -89,19 +85,35 @@ class SurveyManagementServiceAssignRescheduleTest {
 
     @BeforeEach
     void setUp() {
-        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
+        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
                 surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyRadiusPolicy, CLOCK);
     }
 
-    private static Staff staff(long id) {
-        return Staff.builder().id(id).build();
+    // Hồ sơ staff giả: staff.id = 100 + users.id
+    private static BookingSurveyRepository.SurveyorView surveyor(long userId) {
+        return new BookingSurveyRepository.SurveyorView() {
+            @Override
+            public Integer getStaffId() {
+                return 100 + (int) userId;
+            }
+
+            @Override
+            public String getFullName() {
+                return "Người khảo sát " + userId;
+            }
+
+            @Override
+            public String getStaffCode() {
+                return "NV-" + userId;
+            }
+        };
     }
 
     private BookingSurvey givenSurvey(SurveyStatus status, LocalDate date, SurveyTimeSlot slot, Long staffId) {
         BookingSurvey survey = BookingSurvey.builder()
                 .id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
                 .surveyMethod(SurveyMethod.ON_SITE).status(status)
-                .surveyDate(date).timeSlot(slot).surveyStaff(staffId != null ? staff(staffId) : null)
+                .surveyDate(date).timeSlot(slot).surveyStaffId(staffId != null ? 100 + staffId.intValue() : null).surveyorUserId(staffId)
                 .build();
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey));
         return survey;
@@ -133,14 +145,14 @@ class SurveyManagementServiceAssignRescheduleTest {
     void testAssign_PendingWithSchedule_Confirmed() {
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, DAY, SLOT_0800, null);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
-        when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
+        when(bookingSurveyRepository.findSurveyorByUserId(NEW_STAFF)).thenReturn(Optional.of(surveyor(NEW_STAFF)));
         givenDetailReturned();
 
         SurveyDetailResponse result = service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID);
 
         assertThat(result.getId()).isEqualTo(SURVEY_ID);
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(survey.getSurveyStaff().getId()).isEqualTo(NEW_STAFF);
+        assertThat(survey.getSurveyorUserId()).isEqualTo(NEW_STAFF);
         assertThat(survey.getAssignedBy()).isEqualTo(ACTOR_ID);
         assertThat(survey.getAssignedAt()).isEqualTo(DAY.minusDays(1).atTime(9, 0));
         verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEYOR_ASSIGNED, "Phân công: (chưa có) → user#8");
@@ -153,7 +165,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     void testAssign_WithoutSchedule_Assigned() {
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, null, null, null);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
-        when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
+        when(bookingSurveyRepository.findSurveyorByUserId(NEW_STAFF)).thenReturn(Optional.of(surveyor(NEW_STAFF)));
         givenDetailReturned();
 
         service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID);
@@ -167,7 +179,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     void testAssign_ConfirmedChangeStaff() {
         BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
-        when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
+        when(bookingSurveyRepository.findSurveyorByUserId(NEW_STAFF)).thenReturn(Optional.of(surveyor(NEW_STAFF)));
         givenDetailReturned();
 
         service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID);
@@ -229,7 +241,7 @@ class SurveyManagementServiceAssignRescheduleTest {
         when(surveyScheduleValidator.validate(any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_STAFF_CONFLICT));
 
         assertError(() -> service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID), ErrorCode.ERR_SURVEY_STAFF_CONFLICT);
-        assertThat(survey.getSurveyStaff().getId()).isEqualTo(OLD_STAFF);
+        assertThat(survey.getSurveyorUserId()).isEqualTo(OLD_STAFF);
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
 
@@ -255,13 +267,13 @@ class SurveyManagementServiceAssignRescheduleTest {
         verify(surveyScheduleValidator).validate(new ScheduleCheck(newDay, SLOT_1330.getId(), OLD_STAFF, DESIRED_START, SURVEY_ID));
         assertThat(survey.getSurveyDate()).isEqualTo(newDay);
         assertThat(survey.getTimeSlot()).isSameAs(SLOT_1330);
-        assertThat(survey.getSurveyStaff().getId()).isEqualTo(OLD_STAFF);
+        assertThat(survey.getSurveyorUserId()).isEqualTo(OLD_STAFF);
         assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.ON_SITE);
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_RESCHEDULED,
                 "2026-11-03 08:00-10:00, user#5, ON_SITE → 2026-11-05 13:30-15:30, user#5, ON_SITE. Lý do: Khách bận buổi sáng");
         verify(bookingSurveyRepository).saveAndFlush(survey);
-        verify(staffLookupService, never()).getReference(any());
+        verify(bookingSurveyRepository, never()).findSurveyorByUserId(any());
     }
 
     @Test
@@ -270,13 +282,13 @@ class SurveyManagementServiceAssignRescheduleTest {
         BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_0800);
-        when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
+        when(bookingSurveyRepository.findSurveyorByUserId(NEW_STAFF)).thenReturn(Optional.of(surveyor(NEW_STAFF)));
         givenDetailReturned();
 
         service.reschedule(SURVEY_ID, rescheduleTo(DAY.plusDays(1), SLOT_0800.getId(), NEW_STAFF, SurveyMethod.VIDEO_CALL), ACTOR_ID);
 
         verify(surveyScheduleValidator).validate(new ScheduleCheck(DAY.plusDays(1), SLOT_0800.getId(), NEW_STAFF, DESIRED_START, SURVEY_ID));
-        assertThat(survey.getSurveyStaff().getId()).isEqualTo(NEW_STAFF);
+        assertThat(survey.getSurveyorUserId()).isEqualTo(NEW_STAFF);
         assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
         assertThat(survey.getAssignedBy()).isEqualTo(ACTOR_ID);
         verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(ACTOR_ID), eq(SurveyAuditAction.SURVEY_RESCHEDULED),
@@ -343,7 +355,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     void testAssign_WithNote() {
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, DAY, SLOT_0800, null);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
-        when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
+        when(bookingSurveyRepository.findSurveyorByUserId(NEW_STAFF)).thenReturn(Optional.of(surveyor(NEW_STAFF)));
         givenDetailReturned();
 
         service.assign(SURVEY_ID, AssignSurveyStaffRequest.builder().staffId(NEW_STAFF).note("  Gọi trước 30 phút  ").build(), ACTOR_ID);
@@ -425,13 +437,13 @@ class SurveyManagementServiceAssignRescheduleTest {
         BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_0800);
-        when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
+        when(bookingSurveyRepository.findSurveyorByUserId(NEW_STAFF)).thenReturn(Optional.of(surveyor(NEW_STAFF)));
         givenDetailReturned();
 
         service.reschedule(SURVEY_ID, RescheduleSurveyRequest.builder().surveyDate(DAY).timeSlotId(SLOT_0800.getId())
                 .staffId(NEW_STAFF).assignNote("Mang thước đo").reason("Người cũ bận").build(), ACTOR_ID);
 
-        assertThat(survey.getSurveyStaff().getId()).isEqualTo(NEW_STAFF);
+        assertThat(survey.getSurveyorUserId()).isEqualTo(NEW_STAFF);
         assertThat(survey.getAssignedBy()).isEqualTo(ACTOR_ID);
         assertThat(survey.getAssignNote()).isEqualTo("Mang thước đo");
     }

@@ -4,7 +4,6 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.survey.dto.response.CustomerSurveyResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
@@ -59,7 +58,7 @@ class CustomerSurveyServiceTest {
                 .id(40).surveyMethod(SurveyMethod.ON_SITE).status(SurveyStatus.ASSIGNED)
                 .surveyDate(LocalDate.of(2026, 11, 3))
                 .timeSlot(SurveyTimeSlot.builder().id(1).label("Sáng").startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0)).build())
-                .surveyStaff(Staff.builder().id(8L).staffCode("MV001").fullName("Trần Mover").build())
+                .surveyStaffId(108).surveyorUserId(8L).surveyorCode("MV001").surveyorName("Trần Mover")
                 .assignNote("Khách dặn gọi trước")
                 .build();
     }

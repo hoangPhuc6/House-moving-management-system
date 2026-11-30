@@ -26,7 +26,6 @@ public final class BookingSurveySpecification {
                 fetchedBooking.fetch("route", JoinType.LEFT);
                 booking = (Join<BookingSurvey, Booking>) fetchedBooking;
                 root.fetch("timeSlot", JoinType.LEFT);
-                root.fetch("surveyStaff", JoinType.LEFT);
             } else {
                 booking = root.join("booking", JoinType.INNER);
             }
@@ -47,7 +46,8 @@ public final class BookingSurveySpecification {
 
             // 2. Nhân viên khảo sát
             if (filter.getStaffId() != null) {
-                predicates.add(cb.equal(root.get("surveyStaff").get("id"), filter.getStaffId()));
+                // staffId là users.id của người khảo sát
+                predicates.add(cb.equal(root.get("surveyorUserId"), filter.getStaffId()));
             }
 
             // 3. Trạng thái và phương thức khảo sát

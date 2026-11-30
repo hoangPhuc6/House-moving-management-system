@@ -144,7 +144,7 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
     }
 
     private void requireOwner(BookingSurvey survey, Long userId) {
-        if (survey.getSurveyStaff() == null || !survey.getSurveyStaff().getId().equals(userId)) {
+        if (survey.getSurveyorUserId() == null || !survey.getSurveyorUserId().equals(userId)) {
             throw new AppException(ErrorCode.ERR_SURVEY_FORBIDDEN);
         }
     }

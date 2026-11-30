@@ -11,7 +11,6 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.quotation.dto.request.DraftItemCommand;
 import com.example.house_moving_service.modules.quotation.dto.request.DraftItemSeed;
 import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
@@ -99,7 +98,7 @@ class FieldSurveyServiceTest {
                 .id(SURVEY_ID)
                 .booking(Booking.builder().id(BOOKING_ID).bookingCode("BK-0007").build())
                 .surveyMethod(SurveyMethod.ON_SITE).status(status).surveyDate(TODAY)
-                .surveyStaff(staffId != null ? Staff.builder().id(staffId).build() : null)
+                .surveyStaffId(staffId != null ? 100 + (int) (long) staffId : null).surveyorUserId(staffId)
                 .build();
     }
 

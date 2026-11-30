@@ -36,7 +36,8 @@ public class BookingCancelledSurveyListener {
                 : "Đơn hàng bị hủy";
 
         bookingSurveyRepository.findFirstByBookingIdAndStatusIn(event.bookingId(), SurveyStatus.ACTIVE)
-                // Khóa rồi kiểm tra lại: MOVER có thể vừa hoàn tất / báo thất bại đúng lúc đơn bị hủy
+                // Khóa rồi kiểm tra lại: báo giá có thể vừa chốt (SUBMITTED) / Điều phối vừa hủy đúng lúc đơn bị hủy;
+                // lần đã nộp là căn cứ của báo giá cũ nên giữ nguyên
                 .flatMap(found -> bookingSurveyRepository.findByIdForUpdate(found.getId()))
                 .filter(survey -> survey.getStatus().isActive())
                 .ifPresent(survey -> cancel(survey, event.actorUserId(), reason));

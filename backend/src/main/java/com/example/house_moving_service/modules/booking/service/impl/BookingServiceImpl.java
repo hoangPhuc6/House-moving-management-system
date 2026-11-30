@@ -18,6 +18,7 @@ import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.CancelMode;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
 import com.example.house_moving_service.modules.booking.event.BookingCreatedEvent;
@@ -31,11 +32,12 @@ import com.example.house_moving_service.modules.booking.service.BookingAuditLogg
 import com.example.house_moving_service.modules.booking.service.BookingService;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingCodeGenerator;
+import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
+import com.example.house_moving_service.modules.booking.util.CancelModePolicy;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.identity.entity.Customer;
-import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.pricing.dto.GeoPoint;
@@ -46,6 +48,7 @@ import com.example.house_moving_service.modules.pricing.engine.model.PricingInpu
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
 import com.example.house_moving_service.modules.pricing.engine.model.SystemServiceCode;
 import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
+import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
 import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
 import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
@@ -87,6 +90,7 @@ public class BookingServiceImpl implements BookingService {
     private final RouteDistanceHelper routeDistanceHelper;
     private final SurveyRadiusPolicy surveyRadiusPolicy;
     private final TruckOnlyEstimateService truckOnlyEstimateService;
+    private final PricingSettingsProvider pricingSettingsProvider;
     private final BookingCodeGenerator bookingCodeGenerator;
     private final BookingMapper bookingMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -407,40 +411,45 @@ public class BookingServiceImpl implements BookingService {
     public BookingDetailResponse cancelBooking(Integer id, CancelBookingRequest request, Long currentUserId) {
         log.info("Processing cancelBooking for id: {} by user: {}", id, currentUserId);
 
-        User currentUser = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_UNAUTHORIZED));
-
-        Booking booking = bookingRepository.findById(id)
+        // 1. Khóa dòng đơn: Điều phối duyệt / gán xe cùng lúc thì chờ, rồi kiểm lại trạng thái
+        Booking booking = bookingRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, id));
 
-        // 1. Kiểm tra quyền sở hữu (chống tấn công IDOR)
+        // 2. Kiểm tra quyền sở hữu (chống tấn công IDOR)
         if (booking.getCustomer() == null || !booking.getCustomer().getId().equals(currentUserId)) {
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }
 
-        // 2. Kiểm tra trạng thái: Chỉ cho phép hủy khi đang ở NEW_PENDING_SURVEY
-        if (booking.getStatus() != BookingStatus.NEW_PENDING_SURVEY) {
+        // 3. Khách hủy được từ lúc đặt tới trước khi xe chạy; bước sang CANCELLED phải có trong bảng chuyển trạng thái
+        BookingStatus oldStatus = booking.getStatus();
+        if (!CancelModePolicy.CUSTOMER_CANCELLABLE.contains(oldStatus)
+                || !BookingStatusTransitions.isAllowed(oldStatus, BookingStatus.CANCELLED)) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
-        // 3. Cập nhật trạng thái Booking sang CANCELLED, ghi lý do và thời điểm hủy
-        // (cancel_mode tính theo đã cọc / giờ đi làm ở bước hủy đơn mới; ở trạng thái này đơn chưa cọc nên để trống)
-        BookingStatus oldStatus = booking.getStatus();
+        // 4. Loại hủy: chưa cọc → trống; đã cọc, còn đủ mốc giờ trước giờ đi → hoàn đủ; sát giờ → mất cọc
+        // TODO(M6): giờ đi lấy giờ chạy theo lịch (chuyến sớm nhất của đơn) khi phần xếp lịch có hàm tra cứu;
+        //  hiện dùng giờ khách muốn chuyển (desired_start_at)
+        LocalDateTime now = LocalDateTime.now(clock);
+        CancelMode cancelMode = CancelModePolicy.forCustomer(oldStatus, booking.getDesiredStartAt(), now,
+                pricingSettingsProvider.get().rescheduleLockHours());
+
         booking.setStatus(BookingStatus.CANCELLED);
-        booking.setCancelReason(request != null ? request.getReason() : "Khách hàng hủy đơn");
-        booking.setCancelledAt(LocalDateTime.now());
+        booking.setCancelMode(cancelMode);
+        booking.setCancelReason(request.getReason().trim());
+        booking.setCancelledAt(now);
         Booking updatedBooking = bookingRepository.save(booking);
 
-        // 4. Ghi nhật ký đơn: hủy đơn, kèm trạng thái cũ / mới
+        // 5. Nhật ký đơn: hủy đơn, kèm loại hủy để Điều phối đọc là hiểu
         bookingAuditLogger.logStatusChange(id, currentUserId, BookingAuditAction.CANCELLED,
-                updatedBooking.getCancelReason(), oldStatus, BookingStatus.CANCELLED);
+                "Khách hủy (" + CancelModePolicy.describe(cancelMode) + "): " + updatedBooking.getCancelReason(),
+                oldStatus, BookingStatus.CANCELLED);
 
-        // Báo cho module khác (survey...) dọn dữ liệu liên quan, chạy cùng transaction này
-        eventPublisher.publishEvent(new BookingCancelledEvent(id, currentUserId, updatedBooking.getCancelReason()));
+        // 6. Báo module khác dọn dữ liệu và phần thanh toán hoàn / giữ cọc theo loại hủy, chạy cùng transaction này
+        eventPublisher.publishEvent(new BookingCancelledEvent(id, currentUserId, updatedBooking.getCancelReason(),
+                cancelMode));
 
-        // Đơn ở trạng thái này chưa có báo giá nên chưa dùng lượt voucher nào, không cần hoàn lượt
-
-        // 5. Nạp đầy đủ các quan hệ để trả về BookingDetailResponse chuẩn
+        // 7. Nạp đầy đủ các quan hệ để trả về BookingDetailResponse chuẩn
         BookingRoute route = bookingRouteRepository.findByBookingId(id).orElse(null);
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(id);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(id);

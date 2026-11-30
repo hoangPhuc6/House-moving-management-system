@@ -20,6 +20,7 @@ import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.CancelMode;
 import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
@@ -42,6 +43,7 @@ import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.pricing.dto.GeoPoint;
+import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
 import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
 import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
@@ -49,6 +51,7 @@ import com.example.house_moving_service.modules.pricing.engine.model.PricingInpu
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
 import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
 import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
+import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
 import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import jakarta.persistence.EntityManager;
@@ -57,6 +60,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -118,6 +122,8 @@ class BookingServiceTest {
     private SurveyRadiusPolicy surveyRadiusPolicy;
     @Mock
     private TruckOnlyEstimateService truckOnlyEstimateService;
+    @Mock
+    private PricingSettingsProvider pricingSettingsProvider;
     @Mock
     private BookingVehicleRepository bookingVehicleRepository;
     @Mock
@@ -778,102 +784,118 @@ class BookingServiceTest {
 
     // ==================== Tests for cancelBooking ====================
 
-    @Test
-    @DisplayName("cancelBooking: Should cancel booking and record status history when in PENDING_SURVEY")
-    void testCancelBooking_Success() {
-        Booking booking = Booking.builder()
-                .id(100)
-                .bookingCode("BKG001")
-                .status(BookingStatus.NEW_PENDING_SURVEY)
-                .customer(customer)
-                .build();
+    // NOW = 01/12/2026 09:00; mốc khóa 12 giờ → giờ đi từ 01/12/2026 21:00 trở đi là đủ sớm
+    private Booking bookingInStatus(BookingStatus status, LocalDateTime startAt) {
+        return Booking.builder().id(100).bookingCode("BK-2026-0100").customer(customer)
+                .status(status).desiredStartAt(startAt).build();
+    }
 
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Thay doi ke hoach").build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
+    private void stubCancelFlow(Booking booking) {
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(pricingSettingsProvider.get()).thenReturn(PricingSettingsSnapshot.builder().rescheduleLockHours(12).build());
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.empty());
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(Collections.emptyList());
-
-        BookingDetailResponse expectedDetail = BookingDetailResponse.builder()
-                .id(100)
-                .status(BookingStatus.CANCELLED)
-                .build();
         when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
-                .thenReturn(expectedDetail);
+                .thenReturn(BookingDetailResponse.builder().id(100).status(BookingStatus.CANCELLED).build());
+    }
 
-        BookingDetailResponse response = bookingService.cancelBooking(100, cancelReq, userId);
+    private static CancelBookingRequest reason(String text) {
+        return CancelBookingRequest.builder().reason(text).build();
+    }
 
-        assertThat(response).isNotNull();
+    @ParameterizedTest(name = "{0}: chưa cọc → hủy miễn phí, không có loại hủy")
+    @EnumSource(value = BookingStatus.class, names = {"NEW_PENDING_SURVEY", "PENDING_REVIEW", "SURVEYED_PENDING_CONFIRM"})
+    @DisplayName("Khách hủy đơn chưa cọc (trọn gói chờ khảo sát, thuê xe chờ duyệt, đã có báo giá chưa cọc)")
+    void cancel_NotDeposited(BookingStatus status) {
+        Booking booking = bookingInStatus(status, NOW.plusHours(2));
+        stubCancelFlow(booking);
+
+        BookingDetailResponse response = bookingService.cancelBooking(100, reason("  Thay đổi kế hoạch  "), userId);
+
         assertThat(response.getStatus()).isEqualTo(BookingStatus.CANCELLED);
-
-        // Verify booking status changed and saved
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
-        verify(bookingRepository).save(booking);
+        assertThat(booking.getCancelMode()).isNull();
+        assertThat(booking.getCancelReason()).isEqualTo("Thay đổi kế hoạch");
+        assertThat(booking.getCancelledAt()).isEqualTo(NOW);
+        verify(bookingAuditLogger).logStatusChange(eq(100), eq(userId), eq(BookingAuditAction.CANCELLED),
+                eq("Khách hủy (chưa cọc, hủy miễn phí): Thay đổi kế hoạch"), eq(status), eq(BookingStatus.CANCELLED));
+        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, userId, "Thay đổi kế hoạch"));
+    }
 
-        // Verify history saved
-        verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
+    @ParameterizedTest(name = "{0}, giờ đi sau {1} giờ → {2}")
+    @CsvSource({
+            // Đủ sớm (còn ≥ 12 giờ, đúng mốc 12 giờ vẫn được hoàn)
+            "QUOTED_PENDING_SCHEDULE, 72, REFUND_FULL",
+            "ASSIGNED, 13, REFUND_FULL",
+            "ASSIGNED, 12, REFUND_FULL",
+            // Sát giờ (còn < 12 giờ) hoặc đã quá giờ đi
+            "QUOTED_PENDING_SCHEDULE, 11, FORFEIT",
+            "ASSIGNED, 1, FORFEIT",
+            "QUOTED_PENDING_SCHEDULE, -3, FORFEIT"
+    })
+    @DisplayName("Khách hủy đơn đã cọc: còn ≥ 12 giờ trước giờ đi → hoàn đủ, dưới 12 giờ → mất cọc; event mang loại hủy")
+    void cancel_Deposited(BookingStatus status, int hoursBeforeStart, CancelMode expected) {
+        Booking booking = bookingInStatus(status, NOW.plusHours(hoursBeforeStart));
+        stubCancelFlow(booking);
 
-        // Verify event báo hủy đơn cho module khác
-        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, userId, "Thay doi ke hoach"));
+        bookingService.cancelBooking(100, reason("Đổi ngày chuyển"), userId);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelMode()).isEqualTo(expected);
+        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, userId, "Đổi ngày chuyển", expected));
     }
 
     @Test
-    @DisplayName("cancelBooking: Should throw ERR_BOOKING_NOT_FOUND when booking does not exist")
+    @DisplayName("Đúng 12 giờ trừ 1 phút trước giờ đi → mất cọc")
+    void cancel_OneMinuteInsideLock_Forfeit() {
+        Booking booking = bookingInStatus(BookingStatus.ASSIGNED, NOW.plusHours(12).minusMinutes(1));
+        stubCancelFlow(booking);
+
+        bookingService.cancelBooking(100, reason("Bận việc"), userId);
+
+        assertThat(booking.getCancelMode()).isEqualTo(CancelMode.FORFEIT);
+        verify(bookingAuditLogger).logStatusChange(eq(100), eq(userId), eq(BookingAuditAction.CANCELLED),
+                eq("Khách hủy (mất cọc (hủy sát giờ đi)): Bận việc"), eq(BookingStatus.ASSIGNED), eq(BookingStatus.CANCELLED));
+    }
+
+    @ParameterizedTest(name = "{0} → khách không được hủy")
+    @EnumSource(value = BookingStatus.class, names = {"IN_TRANSIT", "PENDING_PAYMENT_OR_CLAIM", "COMPLETED", "CANCELLED", "EXPIRED"})
+    @DisplayName("Xe đã chạy hoặc đơn đã kết thúc → ERR_BOOKING_INVALID_STATUS, không đổi gì")
+    void cancel_NotCancellableByCustomer(BookingStatus status) {
+        Booking booking = bookingInStatus(status, NOW.plusDays(1));
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.cancelBooking(100, reason("Hủy"), userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        assertThat(booking.getStatus()).isEqualTo(status);
+        verify(bookingRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("Đơn không tồn tại → ERR_BOOKING_NOT_FOUND")
     void testCancelBooking_NotFound() {
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Huy don").build();
+        when(bookingRepository.findByIdForUpdate(999)).thenReturn(Optional.empty());
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(999)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> bookingService.cancelBooking(999, cancelReq, userId))
+        assertThatThrownBy(() -> bookingService.cancelBooking(999, reason("Hủy"), userId))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("cancelBooking: Should throw ERR_BOOKING_FORBIDDEN on IDOR attack")
+    @DisplayName("Hủy đơn của khách khác (IDOR) → ERR_BOOKING_FORBIDDEN, không đổi gì")
     void testCancelBooking_IdorAttack_ThrowsForbidden() {
-        Customer otherCustomer = Customer.builder().id(99L).build();
-        Booking otherBooking = Booking.builder().id(100).customer(otherCustomer).status(BookingStatus.NEW_PENDING_SURVEY).build();
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Huy don").build();
+        Booking otherBooking = Booking.builder().id(100).customer(Customer.builder().id(99L).build())
+                .status(BookingStatus.NEW_PENDING_SURVEY).build();
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(otherBooking));
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(otherBooking));
-
-        assertThatThrownBy(() -> bookingService.cancelBooking(100, cancelReq, userId))
+        assertThatThrownBy(() -> bookingService.cancelBooking(100, reason("Hủy"), userId))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("cancelBooking: Should throw ERR_BOOKING_INVALID_STATUS when booking is CONFIRMED")
-    void testCancelBooking_WhenStatusIsConfirmed_ThrowsInvalidStatus() {
-        Booking booking = Booking.builder().id(100).customer(customer).status(BookingStatus.QUOTED_PENDING_SCHEDULE).build();
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Huy don").build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
-
-        assertThatThrownBy(() -> bookingService.cancelBooking(100, cancelReq, userId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
-        verify(eventPublisher, never()).publishEvent(any());
-    }
-
-    @Test
-    @DisplayName("cancelBooking: Should throw ERR_BOOKING_INVALID_STATUS when booking is already CANCELLED")
-    void testCancelBooking_WhenAlreadyCancelled_ThrowsInvalidStatus() {
-        Booking booking = Booking.builder().id(100).customer(customer).status(BookingStatus.CANCELLED).build();
-        CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Huy don").build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
-
-        assertThatThrownBy(() -> bookingService.cancelBooking(100, cancelReq, userId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        assertThat(otherBooking.getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
+        verify(bookingRepository, never()).save(any());
     }
 }

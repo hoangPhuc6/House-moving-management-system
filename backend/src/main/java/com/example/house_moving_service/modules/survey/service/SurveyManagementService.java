@@ -39,16 +39,18 @@ public interface SurveyManagementService {
     SurveyDetailResponse cancel(Integer id, CancelSurveyRequest request, Long actorId);
 
     /**
-     * Đã tới / đang khảo sát nhưng không làm được (CONFIRMED / IN_PROGRESS) → RESURVEY_REQUIRED.
-     * Bản nháp báo giá → EXPIRED; booking SURVEYING → PENDING_SURVEY. Không kiểm tra ai được gọi:
-     * luồng MOVER (task 4.7) tự kiểm tra quyền sở hữu trước khi gọi.
+     * Khảo sát thất bại (khách vắng, không liên lạc được...) khi lần khảo sát đang ASSIGNED: lần này → CANCELLED, tự tạo
+     * lần mới PENDING cùng hình thức (chưa có ngày, khung giờ, người; Điều phối hẹn lại và phân người), chép danh sách đồ
+     * từ lần gần nhất có đồ; nhật ký đơn SURVEY_FAILED kèm lý do. Trả chi tiết lần MỚI. Không kiểm tra ai được gọi:
+     * luồng người khảo sát tự kiểm tra quyền sở hữu trước khi gọi.
      */
     SurveyDetailResponse fail(Integer id, FailSurveyRequest request, Long actorId);
 
     /**
-     * Khảo sát lại từ lịch COMPLETED mới nhất của booking (booking SURVEYING / QUOTED, chưa có báo giá ACCEPTED).
-     * Lịch cũ → RESURVEY_REQUIRED, báo giá DRAFT / SENT → EXPIRED, booking → PENDING_SURVEY, tạo lịch mới
-     * (có thể kèm ngày / khung giờ / nhân viên). Trả về chi tiết lịch MỚI. Lỗi ở bất kỳ bước nào thì hoàn tác cả.
+     * Điều phối cho khảo sát lại từ lần SUBMITTED mới nhất của đơn (đơn chờ khảo sát hoặc đã có báo giá chưa cọc, chưa có
+     * báo giá ACCEPTED). Lần cũ giữ SUBMITTED (căn cứ của báo giá đã gửi); báo giá đang mở hết hiệu lực; đơn đã có báo giá
+     * về NEW_PENDING_SURVEY; tạo lần mới (có thể kèm ngày / khung giờ / người), chép danh sách đồ từ lần gần nhất có đồ,
+     * không chép ảnh. Trả chi tiết lần MỚI. Lỗi ở bất kỳ bước nào thì hoàn tác cả.
      */
     SurveyDetailResponse resurvey(Integer id, ResurveyRequest request, Long actorId);
 }

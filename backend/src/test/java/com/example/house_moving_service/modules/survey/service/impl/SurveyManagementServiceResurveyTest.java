@@ -1,5 +1,8 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import static org.mockito.Mockito.verifyNoInteractions;
+import com.example.house_moving_service.modules.survey.entity.SurveyItem;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
 import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
@@ -71,6 +74,8 @@ class SurveyManagementServiceResurveyTest {
     @Mock
     private BookingAuditLogger bookingAuditLogger;
     @Mock
+    private SurveyItemRepository surveyItemRepository;
+    @Mock
     private SurveyRadiusPolicy surveyRadiusPolicy;
 
     private SurveyManagementServiceImpl service;
@@ -78,7 +83,7 @@ class SurveyManagementServiceResurveyTest {
     @BeforeEach
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyRadiusPolicy, CLOCK);
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyItemRepository, surveyRadiusPolicy, CLOCK);
     }
 
     private BookingSurvey givenOldSurvey(SurveyStatus status) {
@@ -144,14 +149,14 @@ class SurveyManagementServiceResurveyTest {
         assertThat(result.getId()).isEqualTo(NEW_ID);
         assertThat(old.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         verify(quotationDraftService).expireOpenQuotations(BOOKING_ID, "Khảo sát lại: Khách mua thêm sofa");
-        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY, BookingStatus.SURVEYED_PENDING_CONFIRM),
-                BookingStatus.NEW_PENDING_SURVEY, ACTOR_ID, "Khảo sát lại: Khách mua thêm sofa");
+        // Đơn đang chờ khảo sát: không đổi trạng thái, chỉ ghi nhật ký
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
 
         BookingSurvey created = capturedNewSurvey();
         assertThat(created.getStatus()).isEqualTo(SurveyStatus.PENDING);
         assertThat(created.getSurveyMethod()).isEqualTo(SurveyMethod.ON_SITE);
         verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_RESURVEY,
-                "Khảo sát lại từ lịch #40 (lịch mới #" + NEW_ID + "): Khách mua thêm sofa");
+                "Khảo sát lại từ lịch #40 (lịch mới #" + NEW_ID + ", chép 0 món đồ): Khách mua thêm sofa");
     }
 
     @Test
@@ -176,7 +181,7 @@ class SurveyManagementServiceResurveyTest {
     }
 
     @Test
-    @DisplayName("Thứ tự: báo giá hết hiệu lực → booking đổi trạng thái → tạo lịch mới → ghi nhật ký đơn")
+    @DisplayName("Thứ tự: báo giá hết hiệu lực → tạo lịch mới → ghi nhật ký đơn")
     void testResurvey_Order() {
         givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(OLD_ID);
@@ -188,7 +193,6 @@ class SurveyManagementServiceResurveyTest {
         InOrder order = inOrder(bookingSurveyRepository, quotationDraftService, bookingWorkflowService, surveyScheduleValidator,
                 bookingAuditLogger);
         order.verify(quotationDraftService).expireOpenQuotations(any(), any());
-        order.verify(bookingWorkflowService).changeStatus(any(), any(), any(), any(), any());
         order.verify(surveyScheduleValidator).validate(any());
         order.verify(bookingSurveyRepository).saveAndFlush(any());
         order.verify(bookingAuditLogger).log(any(), any(), any(), any());
@@ -274,5 +278,46 @@ class SurveyManagementServiceResurveyTest {
                 return "NV-" + userId;
             }
         };
+    }
+
+    // ---------- Đơn đã có báo giá chưa cọc, chép danh sách đồ ----------
+
+    @Test
+    @DisplayName("Đơn đã có báo giá chưa cọc → về NEW_PENDING_SURVEY qua transitionStatus (ghi nhật ký SURVEY_RESURVEY); chép đồ từ lần cũ")
+    void testResurvey_QuotedBooking_TransitionAndCopyItems() {
+        BookingSurvey old = givenOldSurvey(SurveyStatus.SUBMITTED);
+        givenLatest(OLD_ID);
+        givenBooking(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        givenNewSurveyCanBeCreated();
+        when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID))
+                .thenAnswer(inv -> List.of(BookingSurvey.builder().id(NEW_ID).build(), old));
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(OLD_ID)).thenReturn(List.of(
+                SurveyItem.builder().id(1).survey(old).itemName("Tủ lạnh").quantity(1).isFragile(true).disassemblyRequired(false).build(),
+                SurveyItem.builder().id(2).survey(old).itemName("Sofa").quantity(1).isFragile(false).disassemblyRequired(false).build()));
+
+        service.resurvey(OLD_ID, reason("Khách mua thêm sofa"), ACTOR_ID);
+
+        String detail = "Khảo sát lại từ lịch #40 (lịch mới #41, chép 2 món đồ): Khách mua thêm sofa";
+        verify(bookingWorkflowService).transitionStatus(BOOKING_ID, BookingStatus.NEW_PENDING_SURVEY, ACTOR_ID,
+                SurveyAuditAction.SURVEY_RESURVEY, detail);
+        verify(bookingAuditLogger, never()).log(any(), any(), any(), any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SurveyItem>> copies = ArgumentCaptor.forClass(List.class);
+        verify(surveyItemRepository).saveAll(copies.capture());
+        assertThat(copies.getValue()).extracting(SurveyItem::getItemName).containsExactly("Tủ lạnh", "Sofa");
+        assertThat(copies.getValue()).allSatisfy(item -> assertThat(item.getSurvey().getId()).isEqualTo(NEW_ID));
+        assertThat(old.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
+    }
+
+    @Test
+    @DisplayName("Đơn đã cọc (QUOTED_PENDING_SCHEDULE trở đi) → ERR_SURVEY_BOOKING_INVALID_STATUS, không tạo lần mới")
+    void testResurvey_Deposited_Rejected() {
+        givenOldSurvey(SurveyStatus.SUBMITTED);
+        givenLatest(OLD_ID);
+        givenBooking(BookingStatus.QUOTED_PENDING_SCHEDULE);
+
+        assertError(() -> service.resurvey(OLD_ID, reason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
+        verify(bookingSurveyRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(quotationDraftService);
     }
 }

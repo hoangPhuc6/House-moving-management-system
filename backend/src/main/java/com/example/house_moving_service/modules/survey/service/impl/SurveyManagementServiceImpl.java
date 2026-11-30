@@ -1,5 +1,8 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import java.util.List;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
+import com.example.house_moving_service.modules.survey.entity.SurveyItem;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -60,6 +63,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
     private final SurveyQueryService surveyQueryService;
     private final QuotationDraftService quotationDraftService;
     private final BookingAuditLogger bookingAuditLogger;
+    private final SurveyItemRepository surveyItemRepository;
     private final SurveyRadiusPolicy surveyRadiusPolicy;
     private final Clock clock;
 
@@ -101,8 +105,6 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
 
         // Báo giá nháp / đã gửi khách lập từ kết quả cũ hết hiệu lực; lần khảo sát mới sẽ mở version mới
         quotationDraftService.expireOpenQuotations(bookingId, "Khảo sát lại: " + reason);
-        bookingWorkflowService.changeStatus(bookingId, BOOKING_STATUSES_FOR_RESURVEY, BookingStatus.NEW_PENDING_SURVEY,
-                actorId, "Khảo sát lại: " + reason);
 
         CreateSurveyRequest next = CreateSurveyRequest.builder()
                 .bookingId(bookingId)
@@ -112,8 +114,15 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
                 .staffId(request.getStaffId())
                 .build();
         BookingSurvey newSurvey = createInternal(booking, next, actorId);
-        bookingAuditLogger.log(bookingId, actorId, SurveyAuditAction.SURVEY_RESURVEY,
-                "Khảo sát lại từ lịch #" + id + " (lịch mới #" + newSurvey.getId() + "): " + reason);
+        int copied = copyItemsFromLatest(bookingId, newSurvey);
+        String detail = "Khảo sát lại từ lịch #" + id + " (lịch mới #" + newSurvey.getId() + ", chép " + copied + " món đồ): " + reason;
+        // Đơn đã có báo giá chưa cọc thì về chờ khảo sát (bước này ghi luôn nhật ký); đơn đang chờ khảo sát thì giữ nguyên
+        if (booking.status() == BookingStatus.SURVEYED_PENDING_CONFIRM) {
+            bookingWorkflowService.transitionStatus(bookingId, BookingStatus.NEW_PENDING_SURVEY, actorId,
+                    SurveyAuditAction.SURVEY_RESURVEY, detail);
+        } else {
+            bookingAuditLogger.log(bookingId, actorId, SurveyAuditAction.SURVEY_RESURVEY, detail);
+        }
 
         log.info("Resurvey: survey id: {} -> new survey id: {} for booking id: {} by user id: {}",
                 id, newSurvey.getId(), bookingId, actorId);
@@ -228,10 +237,17 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         requireBookingOpen(booking);
 
         String reason = request.getReason().trim();
-        // Thất bại: lần này bỏ; lần mới tạo ở luồng khảo sát lại / thất bại
+        // Thất bại: lần này bỏ; tự tạo lần mới cùng hình thức, chưa có ngày, khung giờ, người (Điều phối hẹn lại, phân lại)
         survey.setStatus(SurveyStatus.CANCELLED);
         bookingSurveyRepository.saveAndFlush(survey);
-        bookingAuditLogger.log(bookingId, actorId, SurveyAuditAction.SURVEY_FAILED, reason);
+        BookingSurvey next = bookingSurveyRepository.saveAndFlush(BookingSurvey.builder()
+                .booking(bookingWorkflowService.getReference(bookingId))
+                .surveyMethod(survey.getSurveyMethod())
+                .status(SurveyStatus.PENDING)
+                .build());
+        int copied = copyItemsFromLatest(bookingId, next);
+        bookingAuditLogger.log(bookingId, actorId, SurveyAuditAction.SURVEY_FAILED,
+                "Lịch #" + id + " (lịch mới #" + next.getId() + ", chép " + copied + " món đồ): " + reason);
 
         // Đồ đạc ghi dở không dùng để báo giá được; lần khảo sát sau mở bản nháp mới
         quotationDraftService.expireDraft(bookingId, "Khảo sát thất bại: " + reason);
@@ -242,8 +258,8 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
                     actorId, "Khảo sát thất bại: " + reason);
         }
 
-        log.info("Survey id: {} failed, booking id: {} back to PENDING_SURVEY by user id: {}", id, bookingId, actorId);
-        return surveyQueryService.getDetail(id);
+        log.info("Survey id: {} failed, new survey id: {} for booking id: {} by user id: {}", id, next.getId(), bookingId, actorId);
+        return surveyQueryService.getDetail(next.getId());
     }
 
     /**
@@ -278,6 +294,34 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         log.info("Created survey id: {} for booking id: {} with status {} by user id: {}",
                 saved.getId(), booking.id(), saved.getStatus(), actorId);
         return saved;
+    }
+
+    /**
+     * Lần khảo sát mới chép danh sách đồ (tên, số lượng, dễ vỡ, tháo lắp, ghi chú) từ lần gần nhất có đồ của đơn để
+     * người khảo sát sửa tiếp; không chép ảnh, không chép tình trạng lúc bốc / giao. Trả số món đã chép.
+     */
+    private int copyItemsFromLatest(Integer bookingId, BookingSurvey target) {
+        for (BookingSurvey source : bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(bookingId)) {
+            if (source.getId().equals(target.getId())) {
+                continue;
+            }
+            List<SurveyItem> items = surveyItemRepository.findAllBySurveyIdOrderByIdAsc(source.getId());
+            if (items.isEmpty()) {
+                continue;
+            }
+            surveyItemRepository.saveAll(items.stream()
+                    .map(item -> SurveyItem.builder()
+                            .survey(target)
+                            .itemName(item.getItemName())
+                            .quantity(item.getQuantity())
+                            .isFragile(item.getIsFragile())
+                            .disassemblyRequired(item.getDisassemblyRequired())
+                            .note(item.getNote())
+                            .build())
+                    .toList());
+            return items.size();
+        }
+        return 0;
     }
 
     // Lấy lịch và khóa dòng đến hết transaction: 2 người cùng sửa một lịch thì người sau chờ người trước xong

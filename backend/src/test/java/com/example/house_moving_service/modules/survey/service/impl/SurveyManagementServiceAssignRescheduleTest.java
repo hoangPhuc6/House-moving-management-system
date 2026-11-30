@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
 import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
@@ -79,6 +80,8 @@ class SurveyManagementServiceAssignRescheduleTest {
     @Mock
     private BookingAuditLogger bookingAuditLogger;
     @Mock
+    private SurveyItemRepository surveyItemRepository;
+    @Mock
     private SurveyRadiusPolicy surveyRadiusPolicy;
 
     private SurveyManagementServiceImpl service;
@@ -86,7 +89,7 @@ class SurveyManagementServiceAssignRescheduleTest {
     @BeforeEach
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyRadiusPolicy, CLOCK);
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyItemRepository, surveyRadiusPolicy, CLOCK);
     }
 
     // Hồ sơ staff giả: staff.id = 100 + users.id

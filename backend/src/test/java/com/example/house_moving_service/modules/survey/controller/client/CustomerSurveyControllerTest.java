@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.controller.client;
 
+import org.springframework.http.MediaType;
+import com.example.house_moving_service.modules.survey.dto.request.CustomerRescheduleSurveyRequest;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.identity.entity.Role;
@@ -20,6 +22,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Set;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -78,6 +83,67 @@ class CustomerSurveyControllerTest {
                     .andExpect(status().isForbidden());
         }
         mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(customerSurveyService);
+    }
+
+    // ---------- Khách đổi lịch ----------
+
+    private static final String RESCHEDULE_URL = URL + "/40/reschedule";
+
+    @Test
+    @DisplayName("PATCH reschedule - CUSTOMER đổi lịch đơn của mình → 200, truyền đúng đơn, khảo sát, người gọi")
+    void testReschedule_Ok() throws Exception {
+        when(customerSurveyService.reschedule(eq(7), eq(40), any(CustomerRescheduleSurveyRequest.class), eq(21L)))
+                .thenReturn(CustomerSurveyResponse.builder().id(40).status(SurveyStatus.PENDING)
+                        .timeSlotLabel("Chiều (13:30 - 16:30)").build());
+
+        mockMvc.perform(patch(RESCHEDULE_URL).with(user(principal(21L, RoleCode.CUSTOMER)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"surveyDate\":\"2026-11-05\",\"timeSlotId\":2,\"reason\":\"Bận buổi sáng\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(40))
+                .andExpect(jsonPath("$.data.timeSlotLabel").value("Chiều (13:30 - 16:30)"));
+    }
+
+    @Test
+    @DisplayName("PATCH reschedule - thiếu ngày / khung giờ → 400, báo đúng field, không gọi service")
+    void testReschedule_MissingFields() throws Exception {
+        mockMvc.perform(patch(RESCHEDULE_URL).with(user(principal(21L, RoleCode.CUSTOMER)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.surveyDate").exists())
+                .andExpect(jsonPath("$.errors.timeSlotId").exists());
+        verifyNoInteractions(customerSurveyService);
+    }
+
+    @Test
+    @DisplayName("PATCH reschedule - đã phân người → 400 ERR_SURVEY_INVALID_STATUS; đơn của người khác → 403")
+    void testReschedule_Errors() throws Exception {
+        String body = "{\"surveyDate\":\"2026-11-05\",\"timeSlotId\":2}";
+        when(customerSurveyService.reschedule(eq(7), eq(40), any(), eq(21L)))
+                .thenThrow(new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS));
+        when(customerSurveyService.reschedule(eq(7), eq(40), any(), eq(22L)))
+                .thenThrow(new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN));
+
+        mockMvc.perform(patch(RESCHEDULE_URL).with(user(principal(21L, RoleCode.CUSTOMER)))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.ERR_SURVEY_INVALID_STATUS.getCode()));
+        mockMvc.perform(patch(RESCHEDULE_URL).with(user(principal(22L, RoleCode.CUSTOMER)))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("PATCH reschedule - DISPATCHER / ADMIN dùng API của khách → 403")
+    void testReschedule_OtherRoles_Forbidden() throws Exception {
+        for (RoleCode role : List.of(RoleCode.DISPATCHER, RoleCode.ADMIN)) {
+            mockMvc.perform(patch(RESCHEDULE_URL).with(user(principal(1L, role)))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"surveyDate\":\"2026-11-05\",\"timeSlotId\":2}"))
+                    .andExpect(status().isForbidden());
+        }
         verifyNoInteractions(customerSurveyService);
     }
 }

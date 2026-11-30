@@ -1,17 +1,13 @@
 package com.example.house_moving_service.modules.booking.mapper;
 
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingServiceResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingAuditLogResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
-import com.example.house_moving_service.modules.booking.dto.response.BookingVoucherResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
-import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
 import com.example.house_moving_service.modules.identity.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
@@ -33,9 +29,7 @@ public class BookingMapper {
     public BookingDetailResponse toDetailResponse(
             Booking booking,
             BookingRoute route,
-            List<BookingItem> items,
             List<com.example.house_moving_service.modules.booking.entity.BookingService> services,
-            List<BookingVoucher> vouchers,
             List<BookingAuditLog> auditLogs) {
         if (booking == null) {
             return null;
@@ -67,10 +61,7 @@ public class BookingMapper {
                 .createdAt(booking.getCreatedAt())
                 .updatedAt(booking.getUpdatedAt())
                 .route(toRouteResponse(route))
-                .items(items != null ? items.stream().map(this::toItemResponse).toList() : Collections.emptyList())
                 .services(services != null ? services.stream().map(this::toServiceResponse).toList()
-                        : Collections.emptyList())
-                .vouchers(vouchers != null ? vouchers.stream().map(this::toVoucherResponse).toList()
                         : Collections.emptyList())
                 .auditLogs(
                         auditLogs != null ? auditLogs.stream().map(this::toAuditLogResponse).toList()
@@ -89,9 +80,7 @@ public class BookingMapper {
         return toDetailResponse(
                 booking,
                 booking.getRoute(),
-                booking.getItems(),
                 booking.getServices(),
-                booking.getVouchers(),
                 booking.getAuditLogs());
     }
 
@@ -152,22 +141,6 @@ public class BookingMapper {
                 .build();
     }
 
-    public BookingItemResponse toItemResponse(BookingItem item) {
-        if (item == null) {
-            return null;
-        }
-        return BookingItemResponse.builder()
-                .id(item.getId())
-                .itemName(item.getItemName())
-                .quantity(item.getQuantity())
-                .estimatedVolumeM3(item.getEstimatedVolumeM3())
-                .isFragile(item.getIsFragile())
-                .packingRequired(item.getPackingRequired())
-                .disassemblyRequired(item.getDisassemblyRequired())
-                .note(item.getNote())
-                .build();
-    }
-
     public BookingServiceResponse toServiceResponse(
             com.example.house_moving_service.modules.booking.entity.BookingService bs) {
         if (bs == null) {
@@ -180,24 +153,6 @@ public class BookingMapper {
                 .unit(bs.getService() != null ? bs.getService().getUnit() : null)
                 .quantity(bs.getQuantity() != null ? bs.getQuantity() : 1)
                 .note(bs.getNote())
-                .build();
-    }
-
-    public BookingVoucherResponse toVoucherResponse(BookingVoucher bv) {
-        if (bv == null) {
-            return null;
-        }
-        Integer voucherId = bv.getVoucher() != null ? bv.getVoucher().getId() : null;
-        String code = bv.getVoucher() != null ? bv.getVoucher().getCode() : null;
-        String title = bv.getVoucher() != null ? bv.getVoucher().getTitle() : null;
-
-        return BookingVoucherResponse.builder()
-                .id(bv.getId())
-                .voucherId(voucherId)
-                .voucherCode(code)
-                .voucherTitle(title)
-                .discountAmount(bv.getDiscountAmount())
-                .appliedDate(bv.getAppliedDate())
                 .build();
     }
 

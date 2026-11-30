@@ -93,23 +93,15 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
 
     @Override
     @Transactional(readOnly = true)
+    @Deprecated
     public List<BookingItemSnapshot> getItems(Integer bookingId) {
         ensureExists(bookingId);
-        return bookingItemRepository.findAllByBookingId(bookingId).stream()
-                .map(item -> BookingItemSnapshot.builder()
-                        .id(item.getId())
-                        .itemName(item.getItemName())
-                        .quantity(item.getQuantity())
-                        .estimatedVolumeM3(item.getEstimatedVolumeM3())
-                        .isFragile(item.getIsFragile())
-                        .packingRequired(item.getPackingRequired())
-                        .disassemblyRequired(item.getDisassemblyRequired())
-                        .note(item.getNote())
-                        .build())
-                .toList();
+        // Bảng booking_items không còn trong schema mới: không đọc DB, đơn nào cũng không có đồ đạc khai lúc đặt
+        return List.of();
     }
 
     @Override
+    @Deprecated
     public BookingItem getItemReference(Integer bookingItemId) {
         return bookingItemRepository.getReferenceById(bookingItemId);
     }

@@ -21,6 +21,13 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Voucher gắn theo đơn (bảng booking_vouchers).
+ *
+ * @deprecated Schema mới bỏ bảng booking_vouchers: voucher áp trên báo giá (quotations.voucher_id). Phần đặt
+ * đơn không còn đọc / ghi; còn giữ vì luồng voucher của phần báo giá đang dùng, xóa khi phần đó chuyển xong.
+ */
+@Deprecated
 @Entity
 @Table(
         name = "booking_vouchers",

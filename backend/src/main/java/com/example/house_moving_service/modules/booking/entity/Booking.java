@@ -101,17 +101,11 @@ public class Booking {
     private BookingRoute route;
 
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
-    private List<BookingItem> items;
-
-    @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
     private List<BookingService> services;
 
     // Đơn chỉ thuê xe: các xe khách tự chọn
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
     private List<BookingVehicle> vehicles;
-
-    @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)
-    private List<BookingVoucher> vouchers;
 
     // Nhật ký hoạt động của đơn (booking_audit_logs)
     @OneToMany(mappedBy = "booking", fetch = FetchType.LAZY)

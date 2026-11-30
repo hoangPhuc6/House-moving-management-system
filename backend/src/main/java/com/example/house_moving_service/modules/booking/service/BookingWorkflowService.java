@@ -24,10 +24,21 @@ public interface BookingWorkflowService {
 
     BookingSnapshot getSnapshot(Integer bookingId);
 
-    // Đồ đạc khách đã khai báo khi đặt đơn.
+    /**
+     * Đồ đạc khai báo theo đơn (bảng booking_items).
+     *
+     * @deprecated Đặt đơn không còn ghi đồ đạc nên đơn mới luôn trả danh sách rỗng; đồ đạc nằm ở survey_items của
+     * phần khảo sát. Xóa khi phần khảo sát / báo giá thôi gọi.
+     */
+    @Deprecated
     List<BookingItemSnapshot> getItems(Integer bookingId);
 
-    // Reference (proxy) tới một món đồ để gắn quan hệ JPA (ví dụ quotation_items.booking_item_id).
+    /**
+     * Reference (proxy) tới một món đồ để gắn quan hệ JPA (ví dụ quotation_items.booking_item_id).
+     *
+     * @deprecated Bảng booking_items không còn trong schema mới; xóa khi phần báo giá thôi gọi.
+     */
+    @Deprecated
     BookingItem getItemReference(Integer bookingItemId);
 
     // Lộ trình kèm điều kiện ra vào đã tách từ chuỗi (pickupAccess / dropoffAccess). 

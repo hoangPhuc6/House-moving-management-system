@@ -10,6 +10,7 @@ import com.example.house_moving_service.modules.pricing.dto.request.ServiceItemD
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
+import com.example.house_moving_service.modules.pricing.dto.request.PricingCalculationRequest;
 import com.example.house_moving_service.modules.pricing.dto.response.AppliedVoucherDto;
 import com.example.house_moving_service.modules.pricing.dto.response.BreakdownItemDto;
 import com.example.house_moving_service.modules.pricing.dto.response.FinancialSummaryDto;
@@ -20,33 +21,26 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import java.util.Collections;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
-import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.pricing.service.PricingService;
-import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.common.enums.PropertyType;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
-import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
-import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
 import com.example.house_moving_service.modules.catalog.service.impl.ServiceLookupServiceImpl;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
-import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
-import com.example.house_moving_service.modules.voucher.service.impl.VoucherServiceImpl;
 import com.example.house_moving_service.modules.booking.service.impl.BookingServiceImpl;
 import com.example.house_moving_service.modules.booking.util.BookingCodeGenerator;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,11 +77,7 @@ class BookingServiceTest {
     @Mock
     private BookingRouteRepository bookingRouteRepository;
     @Mock
-    private BookingItemRepository bookingItemRepository;
-    @Mock
     private BookingServiceRepository bookingServiceRepository;
-    @Mock
-    private BookingVoucherRepository bookingVoucherRepository;
     @Mock
     private BookingAuditLogRepository bookingAuditLogRepository;
 
@@ -97,8 +87,6 @@ class BookingServiceTest {
     private CustomerRepository customerRepository;
     @Mock
     private UserRepository userRepository;
-    @Mock
-    private VoucherRepository voucherRepository;
     @Mock
     private ServiceRepository serviceRepository;
     @Mock
@@ -120,8 +108,6 @@ class BookingServiceTest {
 
     @BeforeEach
     void setUp() {
-        // VoucherServiceImpl thật bọc VoucherRepository mock: các stub/verify trên voucherRepository vẫn có hiệu lực
-        ReflectionTestUtils.setField(bookingService, "voucherService", new VoucherServiceImpl(voucherRepository));
         ReflectionTestUtils.setField(bookingService, "serviceLookupService",
                 new ServiceLookupServiceImpl(serviceRepository));
 
@@ -167,20 +153,10 @@ class BookingServiceTest {
     }
 
     @Test
-    @DisplayName("Should create booking successfully with all 6 tables saved when voucher is valid")
-    void testCreateBooking_Success_WithVoucher() {
+    @DisplayName("Tạo đơn: lưu đơn, lộ trình, dịch vụ, nhật ký; đồ đạc và mã voucher của request cũ bị bỏ qua")
+    void testCreateBooking_Success_IgnoresItemsAndVoucher() {
+        // Request cũ còn gửi đồ đạc (setUp) và mã voucher: không còn lưu booking_items / booking_vouchers
         request.setVoucherCode("SALE50");
-
-        Voucher voucher = Voucher.builder()
-                .id(10)
-                .code("SALE50")
-                .isActive(true)
-                .startDate(LocalDateTime.now().minusDays(1))
-                .endDate(LocalDateTime.now().plusDays(5))
-                .totalUsageLimit(100)
-                .usagePerUserLimit(1)
-                .usedCount(5)
-                .build();
 
         PricingCalculationResponse pricingResponse = PricingCalculationResponse.builder()
                 .calculatedDistanceKm(BigDecimal.valueOf(12.5))
@@ -214,9 +190,6 @@ class BookingServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(customerRepository.findById(userId)).thenReturn(Optional.of(customer));
-        when(voucherRepository.findByCodeWithLock("SALE50")).thenReturn(Optional.of(voucher));
-        when(bookingVoucherRepository.countByVoucherId(10)).thenReturn(5L);
-        when(bookingVoucherRepository.countByVoucherIdAndBooking_CustomerId(10, userId)).thenReturn(0L);
 
         when(pricingService.calculatePrice(any(), eq(userId))).thenReturn(pricingResponse);
         when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BKG261018ABCD");
@@ -227,10 +200,9 @@ class BookingServiceTest {
 
         Service serviceProxy = Service.builder().id(101).name("Xe tai 1.5 tan").build();
         when(serviceRepository.getReferenceById(101)).thenReturn(serviceProxy);
-        when(voucherRepository.getReferenceById(10)).thenReturn(voucher);
 
 
-        when(bookingMapper.toDetailResponse(any(), any(), any(), any(), any(), any()))
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
                 .thenReturn(BookingDetailResponse.builder()
                         .id(1)
                         .bookingCode("BKG261018ABCD")
@@ -243,13 +215,16 @@ class BookingServiceTest {
         assertThat(response.getBookingCode()).isEqualTo("BKG261018ABCD");
         assertThat(response.getFinalAmount()).isEqualByComparingTo("950000");
 
-        // Verify that all 6 tables received their saves
+        // Lưu đơn, lộ trình, dịch vụ khách chọn và dòng nhật ký tạo đơn
         verify(bookingRepository).save(any(Booking.class));
         verify(bookingRouteRepository).save(any(BookingRoute.class));
-        verify(bookingItemRepository).saveAll(anyList());
         verify(bookingServiceRepository).saveAll(anyList());
-        verify(bookingVoucherRepository).save(any(BookingVoucher.class));
         verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
+
+        // Mã voucher không chuyển sang engine giá cũ (voucher áp trên báo giá)
+        ArgumentCaptor<PricingCalculationRequest> pricingCaptor = ArgumentCaptor.forClass(PricingCalculationRequest.class);
+        verify(pricingService).calculatePrice(pricingCaptor.capture(), eq(userId));
+        assertThat(pricingCaptor.getValue().getVoucherCode()).isNull();
 
         // Chuỗi điều kiện ra vào giữ đúng định dạng cũ sau khi chuyển sang RouteAccessNoteCodec
         ArgumentCaptor<BookingRoute> routeCaptor = ArgumentCaptor.forClass(BookingRoute.class);
@@ -308,54 +283,6 @@ class BookingServiceTest {
                 .hasMessageContaining("Database error on history insert");
     }
 
-    @Test
-    @DisplayName("Should throw ERR_VOUCHER_LIMIT_REACHED when total usage limit is exceeded")
-    void testCreateBooking_VoucherTotalLimitReached() {
-        request.setVoucherCode("LIMITED");
-
-        Voucher voucher = Voucher.builder()
-                .id(20)
-                .code("LIMITED")
-                .isActive(true)
-                .startDate(LocalDateTime.now().minusDays(1))
-                .endDate(LocalDateTime.now().plusDays(5))
-                .totalUsageLimit(10)
-                .build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(customerRepository.findById(userId)).thenReturn(Optional.of(customer));
-        when(voucherRepository.findByCodeWithLock("LIMITED")).thenReturn(Optional.of(voucher));
-        when(bookingVoucherRepository.countByVoucherId(20)).thenReturn(10L); // Limit reached
-
-        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_VOUCHER_LIMIT_REACHED);
-    }
-
-    @Test
-    @DisplayName("Should throw ERR_VOUCHER_LIMIT_REACHED when user usage limit is exceeded")
-    void testCreateBooking_VoucherUserLimitReached() {
-        request.setVoucherCode("LIMITED_USER");
-
-        Voucher voucher = Voucher.builder()
-                .id(21)
-                .code("LIMITED_USER")
-                .isActive(true)
-                .startDate(LocalDateTime.now().minusDays(1))
-                .endDate(LocalDateTime.now().plusDays(5))
-                .usagePerUserLimit(1)
-                .build();
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(customerRepository.findById(userId)).thenReturn(Optional.of(customer));
-        when(voucherRepository.findByCodeWithLock("LIMITED_USER")).thenReturn(Optional.of(voucher));
-        when(bookingVoucherRepository.countByVoucherIdAndBooking_CustomerId(21, userId)).thenReturn(1L); // Limit reached
-
-        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_VOUCHER_LIMIT_REACHED);
-    }
-
     // ==================== Tests for getBookingById ====================
 
     @Test
@@ -370,9 +297,7 @@ class BookingServiceTest {
                 .build();
 
         BookingRoute route = BookingRoute.builder().id(1).booking(booking).pickupAddress("123 A").dropoffAddress("456 B").build();
-        BookingItem item = BookingItem.builder().id(1).booking(booking).itemName("Ban lam viec").quantity(1).build();
         com.example.house_moving_service.modules.booking.entity.BookingService service = com.example.house_moving_service.modules.booking.entity.BookingService.builder().id(1).booking(booking).build();
-        BookingVoucher voucher = BookingVoucher.builder().id(1).booking(booking).build();
         BookingAuditLog history = BookingAuditLog.builder().id(1).booking(booking).newStatus(BookingStatus.NEW_PENDING_SURVEY).build();
 
         BookingDetailResponse expectedResponse = BookingDetailResponse.builder()
@@ -382,11 +307,9 @@ class BookingServiceTest {
 
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.of(route));
-        when(bookingItemRepository.findAllByBookingId(100)).thenReturn(List.of(item));
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(List.of(service));
-        when(bookingVoucherRepository.findAllByBookingId(100)).thenReturn(List.of(voucher));
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(List.of(history));
-        when(bookingMapper.toDetailResponse(booking, route, List.of(item), List.of(service), List.of(voucher), List.of(history)))
+        when(bookingMapper.toDetailResponse(booking, route, List.of(service), List.of(history)))
                 .thenReturn(expectedResponse);
 
         BookingDetailResponse response = bookingService.getBookingById(100, userId);
@@ -476,18 +399,12 @@ class BookingServiceTest {
                 .customer(customer)
                 .build();
 
-        Voucher voucher = Voucher.builder().id(10).code("VOUCHER10").usedCount(3).build();
-        BookingVoucher bv = BookingVoucher.builder().id(1).booking(booking).voucher(voucher).build();
-
         CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Thay doi ke hoach").build();
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(bookingVoucherRepository.findAllByBookingId(100)).thenReturn(List.of(bv));
-        when(voucherRepository.findById(10)).thenReturn(Optional.of(voucher));
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.empty());
-        when(bookingItemRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(Collections.emptyList());
 
@@ -495,7 +412,7 @@ class BookingServiceTest {
                 .id(100)
                 .status(BookingStatus.CANCELLED)
                 .build();
-        when(bookingMapper.toDetailResponse(any(), any(), any(), any(), any(), any()))
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
                 .thenReturn(expectedDetail);
 
         BookingDetailResponse response = bookingService.cancelBooking(100, cancelReq, userId);
@@ -509,10 +426,6 @@ class BookingServiceTest {
 
         // Verify history saved
         verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
-
-        // Verify voucher usedCount decremented
-        assertThat(voucher.getUsedCount()).isEqualTo(2);
-        verify(voucherRepository).save(voucher);
 
         // Verify event báo hủy đơn cho module khác
         verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, userId, "Thay doi ke hoach"));

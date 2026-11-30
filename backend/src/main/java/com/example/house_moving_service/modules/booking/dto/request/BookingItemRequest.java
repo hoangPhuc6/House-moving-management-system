@@ -13,6 +13,12 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+/**
+ * Một món đồ trong request.
+ *
+ * @deprecated Đặt đơn không còn nhận đồ đạc (bỏ booking_items); còn giữ vì request lập báo giá đang dùng.
+ */
+@Deprecated
 @Getter
 @Setter
 @NoArgsConstructor

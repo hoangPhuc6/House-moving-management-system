@@ -2,12 +2,10 @@ package com.example.house_moving_service.modules.booking.repository;
 
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingService;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.enums.ActorRole;
-import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import com.example.house_moving_service.modules.catalog.repository.ServiceTypeRepository;
@@ -15,13 +13,10 @@ import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.modules.identity.entity.User;
-import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
-import com.example.house_moving_service.modules.voucher.enums.DiscountType;
 import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
-import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +27,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,13 +42,7 @@ class BookingRepositoryTest {
     private BookingRouteRepository bookingRouteRepository;
 
     @Autowired
-    private BookingItemRepository bookingItemRepository;
-
-    @Autowired
     private BookingServiceRepository bookingServiceRepository;
-
-    @Autowired
-    private BookingVoucherRepository bookingVoucherRepository;
 
     @Autowired
     private BookingAuditLogRepository bookingAuditLogRepository;
@@ -71,13 +59,9 @@ class BookingRepositoryTest {
     @Autowired
     private ServiceRepository serviceRepository;
 
-    @Autowired
-    private VoucherRepository voucherRepository;
-
     private Customer customer1;
     private Customer customer2;
     private Service truckService;
-    private Voucher discountVoucher;
 
     @BeforeEach
     void setUp() {
@@ -117,22 +101,10 @@ class BookingRepositoryTest {
                 .unit("lần").basePrice(new BigDecimal("600000.00"))
                 .isActive(true)
                 .build());
-
-        // Tạo Voucher
-        discountVoucher = voucherRepository.save(Voucher.builder()
-                .code("VOUCHER_TEST_" + System.currentTimeMillis())
-                .title("Giảm giá test 50K")
-                .discountType(DiscountType.FIXED_AMOUNT)
-                .discountValue(new BigDecimal("50000.00"))
-                .minOrderValue(new BigDecimal("200000.00"))
-                .startDate(LocalDateTime.now().minusDays(1))
-                .endDate(LocalDateTime.now().plusDays(30))
-                .isActive(true)
-                .build());
     }
 
     @Test
-    @DisplayName("Lưu đồng thời và truy vấn 6 bảng Booking nguyên khối thành công")
+    @DisplayName("Lưu và truy vấn đơn cùng lộ trình, dịch vụ, nhật ký")
     void testSaveAndFindBooking_FullFlow_Success() {
         // 1. Lưu Booking gốc
         Booking booking = bookingRepository.save(Booking.builder()
@@ -159,18 +131,7 @@ class BookingRepositoryTest {
 
         assertThat(route.getId()).isNotNull();
 
-        // 3. Lưu BookingItem
-        BookingItem item = bookingItemRepository.save(BookingItem.builder()
-                .booking(booking)
-                .itemName("Tủ lạnh Side-by-side")
-                .quantity(1)
-                .isFragile(true)
-                .packingRequired(true)
-                .build());
-
-        assertThat(item.getId()).isNotNull();
-
-        // 4. Lưu BookingService (dịch vụ khách yêu cầu, không có giá)
+        // 3. Lưu BookingService (dịch vụ khách yêu cầu, không có giá)
         BookingService bService = bookingServiceRepository.save(BookingService.builder()
                 .booking(booking)
                 .service(truckService)
@@ -179,16 +140,7 @@ class BookingRepositoryTest {
 
         assertThat(bService.getId()).isNotNull();
 
-        // 5. Lưu BookingVoucher
-        BookingVoucher bVoucher = bookingVoucherRepository.save(BookingVoucher.builder()
-                .booking(booking)
-                .voucher(discountVoucher)
-                .discountAmount(new BigDecimal("50000.00"))
-                .build());
-
-        assertThat(bVoucher.getId()).isNotNull();
-
-        // 6. Lưu nhật ký đơn (booking_audit_logs)
+        // 4. Lưu nhật ký đơn (booking_audit_logs)
         BookingAuditLog history = bookingAuditLogRepository.save(BookingAuditLog.builder()
                 .booking(booking)
                 .actorUser(customer1.getUser())
@@ -265,52 +217,6 @@ class BookingRepositoryTest {
         // Sai chủ sở hữu (customer 2) -> không tìm thấy (IDOR blocked)
         Optional<Booking> wrongOwner = bookingRepository.findByIdAndCustomerId(booking.getId(), customer2.getId());
         assertThat(wrongOwner).isEmpty();
-    }
-
-    @Test
-    @DisplayName("BookingVoucherRepository: Đếm chính xác tổng lượt dùng và lượt dùng của từng khách hàng")
-    void testVoucherUsageCountQueries() {
-        // Đơn 1 của Customer 1 dùng voucher
-        Booking booking1 = bookingRepository.save(Booking.builder()
-                .bookingCode("BKG-VOUCHER-001")
-                .customer(customer1)
-                .finalAmount(new BigDecimal("1000000.00"))
-                .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
-                .build());
-
-        bookingVoucherRepository.save(BookingVoucher.builder()
-                .booking(booking1)
-                .voucher(discountVoucher)
-                .discountAmount(new BigDecimal("50000.00"))
-                .build());
-
-        // Đơn 2 của Customer 2 dùng cùng voucher đó
-        Booking booking2 = bookingRepository.save(Booking.builder()
-                .bookingCode("BKG-VOUCHER-002")
-                .customer(customer2)
-                .finalAmount(new BigDecimal("800000.00"))
-                .status(BookingStatus.QUOTED_PENDING_SCHEDULE)
-                .build());
-
-        bookingVoucherRepository.save(BookingVoucher.builder()
-                .booking(booking2)
-                .voucher(discountVoucher)
-                .discountAmount(new BigDecimal("50000.00"))
-                .build());
-
-        // Tổng lượt dùng toàn hệ thống = 2
-        long totalUsage = bookingVoucherRepository.countByVoucherId(discountVoucher.getId());
-        assertThat(totalUsage).isEqualTo(2);
-
-        // Lượt dùng của Customer 1 = 1
-        long user1Usage = bookingVoucherRepository.countByVoucherIdAndBooking_CustomerId(
-                discountVoucher.getId(), customer1.getId());
-        assertThat(user1Usage).isEqualTo(1);
-
-        // Lượt dùng của Customer 2 = 1
-        long user2Usage = bookingVoucherRepository.countByVoucherIdAndBooking_CustomerId(
-                discountVoucher.getId(), customer2.getId());
-        assertThat(user2Usage).isEqualTo(1);
     }
 
     @Test

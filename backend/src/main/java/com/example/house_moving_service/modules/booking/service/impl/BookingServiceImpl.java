@@ -1,7 +1,6 @@
 package com.example.house_moving_service.modules.booking.service.impl;
 
 import com.example.house_moving_service.common.enums.PropertyType;
-import com.example.house_moving_service.modules.booking.dto.request.BookingItemRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.request.CreateBookingRequest;
 import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
@@ -15,31 +14,25 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingDeta
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
 import com.example.house_moving_service.modules.pricing.dto.response.PricingCalculationResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
-import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.identity.entity.User;
-import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
-import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
-import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.repository.CustomerRepository;
 import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
-import com.example.house_moving_service.modules.voucher.service.VoucherService;
 import com.example.house_moving_service.modules.booking.service.BookingService;
 import com.example.house_moving_service.modules.pricing.service.PricingService;
 import com.example.house_moving_service.modules.booking.util.BookingCodeGenerator;
@@ -66,14 +59,11 @@ public class BookingServiceImpl implements BookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingRouteRepository bookingRouteRepository;
-    private final BookingItemRepository bookingItemRepository;
     private final BookingServiceRepository bookingServiceRepository;
-    private final BookingVoucherRepository bookingVoucherRepository;
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
-    private final VoucherService voucherService;
     private final ServiceLookupService serviceLookupService;
     private final PricingService pricingService;
     private final BookingCodeGenerator bookingCodeGenerator;
@@ -92,35 +82,11 @@ public class BookingServiceImpl implements BookingService {
         Customer customer = customerRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_CUSTOMER_NOT_FOUND));
 
-        // 2. Kiểm tra Voucher (nếu có cung cấp mã voucher)
-        Voucher voucher = null;
-        if (request.getVoucherCode() != null && !request.getVoucherCode().trim().isEmpty()) {
-            // Tồn tại + còn hiệu lực, khóa dòng voucher đến hết transaction để chống dùng vượt lượt
-            voucher = voucherService.lockValidVoucher(request.getVoucherCode());
-
-            // Kiểm tra tổng lượt dùng toàn hệ thống
-            if (voucher.getTotalUsageLimit() != null) {
-                long totalUsed = bookingVoucherRepository.countByVoucherId(voucher.getId());
-                if (totalUsed >= voucher.getTotalUsageLimit()) {
-                    throw new AppException(ErrorCode.ERR_VOUCHER_LIMIT_REACHED);
-                }
-            }
-
-            // Kiểm tra lượt dùng của từng khách hàng
-            if (voucher.getUsagePerUserLimit() != null) {
-                long userUsed = bookingVoucherRepository.countByVoucherIdAndBooking_CustomerId(voucher.getId(), customer.getId());
-                if (userUsed >= voucher.getUsagePerUserLimit()) {
-                    throw new AppException(ErrorCode.ERR_VOUCHER_LIMIT_REACHED);
-                }
-            }
-        }
-
-        // 3. Gọi PricingService để tính giá tham khảo (báo giá chính thức lập sau khảo sát, ở module Quotation)
+        // 2. Gọi PricingService để tính giá tham khảo (báo giá chính thức lập sau khảo sát, ở module Quotation)
         PricingCalculationRequest pricingRequest = PricingCalculationRequest.builder()
                 .schedule(request.getSchedule())
                 .route(request.getRoute())
                 .serviceItems(request.getServiceItems())
-                .voucherCode(request.getVoucherCode())
                 .build();
 
         PricingCalculationResponse pricingResponse = pricingService.calculatePrice(pricingRequest, currentUserId);
@@ -129,7 +95,7 @@ public class BookingServiceImpl implements BookingService {
         //  Đơn trọn gói không có giá trước khảo sát nên giá tính ra không lưu vào đơn (bảng không còn total_amount).
         BigDecimal calculatedDistanceKm = pricingResponse.getCalculatedDistanceKm();
 
-        // 4. Khởi tạo & Lưu bảng chính 1: bookings
+        // 3. Khởi tạo & Lưu bảng chính: bookings
         String bookingCode = bookingCodeGenerator.generateUniqueBookingCode();
 
         Booking booking = Booking.builder()
@@ -146,7 +112,7 @@ public class BookingServiceImpl implements BookingService {
         Booking savedBooking = bookingRepository.save(booking);
         log.debug("Saved booking header with id: {}, code: {}", savedBooking.getId(), savedBooking.getBookingCode());
 
-        // 5. Lưu bảng 2: booking_routes
+        // 4. Lưu booking_routes
         var pickup = request.getRoute().getPickup();
         var dropoff = request.getRoute().getDropoff();
 
@@ -174,25 +140,10 @@ public class BookingServiceImpl implements BookingService {
 
         BookingRoute savedRoute = bookingRouteRepository.save(route);
 
-        // 6. Lưu bảng 3: booking_items
-        List<BookingItem> savedItems = new ArrayList<>();
-        if (request.getItems() != null && !request.getItems().isEmpty()) {
-            List<BookingItem> itemsToSave = request.getItems().stream()
-                    .map(itemReq -> BookingItem.builder()
-                            .booking(savedBooking)
-                            .itemName(itemReq.getItemName())
-                            .quantity(itemReq.getQuantity() != null ? itemReq.getQuantity() : 1)
-                            .estimatedVolumeM3(itemReq.getEstimatedVolumeM3())
-                            .isFragile(Boolean.TRUE.equals(itemReq.getIsFragile()))
-                            .packingRequired(Boolean.TRUE.equals(itemReq.getPackingRequired()))
-                            .disassemblyRequired(Boolean.TRUE.equals(itemReq.getDisassemblyRequired()))
-                            .note(itemReq.getNote())
-                            .build())
-                    .toList();
-            savedItems = bookingItemRepository.saveAll(itemsToSave);
-        }
+        // Đồ đạc không còn lưu theo đơn (schema mới bỏ booking_items): khách kể đồ khi khảo sát,
+        // nhân viên ghi vào survey_items. Trường items của request cũ bị bỏ qua.
 
-        // 7. Lưu bảng 4: booking_services = dịch vụ khách chọn lúc đặt, không có giá (giá nằm ở báo giá).
+        // 5. Lưu booking_services = dịch vụ khách chọn lúc đặt, không có giá (giá nằm ở báo giá).
         // Mỗi dịch vụ một dòng: khách chọn trùng thì gộp số lượng
         Map<Integer, Integer> requestedQuantities = new LinkedHashMap<>();
         if (request.getServiceItems() != null) {
@@ -213,38 +164,20 @@ public class BookingServiceImpl implements BookingService {
                         .build()));
         List<com.example.house_moving_service.modules.booking.entity.BookingService> savedServices = bookingServiceRepository.saveAll(bookingServicesToSave);
 
-        // 8. Lưu bảng 5: booking_vouchers (Nếu có áp dụng voucher thành công)
-        List<BookingVoucher> savedVouchers = new ArrayList<>();
-        if (pricingResponse.getAppliedVoucher() != null && pricingResponse.getAppliedVoucher().getVoucherId() != null) {
-            Voucher appliedVoucherRef = voucherService.getReference(pricingResponse.getAppliedVoucher().getVoucherId());
-            BookingVoucher bookingVoucher = BookingVoucher.builder()
-                    .booking(savedBooking)
-                    .voucher(appliedVoucherRef)
-                    .discountAmount(pricingResponse.getAppliedVoucher().getDiscountAmount())
-                    .build();
+        // Voucher không gắn lúc đặt đơn (schema mới bỏ booking_vouchers): voucher áp trên báo giá
+        // (quotations.voucher_id). Trường voucherCode của request cũ bị bỏ qua.
 
-            BookingVoucher savedBookingVoucher = bookingVoucherRepository.save(bookingVoucher);
-            savedVouchers.add(savedBookingVoucher);
-
-            // Cập nhật used_count của Voucher
-            if (voucher != null) {
-                voucherService.increaseUsage(voucher);
-            }
-        }
-
-        // 9. Ghi nhật ký đơn (booking_audit_logs): dòng CREATE đầu tiên cho biết ai tạo đơn
+        // 6. Ghi nhật ký đơn (booking_audit_logs): dòng CREATE đầu tiên cho biết ai tạo đơn
         BookingAuditLog created = bookingAuditLogger.logStatusChange(savedBooking.getId(), currentUserId,
                 BookingAuditAction.CREATE, "Khách hàng tạo đơn", null, BookingStatus.NEW_PENDING_SURVEY);
         List<BookingAuditLog> savedHistories = created != null ? List.of(created) : Collections.emptyList();
 
-        log.info("Successfully created booking code: {} across all 6 tables", savedBooking.getBookingCode());
+        log.info("Successfully created booking code: {} with route, services and audit log", savedBooking.getBookingCode());
 
         return bookingMapper.toDetailResponse(
                 savedBooking,
                 savedRoute,
-                savedItems,
                 savedServices,
-                savedVouchers,
                 savedHistories
         );
     }
@@ -264,17 +197,13 @@ public class BookingServiceImpl implements BookingService {
 
         // 2. Nạp dữ liệu các bảng con tường minh để tránh LazyInitializationException & MultipleBagFetchException
         BookingRoute route = bookingRouteRepository.findByBookingId(id).orElse(null);
-        List<BookingItem> items = bookingItemRepository.findAllByBookingId(id);
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(id);
-        List<BookingVoucher> vouchers = bookingVoucherRepository.findAllByBookingId(id);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(id);
 
         return bookingMapper.toDetailResponse(
                 booking,
                 route,
-                items,
                 services,
-                vouchers,
                 histories
         );
     }
@@ -347,19 +276,10 @@ public class BookingServiceImpl implements BookingService {
         // Báo cho module khác (survey...) dọn dữ liệu liên quan, chạy cùng transaction này
         eventPublisher.publishEvent(new BookingCancelledEvent(id, currentUserId, updatedBooking.getCancelReason()));
 
-        // 5. Hoàn trả lượt dùng voucher (nếu đơn có áp dụng voucher)
-        List<BookingVoucher> bookingVouchers = bookingVoucherRepository.findAllByBookingId(id);
-        if (bookingVouchers != null && !bookingVouchers.isEmpty()) {
-            for (BookingVoucher bv : bookingVouchers) {
-                if (bv.getVoucher() != null) {
-                    voucherService.releaseUsage(bv.getVoucher().getId());
-                }
-            }
-        }
+        // Đơn ở trạng thái này chưa có báo giá nên chưa dùng lượt voucher nào, không cần hoàn lượt
 
-        // 6. Nạp đầy đủ các quan hệ để trả về BookingDetailResponse chuẩn
+        // 5. Nạp đầy đủ các quan hệ để trả về BookingDetailResponse chuẩn
         BookingRoute route = bookingRouteRepository.findByBookingId(id).orElse(null);
-        List<BookingItem> items = bookingItemRepository.findAllByBookingId(id);
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(id);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(id);
 
@@ -368,9 +288,7 @@ public class BookingServiceImpl implements BookingService {
         return bookingMapper.toDetailResponse(
                 updatedBooking,
                 route,
-                items,
                 services,
-                bookingVouchers != null ? bookingVouchers : Collections.emptyList(),
                 histories
         );
     }

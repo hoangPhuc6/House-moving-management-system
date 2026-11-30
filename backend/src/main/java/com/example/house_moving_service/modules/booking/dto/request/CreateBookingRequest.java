@@ -51,10 +51,19 @@ public class CreateBookingRequest {
     @Valid
     private List<ServiceItemDto> serviceItems;
 
+    /**
+     * @deprecated Đặt đơn không còn lưu đồ đạc (bỏ booking_items), trường này bị bỏ qua; xóa khi đổi request đặt đơn.
+     */
+    @Deprecated
     @Valid
     @Builder.Default
     private List<BookingItemRequest> items = new ArrayList<>();
 
+    /**
+     * @deprecated Voucher áp trên báo giá, không gắn lúc đặt đơn (bỏ booking_vouchers), trường này bị bỏ qua;
+     * xóa khi đổi request đặt đơn.
+     */
+    @Deprecated
     private String voucherCode;
 }
 

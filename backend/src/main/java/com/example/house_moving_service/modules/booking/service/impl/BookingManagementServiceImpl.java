@@ -6,26 +6,21 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
-import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
-import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
-import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
-import com.example.house_moving_service.modules.voucher.service.VoucherService;
 import com.example.house_moving_service.modules.booking.repository.specification.BookingSpecification;
 import com.example.house_moving_service.modules.booking.service.BookingManagementService;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +33,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.List;
 
 @Service
@@ -48,13 +42,10 @@ public class BookingManagementServiceImpl implements BookingManagementService {
 
     private final BookingRepository bookingRepository;
     private final BookingRouteRepository bookingRouteRepository;
-    private final BookingItemRepository bookingItemRepository;
     private final BookingServiceRepository bookingServiceRepository;
-    private final BookingVoucherRepository bookingVoucherRepository;
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
     private final UserRepository userRepository;
-    private final VoucherService voucherService;
     private final BookingMapper bookingMapper;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -67,17 +58,13 @@ public class BookingManagementServiceImpl implements BookingManagementService {
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
 
         BookingRoute route = bookingRouteRepository.findByBookingId(bookingId).orElse(null);
-        List<BookingItem> items = bookingItemRepository.findAllByBookingId(bookingId);
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
-        List<BookingVoucher> vouchers = bookingVoucherRepository.findAllByBookingId(bookingId);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
 
         return bookingMapper.toDetailResponse(
                 booking,
                 route,
-                items,
                 services,
-                vouchers != null ? vouchers : Collections.emptyList(),
                 histories
         );
     }
@@ -138,19 +125,11 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         // Báo cho module khác (survey...) dọn dữ liệu liên quan, chạy cùng transaction này
         eventPublisher.publishEvent(new BookingCancelledEvent(bookingId, staffUserId, cancelReason));
 
-        // Hoàn trả lượt dùng voucher (nếu đơn có áp dụng voucher)
-        List<BookingVoucher> bookingVouchers = bookingVoucherRepository.findAllByBookingId(bookingId);
-        if (bookingVouchers != null && !bookingVouchers.isEmpty()) {
-            for (BookingVoucher bv : bookingVouchers) {
-                if (bv.getVoucher() != null) {
-                    voucherService.releaseUsage(bv.getVoucher().getId());
-                }
-            }
-        }
+        // TODO(M5): voucher nay áp trên báo giá (quotations.voucher_id); hủy đơn sau khi khách đã chấp nhận
+        //  báo giá thì hoàn lượt voucher của báo giá đó ở phần báo giá
 
         // Nạp đầy đủ các quan hệ con để trả về BookingDetailResponse chuẩn
         BookingRoute route = bookingRouteRepository.findByBookingId(bookingId).orElse(null);
-        List<BookingItem> items = bookingItemRepository.findAllByBookingId(bookingId);
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
 
@@ -159,9 +138,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         return bookingMapper.toDetailResponse(
                 updatedBooking,
                 route,
-                items,
                 services,
-                bookingVouchers != null ? bookingVouchers : Collections.emptyList(),
                 histories
         );
     }

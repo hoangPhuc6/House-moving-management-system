@@ -107,6 +107,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
                 BookingStatus.NEW_PENDING_SURVEY, userId, "Bắt đầu khảo sát (lịch #" + id + ")");
         // Lần đầu: đồ đạc copy từ khách khai; khảo sát lại: quotation tự copy từ báo giá gần nhất
+        // TODO(M4): đặt đơn không còn ghi booking_items nên danh sách này rỗng với đơn mới; đồ đạc ghi vào survey_items
         List<DraftItemSeed> seeds = bookingWorkflowService.getItems(bookingId).stream()
                 .map(FieldSurveyServiceImpl::toSeed)
                 .toList();
@@ -272,6 +273,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
                     .map(draft -> quotationDraftService.listItems(draft.id()))
                     .orElse(null);
         }
+        // TODO(M4): getItems đã @Deprecated (bỏ booking_items), đổi sang đồ đạc của survey_items
         return surveyMapper.toFieldResponse(survey, booking, bookingWorkflowService.getRoute(bookingId),
                 bookingWorkflowService.getItems(bookingId), draftItems);
     }

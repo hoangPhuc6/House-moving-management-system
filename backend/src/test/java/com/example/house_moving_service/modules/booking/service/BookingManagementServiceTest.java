@@ -6,27 +6,20 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
-import com.example.house_moving_service.modules.booking.entity.BookingVoucher;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.identity.entity.User;
-import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
-import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
-import com.example.house_moving_service.modules.booking.repository.BookingVoucherRepository;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
-import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
-import com.example.house_moving_service.modules.voucher.service.impl.VoucherServiceImpl;
 import com.example.house_moving_service.modules.booking.service.impl.BookingManagementServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +35,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.Collections;
@@ -64,11 +56,7 @@ class BookingManagementServiceTest {
     @Mock
     private BookingRouteRepository bookingRouteRepository;
     @Mock
-    private BookingItemRepository bookingItemRepository;
-    @Mock
     private BookingServiceRepository bookingServiceRepository;
-    @Mock
-    private BookingVoucherRepository bookingVoucherRepository;
     @Mock
     private BookingAuditLogRepository bookingAuditLogRepository;
 
@@ -76,8 +64,6 @@ class BookingManagementServiceTest {
     private BookingAuditLogger bookingAuditLogger;
     @Mock
     private UserRepository userRepository;
-    @Mock
-    private VoucherRepository voucherRepository;
     @Mock
     private BookingMapper bookingMapper;
     @Mock
@@ -93,9 +79,6 @@ class BookingManagementServiceTest {
 
     @BeforeEach
     void setUp() {
-        // VoucherServiceImpl thật bọc VoucherRepository mock: các stub/verify trên voucherRepository vẫn có hiệu lực
-        ReflectionTestUtils.setField(bookingManagementService, "voucherService", new VoucherServiceImpl(voucherRepository));
-
         adminUserId = 99L;
         adminUser = User.builder().id(adminUserId).email("admin@housemoving.vn").isActive(true).build();
         customer = Customer.builder().id(1L).fullName("Le Van B").phoneNumber("0988776655").build();
@@ -115,9 +98,7 @@ class BookingManagementServiceTest {
     @DisplayName("Management get detail: Success should return full detail without IDOR checks")
     void testGetBookingDetailByManagement_Success() {
         BookingRoute route = BookingRoute.builder().id(1).booking(booking).pickupAddress("Point A").dropoffAddress("Point B").build();
-        BookingItem item = BookingItem.builder().id(1).booking(booking).itemName("Sofa").build();
         com.example.house_moving_service.modules.booking.entity.BookingService service = com.example.house_moving_service.modules.booking.entity.BookingService.builder().id(1).booking(booking).build();
-        BookingVoucher voucher = BookingVoucher.builder().id(1).booking(booking).build();
         BookingAuditLog history = BookingAuditLog.builder().id(1).booking(booking).newStatus(BookingStatus.NEW_PENDING_SURVEY).build();
 
         BookingDetailResponse expectedDetail = BookingDetailResponse.builder()
@@ -127,11 +108,9 @@ class BookingManagementServiceTest {
 
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.of(route));
-        when(bookingItemRepository.findAllByBookingId(100)).thenReturn(List.of(item));
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(List.of(service));
-        when(bookingVoucherRepository.findAllByBookingId(100)).thenReturn(List.of(voucher));
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(List.of(history));
-        when(bookingMapper.toDetailResponse(booking, route, List.of(item), List.of(service), List.of(voucher), List.of(history)))
+        when(bookingMapper.toDetailResponse(booking, route, List.of(service), List.of(history)))
                 .thenReturn(expectedDetail);
 
         BookingDetailResponse response = bookingManagementService.getBookingDetailByManagement(100);
@@ -184,18 +163,13 @@ class BookingManagementServiceTest {
     @DisplayName("Management cancel: Should cancel booking at CONFIRMED state and record history")
     void testCancelBookingByManagement_Success_ConfirmedState() {
         booking.setStatus(BookingStatus.QUOTED_PENDING_SCHEDULE);
-        Voucher voucher = Voucher.builder().id(10).code("DISCOUNT50").usedCount(5).build();
-        BookingVoucher bv = BookingVoucher.builder().id(1).booking(booking).voucher(voucher).build();
 
         CancelBookingRequest cancelReq = CancelBookingRequest.builder().reason("Dispatcher hủy theo yêu cầu").build();
 
         when(userRepository.findById(adminUserId)).thenReturn(Optional.of(adminUser));
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(bookingVoucherRepository.findAllByBookingId(100)).thenReturn(List.of(bv));
-        when(voucherRepository.findById(10)).thenReturn(Optional.of(voucher));
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.empty());
-        when(bookingItemRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(Collections.emptyList());
 
@@ -203,7 +177,7 @@ class BookingManagementServiceTest {
                 .id(100)
                 .status(BookingStatus.CANCELLED)
                 .build();
-        when(bookingMapper.toDetailResponse(any(), any(), any(), any(), any(), any()))
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
                 .thenReturn(expectedDetail);
 
         BookingDetailResponse response = bookingManagementService.cancelBookingByManagement(100, cancelReq, adminUserId);
@@ -212,11 +186,9 @@ class BookingManagementServiceTest {
         assertThat(response.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
 
-        // Verify booking, history, voucher revert
+        // Lưu đơn và ghi nhật ký hủy (voucher nay áp trên báo giá, không hoàn lượt ở đây)
         verify(bookingRepository).save(booking);
         verify(bookingAuditLogger).logStatusChange(any(), any(), any(), any(), any(), any());
-        assertThat(voucher.getUsedCount()).isEqualTo(4);
-        verify(voucherRepository).save(voucher);
 
         // Verify event báo hủy đơn cho module khác
         verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, adminUserId, "Dispatcher hủy theo yêu cầu"));

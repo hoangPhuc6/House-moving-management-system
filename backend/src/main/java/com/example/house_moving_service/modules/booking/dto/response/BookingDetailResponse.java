@@ -60,13 +60,7 @@ public class BookingDetailResponse {
     private BookingRouteResponse route;
 
     @Builder.Default
-    private List<BookingItemResponse> items = new ArrayList<>();
-
-    @Builder.Default
     private List<BookingServiceResponse> services = new ArrayList<>();
-
-    @Builder.Default
-    private List<BookingVoucherResponse> vouchers = new ArrayList<>();
 
     // Nhật ký đơn (dòng thời gian), theo thứ tự ghi
     @Builder.Default

@@ -18,6 +18,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingRouteR
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
+import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
 import lombok.RequiredArgsConstructor;
@@ -132,7 +133,26 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @Deprecated
     public void changeStatus(Integer bookingId, Set<BookingStatus> allowedFrom, BookingStatus to, Long actorUserId, String note) {
+        // allowedFrom null trước đây nghĩa là không cho bước nào; giữ nguyên ý đó
+        doChangeStatus(bookingId, allowedFrom != null ? allowedFrom : Set.of(), to, actorUserId,
+                BookingAuditAction.STATUS_CHANGED, note);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void transitionStatus(Integer bookingId, BookingStatus to, Long actorUserId, String action, String note) {
+        doChangeStatus(bookingId, null, to, actorUserId,
+                action != null && !action.isBlank() ? action : BookingAuditAction.STATUS_CHANGED, note);
+    }
+
+    /**
+     * Khóa dòng đơn, kiểm bước chuyển theo {@link BookingStatusTransitions} (và allowedFrom của người gọi nếu có,
+     * để chỗ nào đang chặt hơn bảng vẫn giữ nguyên), đổi trạng thái, ghi nhật ký.
+     */
+    private void doChangeStatus(Integer bookingId, Set<BookingStatus> allowedFrom, BookingStatus to, Long actorUserId,
+            String action, String note) {
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
 
@@ -140,16 +160,15 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
         if (oldStatus == to) {
             return;
         }
-        if (allowedFrom == null || !allowedFrom.contains(oldStatus)) {
+        if (!BookingStatusTransitions.isAllowed(oldStatus, to)
+                || (allowedFrom != null && !allowedFrom.contains(oldStatus))) {
+            log.warn("Rejected booking id: {} status change {} -> {} by user: {}", bookingId, oldStatus, to, actorUserId);
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
         booking.setStatus(to);
         Booking updatedBooking = bookingRepository.save(booking);
-
-        // Ghi nhật ký đơn với mã chung; module gọi muốn mã riêng thì ghi thêm qua BookingAuditLogger
-        bookingAuditLogger.logStatusChange(updatedBooking.getId(), actorUserId, BookingAuditAction.STATUS_CHANGED,
-                note, oldStatus, to);
+        bookingAuditLogger.logStatusChange(updatedBooking.getId(), actorUserId, action, note, oldStatus, to);
 
         log.info("Booking id: {} changed status {} -> {} by user: {}", bookingId, oldStatus, to, actorUserId);
     }

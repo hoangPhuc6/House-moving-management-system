@@ -47,6 +47,8 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
     private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
     // Cho phép đi từ QUOTED_PENDING_SCHEDULE vì hiện chưa có bước xếp lịch chuyển đơn sang ASSIGNED
     // TODO(M7): theo luồng mới chỉ đi từ ASSIGNED; đơn sang IN_TRANSIT khi field_stage chuyển WORKING
+    // TODO(M7): bảng chuyển trạng thái đơn chỉ cho ASSIGNED → IN_TRANSIT (phải gán xe, người trước); đơn còn
+    //  QUOTED_PENDING_SCHEDULE sẽ bị changeStatus từ chối, nên bỏ QUOTED_PENDING_SCHEDULE khỏi tập này
     private static final Set<BookingStatus> STARTABLE_BOOKING_STATUSES =
             EnumSet.of(BookingStatus.ASSIGNED, BookingStatus.QUOTED_PENDING_SCHEDULE);
 

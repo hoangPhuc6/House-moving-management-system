@@ -239,4 +239,72 @@ class BookingWorkflowServiceTest {
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
     }
+
+    // ==================== Bảng chuyển trạng thái ====================
+
+    @Test
+    @DisplayName("transitionStatus: bước có trong bảng → đổi trạng thái, ghi nhật ký với mã của module gọi")
+    void testTransitionStatus_WithOwnAction() {
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        bookingWorkflowService.transitionStatus(100, BookingStatus.QUOTED_PENDING_SCHEDULE, 1L, "DEPOSIT_CONFIRMED",
+                "Admin xác nhận đã nhận cọc");
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.QUOTED_PENDING_SCHEDULE);
+        verify(bookingAuditLogger).logStatusChange(100, 1L, "DEPOSIT_CONFIRMED", "Admin xác nhận đã nhận cọc",
+                BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.QUOTED_PENDING_SCHEDULE);
+    }
+
+    @Test
+    @DisplayName("transitionStatus: mã nhật ký trống → dùng mã chung STATUS_CHANGED")
+    void testTransitionStatus_BlankActionFallsBack() {
+        booking.setStatus(BookingStatus.QUOTED_PENDING_SCHEDULE);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        bookingWorkflowService.transitionStatus(100, BookingStatus.ASSIGNED, 2L, " ", "Gán xe");
+
+        verify(bookingAuditLogger).logStatusChange(100, 2L, BookingAuditAction.STATUS_CHANGED, "Gán xe",
+                BookingStatus.QUOTED_PENDING_SCHEDULE, BookingStatus.ASSIGNED);
+    }
+
+    @Test
+    @DisplayName("transitionStatus: bước không có trong bảng (đơn đã hủy → gán xe) → ERR_BOOKING_INVALID_STATUS, không đổi gì")
+    void testTransitionStatus_StepNotInTable() {
+        booking.setStatus(BookingStatus.CANCELLED);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingWorkflowService.transitionStatus(100, BookingStatus.ASSIGNED, 2L, null, null))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("changeStatus cũ: người gọi khai cho phép nhưng bảng không có bước (chưa gán xe mà chạy) → vẫn từ chối")
+    void testChangeStatus_TableOverridesLooseAllowedFrom() {
+        booking.setStatus(BookingStatus.QUOTED_PENDING_SCHEDULE);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingWorkflowService.changeStatus(100,
+                Set.of(BookingStatus.ASSIGNED, BookingStatus.QUOTED_PENDING_SCHEDULE), BookingStatus.IN_TRANSIT, 5L, "Bắt đầu"))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("changeStatus cũ: bước có trong bảng nhưng người gọi khai chặt hơn → giữ chặt (từ chối)")
+    void testChangeStatus_StricterAllowedFromKept() {
+        booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingWorkflowService.changeStatus(100,
+                Set.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.CANCELLED, 5L, null))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
 }

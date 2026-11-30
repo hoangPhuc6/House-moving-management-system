@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -53,10 +54,22 @@ public interface BookingWorkflowService {
     void updateRouteAccess(Integer bookingId, RouteAccessInfo pickup, RouteAccessInfo dropoff);
 
     /**
-     * Đổi trạng thái đơn và ghi nhật ký booking_audit_logs (mã STATUS_CHANGED, vai trò suy từ tài khoản). Đơn được khóa dòng trong lúc đổi.
-     * Trạng thái hiện tại không thuộc allowedFrom thì ném ERR_BOOKING_INVALID_STATUS;
-     * đã ở trạng thái đích thì không làm gì (không ghi lịch sử).
+     * Đổi trạng thái đơn theo bảng chuyển trạng thái ({@link BookingStatusTransitions}): bước không có trong bảng thì
+     * ném ERR_BOOKING_INVALID_STATUS; đã ở trạng thái đích thì không làm gì (không ghi nhật ký). Đơn được khóa dòng
+     * trong lúc đổi; ghi nhật ký booking_audit_logs với mã thao tác của module gọi (vai trò suy từ tài khoản).
+     *
+     * @param action mã nhật ký của module gọi, ví dụ QUOTE_SENT, DEPOSIT_CONFIRMED; trống thì dùng STATUS_CHANGED
      */
+    void transitionStatus(Integer bookingId, BookingStatus to, Long actorUserId, String action, String note);
+
+    /**
+     * Như {@link #transitionStatus(Integer, BookingStatus, Long, String, String)} với mã STATUS_CHANGED, kiểm thêm
+     * trạng thái hiện tại phải thuộc allowedFrom (bước phải vừa có trong bảng vừa thuộc allowedFrom).
+     *
+     * @deprecated Bảng chuyển trạng thái đã quy định bước hợp lệ; dùng hàm không có allowedFrom và truyền mã nhật ký
+     * riêng. Còn giữ vì khảo sát, xếp lịch, vận chuyển, thanh toán đang gọi.
+     */
+    @Deprecated
     void changeStatus(Integer bookingId, Set<BookingStatus> allowedFrom, BookingStatus to, Long actorUserId, String note);
 
     /**

@@ -24,6 +24,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingVehicl
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
+import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.booking.repository.specification.BookingSpecification;
 import com.example.house_moving_service.modules.booking.service.BookingManagementService;
@@ -161,7 +162,10 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         // Khóa dòng đơn: khách hủy hoặc người khác duyệt cùng lúc thì chờ, rồi kiểm lại trạng thái
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
-        if (booking.getServiceMode() != ServiceMode.TRUCK_ONLY || booking.getStatus() != BookingStatus.PENDING_REVIEW) {
+        BookingStatus target = request.getDecision() == ReviewDecision.APPROVE
+                ? BookingStatus.SURVEYED_PENDING_CONFIRM : BookingStatus.CANCELLED;
+        if (booking.getServiceMode() != ServiceMode.TRUCK_ONLY || booking.getStatus() != BookingStatus.PENDING_REVIEW
+                || !BookingStatusTransitions.isAllowed(booking.getStatus(), target)) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
         BookingStatus oldStatus = booking.getStatus();

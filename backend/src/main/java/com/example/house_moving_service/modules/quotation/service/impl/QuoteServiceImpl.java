@@ -243,6 +243,8 @@ public class QuoteServiceImpl implements QuoteService {
         Quotation savedQuotation = quotationRepository.save(quotation);
 
         // 11. Chuyển trạng thái sang QUOTED. Tổng tiền của đơn chỉ được chốt khi khách chấp nhận báo giá.
+        // TODO(M5): đổi trạng thái đơn qua BookingWorkflowService.transitionStatus(id, to, actor, "QUOTE_SENT", note)
+        //  để đi đúng bảng chuyển trạng thái (BookingStatusTransitions), không tự setStatus
         BookingStatus oldStatus = booking.getStatus();
         booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         Booking updatedBooking = bookingRepository.save(booking);

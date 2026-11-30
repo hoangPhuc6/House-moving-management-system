@@ -1,5 +1,15 @@
 package com.example.house_moving_service.modules.survey.controller.client;
 
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
+import com.example.house_moving_service.modules.survey.service.SurveyAttachmentService;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
+import com.example.house_moving_service.modules.survey.enums.PhotoCategory;
+import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.modules.survey.dto.request.CustomerRescheduleSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.response.CustomerSurveyResponse;
@@ -33,6 +43,7 @@ import java.util.List;
 public class CustomerSurveyController {
 
     private final CustomerSurveyService customerSurveyService;
+    private final SurveyAttachmentService surveyAttachmentService;
 
     @GetMapping("/{bookingId}/surveys")
     @Operation(
@@ -61,5 +72,50 @@ public class CustomerSurveyController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.ok(
                 customerSurveyService.reschedule(bookingId, surveyId, request, userDetails.getId())));
+    }
+
+    @PostMapping(value = "/{bookingId}/surveys/{surveyId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(
+            summary = "Khách gửi ảnh / video khảo sát",
+            description = "Cho khảo sát qua ảnh hoặc gọi video, khi khảo sát còn PENDING / ASSIGNED. Ảnh jpg/png/webp/heic "
+                    + "≤ 10MB, video mp4/mov ≤ 50MB; tối đa 50 tệp mỗi lần khảo sát, trong đó tối đa 5 video. "
+                    + "Field multipart: file (bắt buộc), category, subject, surveyItemId (tùy chọn). "
+                    + "Khảo sát tận nơi / đã nộp → 400 (5002); đơn của người khác → 403."
+    )
+    public ResponseEntity<ApiResponse<SurveyAttachmentResponse>> uploadAttachment(
+            @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId,
+            @Parameter(description = "ID lần khảo sát", required = true) @PathVariable Integer surveyId,
+            @RequestParam("file") MultipartFile file,
+            @Parameter(description = "Ảnh chụp cái gì: ROOMS, BIG, ACCESS, PARKING, OTHER (mặc định OTHER)")
+            @RequestParam(value = "category", required = false) PhotoCategory category,
+            @Parameter(description = "Mô tả ngắn, tối đa 255 ký tự, ví dụ \"Thang bộ - điểm đi\"")
+            @RequestParam(value = "subject", required = false) String subject,
+            @Parameter(description = "ID món đồ của lần khảo sát mà ảnh chụp; bỏ trống = ảnh chung")
+            @RequestParam(value = "surveyItemId", required = false) Integer surveyItemId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        SurveyAttachmentResponse response = surveyAttachmentService.uploadForCustomer(bookingId, surveyId, file,
+                new AttachmentUploadInfo(category, subject, surveyItemId), userDetails.getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Đã gửi ảnh khảo sát", response));
+    }
+
+    @GetMapping("/{bookingId}/surveys/{surveyId}/attachments")
+    @Operation(summary = "Ảnh / video khảo sát của đơn", description = "Mọi tệp của lần khảo sát (khách gửi và người khảo sát chụp). "
+            + "accessUrl có hạn 15 phút, gọi lại để lấy URL mới. Đơn của người khác → 403.")
+    public ResponseEntity<ApiResponse<List<SurveyAttachmentResponse>>> listAttachments(
+            @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId,
+            @Parameter(description = "ID lần khảo sát", required = true) @PathVariable Integer surveyId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.ok(surveyAttachmentService.listForCustomer(bookingId, surveyId, userDetails.getId())));
+    }
+
+    @DeleteMapping("/{bookingId}/surveys/{surveyId}/attachments/{attachmentId}")
+    @Operation(summary = "Khách xóa ảnh / video mình đã gửi", description = "Chỉ tệp do mình tải, khi khảo sát còn PENDING / ASSIGNED.")
+    public ResponseEntity<ApiResponse<Void>> deleteAttachment(
+            @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId,
+            @Parameter(description = "ID lần khảo sát", required = true) @PathVariable Integer surveyId,
+            @Parameter(description = "ID tệp đính kèm", required = true) @PathVariable Integer attachmentId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        surveyAttachmentService.deleteForCustomer(bookingId, surveyId, attachmentId, userDetails.getId());
+        return ResponseEntity.ok(ApiResponse.success("Đã xóa tệp đính kèm"));
     }
 }

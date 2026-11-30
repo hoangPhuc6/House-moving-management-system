@@ -297,7 +297,7 @@ class FieldSurveyControllerTest {
     @Test
     @DisplayName("POST attachments - MOVER → 201; gọi service với isManagement = false")
     void testUploadAttachment() throws Exception {
-        when(surveyAttachmentService.upload(eq(40), any(), eq(8L), eq(false)))
+        when(surveyAttachmentService.upload(eq(40), any(), any(), eq(8L), eq(false)))
                 .thenReturn(SurveyAttachmentResponse.builder().id(100).fileType(AttachmentType.IMAGE).accessUrl("http://minio/x").build());
 
         mockMvc.perform(multipart(URL + "/40/attachments").file(PHOTO).with(user(principal(8L, RoleCode.MOVER))))
@@ -312,13 +312,13 @@ class FieldSurveyControllerTest {
         mockMvc.perform(multipart(URL + "/40/attachments").with(user(principal(8L, RoleCode.MOVER))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_INVALID_INPUT.getCode()));
-        verify(surveyAttachmentService, never()).upload(any(), any(), any(), anyBoolean());
+        verify(surveyAttachmentService, never()).upload(any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
     @DisplayName("POST attachments - vượt giới hạn upload của Spring → 413 ERR_FILE_TOO_LARGE")
     void testUploadAttachment_TooLarge() throws Exception {
-        when(surveyAttachmentService.upload(any(), any(), any(), anyBoolean()))
+        when(surveyAttachmentService.upload(any(), any(), any(), any(), anyBoolean()))
                 .thenThrow(new MaxUploadSizeExceededException(50L * 1024 * 1024));
 
         mockMvc.perform(multipart(URL + "/40/attachments").file(PHOTO).with(user(principal(8L, RoleCode.MOVER))))

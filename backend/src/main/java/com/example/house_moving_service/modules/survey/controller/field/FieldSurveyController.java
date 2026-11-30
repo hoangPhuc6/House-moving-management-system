@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.controller.field;
 
+import com.example.house_moving_service.modules.survey.enums.PhotoCategory;
+import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
@@ -123,14 +125,22 @@ public class FieldSurveyController {
     @PostMapping(value = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(
             summary = "Tải lên tệp đính kèm",
-            description = "Lịch phải đang khảo sát (IN_PROGRESS). Ảnh jpg/png/webp/heic ≤ 10MB, video mp4/mov ≤ 50MB, PDF ≤ 10MB; "
-                    + "tối đa 50 tệp mỗi lịch, trong đó tối đa 5 video. Field multipart: file."
+            description = "Lịch của mình, đang ASSIGNED. Ảnh jpg/png/webp/heic ≤ 10MB, video mp4/mov ≤ 50MB; "
+                    + "tối đa 50 tệp mỗi lịch, trong đó tối đa 5 video. Field multipart: file (bắt buộc), "
+                    + "category, subject, surveyItemId (tùy chọn). Món đồ không thuộc lịch → 404 (5020)."
     )
     public ResponseEntity<ApiResponse<SurveyAttachmentResponse>> uploadAttachment(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @RequestParam("file") MultipartFile file,
+            @Parameter(description = "Ảnh chụp cái gì: ROOMS, BIG, ACCESS, PARKING, OTHER (mặc định OTHER)")
+            @RequestParam(value = "category", required = false) PhotoCategory category,
+            @Parameter(description = "Mô tả ngắn, tối đa 255 ký tự, ví dụ \"Thang bộ - điểm đi\"")
+            @RequestParam(value = "subject", required = false) String subject,
+            @Parameter(description = "ID món đồ của lần khảo sát mà ảnh chụp; bỏ trống = ảnh chung")
+            @RequestParam(value = "surveyItemId", required = false) Integer surveyItemId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        SurveyAttachmentResponse response = surveyAttachmentService.upload(id, file, userDetails.getId(), false);
+        SurveyAttachmentResponse response = surveyAttachmentService.upload(id, file, new AttachmentUploadInfo(category, subject, surveyItemId),
+                userDetails.getId(), false);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Đã tải lên tệp đính kèm", response));
     }
 
@@ -143,7 +153,7 @@ public class FieldSurveyController {
     }
 
     @DeleteMapping("/{id}/attachments/{attachmentId}")
-    @Operation(summary = "Xóa tệp đính kèm", description = "Chỉ tệp do mình tải lên, khi lịch chưa hoàn tất.")
+    @Operation(summary = "Xóa tệp đính kèm", description = "Chỉ tệp do mình tải lên, khi lịch chưa nộp (SUBMITTED).")
     public ResponseEntity<ApiResponse<Void>> deleteAttachment(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @Parameter(description = "ID tệp đính kèm", required = true) @PathVariable Integer attachmentId,

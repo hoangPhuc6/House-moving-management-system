@@ -477,7 +477,7 @@ class ManagementSurveyControllerTest {
     @DisplayName("POST attachments - DISPATCHER → 201, gọi service với isManagement = true; MOVER gọi vùng MANAGEMENT → 403")
     void testUploadAttachment() throws Exception {
         MockMultipartFile pdf = new MockMultipartFile("file", "phong_khach.jpg", "image/jpeg", new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
-        when(surveyAttachmentService.upload(eq(40), any(), eq(3L), eq(true)))
+        when(surveyAttachmentService.upload(eq(40), any(), any(), eq(3L), eq(true)))
                 .thenReturn(SurveyAttachmentResponse.builder().id(101).build());
 
         mockMvc.perform(multipart(SURVEYS_URL + "/40/attachments").file(pdf).with(user(principal(3L, RoleCode.DISPATCHER))))

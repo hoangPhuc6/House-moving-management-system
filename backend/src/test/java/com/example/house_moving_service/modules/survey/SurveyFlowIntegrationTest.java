@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey;
 
+import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
@@ -219,7 +220,7 @@ class SurveyFlowIntegrationTest {
                 .pickup(LocationAccessRequest.builder().floorNumber(4).hasElevator(false).walkingDistanceMeters(60).build())
                 .dropoff(LocationAccessRequest.builder().floorNumber(1).hasElevator(true).walkingDistanceMeters(0).build())
                 .build(), mover1Id);
-        attachmentService.upload(id, new MockMultipartFile("file", "phong-khach.png", "image/png", PNG), mover1Id, false);
+        attachmentService.upload(id, new MockMultipartFile("file", "phong-khach.png", "image/png", PNG), AttachmentUploadInfo.NONE, mover1Id, false);
 
         clock.set(DAY.atTime(slot1.getStartTime()).plusHours(1));
         FieldSurveyResponse done = fieldSurveyService.complete(id, CompleteSurveyRequest.builder().resultNote("OK").build(), mover1Id);

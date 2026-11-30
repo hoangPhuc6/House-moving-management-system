@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.repository;
 
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Query;
 import com.example.house_moving_service.modules.survey.entity.SurveyAttachment;
 import com.example.house_moving_service.modules.survey.enums.AttachmentType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,4 +25,8 @@ public interface SurveyAttachmentRepository extends JpaRepository<SurveyAttachme
 
     // Chỉ lấy tệp thuộc đúng lần khảo sát đó (chống truyền id tệp của khảo sát khác)
     Optional<SurveyAttachment> findByIdAndSurveyId(Integer id, Integer surveyId);
+
+    /** Họ tên tài khoản người tải (users.full_name), đọc bằng SQL: người tải có thể là khách, không có hồ sơ staff. */
+    @Query(value = "SELECT full_name FROM users WHERE id = :userId", nativeQuery = true)
+    Optional<String> findUserFullName(@Param("userId") Long userId);
 }

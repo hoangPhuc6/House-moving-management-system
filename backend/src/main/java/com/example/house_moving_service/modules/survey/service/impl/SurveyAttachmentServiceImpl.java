@@ -1,12 +1,19 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import java.util.Set;
+import java.util.EnumSet;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
+import com.example.house_moving_service.modules.survey.enums.PhotoCategory;
+import com.example.house_moving_service.modules.survey.entity.SurveyItem;
+import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
+import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.common.storage.FileStorageService;
 import com.example.house_moving_service.common.storage.StorageException;
 import com.example.house_moving_service.common.storage.StorageProperties;
-import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.identity.service.UserLookupService;
 import com.example.house_moving_service.modules.survey.config.SurveyProperties;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
@@ -46,27 +53,105 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
     private final SurveyAttachmentRepository surveyAttachmentRepository;
     private final SurveyAttachmentPolicy attachmentPolicy;
     private final UserLookupService userLookupService;
-    private final StaffLookupService staffLookupService;
+    private final SurveyItemRepository surveyItemRepository;
+    private final BookingWorkflowService bookingWorkflowService;
     // Không bắt buộc: chưa cấu hình app.storage.provider thì không có bean, upload báo ERR_FILE_STORAGE
     private final ObjectProvider<FileStorageService> fileStorageService;
     private final StorageProperties storageProperties;
     private final SurveyProperties surveyProperties;
 
+    // Ai đang thao tác: quyết định điều kiện và nguồn ảnh (source)
+    private enum Actor { SURVEYOR, MANAGEMENT, CUSTOMER }
+
+    private static final Set<SurveyStatus> CUSTOMER_EDITABLE = EnumSet.of(SurveyStatus.PENDING, SurveyStatus.ASSIGNED);
+    private static final Set<SurveyMethod> CUSTOMER_UPLOAD_METHODS = EnumSet.of(SurveyMethod.PHOTO, SurveyMethod.VIDEO_CALL);
+    private static final int SUBJECT_MAX_LENGTH = 255;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SurveyAttachmentResponse upload(Integer surveyId, MultipartFile file, Long userId, boolean isManagement) {
-        // Khóa lịch: đếm số tệp và lưu trong cùng một lượt, hai lần upload đồng thời không cùng vượt giới hạn
-        BookingSurvey survey = loadForUpdate(surveyId);
-        if (isManagement) {
-            if (survey.getStatus() == SurveyStatus.CANCELLED) {
-                throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
-            }
-        } else {
+    public SurveyAttachmentResponse upload(Integer surveyId, MultipartFile file, AttachmentUploadInfo info, Long userId,
+                                           boolean isManagement) {
+        return doUpload(loadForUpdate(surveyId), file, info, userId, isManagement ? Actor.MANAGEMENT : Actor.SURVEYOR);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SurveyAttachmentResponse> list(Integer surveyId, Long userId, boolean isManagement) {
+        BookingSurvey survey = bookingSurveyRepository.findById(surveyId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_NOT_FOUND, surveyId));
+        if (!isManagement) {
             requireOwner(survey, userId);
-            if (survey.getStatus() != SurveyStatus.ASSIGNED) {
-                throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
+        }
+        return toResponses(surveyId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(Integer surveyId, Integer attachmentId, Long userId, boolean isManagement) {
+        BookingSurvey survey = loadForUpdate(surveyId);
+        if (!isManagement) {
+            requireOwner(survey, userId);
+        }
+        doDelete(survey, attachmentId, userId, isManagement ? Actor.MANAGEMENT : Actor.SURVEYOR);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SurveyAttachmentResponse uploadForCustomer(Integer bookingId, Integer surveyId, MultipartFile file,
+                                                      AttachmentUploadInfo info, Long userId) {
+        requireBookingOwner(bookingId, userId);
+        return doUpload(loadOfBookingForUpdate(bookingId, surveyId), file, info, userId, Actor.CUSTOMER);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SurveyAttachmentResponse> listForCustomer(Integer bookingId, Integer surveyId, Long userId) {
+        requireBookingOwner(bookingId, userId);
+        bookingSurveyRepository.findById(surveyId)
+                .filter(s -> s.getBooking().getId().equals(bookingId))
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_NOT_FOUND, surveyId));
+        return toResponses(surveyId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteForCustomer(Integer bookingId, Integer surveyId, Integer attachmentId, Long userId) {
+        requireBookingOwner(bookingId, userId);
+        doDelete(loadOfBookingForUpdate(bookingId, surveyId), attachmentId, userId, Actor.CUSTOMER);
+    }
+
+    // Lịch đã khóa dòng: đếm số tệp và lưu trong cùng một lượt, hai lần tải đồng thời không cùng vượt giới hạn
+    private SurveyAttachmentResponse doUpload(BookingSurvey survey, MultipartFile file, AttachmentUploadInfo info,
+                                              Long userId, Actor actor) {
+        Integer surveyId = survey.getId();
+        switch (actor) {
+            case MANAGEMENT -> {
+                if (survey.getStatus() == SurveyStatus.CANCELLED) {
+                    throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
+                }
+            }
+            case SURVEYOR -> {
+                requireOwner(survey, userId);
+                if (survey.getStatus() != SurveyStatus.ASSIGNED) {
+                    throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
+                }
+            }
+            case CUSTOMER -> {
+                // Khách gửi ảnh cho khảo sát qua ảnh / gọi video; tận nơi thì người khảo sát chụp
+                if (!CUSTOMER_EDITABLE.contains(survey.getStatus())
+                        || !CUSTOMER_UPLOAD_METHODS.contains(survey.getSurveyMethod())) {
+                    throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
+                }
             }
         }
+        AttachmentUploadInfo meta = info != null ? info : AttachmentUploadInfo.NONE;
+        String subject = meta.subject() != null && !meta.subject().isBlank() ? meta.subject().trim() : null;
+        if (subject != null && subject.length() > SUBJECT_MAX_LENGTH) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "mô tả ảnh tối đa " + SUBJECT_MAX_LENGTH + " ký tự");
+        }
+        SurveyItem item = meta.surveyItemId() == null ? null
+                : surveyItemRepository.findByIdAndSurveyId(meta.surveyItemId(), surveyId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_ITEM_NOT_FOUND, meta.surveyItemId()));
 
         Format format = attachmentPolicy.resolve(file.getContentType(), file.getOriginalFilename(), file.getSize(), readHeader(file));
         ensureWithinLimits(surveyId, format.type());
@@ -84,48 +169,36 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
 
         SurveyAttachment saved = surveyAttachmentRepository.saveAndFlush(SurveyAttachment.builder()
                 .survey(survey)
+                .surveyItem(item)
                 .fileUrl(key)
                 .fileType(format.type())
-                // Người khảo sát / Điều phối tải (kể cả lưu giúp ảnh khách gửi qua kênh khác); chọn loại ảnh, gắn món đồ làm ở luồng ảnh khảo sát
-                .source(AttachmentSource.SURVEYOR)
+                .category(meta.category() != null ? meta.category() : PhotoCategory.OTHER)
                 .stage(AttachmentStage.SURVEY)
+                .subject(subject)
+                // Người khảo sát / Điều phối tải (kể cả lưu giúp ảnh khách gửi qua kênh khác) là SURVEYOR
+                .source(actor == Actor.CUSTOMER ? AttachmentSource.CUSTOMER : AttachmentSource.SURVEYOR)
                 .uploadedBy(userLookupService.getUserReference(userId))
                 .build());
 
-        log.info("Uploaded attachment id: {} ({}) to survey id: {} by user id: {}", saved.getId(), format.type(), surveyId, userId);
+        log.info("Uploaded attachment id: {} ({}, {}) to survey id: {} by user id: {}",
+                saved.getId(), format.type(), saved.getSource(), surveyId, userId);
         return toResponse(saved, userId, new HashMap<>());
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<SurveyAttachmentResponse> list(Integer surveyId, Long userId, boolean isManagement) {
-        BookingSurvey survey = bookingSurveyRepository.findById(surveyId)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_NOT_FOUND, surveyId));
-        if (!isManagement) {
-            requireOwner(survey, userId);
-        }
-        // Một lịch có tới vài chục tệp nhưng thường chỉ vài người tải lên: tra tên mỗi người một lần
-        Map<Long, String> uploaderNames = new HashMap<>();
-        return surveyAttachmentRepository.findAllBySurveyIdOrderByCreatedAtAsc(surveyId).stream()
-                .map(attachment -> toResponse(attachment, uploaderId(attachment), uploaderNames))
-                .toList();
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void delete(Integer surveyId, Integer attachmentId, Long userId, boolean isManagement) {
-        BookingSurvey survey = loadForUpdate(surveyId);
-        if (!isManagement) {
-            requireOwner(survey, userId);
-        }
-        // Đã nộp (kể cả sau đó khảo sát lại: lần cũ giữ SUBMITTED) thì tệp là bằng chứng của kết quả đó
+    private void doDelete(BookingSurvey survey, Integer attachmentId, Long userId, Actor actor) {
+        Integer surveyId = survey.getId();
+        // Đã nộp (kể cả sau đó khảo sát lại: lần cũ giữ SUBMITTED) thì tệp là căn cứ của kết quả đó
         if (survey.getStatus() == SurveyStatus.SUBMITTED) {
+            throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
+        }
+        if (actor == Actor.CUSTOMER && !CUSTOMER_EDITABLE.contains(survey.getStatus())) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
         SurveyAttachment attachment = surveyAttachmentRepository.findByIdAndSurveyId(attachmentId, surveyId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_ATTACHMENT_NOT_FOUND, attachmentId));
-        if (!isManagement && !userId.equals(uploaderId(attachment))) {
-            throw new AppException(ErrorCode.ERR_SURVEY_FORBIDDEN);
+        // Người khảo sát và khách chỉ xóa tệp do chính mình tải
+        if (actor != Actor.MANAGEMENT && !userId.equals(uploaderId(attachment))) {
+            throw new AppException(actor == Actor.CUSTOMER ? ErrorCode.ERR_BOOKING_FORBIDDEN : ErrorCode.ERR_SURVEY_FORBIDDEN);
         }
 
         String key = attachment.getFileUrl();
@@ -136,6 +209,27 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
             runAfterCommit(() -> deleteQuietly(storage, key));
         }
         log.info("Deleted attachment id: {} of survey id: {} by user id: {}", attachmentId, surveyId, userId);
+    }
+
+    private List<SurveyAttachmentResponse> toResponses(Integer surveyId) {
+        // Một lịch có tới vài chục tệp nhưng thường chỉ vài người tải lên: tra tên mỗi người một lần
+        Map<Long, String> uploaderNames = new HashMap<>();
+        return surveyAttachmentRepository.findAllBySurveyIdOrderByCreatedAtAsc(surveyId).stream()
+                .map(attachment -> toResponse(attachment, uploaderId(attachment), uploaderNames))
+                .toList();
+    }
+
+    private void requireBookingOwner(Integer bookingId, Long userId) {
+        BookingSnapshot booking = bookingWorkflowService.getSnapshot(bookingId);
+        if (booking.customerUserId() == null || !booking.customerUserId().equals(userId)) {
+            throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
+        }
+    }
+
+    private BookingSurvey loadOfBookingForUpdate(Integer bookingId, Integer surveyId) {
+        return bookingSurveyRepository.findByIdForUpdate(surveyId)
+                .filter(s -> s.getBooking().getId().equals(bookingId))
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_NOT_FOUND, surveyId));
     }
 
     private BookingSurvey loadForUpdate(Integer surveyId) {
@@ -179,7 +273,7 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
 
     private SurveyAttachmentResponse toResponse(SurveyAttachment attachment, Long uploaderId, Map<Long, String> uploaderNames) {
         String uploaderName = uploaderId == null ? null : uploaderNames.computeIfAbsent(uploaderId,
-                id -> staffLookupService.findSummary(id).map(StaffSummary::fullName).orElse(null));
+                id -> surveyAttachmentRepository.findUserFullName(id).orElse(null));
         return SurveyAttachmentResponse.builder()
                 .id(attachment.getId())
                 .fileType(attachment.getFileType())

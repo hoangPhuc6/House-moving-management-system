@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
  * cộng theo nhóm phí (service_types.fee_category), áp voucher.
  * Không kiểm tra lịch, không gọi bản đồ — bên gọi tự chuẩn bị PricingInput.
  *
- * @deprecated Engine tính giá cũ (cộng theo nhóm phí, có voucher), thay bằng {@link com.example.house_moving_service.modules.pricing.service.QuotePricingService} (báo giá) và {@link com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService} (đơn thuê xe). Còn giữ vì phần đặt đơn (BookingServiceImpl) và phần báo giá (QuoteServiceImpl) chưa chuyển sang schema mới; xóa khi hai chỗ đó chuyển xong.
+ * @deprecated Engine tính giá cũ (cộng theo nhóm phí, có voucher), thay bằng {@link com.example.house_moving_service.modules.pricing.service.QuotePricingService} (báo giá) và {@link com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService} (đơn thuê xe). Phần đặt đơn đã thôi dùng; còn giữ vì phần báo giá (QuoteServiceImpl) chưa chuyển sang schema mới; xóa khi chỗ đó chuyển xong (cùng lúc xóa module voucher).
  */
 @Deprecated(forRemoval = true)
 @Component

@@ -124,6 +124,8 @@ public class QuoteServiceImpl implements QuoteService {
                 .desiredStartAt(booking.getDesiredStartAt())
                 .build();
 
+        // TODO(M5): schema mới bỏ vouchers, booking_vouchers (module voucher đã @Deprecated, chờ xóa): bỏ luồng voucher,
+        //  giảm giá ghi trên báo giá (discount_amount) khi chuyển sang QuotePricingService
         // 3. Xác định voucher áp dụng: null = giữ voucher hiện tại, chuỗi rỗng = gỡ voucher, mã khác = đổi voucher
         List<BookingVoucher> currentVouchers = bookingVoucherRepository.findAllByBookingId(bookingId);
         BookingVoucher keptVoucher = currentVouchers.isEmpty() ? null : currentVouchers.get(0);

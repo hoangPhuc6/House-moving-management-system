@@ -12,19 +12,17 @@ import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
-import com.example.house_moving_service.modules.identity.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
 public class BookingMapper {
-
-    private final UserMapper userMapper;
 
     /**
      * Chuyển đổi sang BookingDetailResponse nhận trực tiếp các sub-entities đã lưu
@@ -39,18 +37,13 @@ public class BookingMapper {
             return null;
         }
 
-        String customerName = null;
-        Long customerId = null;
-        if (booking.getCustomer() != null) {
-            customerId = booking.getCustomer().getId();
-            customerName = booking.getCustomer().getFullName();
-        }
+        // Chỉ lấy id từ quan hệ (không nạp entity khách); tên chủ tài khoản do service điền qua BookingPeopleLookup
+        Long customerId = booking.getCustomer() != null ? booking.getCustomer().getId() : null;
 
         return BookingDetailResponse.builder()
                 .id(booking.getId())
                 .bookingCode(booking.getBookingCode())
                 .customerId(customerId)
-                .customerName(customerName)
                 .contactName(booking.getContactName())
                 .contactPhone(booking.getContactPhone())
                 .serviceMode(booking.getServiceMode())
@@ -106,6 +99,8 @@ public class BookingMapper {
                 .status(booking.getStatus())
                 .finalAmount(booking.getFinalAmount())
                 .rentalHours(booking.getRentalHours())
+                .contactName(booking.getContactName())
+                .contactPhone(booking.getContactPhone())
                 .pickupAddress(pickupAddress)
                 .dropoffAddress(dropoffAddress)
                 .desiredStartAt(booking.getDesiredStartAt())
@@ -211,6 +206,21 @@ public class BookingMapper {
         return entry.getNewStatus() != null || BookingAuditAction.FINAL_AMOUNT_SET.equals(entry.getAction());
     }
 
+    /** Toàn bộ nhật ký cho phía quản lý, kèm tên người thao tác đã tra sẵn (users.id → họ tên). */
+    public List<BookingAuditLogResponse> toAuditLogResponses(List<BookingAuditLog> entries, Map<Long, String> actorNames) {
+        if (entries == null) {
+            return Collections.emptyList();
+        }
+        return entries.stream().map(entry -> {
+            BookingAuditLogResponse response = toAuditLogResponse(entry);
+            if (response.getActorUserId() != null && actorNames != null) {
+                response.setActorName(actorNames.get(response.getActorUserId()));
+            }
+            return response;
+        }).toList();
+    }
+
+    /** Một dòng nhật ký, không có tên người thao tác (không nạp entity tài khoản). */
     public BookingAuditLogResponse toAuditLogResponse(BookingAuditLog entry) {
         if (entry == null) {
             return null;
@@ -218,7 +228,6 @@ public class BookingMapper {
         return BookingAuditLogResponse.builder()
                 .id(entry.getId())
                 .actorUserId(entry.getActorUser() != null ? entry.getActorUser().getId() : null)
-                .actorName(entry.getActorUser() != null ? userMapper.getFullName(entry.getActorUser()) : null)
                 .actorRole(entry.getActorRole())
                 .action(entry.getAction())
                 .detail(entry.getDetail())

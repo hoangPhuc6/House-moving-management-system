@@ -9,7 +9,6 @@ import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.identity.entity.User;
-import com.example.house_moving_service.modules.identity.mapper.UserMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,14 +18,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 
 class BookingMapperTest {
 
-    private UserMapper userMapper;
     private BookingMapper mapper;
 
     private final User customerUser = User.builder().id(7L).build();
@@ -35,8 +29,7 @@ class BookingMapperTest {
 
     @BeforeEach
     void setUp() {
-        userMapper = mock(UserMapper.class);
-        mapper = new BookingMapper(userMapper);
+        mapper = new BookingMapper();
     }
 
     private BookingAuditLog entry(int id, User actor, ActorRole role, String action, String detail,
@@ -81,8 +74,6 @@ class BookingMapperTest {
         });
         assertThat(timeline.get(1).getOldStatus()).isEqualTo(BookingStatus.PENDING_REVIEW);
         assertThat(timeline.get(1).getNewStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
-        // Không nạp tài khoản người thao tác
-        verify(userMapper, never()).getFullName(any());
     }
 
     @Test
@@ -115,5 +106,39 @@ class BookingMapperTest {
 
         assertThat(summary.getRentalHours()).isEqualByComparingTo("4");
         assertThat(summary.getServiceMode()).isEqualTo(ServiceMode.TRUCK_ONLY);
+    }
+
+    @Test
+    @DisplayName("Nhật ký phía quản lý: giữ mọi dòng và ghi chú, gắn tên người thao tác từ bảng tên tra sẵn")
+    void managementAuditLogsWithNames() {
+        List<BookingAuditLogResponse> logs = mapper.toAuditLogResponses(List.of(
+                entry(1, customerUser, ActorRole.CUSTOMER, BookingAuditAction.CREATE, "Đặt đơn", null,
+                        BookingStatus.NEW_PENDING_SURVEY),
+                entry(2, coordinator, ActorRole.COORDINATOR, "SURVEYOR_ASSIGNED", "Phân người khảo sát", null, null),
+                entry(3, null, ActorRole.SYSTEM, BookingAuditAction.QUOTE_EXPIRED, "Quá hạn",
+                        BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.EXPIRED)),
+                java.util.Map.of(7L, "Nguyễn Thị Lan", 3L, "Lê Minh Châu"));
+
+        assertThat(logs).extracting(BookingAuditLogResponse::getActorUserId).containsExactly(7L, 3L, null);
+        assertThat(logs).extracting(BookingAuditLogResponse::getActorName)
+                .containsExactly("Nguyễn Thị Lan", "Lê Minh Châu", null);
+        assertThat(logs).extracting(BookingAuditLogResponse::getDetail)
+                .containsExactly("Đặt đơn", "Phân người khảo sát", "Quá hạn");
+    }
+
+    @Test
+    @DisplayName("Chi tiết đơn: chỉ lấy mã khách từ quan hệ, không đọc tên khách (service điền tên chủ tài khoản)")
+    void detailDoesNotReadCustomerEntity() {
+        com.example.house_moving_service.modules.identity.entity.Customer customer =
+                org.mockito.Mockito.mock(com.example.house_moving_service.modules.identity.entity.Customer.class);
+        org.mockito.Mockito.when(customer.getId()).thenReturn(5L);
+
+        var detail = mapper.toDetailResponse(Booking.builder().id(1).customer(customer).contactName("Bình").build(),
+                null, List.of(), List.of());
+
+        assertThat(detail.getCustomerId()).isEqualTo(5L);
+        assertThat(detail.getCustomerName()).isNull();
+        assertThat(detail.getContactName()).isEqualTo("Bình");
+        org.mockito.Mockito.verify(customer, org.mockito.Mockito.never()).getFullName();
     }
 }

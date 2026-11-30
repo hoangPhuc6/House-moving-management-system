@@ -68,7 +68,7 @@ class BookingWorkflowServiceTest {
     @BeforeEach
     void setUp() {
         // BookingMapper thật để kiểm tra luôn phần tách chuỗi pickupAccess / dropoffAccess
-        BookingMapper bookingMapper = new BookingMapper(mock(UserMapper.class));
+        BookingMapper bookingMapper = new BookingMapper();
         bookingWorkflowService = new BookingWorkflowServiceImpl(
                 bookingRepository,
                 bookingRouteRepository,

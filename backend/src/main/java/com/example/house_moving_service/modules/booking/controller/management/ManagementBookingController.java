@@ -41,7 +41,7 @@ public class ManagementBookingController {
         private final BookingManagementService bookingManagementService;
 
         @GetMapping
-        @Operation(summary = "Tìm kiếm và lọc danh sách đơn hàng toàn hệ thống", description = "Hỗ trợ lọc đa tiêu chí bằng JPA Specification: theo trạng thái, mã đơn, số điện thoại, tên khách, khoảng thời gian tạo đơn kèm phân trang.")
+        @Operation(summary = "Tìm kiếm và lọc danh sách đơn hàng toàn hệ thống", description = "Lọc kết hợp: status, serviceMode (FULL_PACKAGE / TRUCK_ONLY), bookingCode, customerName / customerPhone (tìm theo NGƯỜI LIÊN HỆ của đơn, không phải chủ tài khoản), fromDate / toDate (ngày tạo đơn), startFrom / startTo (giờ đi). Có phân trang. Mỗi dòng có tên, SĐT người liên hệ.")
         public ResponseEntity<ApiResponse<PageResponse<BookingSummaryResponse>>> searchBookings(
                         BookingManagementFilterRequest filter,
                         @PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
@@ -52,7 +52,7 @@ public class ManagementBookingController {
         }
 
         @GetMapping("/{id}")
-        @Operation(summary = "Xem thông tin chi tiết một đơn hàng bất kỳ", description = "Tra cứu toàn diện thông tin đơn hàng mà không bị hạn chế bởi IDOR (Admin & Dispatcher có toàn quyền xem).")
+        @Operation(summary = "Xem thông tin chi tiết một đơn hàng bất kỳ", description = "Đủ thông tin đơn (Admin, Điều phối xem mọi đơn): customerName = tên chủ tài khoản đặt đơn, contactName / contactPhone = người liên hệ; lộ trình, dịch vụ, xe (đơn thuê xe), giá chốt, thông tin hủy; toàn bộ nhật ký kèm tên người thao tác.")
         public ResponseEntity<ApiResponse<BookingDetailResponse>> getBookingDetail(
                         @Parameter(description = "Mã định danh ID của đơn hàng", required = true) @PathVariable Integer id) {
                 log.info("Management request to get booking detail for id: {}", id);

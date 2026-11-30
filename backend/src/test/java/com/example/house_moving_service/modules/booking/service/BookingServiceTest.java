@@ -134,6 +134,8 @@ class BookingServiceTest {
     @Mock
     private BookingMapper bookingMapper;
     @Mock
+    private BookingPeopleLookup bookingPeopleLookup;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
@@ -711,6 +713,7 @@ class BookingServiceTest {
         List<BookingAuditLogResponse> timeline = List.of(BookingAuditLogResponse.builder().id(1)
                 .action("CREATE").newStatus(BookingStatus.NEW_PENDING_SURVEY).build());
         when(bookingMapper.toCustomerTimeline(List.of(history))).thenReturn(timeline);
+        when(bookingPeopleLookup.customerAccountName(100)).thenReturn("Nguyen Van A");
 
         BookingDetailResponse response = bookingService.getBookingById(100, userId);
 
@@ -718,6 +721,7 @@ class BookingServiceTest {
         assertThat(response.getId()).isEqualTo(100);
         assertThat(response.getBookingCode()).isEqualTo("BKG202610190001");
         assertThat(response.getAuditLogs()).isSameAs(timeline);
+        assertThat(response.getCustomerName()).isEqualTo("Nguyen Van A");
     }
 
     @Test

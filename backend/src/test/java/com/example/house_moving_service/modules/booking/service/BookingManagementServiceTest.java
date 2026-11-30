@@ -24,6 +24,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingServic
 import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.dto.response.BookingAuditLogResponse;
 import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.booking.enums.CancelCause;
@@ -55,6 +56,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,6 +87,8 @@ class BookingManagementServiceTest {
     private PricingSettingsProvider pricingSettingsProvider;
     @Mock
     private BookingMapper bookingMapper;
+    @Mock
+    private BookingPeopleLookup bookingPeopleLookup;
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
@@ -131,14 +135,23 @@ class BookingManagementServiceTest {
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.of(route));
         when(bookingServiceRepository.findAllByBookingId(100)).thenReturn(List.of(service));
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(List.of(history));
-        when(bookingMapper.toDetailResponse(booking, route, List.of(service), List.of(history)))
+        // Nhật ký đi riêng qua toAuditLogResponses kèm tên tra bằng SQL (không qua entity tài khoản)
+        when(bookingMapper.toDetailResponse(booking, route, List.of(service), List.of()))
                 .thenReturn(expectedDetail);
+        when(bookingPeopleLookup.customerAccountName(100)).thenReturn("Lê Văn B");
+        Map<Long, String> names = Map.of(3L, "Lê Minh Châu");
+        when(bookingPeopleLookup.actorNames(List.of(history))).thenReturn(names);
+        List<BookingAuditLogResponse> logs = List.of(BookingAuditLogResponse.builder().id(1).actorUserId(3L)
+                .actorName("Lê Minh Châu").build());
+        when(bookingMapper.toAuditLogResponses(List.of(history), names)).thenReturn(logs);
 
         BookingDetailResponse response = bookingManagementService.getBookingDetailByManagement(100);
 
         assertThat(response).isNotNull();
         assertThat(response.getId()).isEqualTo(100);
         assertThat(response.getBookingCode()).isEqualTo("BKG20261019001");
+        assertThat(response.getCustomerName()).isEqualTo("Lê Văn B");
+        assertThat(response.getAuditLogs()).isSameAs(logs);
     }
 
     @Test

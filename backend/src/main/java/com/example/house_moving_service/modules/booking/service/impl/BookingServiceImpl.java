@@ -29,6 +29,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingRouteR
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.service.BookingPeopleLookup;
 import com.example.house_moving_service.modules.booking.service.BookingService;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingCodeGenerator;
@@ -84,6 +85,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingVehicleRepository bookingVehicleRepository;
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
+    private final BookingPeopleLookup bookingPeopleLookup;
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
     private final ServiceLookupService serviceLookupService;
@@ -493,6 +495,7 @@ public class BookingServiceImpl implements BookingService {
             List<BookingAuditLog> auditLogs) {
         BookingDetailResponse response = bookingMapper.toDetailResponse(booking, route, services, Collections.emptyList());
         if (response != null) {
+            response.setCustomerName(bookingPeopleLookup.customerAccountName(booking.getId()));
             response.setAuditLogs(bookingMapper.toCustomerTimeline(auditLogs));
         }
         return response;

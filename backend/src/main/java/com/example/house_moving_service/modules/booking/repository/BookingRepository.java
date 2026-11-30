@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaSpecificationExecutor<Booking> {
@@ -43,6 +45,26 @@ public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaS
      * Khóa tư vấn (advisory lock) của PostgreSQL theo khóa số, giữ đến hết transaction đang chạy: các lần cấp mã
      * đơn chạy lần lượt, đơn sau chỉ đọc số lớn nhất khi đơn trước đã lưu xong. Luôn trả 1.
      */
+    /** Tên chủ tài khoản đặt đơn: bookings.customer_id → customers.user_id → users.full_name. */
+    @Query(value = """
+            SELECT u.full_name FROM bookings b
+            JOIN customers c ON c.id = b.customer_id
+            JOIN users u ON u.id = c.user_id
+            WHERE b.id = :bookingId
+            """, nativeQuery = true)
+    Optional<String> findCustomerAccountName(@Param("bookingId") Integer bookingId);
+
+    /** Một dòng (id, họ tên) của bảng users. */
+    interface UserNameView {
+        Long getId();
+
+        String getFullName();
+    }
+
+    /** Họ tên các tài khoản theo users.id (đọc bằng SQL, không qua entity tài khoản). */
+    @Query(value = "SELECT id AS \"id\", full_name AS \"fullName\" FROM users WHERE id IN (:ids)", nativeQuery = true)
+    List<UserNameView> findUserNames(@Param("ids") Collection<Long> ids);
+
     @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(:key)) AS locked", nativeQuery = true)
     Integer lockAdvisory(@Param("key") long key);
 

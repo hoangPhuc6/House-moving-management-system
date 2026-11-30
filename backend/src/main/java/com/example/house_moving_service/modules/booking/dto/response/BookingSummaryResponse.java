@@ -37,6 +37,10 @@ public class BookingSummaryResponse {
      */
     private BigDecimal rentalHours;
 
+    // Người liên hệ của đơn (có thể khác chủ tài khoản đặt đơn)
+    private String contactName;
+    private String contactPhone;
+
     private String pickupAddress;
     private String dropoffAddress;
 

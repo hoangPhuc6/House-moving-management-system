@@ -23,6 +23,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingServic
 import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.service.BookingPeopleLookup;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
 import com.example.house_moving_service.modules.booking.util.CancelModePolicy;
@@ -53,6 +54,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
     private final BookingVehicleRepository bookingVehicleRepository;
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
+    private final BookingPeopleLookup bookingPeopleLookup;
     private final PricingSettingsProvider pricingSettingsProvider;
     private final Clock clock;
     private final BookingMapper bookingMapper;
@@ -70,12 +72,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
 
-        return withVehicles(bookingMapper.toDetailResponse(
-                booking,
-                route,
-                services,
-                histories
-        ), bookingId);
+        return toManagementDetail(booking, route, services, histories);
     }
 
     @Override
@@ -147,12 +144,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
 
         log.info("Successfully cancelled booking code: {} by management", updatedBooking.getBookingCode());
 
-        return withVehicles(bookingMapper.toDetailResponse(
-                updatedBooking,
-                route,
-                services,
-                histories
-        ), bookingId);
+        return toManagementDetail(updatedBooking, route, services, histories);
     }
 
     @Override
@@ -201,7 +193,23 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         BookingRoute route = bookingRouteRepository.findByBookingId(bookingId).orElse(null);
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
-        return withVehicles(bookingMapper.toDetailResponse(booking, route, services, histories), bookingId);
+        return toManagementDetail(booking, route, services, histories);
+    }
+
+    /**
+     * Chi tiết đơn cho phía quản lý: toàn bộ nhật ký kèm tên người thao tác, tên chủ tài khoản, xe của đơn thuê xe.
+     * Tên đọc bằng SQL (BookingPeopleLookup), không nạp entity tài khoản.
+     */
+    private BookingDetailResponse toManagementDetail(Booking booking, BookingRoute route,
+            List<com.example.house_moving_service.modules.booking.entity.BookingService> services,
+            List<BookingAuditLog> auditLogs) {
+        BookingDetailResponse response = bookingMapper.toDetailResponse(booking, route, services, List.of());
+        if (response != null) {
+            response.setCustomerName(bookingPeopleLookup.customerAccountName(booking.getId()));
+            response.setAuditLogs(bookingMapper.toAuditLogResponses(auditLogs,
+                    bookingPeopleLookup.actorNames(auditLogs)));
+        }
+        return withVehicles(response, booking.getId());
     }
 
     /** Đơn thuê xe: gắn các xe khách chọn vào response (Điều phối cần xem khi duyệt). */

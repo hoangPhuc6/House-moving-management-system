@@ -22,7 +22,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
 
@@ -162,20 +161,6 @@ class BookingSurveyRepositoryTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("chk_booking_surveys_scheduled_fields");
     }
-
-    @Test
-    @DisplayName("actual_end_at trước actual_start_at vi phạm chk_booking_surveys_actual_range")
-    void testActualEndBeforeStart_ViolatesCheck() {
-        BookingSurvey s = survey(booking1, SurveyStatus.SUBMITTED, mover1, DAY, slot0800);
-        s.setActualStartAt(LocalDateTime.of(2099, 1, 5, 9, 0));
-        s.setActualEndAt(LocalDateTime.of(2099, 1, 5, 8, 0));
-
-        assertThatThrownBy(() -> bookingSurveyRepository.saveAndFlush(s))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("chk_booking_surveys_actual_range");
-    }
-
-    // ---------- Query ----------
 
     @Test
     @DisplayName("existsSurveySlotConflict: tạo mới (excludeId = null) phát hiện được lịch trùng; đổi lịch bỏ qua chính nó")

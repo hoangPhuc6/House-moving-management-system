@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -31,6 +33,7 @@ import java.time.ZonedDateTime;
 import java.util.EnumSet;
 import java.util.Optional;
 
+import static org.mockito.Mockito.times;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,13 +66,15 @@ class SurveyManagementServiceCancelFailTest {
     private SurveyQueryService surveyQueryService;
     @Mock
     private QuotationDraftService quotationDraftService;
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
 
     private SurveyManagementServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, CLOCK);
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, CLOCK);
     }
 
     private BookingSurvey givenSurvey(SurveyStatus status) {
@@ -107,7 +112,7 @@ class SurveyManagementServiceCancelFailTest {
     // ---------- cancel ----------
 
     @Test
-    @DisplayName("cancel: PENDING / CONFIRMED → CANCELLED + note CANCEL; không đổi booking, không đụng báo giá")
+    @DisplayName("cancel: PENDING / CONFIRMED → CANCELLED + nhật ký đơn SURVEY_CANCELLED; không đổi booking, không đụng báo giá")
     void testCancel_Success() {
         for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.ASSIGNED}) {
             BookingSurvey survey = givenSurvey(status);
@@ -116,8 +121,8 @@ class SurveyManagementServiceCancelFailTest {
             service.cancel(SURVEY_ID, cancelReason("  Xếp nhầm lịch  "), ACTOR_ID);
 
             assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-            assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][CANCEL][user#3] Xếp nhầm lịch");
         }
+        verify(bookingAuditLogger, times(2)).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_CANCELLED, "Xếp nhầm lịch");
         verifyNoInteractions(quotationDraftService);
         verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
     }
@@ -144,7 +149,7 @@ class SurveyManagementServiceCancelFailTest {
     // ---------- fail ----------
 
     @Test
-    @DisplayName("fail: IN_PROGRESS → CANCELLED + note FAIL; bản nháp EXPIRED; booking SURVEYING → PENDING_SURVEY")
+    @DisplayName("fail: IN_PROGRESS → CANCELLED + nhật ký đơn SURVEY_FAILED; bản nháp EXPIRED; booking SURVEYING → PENDING_SURVEY")
     void testFail_InProgress() {
         BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
@@ -153,7 +158,7 @@ class SurveyManagementServiceCancelFailTest {
         service.fail(SURVEY_ID, failReason(" Khách vắng nhà "), ACTOR_ID);
 
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-        assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][FAIL][user#3] Khách vắng nhà");
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_FAILED, "Khách vắng nhà");
         verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Khách vắng nhà");
         verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
                 BookingStatus.NEW_PENDING_SURVEY, ACTOR_ID, "Khảo sát thất bại: Khách vắng nhà");

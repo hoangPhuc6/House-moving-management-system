@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -108,7 +109,7 @@ class SurveyManagementServiceIntegrationTest {
         assertThat(detail.getTimeSlot().getId()).isEqualTo(slot.getId());
         assertThat(detail.getStaff().getUserId()).isEqualTo(moverId);
         assertThat(detail.getRoute()).isNotNull();
-        assertThat(detail.getNote()).contains("[CREATE][user#" + actorId + "] Khách dặn gọi trước");
+        assertThat(auditDetails(detail.getBookingId())).contains("SURVEY_CREATED").contains("Khách dặn gọi trước");
         assertThat(detail.getPreviousSurveys()).isEmpty();
     }
 
@@ -147,7 +148,7 @@ class SurveyManagementServiceIntegrationTest {
 
         assertThat(moved.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(moved.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
-        assertThat(moved.getNote()).contains("[RESCHEDULE]").contains("Lý do: Khách muốn gọi video");
+        assertThat(auditDetails(moved.getBookingId())).contains("SURVEY_RESCHEDULED").contains("Lý do: Khách muốn gọi video");
     }
 
     @Test
@@ -177,7 +178,7 @@ class SurveyManagementServiceIntegrationTest {
 
         assertThat(assigned.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(assigned.getStaff().getUserId()).isEqualTo(moverId);
-        assertThat(assigned.getNote()).contains("[ASSIGN][user#" + actorId + "] Phân công: (chưa có) → user#" + moverId);
+        assertThat(auditDetails(assigned.getBookingId())).contains("SURVEYOR_ASSIGNED Phân công: (chưa có) → user#" + moverId);
     }
 
     // ---------- 4.6.5: hủy / thất bại / hủy theo đơn ----------
@@ -196,7 +197,7 @@ class SurveyManagementServiceIntegrationTest {
 
         BookingSurvey after = bookingSurveyRepository.findById(created.getId()).orElseThrow();
         assertThat(after.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-        assertThat(after.getNote()).contains("[CANCEL][user#" + actorId + "] Đơn hàng bị hủy: Khách đổi ý (đang khảo sát dở)");
+        assertThat(auditDetails(after.getBooking().getId())).contains("SURVEY_CANCELLED").contains("Đơn hàng bị hủy: Khách đổi ý");
     }
 
     @Test
@@ -258,7 +259,7 @@ class SurveyManagementServiceIntegrationTest {
 
         assertThat(next.getId()).isNotEqualTo(first.getId());
         assertThat(next.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(next.getNote()).contains("[RESURVEY]").contains("Khảo sát lại từ lịch #" + first.getId());
+        assertThat(auditDetails(next.getBookingId())).contains("SURVEY_RESURVEY").contains("Khảo sát lại từ lịch #" + first.getId());
         assertThat(next.getCurrentDraft()).isNull();
         assertThat(next.getPreviousSurveys()).extracting(s -> s.getId()).containsExactly(first.getId());
 
@@ -280,5 +281,12 @@ class SurveyManagementServiceIntegrationTest {
                 ResurveyRequest.builder().reason("x").build(), actorId))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SURVEY_INVALID_STATUS);
+    }
+
+    // Nhật ký đơn, mỗi dòng "ACTION detail"
+    private String auditDetails(Integer bookingId) {
+        return bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId).stream()
+                .map(log -> log.getAction() + " " + log.getDetail())
+                .collect(Collectors.joining("\n"));
     }
 }

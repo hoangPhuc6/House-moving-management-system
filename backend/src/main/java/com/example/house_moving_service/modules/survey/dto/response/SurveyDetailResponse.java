@@ -39,9 +39,10 @@ public class SurveyDetailResponse {
     private SurveyStatus status;
     private LocalDateTime createdAt;
 
-    private LocalDateTime actualStartAt;
-    private LocalDateTime actualEndAt;
-    private String note;
+    // users.id người phân; lịch sử thao tác xem ở nhật ký đơn
+    private Long assignedBy;
+    private LocalDateTime assignedAt;
+    private String assignNote;
     private BookingRouteResponse route;
 
     // Chỉ có khi đây là lần khảo sát mới nhất của booking và booking đang có báo giá DRAFT

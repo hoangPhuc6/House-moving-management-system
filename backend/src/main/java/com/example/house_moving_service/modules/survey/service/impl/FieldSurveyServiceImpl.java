@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingItem
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.quotation.dto.request.DraftItemCommand;
 import com.example.house_moving_service.modules.quotation.dto.request.DraftItemSeed;
@@ -26,6 +27,7 @@ import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.mapper.SurveyMapper;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.FieldSurveyService;
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import com.example.house_moving_service.modules.survey.service.SurveyManagementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +58,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
     private final SurveyManagementService surveyManagementService;
     private final SurveyMapper surveyMapper;
     private final SurveyProperties surveyProperties;
+    private final BookingAuditLogger bookingAuditLogger;
     private final Clock clock;
 
     @Override
@@ -99,7 +102,6 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         ensureCanStartAt(survey, now);
 
         survey.setStatus(SurveyStatus.ASSIGNED);
-        survey.setActualStartAt(now);
         bookingSurveyRepository.saveAndFlush(survey);
 
         // Trạng thái mới không có bước "đang khảo sát": đơn vẫn NEW_PENDING_SURVEY nên changeStatus bỏ qua
@@ -156,11 +158,9 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
             // null = giữ nguyên đầu đó
             bookingWorkflowService.updateRouteAccess(bookingId,
                     pickupChanged ? newPickup : null, dropoffChanged ? newDropoff : null);
-            survey.appendNote("ROUTE_UPDATE", userId,
+            bookingAuditLogger.log(bookingId, userId, SurveyAuditAction.SURVEY_ROUTE_UPDATED,
                     "Lấy hàng: " + describeChange(pickupChanged, oldPickup, newPickup)
-                            + "; Giao hàng: " + describeChange(dropoffChanged, oldDropoff, newDropoff),
-                    LocalDateTime.now(clock));
-            bookingSurveyRepository.saveAndFlush(survey);
+                            + "; Giao hàng: " + describeChange(dropoffChanged, oldDropoff, newDropoff));
             log.info("Mover id: {} updated route access of booking id: {} (survey id: {})", userId, bookingId, id);
         }
         return toFieldResponse(survey, bookingWorkflowService.getSnapshot(bookingId));
@@ -197,12 +197,12 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
 
         LocalDateTime now = LocalDateTime.now(clock);
         survey.setStatus(SurveyStatus.SUBMITTED);
-        survey.setActualEndAt(now);
-        String resultNote = request != null ? request.getResultNote() : null;
-        if (resultNote != null && !resultNote.isBlank()) {
-            survey.appendNote("RESULT", userId, resultNote, now);
-        }
         bookingSurveyRepository.saveAndFlush(survey);
+        String resultNote = request != null ? request.getResultNote() : null;
+        bookingAuditLogger.log(survey.getBooking().getId(), userId, SurveyAuditAction.SURVEY_SUBMITTED,
+                resultNote != null && !resultNote.isBlank()
+                        ? "Lịch #" + id + ": " + resultNote.trim()
+                        : "Lịch #" + id);
 
         // Booking giữ SURVEYING; module quotation chuyển QUOTED khi gửi báo giá cho khách
         log.info("Survey id: {} completed by mover id: {} at {}", id, userId, now);

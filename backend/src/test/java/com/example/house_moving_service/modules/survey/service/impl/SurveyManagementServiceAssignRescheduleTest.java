@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -33,6 +35,8 @@ import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -73,13 +77,15 @@ class SurveyManagementServiceAssignRescheduleTest {
     private SurveyQueryService surveyQueryService;
     @Mock
     private QuotationDraftService quotationDraftService;
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
 
     private SurveyManagementServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, CLOCK);
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, CLOCK);
     }
 
     private static Staff staff(long id) {
@@ -130,7 +136,9 @@ class SurveyManagementServiceAssignRescheduleTest {
         assertThat(result.getId()).isEqualTo(SURVEY_ID);
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(survey.getSurveyStaff().getId()).isEqualTo(NEW_STAFF);
-        assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][ASSIGN][user#3] Phân công: (chưa có) → user#8");
+        assertThat(survey.getAssignedBy()).isEqualTo(ACTOR_ID);
+        assertThat(survey.getAssignedAt()).isEqualTo(DAY.minusDays(1).atTime(9, 0));
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEYOR_ASSIGNED, "Phân công: (chưa có) → user#8");
         verify(surveyScheduleValidator).validate(new ScheduleCheck(DAY, SLOT_0800.getId(), NEW_STAFF, DESIRED_START, SURVEY_ID));
         verify(bookingSurveyRepository).saveAndFlush(survey);
     }
@@ -160,7 +168,7 @@ class SurveyManagementServiceAssignRescheduleTest {
         service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID);
 
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(survey.getNote()).endsWith("Phân công: user#5 → user#8");
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEYOR_ASSIGNED, "Phân công: user#5 → user#8");
     }
 
     @Test
@@ -172,7 +180,7 @@ class SurveyManagementServiceAssignRescheduleTest {
 
         service.assign(SURVEY_ID, assignTo(OLD_STAFF), ACTOR_ID);
 
-        assertThat(survey.getNote()).isNull();
+        verifyNoInteractions(bookingAuditLogger);
         verifyNoInteractions(surveyScheduleValidator);
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
@@ -245,8 +253,8 @@ class SurveyManagementServiceAssignRescheduleTest {
         assertThat(survey.getSurveyStaff().getId()).isEqualTo(OLD_STAFF);
         assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.ON_SITE);
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][RESCHEDULE][user#3] "
-                + "2026-11-03 08:00-10:00, user#5, ON_SITE → 2026-11-05 13:30-15:30, user#5, ON_SITE. Lý do: Khách bận buổi sáng");
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_RESCHEDULED,
+                "2026-11-03 08:00-10:00, user#5, ON_SITE → 2026-11-05 13:30-15:30, user#5, ON_SITE. Lý do: Khách bận buổi sáng");
         verify(bookingSurveyRepository).saveAndFlush(survey);
         verify(staffLookupService, never()).getReference(any());
     }
@@ -265,7 +273,9 @@ class SurveyManagementServiceAssignRescheduleTest {
         verify(surveyScheduleValidator).validate(new ScheduleCheck(DAY.plusDays(1), SLOT_0800.getId(), NEW_STAFF, DESIRED_START, SURVEY_ID));
         assertThat(survey.getSurveyStaff().getId()).isEqualTo(NEW_STAFF);
         assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
-        assertThat(survey.getNote()).contains("→ 2026-11-04 08:00-10:00, user#8, VIDEO_CALL");
+        assertThat(survey.getAssignedBy()).isEqualTo(ACTOR_ID);
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(ACTOR_ID), eq(SurveyAuditAction.SURVEY_RESCHEDULED),
+                contains("→ 2026-11-04 08:00-10:00, user#8, VIDEO_CALL"));
     }
 
     @Test
@@ -279,7 +289,8 @@ class SurveyManagementServiceAssignRescheduleTest {
         service.reschedule(SURVEY_ID, rescheduleTo(DAY, SLOT_0800.getId(), null, null), ACTOR_ID);
 
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.PENDING);
-        assertThat(survey.getNote()).contains("(chưa có ngày) (chưa có khung giờ), (chưa có), ON_SITE → 2026-11-03 08:00-10:00, (chưa có), ON_SITE");
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(ACTOR_ID), eq(SurveyAuditAction.SURVEY_RESCHEDULED),
+                contains("(chưa có ngày) (chưa có khung giờ), (chưa có), ON_SITE → 2026-11-03 08:00-10:00, (chưa có), ON_SITE"));
     }
 
     @Test
@@ -306,7 +317,7 @@ class SurveyManagementServiceAssignRescheduleTest {
                 ErrorCode.ERR_SURVEY_STAFF_CONFLICT);
         assertThat(survey.getSurveyDate()).isEqualTo(DAY);
         assertThat(survey.getTimeSlot()).isSameAs(SLOT_0800);
-        assertThat(survey.getNote()).isNull();
+        verifyNoInteractions(bookingAuditLogger);
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
 

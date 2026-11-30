@@ -60,7 +60,7 @@ class CustomerSurveyServiceTest {
                 .surveyDate(LocalDate.of(2026, 11, 3))
                 .timeSlot(SurveyTimeSlot.builder().id(1).startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0)).build())
                 .surveyStaff(Staff.builder().id(8L).staffCode("MV001").fullName("Trần Mover").build())
-                .note("[2026-10-27 09:00][ASSIGN][user#3] Phân công: (chưa có) → user#8")
+                .assignNote("Khách dặn gọi trước")
                 .build();
     }
 

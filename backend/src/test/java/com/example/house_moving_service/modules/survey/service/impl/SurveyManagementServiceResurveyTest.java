@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -38,7 +40,6 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -70,13 +71,15 @@ class SurveyManagementServiceResurveyTest {
     private SurveyQueryService surveyQueryService;
     @Mock
     private QuotationDraftService quotationDraftService;
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
 
     private SurveyManagementServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, CLOCK);
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, CLOCK);
     }
 
     private BookingSurvey givenOldSurvey(SurveyStatus status) {
@@ -124,13 +127,13 @@ class SurveyManagementServiceResurveyTest {
 
     private BookingSurvey capturedNewSurvey() {
         ArgumentCaptor<BookingSurvey> captor = ArgumentCaptor.forClass(BookingSurvey.class);
-        verify(bookingSurveyRepository, times(2)).saveAndFlush(captor.capture());
-        List<BookingSurvey> saved = captor.getAllValues();
-        return saved.get(1);
+        // Lần cũ không đổi gì nên không lưu lại; chỉ lưu lần mới
+        verify(bookingSurveyRepository).saveAndFlush(captor.capture());
+        return captor.getValue();
     }
 
     @Test
-    @DisplayName("Từ COMPLETED mới nhất: lịch cũ giữ SUBMITTED + note; báo giá hết hiệu lực; booking → PENDING_SURVEY; trả lịch MỚI")
+    @DisplayName("Từ COMPLETED mới nhất: lịch cũ giữ SUBMITTED; nhật ký đơn SURVEY_RESURVEY; báo giá hết hiệu lực; booking → PENDING_SURVEY; trả lịch MỚI")
     void testResurvey_Success_WithoutSchedule() {
         BookingSurvey old = givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(OLD_ID);
@@ -141,7 +144,6 @@ class SurveyManagementServiceResurveyTest {
 
         assertThat(result.getId()).isEqualTo(NEW_ID);
         assertThat(old.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
-        assertThat(old.getNote()).isEqualTo("[2026-11-02 09:00][RESURVEY][user#3] Khách mua thêm sofa");
         verify(quotationDraftService).expireOpenQuotations(BOOKING_ID, "Khảo sát lại: Khách mua thêm sofa");
         verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY, BookingStatus.SURVEYED_PENDING_CONFIRM),
                 BookingStatus.NEW_PENDING_SURVEY, ACTOR_ID, "Khảo sát lại: Khách mua thêm sofa");
@@ -149,7 +151,8 @@ class SurveyManagementServiceResurveyTest {
         BookingSurvey created = capturedNewSurvey();
         assertThat(created.getStatus()).isEqualTo(SurveyStatus.PENDING);
         assertThat(created.getSurveyMethod()).isEqualTo(SurveyMethod.ON_SITE);
-        assertThat(created.getNote()).isEqualTo("[2026-11-02 09:00][RESURVEY][user#3] Khảo sát lại từ lịch #40: Khách mua thêm sofa");
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_RESURVEY,
+                "Khảo sát lại từ lịch #40 (lịch mới #" + NEW_ID + "): Khách mua thêm sofa");
     }
 
     @Test
@@ -174,7 +177,7 @@ class SurveyManagementServiceResurveyTest {
     }
 
     @Test
-    @DisplayName("Thứ tự: lịch cũ rời trạng thái → báo giá hết hiệu lực → booking đổi trạng thái → mới tạo lịch mới")
+    @DisplayName("Thứ tự: báo giá hết hiệu lực → booking đổi trạng thái → tạo lịch mới → ghi nhật ký đơn")
     void testResurvey_Order() {
         givenOldSurvey(SurveyStatus.SUBMITTED);
         givenLatest(OLD_ID);
@@ -183,11 +186,13 @@ class SurveyManagementServiceResurveyTest {
 
         service.resurvey(OLD_ID, reason("x"), ACTOR_ID);
 
-        InOrder order = inOrder(bookingSurveyRepository, quotationDraftService, bookingWorkflowService, surveyScheduleValidator);
-        order.verify(bookingSurveyRepository).saveAndFlush(argThat(s -> s.getId() == OLD_ID));
+        InOrder order = inOrder(bookingSurveyRepository, quotationDraftService, bookingWorkflowService, surveyScheduleValidator,
+                bookingAuditLogger);
         order.verify(quotationDraftService).expireOpenQuotations(any(), any());
         order.verify(bookingWorkflowService).changeStatus(any(), any(), any(), any(), any());
         order.verify(surveyScheduleValidator).validate(any());
+        order.verify(bookingSurveyRepository).saveAndFlush(any());
+        order.verify(bookingAuditLogger).log(any(), any(), any(), any());
     }
 
     @Test

@@ -138,7 +138,7 @@ class ManagementSurveyControllerTest {
     @DisplayName("GET chi tiết - DISPATCHER → 200")
     void testGetDetail_Dispatcher() throws Exception {
         when(surveyQueryService.getDetail(5)).thenReturn(SurveyDetailResponse.builder()
-                .id(5).bookingCode("BK-0007").status(SurveyStatus.PENDING).note("[2026-10-27 09:00][CREATE][user#3] Gọi trước").build());
+                .id(5).bookingCode("BK-0007").status(SurveyStatus.PENDING).assignNote("Gọi trước").build());
 
         mockMvc.perform(get(SURVEYS_URL + "/5").with(user("dispatcher@housemoving.vn").roles("DISPATCHER")))
                 .andExpect(status().isOk())

@@ -4,6 +4,7 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
@@ -20,6 +21,7 @@ import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.SurveyManagementService;
 import com.example.house_moving_service.modules.survey.service.SurveyQueryService;
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,6 +57,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
     private final SurveyScheduleValidator surveyScheduleValidator;
     private final SurveyQueryService surveyQueryService;
     private final QuotationDraftService quotationDraftService;
+    private final BookingAuditLogger bookingAuditLogger;
     private final Clock clock;
 
     @Override
@@ -64,7 +67,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         if (!BOOKING_STATUSES_FOR_CREATE.contains(booking.status())) {
             throw new AppException(ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
         }
-        BookingSurvey saved = createInternal(booking, request, "CREATE", actorId);
+        BookingSurvey saved = createInternal(booking, request, actorId);
         return surveyQueryService.getDetail(saved.getId());
     }
 
@@ -92,8 +95,6 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
 
         String reason = request.getReason().trim();
         // Lần cũ giữ SUBMITTED: là căn cứ của báo giá đã gửi; khảo sát lại là một lần khảo sát mới
-        oldSurvey.appendNote("RESURVEY", actorId, reason, LocalDateTime.now(clock));
-        bookingSurveyRepository.saveAndFlush(oldSurvey);
 
         // Báo giá nháp / đã gửi khách lập từ kết quả cũ hết hiệu lực; lần khảo sát mới sẽ mở version mới
         quotationDraftService.expireOpenQuotations(bookingId, "Khảo sát lại: " + reason);
@@ -106,9 +107,10 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
                 .surveyDate(request.getSurveyDate())
                 .timeSlotId(request.getTimeSlotId())
                 .staffId(request.getStaffId())
-                .note("Khảo sát lại từ lịch #" + id + ": " + reason)
                 .build();
-        BookingSurvey newSurvey = createInternal(booking, next, "RESURVEY", actorId);
+        BookingSurvey newSurvey = createInternal(booking, next, actorId);
+        bookingAuditLogger.log(bookingId, actorId, SurveyAuditAction.SURVEY_RESURVEY,
+                "Khảo sát lại từ lịch #" + id + " (lịch mới #" + newSurvey.getId() + "): " + reason);
 
         log.info("Resurvey: survey id: {} -> new survey id: {} for booking id: {} by user id: {}",
                 id, newSurvey.getId(), bookingId, actorId);
@@ -135,11 +137,11 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
                 ? new ScheduleCheck(survey.getSurveyDate(), survey.getTimeSlot().getId(), newStaffId, booking.desiredStartAt(), id)
                 : new ScheduleCheck(null, null, newStaffId, null, id));
 
-        survey.setSurveyStaff(staffLookupService.getReference(newStaffId));
+        markAssigned(survey, newStaffId, actorId, null);
         survey.setStatus(resolveScheduledStatus(survey));
-        survey.appendNote("ASSIGN", actorId,
-                "Phân công: " + describeStaff(oldStaffId) + " → " + describeStaff(newStaffId), LocalDateTime.now(clock));
         bookingSurveyRepository.saveAndFlush(survey);
+        bookingAuditLogger.log(survey.getBooking().getId(), actorId, SurveyAuditAction.SURVEYOR_ASSIGNED,
+                "Phân công: " + describeStaff(oldStaffId) + " → " + describeStaff(newStaffId));
 
         log.info("Assigned survey id: {} from staff {} to {} by user id: {}", id, oldStaffId, newStaffId, actorId);
         return surveyQueryService.getDetail(id);
@@ -163,16 +165,17 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         String before = describeSchedule(survey);
         survey.setSurveyDate(request.getSurveyDate());
         survey.setTimeSlot(slot);
-        if (request.getStaffId() != null) {
-            survey.setSurveyStaff(staffLookupService.getReference(request.getStaffId()));
+        Long oldStaffId = survey.getSurveyStaff() != null ? survey.getSurveyStaff().getId() : null;
+        if (request.getStaffId() != null && !request.getStaffId().equals(oldStaffId)) {
+            markAssigned(survey, request.getStaffId(), actorId, null);
         }
         if (request.getSurveyMethod() != null) {
             survey.setSurveyMethod(request.getSurveyMethod());
         }
         survey.setStatus(resolveScheduledStatus(survey));
-        survey.appendNote("RESCHEDULE", actorId,
-                before + " → " + describeSchedule(survey) + ". Lý do: " + request.getReason().trim(), LocalDateTime.now(clock));
         bookingSurveyRepository.saveAndFlush(survey);
+        bookingAuditLogger.log(survey.getBooking().getId(), actorId, SurveyAuditAction.SURVEY_RESCHEDULED,
+                before + " → " + describeSchedule(survey) + ". Lý do: " + request.getReason().trim());
 
         log.info("Rescheduled survey id: {} to {} slot {} by user id: {}", id, request.getSurveyDate(), slot.getId(), actorId);
         return surveyQueryService.getDetail(id);
@@ -185,8 +188,9 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         requireStatus(survey, EDITABLE_STATUSES);
 
         survey.setStatus(SurveyStatus.CANCELLED);
-        survey.appendNote("CANCEL", actorId, request.getReason(), LocalDateTime.now(clock));
         bookingSurveyRepository.saveAndFlush(survey);
+        bookingAuditLogger.log(survey.getBooking().getId(), actorId, SurveyAuditAction.SURVEY_CANCELLED,
+                request.getReason().trim());
 
         log.info("Cancelled survey id: {} by user id: {}", id, actorId);
         return surveyQueryService.getDetail(id);
@@ -204,8 +208,8 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         String reason = request.getReason().trim();
         // Thất bại: lần này bỏ; lần mới tạo ở luồng khảo sát lại / thất bại
         survey.setStatus(SurveyStatus.CANCELLED);
-        survey.appendNote("FAIL", actorId, reason, LocalDateTime.now(clock));
         bookingSurveyRepository.saveAndFlush(survey);
+        bookingAuditLogger.log(bookingId, actorId, SurveyAuditAction.SURVEY_FAILED, reason);
 
         // Đồ đạc ghi dở không dùng để báo giá được; lần khảo sát sau mở bản nháp mới
         quotationDraftService.expireDraft(bookingId, "Khảo sát thất bại: " + reason);
@@ -225,7 +229,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
      * Không kiểm tra trạng thái booking: create kiểm tra trước khi gọi; resurvey vừa tự chuyển booking về PENDING_SURVEY
      * (snapshot trong tay đã cũ nên không kiểm tra lại ở đây).
      */
-    private BookingSurvey createInternal(BookingSnapshot booking, CreateSurveyRequest request, String noteTag, Long actorId) {
+    private BookingSurvey createInternal(BookingSnapshot booking, CreateSurveyRequest request, Long actorId) {
         if (bookingSurveyRepository.findFirstByBookingIdAndStatusIn(booking.id(), SurveyStatus.ACTIVE).isPresent()) {
             throw new AppException(ErrorCode.ERR_SURVEY_ACTIVE_EXISTS);
         }
@@ -238,14 +242,17 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
                 .surveyMethod(request.getSurveyMethod())
                 .surveyDate(request.getSurveyDate())
                 .timeSlot(slot)
-                .surveyStaff(request.getStaffId() != null ? staffLookupService.getReference(request.getStaffId()) : null)
                 .build();
-        survey.setStatus(resolveScheduledStatus(survey));
-        if (request.getNote() != null && !request.getNote().isBlank()) {
-            survey.appendNote(noteTag, actorId, request.getNote(), LocalDateTime.now(clock));
+        if (request.getStaffId() != null) {
+            markAssigned(survey, request.getStaffId(), actorId, null);
         }
+        survey.setStatus(resolveScheduledStatus(survey));
 
         BookingSurvey saved = bookingSurveyRepository.saveAndFlush(survey);
+        if (request.getNote() != null && !request.getNote().isBlank()) {
+            bookingAuditLogger.log(booking.id(), actorId, SurveyAuditAction.SURVEY_CREATED,
+                    "Lịch #" + saved.getId() + ": " + request.getNote().trim());
+        }
         log.info("Created survey id: {} for booking id: {} with status {} by user id: {}",
                 saved.getId(), booking.id(), saved.getStatus(), actorId);
         return saved;
@@ -270,7 +277,15 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         }
     }
 
-    // Mô tả lịch để ghi note, ví dụ "2026-11-03 08:00-10:00, user#5, ONSITE"
+    // Ghi người khảo sát cùng người phân, giờ phân, ghi chú phân (assign_note)
+    private void markAssigned(BookingSurvey survey, Long staffId, Long actorId, String assignNote) {
+        survey.setSurveyStaff(staffLookupService.getReference(staffId));
+        survey.setAssignedBy(actorId);
+        survey.setAssignedAt(LocalDateTime.now(clock));
+        survey.setAssignNote(assignNote != null && !assignNote.isBlank() ? assignNote.trim() : null);
+    }
+
+    // Mô tả lịch để ghi nhật ký đơn, ví dụ "2026-11-03 08:00-10:00, user#5, ONSITE"
     private String describeSchedule(BookingSurvey survey) {
         String date = survey.getSurveyDate() != null ? survey.getSurveyDate().toString() : "(chưa có ngày)";
         String slot = survey.getTimeSlot() != null

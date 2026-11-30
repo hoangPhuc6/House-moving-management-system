@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
@@ -46,6 +48,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -78,6 +81,8 @@ class FieldSurveyServiceTest {
     private QuotationDraftService quotationDraftService;
     @Mock
     private SurveyManagementService surveyManagementService;
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
 
     private FieldSurveyServiceImpl service;
     private SurveyProperties surveyProperties;
@@ -86,7 +91,7 @@ class FieldSurveyServiceTest {
     void setUp() {
         surveyProperties = new SurveyProperties();
         service = new FieldSurveyServiceImpl(bookingSurveyRepository, bookingWorkflowService, quotationDraftService,
-                surveyManagementService, new SurveyMapper(), surveyProperties, CLOCK);
+                surveyManagementService, new SurveyMapper(), surveyProperties, bookingAuditLogger, CLOCK);
     }
 
     private static BookingSurvey survey(SurveyStatus status, Long staffId) {
@@ -249,7 +254,7 @@ class FieldSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("start: đúng người, đúng ngày → IN_PROGRESS + actualStartAt; booking → SURVEYING; mở bản nháp với seed từ đồ khách khai")
+    @DisplayName("start: đúng người, đúng ngày → giữ ASSIGNED; booking → SURVEYING; mở bản nháp với seed từ đồ khách khai")
     void testStart_Success() {
         BookingSurvey s = givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
         givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
@@ -258,7 +263,6 @@ class FieldSurveyServiceTest {
         FieldSurveyResponse result = service.start(SURVEY_ID, MOVER_ID);
 
         assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(s.getActualStartAt()).isEqualTo(TODAY.atTime(9, 0));
         verify(bookingSurveyRepository).saveAndFlush(s);
         verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
                 BookingStatus.NEW_PENDING_SURVEY, MOVER_ID, "Bắt đầu khảo sát (lịch #40)");
@@ -470,7 +474,7 @@ class FieldSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("updateRouteAccess: đổi cả hai đầu → ghi xuống booking; note ghi cũ → mới; extraNote được trim")
+    @DisplayName("updateRouteAccess: đổi cả hai đầu → ghi xuống booking; nhật ký đơn ghi cũ → mới; extraNote được trim")
     void testUpdateRouteAccess_BothChanged() {
         BookingSurvey s = givenRouteEditing(OLD_PICKUP, OLD_DROPOFF);
 
@@ -478,25 +482,25 @@ class FieldSurveyServiceTest {
 
         verify(bookingWorkflowService).updateRouteAccess(BOOKING_ID,
                 new RouteAccessInfo(5, false, 50, "Hẻm xe máy"), new RouteAccessInfo(2, true, 10, null));
-        assertThat(s.getNote()).isEqualTo("[2026-11-02 09:00][ROUTE_UPDATE][user#8] "
-                + "Lấy hàng: Tầng 3, có thang máy, hẻm 20m → Tầng 5, không thang máy, hẻm 50m (Hẻm xe máy); "
-                + "Giao hàng: Tầng 1, không thang máy, hẻm 0m → Tầng 2, có thang máy, hẻm 10m");
-        verify(bookingSurveyRepository).saveAndFlush(s);
+        verify(bookingAuditLogger).log(BOOKING_ID, MOVER_ID, SurveyAuditAction.SURVEY_ROUTE_UPDATED,
+                "Lấy hàng: Tầng 3, có thang máy, hẻm 20m → Tầng 5, không thang máy, hẻm 50m (Hẻm xe máy); "
+                        + "Giao hàng: Tầng 1, không thang máy, hẻm 0m → Tầng 2, có thang máy, hẻm 10m");
     }
 
     @Test
-    @DisplayName("updateRouteAccess: chỉ đổi điểm lấy → điểm giao truyền null (giữ nguyên), note ghi '(không đổi)'")
+    @DisplayName("updateRouteAccess: chỉ đổi điểm lấy → điểm giao truyền null (giữ nguyên), nhật ký đơn ghi '(không đổi)'")
     void testUpdateRouteAccess_OnlyPickupChanged() {
         BookingSurvey s = givenRouteEditing(OLD_PICKUP, OLD_DROPOFF);
 
         service.updateRouteAccess(SURVEY_ID, routeRequest(access(4, true, 20, null), access(1, false, 0, null)), MOVER_ID);
 
         verify(bookingWorkflowService).updateRouteAccess(eq(BOOKING_ID), eq(new RouteAccessInfo(4, true, 20, null)), isNull());
-        assertThat(s.getNote()).endsWith("; Giao hàng: (không đổi)");
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(MOVER_ID), eq(SurveyAuditAction.SURVEY_ROUTE_UPDATED),
+                endsWith("; Giao hàng: (không đổi)"));
     }
 
     @Test
-    @DisplayName("updateRouteAccess: giống hệt giá trị cũ → không ghi booking, không ghi note, không lưu")
+    @DisplayName("updateRouteAccess: giống hệt giá trị cũ → không ghi booking, không ghi nhật ký, không lưu")
     void testUpdateRouteAccess_NoChange() {
         BookingSurvey s = givenRouteEditing(OLD_PICKUP, OLD_DROPOFF);
 
@@ -504,20 +508,20 @@ class FieldSurveyServiceTest {
 
         verify(bookingWorkflowService, never()).updateRouteAccess(any(), any(), any());
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
-        assertThat(s.getNote()).isNull();
+        verifyNoInteractions(bookingAuditLogger);
     }
 
     @Test
-    @DisplayName("updateRouteAccess: ghi chú cũ khách gõ tự do / chưa có → note giữ lại nguyên văn chữ cũ / ghi '(chưa có)'")
+    @DisplayName("updateRouteAccess: ghi chú cũ khách gõ tự do / chưa có → nhật ký đơn giữ lại nguyên văn chữ cũ / ghi '(chưa có)'")
     void testUpdateRouteAccess_OldFreeTextAndEmpty() {
         RouteAccessInfo freeText = new RouteAccessInfo(0, false, 0, "Nhà trong hẻm sâu, gọi trước");
         BookingSurvey s = givenRouteEditing(freeText, RouteAccessInfo.EMPTY);
 
         service.updateRouteAccess(SURVEY_ID, routeRequest(access(2, false, 80, null), access(1, false, 0, null)), MOVER_ID);
 
-        assertThat(s.getNote())
-                .contains("Lấy hàng: Tầng 0, không thang máy, hẻm 0m (Nhà trong hẻm sâu, gọi trước) → Tầng 2, không thang máy, hẻm 80m")
-                .contains("Giao hàng: (chưa có) → Tầng 1, không thang máy, hẻm 0m");
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(MOVER_ID), eq(SurveyAuditAction.SURVEY_ROUTE_UPDATED), eq(
+                "Lấy hàng: Tầng 0, không thang máy, hẻm 0m (Nhà trong hẻm sâu, gọi trước) → Tầng 2, không thang máy, hẻm 80m; "
+                        + "Giao hàng: (chưa có) → Tầng 1, không thang máy, hẻm 0m"));
     }
 
     @Test
@@ -538,7 +542,6 @@ class FieldSurveyServiceTest {
     // Lịch IN_PROGRESS của mình + bản nháp 30 + phần dựng response
     private BookingSurvey givenInProgressWithDraft(long itemCount) {
         BookingSurvey s = survey(SurveyStatus.ASSIGNED, MOVER_ID);
-        s.setActualStartAt(TODAY.atTime(8, 10));
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(s));
         when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.of(QuotationDraftDto.builder().id(30).build()));
         when(quotationDraftService.countItems(30)).thenReturn(itemCount);
@@ -552,7 +555,7 @@ class FieldSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("complete: có đồ → COMPLETED + actualEndAt + note RESULT; booking không đổi trạng thái")
+    @DisplayName("complete: có đồ → SUBMITTED + nhật ký đơn SURVEY_SUBMITTED kèm nhận xét; booking không đổi trạng thái")
     void testComplete_Success() {
         BookingSurvey s = givenInProgressWithDraft(3);
         givenResponseAfterFinish(s);
@@ -563,15 +566,15 @@ class FieldSurveyServiceTest {
                 CompleteSurveyRequest.builder().resultNote("  Cầu thang hẹp, phải tháo cửa tủ lạnh  ").build(), MOVER_ID);
 
         assertThat(s.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
-        assertThat(s.getActualEndAt()).isEqualTo(TODAY.atTime(9, 0));
-        assertThat(s.getNote()).isEqualTo("[2026-11-02 09:00][RESULT][user#8] Cầu thang hẹp, phải tháo cửa tủ lạnh");
+        verify(bookingAuditLogger).log(BOOKING_ID, MOVER_ID, SurveyAuditAction.SURVEY_SUBMITTED,
+                "Lịch #40: Cầu thang hẹp, phải tháo cửa tủ lạnh");
         assertThat(result.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         verify(bookingSurveyRepository).saveAndFlush(s);
         verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("complete: không gửi body / nhận xét rỗng → vẫn hoàn tất, không ghi note")
+    @DisplayName("complete: không gửi body / nhận xét rỗng → vẫn hoàn tất, nhật ký đơn chỉ ghi số lịch")
     void testComplete_NoNote() {
         BookingSurvey s = givenInProgressWithDraft(1);
         givenResponseAfterFinish(s);
@@ -581,7 +584,7 @@ class FieldSurveyServiceTest {
         service.complete(SURVEY_ID, null, MOVER_ID);
 
         assertThat(s.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
-        assertThat(s.getNote()).isNull();
+        verify(bookingAuditLogger).log(BOOKING_ID, MOVER_ID, SurveyAuditAction.SURVEY_SUBMITTED, "Lịch #40");
     }
 
     @Test
@@ -591,7 +594,7 @@ class FieldSurveyServiceTest {
 
         assertError(() -> service.complete(SURVEY_ID, null, MOVER_ID), ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE);
         assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(s.getActualEndAt()).isNull();
+        verifyNoInteractions(bookingAuditLogger);
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
 

@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -33,6 +35,8 @@ import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -70,13 +74,15 @@ class SurveyManagementServiceCreateTest {
     private SurveyQueryService surveyQueryService;
     @Mock
     private QuotationDraftService quotationDraftService;
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
 
     private SurveyManagementServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, CLOCK);
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, CLOCK);
     }
 
     private void givenBooking(BookingStatus status) {
@@ -130,7 +136,9 @@ class SurveyManagementServiceCreateTest {
         assertThat(saved.getTimeSlot()).isSameAs(slot);
         assertThat(saved.getSurveyStaff().getId()).isEqualTo(STAFF_ID);
         assertThat(saved.getSurveyDate()).isEqualTo(SURVEY_DATE);
-        assertThat(saved.getNote()).isNull();
+        assertThat(saved.getAssignedBy()).isEqualTo(ACTOR_ID);
+        assertThat(saved.getAssignedAt()).isNotNull();
+        verifyNoInteractions(bookingAuditLogger);
     }
 
     @Test
@@ -192,7 +200,9 @@ class SurveyManagementServiceCreateTest {
 
         service.create(request, ACTOR_ID);
 
-        assertThat(captureSaved().getNote()).isEqualTo("[2026-11-02 09:00][CREATE][user#3] Gọi trước 30 phút");
+        captureSaved();
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(ACTOR_ID), eq(SurveyAuditAction.SURVEY_CREATED),
+                endsWith(": Gọi trước 30 phút"));
     }
 
     @Test

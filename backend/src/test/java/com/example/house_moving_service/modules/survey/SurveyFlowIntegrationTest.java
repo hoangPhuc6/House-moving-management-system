@@ -62,6 +62,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -223,7 +224,6 @@ class SurveyFlowIntegrationTest {
 
         // Survey
         assertThat(done.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
-        assertThat(done.getActualStartAt()).isBefore(done.getActualEndAt());
         assertThat(attachmentRepository.findAllBySurveyIdOrderByCreatedAtAsc(id)).hasSize(1);
         // Booking: SURVEYING + 1 dòng lịch sử (PENDING_SURVEY → SURVEYING)
         assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
@@ -285,7 +285,7 @@ class SurveyFlowIntegrationTest {
 
         assertThat(moved.getTimeSlot().getId()).isEqualTo(slot2.getId());
         assertThat(moved.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(moved.getNote()).contains("[RESCHEDULE]").contains("→").contains("Khách bận buổi sáng");
+        assertThat(auditDetails(moved.getBookingId())).contains("SURVEY_RESCHEDULED").contains("→").contains("Khách bận buổi sáng");
         // Khung cũ của mover1 đã trống
         assertThat(createSurvey(bookingB, slot1, mover1Id, dispatcherId).getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
     }
@@ -378,7 +378,7 @@ class SurveyFlowIntegrationTest {
         assertThat(bookingStatus(bookingA)).isEqualTo(BookingStatus.CANCELLED);
         BookingSurvey survey = bookingSurveyRepository.findById(id).orElseThrow();
         assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-        assertThat(survey.getNote()).contains("[CANCEL]");
+        assertThat(auditDetails(survey.getBooking().getId())).contains("SURVEY_CANCELLED");
         assertThat(quotationDraftService.findCurrentDraft(bookingA.getId())).isEmpty();
     }
 
@@ -405,5 +405,12 @@ class SurveyFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(id))
                 .andExpect(jsonPath("$.data[0].note").doesNotExist());
+    }
+
+    // Nhật ký đơn, mỗi dòng "ACTION detail"
+    private String auditDetails(Integer bookingId) {
+        return historyRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId).stream()
+                .map(log -> log.getAction() + " " + log.getDetail())
+                .collect(Collectors.joining("\n"));
     }
 }

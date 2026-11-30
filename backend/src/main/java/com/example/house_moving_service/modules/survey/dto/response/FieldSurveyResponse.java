@@ -31,9 +31,9 @@ public class FieldSurveyResponse {
     private SurveyMethod surveyMethod;
     private LocalDate surveyDate;
     private SurveyTimeSlotResponse timeSlot;
-    private LocalDateTime actualStartAt;
-    private LocalDateTime actualEndAt;
-    private String note;
+    // Ghi chú Điều phối gửi người khảo sát lúc phân
+    private LocalDateTime assignedAt;
+    private String assignNote;
 
     private FieldBookingInfo booking;
     private BookingRouteResponse route;

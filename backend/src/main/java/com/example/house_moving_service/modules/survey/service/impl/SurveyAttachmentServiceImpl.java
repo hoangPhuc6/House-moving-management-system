@@ -113,8 +113,8 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
         if (!isManagement) {
             requireOwner(survey, userId);
         }
-        // Đã từng hoàn tất (kể cả sau đó bị khảo sát lại) thì tệp là bằng chứng của kết quả đó
-        if (survey.getActualEndAt() != null || survey.getStatus() == SurveyStatus.SUBMITTED) {
+        // Đã nộp (kể cả sau đó khảo sát lại: lần cũ giữ SUBMITTED) thì tệp là bằng chứng của kết quả đó
+        if (survey.getStatus() == SurveyStatus.SUBMITTED) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
         SurveyAttachment attachment = surveyAttachmentRepository.findByIdAndSurveyId(attachmentId, surveyId)

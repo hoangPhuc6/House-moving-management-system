@@ -360,13 +360,9 @@ class SurveyAttachmentServiceTest {
     }
 
     @Test
-    @DisplayName("delete: lịch COMPLETED, hoặc đã từng hoàn tất rồi bị khảo sát lại → không ai xóa được")
+    @DisplayName("delete: lịch đã nộp (SUBMITTED, kể cả lần cũ đã khảo sát lại) → không ai xóa được")
     void testDelete_CompletedOrOnceCompleted() {
         givenSurvey(SurveyStatus.SUBMITTED, MOVER_ID);
-        assertError(() -> service.delete(SURVEY_ID, 100, DISPATCHER_ID, true), ErrorCode.ERR_SURVEY_INVALID_STATUS);
-
-        BookingSurvey resurveyed = givenSurvey(SurveyStatus.CANCELLED, MOVER_ID);
-        resurveyed.setActualEndAt(LocalDateTime.of(2026, 11, 1, 10, 0));
         assertError(() -> service.delete(SURVEY_ID, 100, DISPATCHER_ID, true), ErrorCode.ERR_SURVEY_INVALID_STATUS);
 
         verify(surveyAttachmentRepository, never()).delete(any());

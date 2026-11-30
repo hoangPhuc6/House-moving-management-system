@@ -26,7 +26,6 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 /** Một lần khảo sát của booking; khảo sát lại là một bản ghi mới. */
 @Entity
@@ -37,8 +36,6 @@ import java.time.format.DateTimeFormatter;
 @AllArgsConstructor
 @Builder
 public class BookingSurvey {
-
-    private static final DateTimeFormatter NOTE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -60,6 +57,8 @@ public class BookingSurvey {
     private SurveyTimeSlot timeSlot;
 
     // Join theo @Id của Staff (= user_id), giống bookings.customer_id -> customers(user_id)
+    // TODO(M1): bảng staff có id riêng và survey_staff_id trỏ staff(id), còn entity Staff lấy user_id làm khóa;
+    // khi staff.id khác user_id thì cột này ghi sai người. Chờ phần tài khoản map lại Staff theo staff.id
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "survey_staff_id")
     private Staff surveyStaff;
@@ -68,14 +67,15 @@ public class BookingSurvey {
     @Column(name = "status", nullable = false, length = 30)
     private SurveyStatus status;
 
-    @Column(name = "actual_start_at")
-    private LocalDateTime actualStartAt;
+    // users.id của người phân (Điều phối / Admin); null khi chưa phân hoặc hệ thống tự gắn
+    @Column(name = "assigned_by")
+    private Long assignedBy;
 
-    @Column(name = "actual_end_at")
-    private LocalDateTime actualEndAt;
+    @Column(name = "assigned_at")
+    private LocalDateTime assignedAt;
 
-    @Column(name = "note", columnDefinition = "text")
-    private String note;
+    @Column(name = "assign_note", columnDefinition = "text")
+    private String assignNote;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -90,18 +90,5 @@ public class BookingSurvey {
         if (this.status == null) {
             this.status = SurveyStatus.PENDING;
         }
-    }
-
-    /** Nối một dòng vào note, không ghi đè nội dung cũ. Dùng cho lý do hủy / đổi lịch / thất bại...
-     */
-    public void appendNote(String tag, Long actorUserId, String content) {
-        appendNote(tag, actorUserId, content, LocalDateTime.now());
-    }
-
-    public void appendNote(String tag, Long actorUserId, String content, LocalDateTime at) {
-        String actor = actorUserId != null ? "user#" + actorUserId : "system";
-        String line = "[" + at.format(NOTE_TIME_FORMAT) + "][" + tag + "][" + actor + "] "
-                + (content != null ? content.trim() : "");
-        this.note = this.note == null || this.note.isBlank() ? line : this.note + "\n" + line;
     }
 }

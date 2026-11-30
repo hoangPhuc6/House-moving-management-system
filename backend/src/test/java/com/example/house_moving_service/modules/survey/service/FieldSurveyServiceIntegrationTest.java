@@ -42,6 +42,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -113,7 +114,6 @@ class FieldSurveyServiceIntegrationTest {
         FieldSurveyResponse result = fieldSurveyService.start(survey.getId(), moverId);
 
         assertThat(result.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
-        assertThat(result.getActualStartAt()).isEqualTo(DAY.atTime(8, 30));
         assertThat(result.getDraftItems()).hasSize(declaredCount);
         assertThat(result.getDraftItems()).allSatisfy(item -> assertThat(item.bookingItemId()).isNotNull());
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isPresent();
@@ -162,7 +162,7 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(route.getPickupAccess()).isEqualTo(new RouteAccessInfo(7, true, 35, "Cổng sau"));
         assertThat(route.getDropoffAccess()).isEqualTo(new RouteAccessInfo(2, false, 0, null));
         assertThat(result.getRoute().getPickupAccess()).isEqualTo(route.getPickupAccess());
-        assertThat(result.getNote()).contains("[ROUTE_UPDATE][user#" + moverId + "]")
+        assertThat(auditDetails(result.getBooking().getBookingId())).contains("SURVEY_ROUTE_UPDATED")
                 .contains("→ Tầng 7, có thang máy, hẻm 35m (Cổng sau)");
     }
 
@@ -181,8 +181,7 @@ class FieldSurveyServiceIntegrationTest {
                 CompleteSurveyRequest.builder().resultNote("Cầu thang hẹp").build(), moverId);
 
         assertThat(done.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
-        assertThat(done.getActualEndAt()).isAfterOrEqualTo(done.getActualStartAt());
-        assertThat(done.getNote()).contains("[RESULT][user#" + moverId + "] Cầu thang hẹp");
+        assertThat(auditDetails(done.getBooking().getBookingId())).contains("SURVEY_SUBMITTED").contains("Cầu thang hẹp");
         assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(booking.getId())).isTrue();
     }
@@ -200,5 +199,12 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(quotationDraftService.findCurrentDraft(booking.getId())).isEmpty();
         assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(booking.getId())).isFalse();
+    }
+
+    // Nhật ký đơn, mỗi dòng "ACTION detail"
+    private String auditDetails(Integer bookingId) {
+        return bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId).stream()
+                .map(log -> log.getAction() + " " + log.getDetail())
+                .collect(Collectors.joining("\n"));
     }
 }

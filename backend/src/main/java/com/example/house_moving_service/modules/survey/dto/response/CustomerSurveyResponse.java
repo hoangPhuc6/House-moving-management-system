@@ -33,7 +33,5 @@ public class CustomerSurveyResponse {
     // null khi chưa phân công nhân viên
     private String staffName;
 
-    private LocalDateTime actualStartAt;
-    private LocalDateTime actualEndAt;
     private LocalDateTime createdAt;
 }

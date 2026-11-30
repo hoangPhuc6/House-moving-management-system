@@ -2,8 +2,6 @@ package com.example.house_moving_service.modules.survey.service.impl;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.identity.enums.RoleCode;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
@@ -29,7 +27,6 @@ import java.time.LocalTime;
 class SurveyScheduleValidator {
 
     private final SurveyTimeSlotService surveyTimeSlotService;
-    private final StaffLookupService staffLookupService;
     private final BookingSurveyRepository bookingSurveyRepository;
     private final ObjectProvider<StaffExternalScheduleChecker> externalScheduleChecker;
     private final Clock clock;
@@ -47,7 +44,7 @@ class SurveyScheduleValidator {
         }
 
         if (check.staffId() != null) {
-            ensureActiveMover(check.staffId());
+            ensureAssignableSurveyor(check.staffId());
             if (check.surveyDate() != null && slot != null) {
                 ensureNoSurveyConflict(check, slot);
                 ensureNotBusyElsewhere(check.staffId(), check.surveyDate(), slot);
@@ -72,8 +69,8 @@ class SurveyScheduleValidator {
         }
     }
 
-    private void ensureActiveMover(Long staffId) {
-        if (!staffLookupService.isActiveStaffWithRole(staffId, RoleCode.MOVER)) {
+    private void ensureAssignableSurveyor(Long staffId) {
+        if (!bookingSurveyRepository.existsAssignableSurveyor(staffId)) {
             throw new AppException(ErrorCode.ERR_SURVEY_STAFF_INVALID, staffId);
         }
     }

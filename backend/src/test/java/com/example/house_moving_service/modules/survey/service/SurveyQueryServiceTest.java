@@ -259,7 +259,7 @@ class SurveyQueryServiceTest {
     }
 
     private void givenMover() {
-        when(staffLookupService.isActiveStaffWithRole(STAFF_ID, RoleCode.MOVER)).thenReturn(true);
+        when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(true);
         when(staffLookupService.findSummary(STAFF_ID))
                 .thenReturn(Optional.of(StaffSummary.builder().userId(STAFF_ID).fullName("Trần Mover").build()));
         when(surveyTimeSlotService.getAll(true)).thenReturn(List.of(
@@ -333,11 +333,11 @@ class SurveyQueryServiceTest {
     @Test
     @DisplayName("availability: nhân viên không phải MOVER đang làm việc → ERR_SURVEY_STAFF_INVALID")
     void testAvailability_InvalidStaff() {
-        when(staffLookupService.isActiveStaffWithRole(STAFF_ID, RoleCode.MOVER)).thenReturn(false);
+        when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> service.getStaffAvailability(STAFF_ID, TODAY))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SURVEY_STAFF_INVALID);
-        verifyNoInteractions(bookingSurveyRepository, surveyTimeSlotService);
+        verifyNoInteractions(surveyTimeSlotService);
     }
 }

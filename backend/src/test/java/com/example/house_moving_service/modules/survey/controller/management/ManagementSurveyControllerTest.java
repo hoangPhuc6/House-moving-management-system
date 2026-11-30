@@ -351,7 +351,7 @@ class ManagementSurveyControllerTest {
     }
 
     @Test
-    @DisplayName("PATCH reschedule - thiếu lý do / ngày / khung giờ → 400, báo đúng field")
+    @DisplayName("PATCH reschedule - thiếu lý do → 400, báo đúng field; ngày / khung giờ không bắt buộc ở request (qua ảnh không có lịch)")
     void testReschedule_MissingFields() throws Exception {
         mockMvc.perform(patch(SURVEYS_URL + "/40/reschedule")
                         .with(user(principal(1L, RoleCode.ADMIN)))
@@ -359,8 +359,8 @@ class ManagementSurveyControllerTest {
                         .content("{\"reason\":\"   \"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.reason").exists())
-                .andExpect(jsonPath("$.errors.surveyDate").exists())
-                .andExpect(jsonPath("$.errors.timeSlotId").exists());
+                .andExpect(jsonPath("$.errors.surveyDate").doesNotExist())
+                .andExpect(jsonPath("$.errors.timeSlotId").doesNotExist());
         verify(surveyManagementService, never()).reschedule(any(), any(), any());
     }
 

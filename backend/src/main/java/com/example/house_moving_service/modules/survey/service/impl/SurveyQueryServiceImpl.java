@@ -105,12 +105,14 @@ public class SurveyQueryServiceImpl implements SurveyQueryService {
 
     @Override
     public List<StaffSummary> listAvailableMovers() {
+        // TODO(M1): enum vai trò chưa có STAFF nên chỉ lấy được người có vai trò MOVER (dữ liệu cũ); việc phân vẫn
+        // nhận cả STAFF (kiểm bằng SQL ở existsAssignableSurveyor)
         return staffLookupService.findActiveByRole(RoleCode.MOVER);
     }
 
     @Override
     public StaffAvailabilityResponse getStaffAvailability(Long staffId, LocalDate date) {
-        if (!staffLookupService.isActiveStaffWithRole(staffId, RoleCode.MOVER)) {
+        if (!bookingSurveyRepository.existsAssignableSurveyor(staffId)) {
             throw new AppException(ErrorCode.ERR_SURVEY_STAFF_INVALID, staffId);
         }
         String fullName = staffLookupService.findSummary(staffId).map(StaffSummary::fullName).orElse(null);

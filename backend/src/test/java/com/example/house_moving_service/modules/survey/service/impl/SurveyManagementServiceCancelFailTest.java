@@ -19,6 +19,7 @@ import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.SurveyQueryService;
+import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,13 +69,15 @@ class SurveyManagementServiceCancelFailTest {
     private QuotationDraftService quotationDraftService;
     @Mock
     private BookingAuditLogger bookingAuditLogger;
+    @Mock
+    private SurveyRadiusPolicy surveyRadiusPolicy;
 
     private SurveyManagementServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, CLOCK);
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyRadiusPolicy, CLOCK);
     }
 
     private BookingSurvey givenSurvey(SurveyStatus status) {

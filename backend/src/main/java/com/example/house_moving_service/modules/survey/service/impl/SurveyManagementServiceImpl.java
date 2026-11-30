@@ -17,17 +17,21 @@ import com.example.house_moving_service.modules.survey.dto.request.ResurveyReque
 import com.example.house_moving_service.modules.survey.dto.response.SurveyDetailResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.SurveyManagementService;
 import com.example.house_moving_service.modules.survey.service.SurveyQueryService;
+import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
@@ -58,6 +62,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
     private final SurveyQueryService surveyQueryService;
     private final QuotationDraftService quotationDraftService;
     private final BookingAuditLogger bookingAuditLogger;
+    private final SurveyRadiusPolicy surveyRadiusPolicy;
     private final Clock clock;
 
     @Override
@@ -137,11 +142,12 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
                 ? new ScheduleCheck(survey.getSurveyDate(), survey.getTimeSlot().getId(), newStaffId, booking.desiredStartAt(), id)
                 : new ScheduleCheck(null, null, newStaffId, null, id));
 
-        markAssigned(survey, newStaffId, actorId, null);
+        markAssigned(survey, newStaffId, actorId, request.getNote());
         survey.setStatus(resolveScheduledStatus(survey));
         bookingSurveyRepository.saveAndFlush(survey);
         bookingAuditLogger.log(survey.getBooking().getId(), actorId, SurveyAuditAction.SURVEYOR_ASSIGNED,
-                "Phân công: " + describeStaff(oldStaffId) + " → " + describeStaff(newStaffId));
+                "Phân công: " + describeStaff(oldStaffId) + " → " + describeStaff(newStaffId)
+                        + (survey.getAssignNote() != null ? ". Ghi chú: " + survey.getAssignNote() : ""));
 
         log.info("Assigned survey id: {} from staff {} to {} by user id: {}", id, oldStaffId, newStaffId, actorId);
         return surveyQueryService.getDetail(id);
@@ -155,29 +161,47 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         BookingSnapshot booking = bookingWorkflowService.getSnapshot(survey.getBooking().getId());
         requireBookingOpen(booking);
 
-        Long staffId = request.getStaffId() != null
-                ? request.getStaffId()
-                : (survey.getSurveyStaff() != null ? survey.getSurveyStaff().getId() : null);
+        SurveyMethod method = request.getSurveyMethod() != null ? request.getSurveyMethod() : survey.getSurveyMethod();
+        // Đổi sang tận nơi: điểm đi phải trong bán kính khảo sát tận nơi
+        if (method == SurveyMethod.ON_SITE && survey.getSurveyMethod() != SurveyMethod.ON_SITE) {
+            BigDecimal depotToPickupKm = bookingWorkflowService.getRoute(booking.id()).getDepotToPickupKm();
+            if (!surveyRadiusPolicy.isOnSiteAllowed(depotToPickupKm)) {
+                throw new AppException(ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED,
+                        depotToPickupKm, surveyRadiusPolicy.freeSurveyRadiusKm());
+            }
+        }
+        // Có lịch hẹn thì phải đủ ngày + khung giờ; qua ảnh thì không có lịch
+        LocalDate date = null;
+        Integer slotId = null;
+        if (method.hasAppointment()) {
+            if (request.getSurveyDate() == null || request.getTimeSlotId() == null) {
+                throw new AppException(ErrorCode.ERR_SURVEY_INVALID_DATE,
+                        "khảo sát qua video hoặc tận nơi cần chọn ngày và khung giờ");
+            }
+            date = request.getSurveyDate();
+            slotId = request.getTimeSlotId();
+        }
+
+        Long oldStaffId = survey.getSurveyStaff() != null ? survey.getSurveyStaff().getId() : null;
+        Long staffId = request.getStaffId() != null ? request.getStaffId() : oldStaffId;
         // excludeSurveyId = id: dời sang khung giờ mà chính lịch này đang giữ không bị tính là trùng
         SurveyTimeSlot slot = surveyScheduleValidator.validate(new ScheduleCheck(
-                request.getSurveyDate(), request.getTimeSlotId(), staffId, booking.desiredStartAt(), id));
+                date, slotId, staffId, booking.desiredStartAt(), id));
 
         String before = describeSchedule(survey);
-        survey.setSurveyDate(request.getSurveyDate());
+        survey.setSurveyMethod(method);
+        survey.setSurveyDate(date);
         survey.setTimeSlot(slot);
-        Long oldStaffId = survey.getSurveyStaff() != null ? survey.getSurveyStaff().getId() : null;
         if (request.getStaffId() != null && !request.getStaffId().equals(oldStaffId)) {
-            markAssigned(survey, request.getStaffId(), actorId, null);
-        }
-        if (request.getSurveyMethod() != null) {
-            survey.setSurveyMethod(request.getSurveyMethod());
+            markAssigned(survey, request.getStaffId(), actorId, request.getAssignNote());
         }
         survey.setStatus(resolveScheduledStatus(survey));
         bookingSurveyRepository.saveAndFlush(survey);
         bookingAuditLogger.log(survey.getBooking().getId(), actorId, SurveyAuditAction.SURVEY_RESCHEDULED,
                 before + " → " + describeSchedule(survey) + ". Lý do: " + request.getReason().trim());
 
-        log.info("Rescheduled survey id: {} to {} slot {} by user id: {}", id, request.getSurveyDate(), slot.getId(), actorId);
+        log.info("Rescheduled survey id: {} ({}) to {} slot {} by user id: {}", id, method, date,
+                slot != null ? slot.getId() : null, actorId);
         return surveyQueryService.getDetail(id);
     }
 
@@ -299,11 +323,8 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         return staffId != null ? "user#" + staffId : "(chưa có)";
     }
 
-    // Đủ ngày + khung giờ + nhân viên mới là lịch đã chốt; dùng lại khi phân công / đổi lịch
+    // Đã có người khảo sát là ASSIGNED, chưa có là PENDING (qua ảnh cũng vậy, không cần lịch)
     private SurveyStatus resolveScheduledStatus(BookingSurvey survey) {
-        boolean scheduled = survey.getSurveyDate() != null
-                && survey.getTimeSlot() != null
-                && survey.getSurveyStaff() != null;
-        return scheduled ? SurveyStatus.ASSIGNED : SurveyStatus.PENDING;
+        return survey.getSurveyStaff() != null ? SurveyStatus.ASSIGNED : SurveyStatus.PENDING;
     }
 }

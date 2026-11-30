@@ -4,6 +4,7 @@ import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
@@ -21,6 +22,7 @@ import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.SurveyQueryService;
+import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -79,13 +82,15 @@ class SurveyManagementServiceAssignRescheduleTest {
     private QuotationDraftService quotationDraftService;
     @Mock
     private BookingAuditLogger bookingAuditLogger;
+    @Mock
+    private SurveyRadiusPolicy surveyRadiusPolicy;
 
     private SurveyManagementServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, CLOCK);
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyRadiusPolicy, CLOCK);
     }
 
     private static Staff staff(long id) {
@@ -144,8 +149,8 @@ class SurveyManagementServiceAssignRescheduleTest {
     }
 
     @Test
-    @DisplayName("assign: PENDING chưa có ngày / khung giờ → vẫn PENDING; validator chỉ nhận nhân viên")
-    void testAssign_PendingWithoutSchedule_StaysPending() {
+    @DisplayName("assign: chưa có ngày / khung giờ (qua ảnh) → vẫn ASSIGNED; validator chỉ kiểm người, không kiểm trùng lịch")
+    void testAssign_WithoutSchedule_Assigned() {
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, null, null, null);
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
@@ -153,7 +158,7 @@ class SurveyManagementServiceAssignRescheduleTest {
 
         service.assign(SURVEY_ID, assignTo(NEW_STAFF), ACTOR_ID);
 
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.PENDING);
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         verify(surveyScheduleValidator).validate(new ScheduleCheck(null, null, NEW_STAFF, null, SURVEY_ID));
     }
 
@@ -329,5 +334,105 @@ class SurveyManagementServiceAssignRescheduleTest {
 
         assertError(() -> service.reschedule(SURVEY_ID, rescheduleTo(DAY.plusDays(1), SLOT_1330.getId(), null, null), ACTOR_ID),
                 ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
+    }
+
+    // ---------- Ghi chú phân công, đổi hình thức ----------
+
+    @Test
+    @DisplayName("assign: kèm ghi chú → lưu assign_note (đã trim), nhật ký đơn có ghi chú")
+    void testAssign_WithNote() {
+        BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, DAY, SLOT_0800, null);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
+        when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
+        givenDetailReturned();
+
+        service.assign(SURVEY_ID, AssignSurveyStaffRequest.builder().staffId(NEW_STAFF).note("  Gọi trước 30 phút  ").build(), ACTOR_ID);
+
+        assertThat(survey.getAssignNote()).isEqualTo("Gọi trước 30 phút");
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEYOR_ASSIGNED,
+                "Phân công: (chưa có) → user#8. Ghi chú: Gọi trước 30 phút");
+    }
+
+    @Test
+    @DisplayName("reschedule: đổi sang tận nơi khi điểm đi ngoài bán kính → ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED, không lưu")
+    void testReschedule_ToOnSite_OutsideRadius() {
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
+        survey.setSurveyMethod(SurveyMethod.VIDEO_CALL);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
+        when(bookingWorkflowService.getRoute(BOOKING_ID))
+                .thenReturn(BookingRouteResponse.builder().depotToPickupKm(new BigDecimal("42.5")).build());
+        when(surveyRadiusPolicy.isOnSiteAllowed(new BigDecimal("42.5"))).thenReturn(false);
+        when(surveyRadiusPolicy.freeSurveyRadiusKm()).thenReturn(new BigDecimal("30"));
+
+        assertError(() -> service.reschedule(SURVEY_ID, rescheduleTo(DAY, SLOT_0800.getId(), null, SurveyMethod.ON_SITE), ACTOR_ID),
+                ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED);
+        assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
+        verify(bookingSurveyRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(surveyScheduleValidator);
+    }
+
+    @Test
+    @DisplayName("reschedule: đổi sang tận nơi trong bán kính → được, giữ người, vẫn ASSIGNED")
+    void testReschedule_ToOnSite_InsideRadius() {
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
+        survey.setSurveyMethod(SurveyMethod.VIDEO_CALL);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
+        when(bookingWorkflowService.getRoute(BOOKING_ID))
+                .thenReturn(BookingRouteResponse.builder().depotToPickupKm(new BigDecimal("8")).build());
+        when(surveyRadiusPolicy.isOnSiteAllowed(new BigDecimal("8"))).thenReturn(true);
+        when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_0800);
+        givenDetailReturned();
+
+        service.reschedule(SURVEY_ID, rescheduleTo(DAY, SLOT_0800.getId(), null, SurveyMethod.ON_SITE), ACTOR_ID);
+
+        assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.ON_SITE);
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
+        verify(bookingSurveyRepository).saveAndFlush(survey);
+    }
+
+    @Test
+    @DisplayName("reschedule: đổi sang qua ảnh → bỏ ngày, khung giờ; validator chỉ kiểm người; không kiểm bán kính")
+    void testReschedule_ToPhoto_ClearsSchedule() {
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
+        givenDetailReturned();
+
+        service.reschedule(SURVEY_ID, rescheduleTo(DAY, SLOT_0800.getId(), null, SurveyMethod.PHOTO), ACTOR_ID);
+
+        verify(surveyScheduleValidator).validate(new ScheduleCheck(null, null, OLD_STAFF, DESIRED_START, SURVEY_ID));
+        assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.PHOTO);
+        assertThat(survey.getSurveyDate()).isNull();
+        assertThat(survey.getTimeSlot()).isNull();
+        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
+        verifyNoInteractions(surveyRadiusPolicy);
+    }
+
+    @Test
+    @DisplayName("reschedule: hình thức có lịch hẹn mà thiếu ngày / khung giờ → ERR_SURVEY_INVALID_DATE")
+    void testReschedule_AppointmentWithoutSchedule() {
+        givenSurvey(SurveyStatus.PENDING, DAY, SLOT_0800, null);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
+
+        assertError(() -> service.reschedule(SURVEY_ID, RescheduleSurveyRequest.builder()
+                        .surveyMethod(SurveyMethod.VIDEO_CALL).reason("Khách đổi").build(), ACTOR_ID),
+                ErrorCode.ERR_SURVEY_INVALID_DATE);
+        verify(bookingSurveyRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("reschedule: đổi người kèm ghi chú phân công → ghi người phân, assign_note")
+    void testReschedule_ChangeStaffWithNote() {
+        BookingSurvey survey = givenSurvey(SurveyStatus.ASSIGNED, DAY, SLOT_0800, OLD_STAFF);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
+        when(surveyScheduleValidator.validate(any())).thenReturn(SLOT_0800);
+        when(staffLookupService.getReference(NEW_STAFF)).thenReturn(staff(NEW_STAFF));
+        givenDetailReturned();
+
+        service.reschedule(SURVEY_ID, RescheduleSurveyRequest.builder().surveyDate(DAY).timeSlotId(SLOT_0800.getId())
+                .staffId(NEW_STAFF).assignNote("Mang thước đo").reason("Người cũ bận").build(), ACTOR_ID);
+
+        assertThat(survey.getSurveyStaff().getId()).isEqualTo(NEW_STAFF);
+        assertThat(survey.getAssignedBy()).isEqualTo(ACTOR_ID);
+        assertThat(survey.getAssignNote()).isEqualTo("Mang thước đo");
     }
 }

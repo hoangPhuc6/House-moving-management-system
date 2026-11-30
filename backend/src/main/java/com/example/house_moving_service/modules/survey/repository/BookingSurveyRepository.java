@@ -18,6 +18,23 @@ import java.util.Optional;
 @Repository
 public interface BookingSurveyRepository extends JpaRepository<BookingSurvey, Integer>, JpaSpecificationExecutor<BookingSurvey> {
 
+    /**
+     * Tài khoản userId phân đi khảo sát được: có hồ sơ staff đang làm (ACTIVE), tài khoản còn hoạt động, vai trò STAFF
+     * (tạm nhận cả MOVER của dữ liệu cũ). Đọc vai trò bằng SQL vì enum vai trò của phần tài khoản chưa có STAFF.
+     */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM staff s
+                JOIN users u ON u.id = s.user_id
+                JOIN user_roles ur ON ur.user_id = u.id
+                JOIN roles r ON r.id = ur.role_id
+                WHERE s.user_id = :userId
+                  AND s.work_status = 'ACTIVE'
+                  AND u.is_active = true
+                  AND r.code IN ('STAFF', 'MOVER'))
+            """, nativeQuery = true)
+    boolean existsAssignableSurveyor(@Param("userId") Long userId);
+
     Optional<BookingSurvey> findFirstByBookingIdAndStatusIn(Integer bookingId, Collection<SurveyStatus> statuses);
 
     // Lần khảo sát mới nhất của booking

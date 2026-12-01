@@ -143,31 +143,6 @@ class FieldSurveyControllerTest {
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_SURVEY_FORBIDDEN.getCode()));
     }
 
-    @Test
-    @DisplayName("PATCH start - MOVER → 200; DISPATCHER → 403")
-    void testStart() throws Exception {
-        when(fieldSurveyService.start(40, 8L))
-                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
-
-        mockMvc.perform(patch(URL + "/40/start").with(user(principal(8L, RoleCode.MOVER))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Đã bắt đầu khảo sát"))
-                .andExpect(jsonPath("$.data.status").value("ASSIGNED"));
-        mockMvc.perform(patch(URL + "/40/start").with(user(principal(3L, RoleCode.DISPATCHER))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    @DisplayName("PATCH start - quá sớm → 400 ERR_SURVEY_INVALID_DATE")
-    void testStart_TooEarly() throws Exception {
-        when(fieldSurveyService.start(any(), any()))
-                .thenThrow(new AppException(ErrorCode.ERR_SURVEY_INVALID_DATE, "quá sớm so với giờ hẹn"));
-
-        mockMvc.perform(patch(URL + "/40/start").with(user(principal(8L, RoleCode.MOVER))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(ErrorCode.ERR_SURVEY_INVALID_DATE.getCode()));
-    }
-
     // ---------- Đồ đạc ----------
 
     private static final String ITEM_BODY = "{\"itemName\":\"Sofa\",\"quantity\":1,\"unitPrice\":5000000}";
@@ -224,37 +199,6 @@ class FieldSurveyControllerTest {
 
     private static final String ROUTE_BODY = "{\"pickup\":{\"floorNumber\":5,\"hasElevator\":false,\"walkingDistanceMeters\":50},"
             + "\"dropoff\":{\"floorNumber\":1,\"hasElevator\":false,\"walkingDistanceMeters\":0}}";
-
-    @Test
-    @DisplayName("PATCH complete - có body → 200; không gửi body → 200 (service nhận null)")
-    void testComplete() throws Exception {
-        when(fieldSurveyService.complete(eq(40), any(), eq(8L)))
-                .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.SUBMITTED).build());
-
-        mockMvc.perform(patch(URL + "/40/complete").with(user(principal(8L, RoleCode.MOVER)))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"resultNote\":\"Cầu thang hẹp\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Đã hoàn tất khảo sát"))
-                .andExpect(jsonPath("$.data.status").value("SUBMITTED"));
-        mockMvc.perform(patch(URL + "/40/complete").with(user(principal(8L, RoleCode.MOVER))))
-                .andExpect(status().isOk());
-        verify(fieldSurveyService).complete(40, null, 8L);
-    }
-
-    @Test
-    @DisplayName("PATCH complete - nhận xét > 2000 ký tự → 400; chưa có đồ → 400 ERR_SURVEY_RESULT_INCOMPLETE")
-    void testComplete_Errors() throws Exception {
-        mockMvc.perform(patch(URL + "/40/complete").with(user(principal(8L, RoleCode.MOVER)))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"resultNote\":\"" + "a".repeat(2001) + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.resultNote").exists());
-
-        when(fieldSurveyService.complete(eq(41), any(), any()))
-                .thenThrow(new AppException(ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE, "chưa có đồ đạc"));
-        mockMvc.perform(patch(URL + "/41/complete").with(user(principal(8L, RoleCode.MOVER))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE.getCode()));
-    }
 
     @Test
     @DisplayName("PATCH fail - MOVER → 200; thiếu lý do → 400; DISPATCHER → 403")

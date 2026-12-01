@@ -12,12 +12,6 @@ import org.springframework.context.annotation.Configuration;
 public class SurveyProperties {
 
     /**
-     * MOVER được bấm bắt đầu khảo sát sớm tối đa bao nhiêu phút trước giờ bắt đầu khung giờ. Mặc định 60 phút;
-     * 0 = chỉ được bắt đầu từ đúng giờ. Không giới hạn bắt đầu muộn (chỉ cần đúng ngày khảo sát).
-     */
-    private int earlyStartMinutes = 60;
-
-    /**
      * Số tệp đính kèm tối đa của một lần khảo sát (MOVER và quản lý dùng chung hạn mức). Nhà phố nhiều tầng cần khoảng
      * 30–50 ảnh; giới hạn chỉ để chặn dùng sai (bấm nhầm chọn cả thư viện ảnh).
      */

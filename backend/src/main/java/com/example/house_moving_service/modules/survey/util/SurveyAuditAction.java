@@ -18,7 +18,7 @@ public final class SurveyAuditAction {
     public static final String SURVEY_FAILED = "SURVEY_FAILED";
     /** Mở lần khảo sát mới thay lần đã nộp. */
     public static final String SURVEY_RESURVEY = "SURVEY_RESURVEY";
-    /** Người khảo sát nộp kết quả. */
+    /** Chốt kết quả khảo sát khi phần báo giá gửi báo giá (SurveySubmissionService.markSubmitted). */
     public static final String SURVEY_SUBMITTED = "SURVEY_SUBMITTED";
 
     private SurveyAuditAction() {

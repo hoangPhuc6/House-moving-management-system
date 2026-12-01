@@ -1,7 +1,6 @@
 package com.example.house_moving_service.modules.survey.service;
 
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
-import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
@@ -31,12 +30,6 @@ public interface FieldSurveyService {
 
     FieldSurveyResponse getMySurvey(Integer id, Long userId);
 
-    /**
-     * Bắt đầu khảo sát lịch CONFIRMED của mình, trong ngày khảo sát và không sớm hơn app.survey.early-start-minutes
-     * trước giờ hẹn. Mở bản nháp báo giá.
-     */
-    FieldSurveyResponse start(Integer id, Long userId);
-
     // Thêm / sửa / xóa đồ trong danh sách đồ (survey_items) của lịch mình; lịch phải ASSIGNED.
     // Món đồ không thuộc lịch → ERR_SURVEY_ITEM_NOT_FOUND
     SurveyItemResponse addItem(Integer id, SurveyItemRequest request, Long userId);
@@ -44,12 +37,6 @@ public interface FieldSurveyService {
     SurveyItemResponse updateItem(Integer id, Integer itemId, SurveyItemRequest request, Long userId);
 
     void deleteItem(Integer id, Integer itemId, Long userId);
-
-    /**
-     * Hoàn tất lịch IN_PROGRESS của mình: bản nháp phải có ít nhất 1 món đồ. Lịch → COMPLETED + actualEndAt;
-     * resultNote (nếu có) nối vào note tag RESULT. Booking giữ SURVEYING. request null = không có nhận xét.
-     */
-    FieldSurveyResponse complete(Integer id, CompleteSurveyRequest request, Long userId);
 
     // Báo thất bại lịch của mình: kiểm tra sở hữu rồi dùng lại SurveyManagementService#fail
     FieldSurveyResponse fail(Integer id, FailSurveyRequest request, Long userId);

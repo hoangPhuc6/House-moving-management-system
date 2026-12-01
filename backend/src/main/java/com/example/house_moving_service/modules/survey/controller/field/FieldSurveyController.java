@@ -4,7 +4,6 @@ import com.example.house_moving_service.modules.survey.enums.PhotoCategory;
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
-import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
@@ -89,33 +88,6 @@ public class FieldSurveyController {
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.ok(fieldSurveyService.getMySurvey(id, userDetails.getId())));
-    }
-
-    @PatchMapping("/{id}/start")
-    @Operation(
-            summary = "Bắt đầu khảo sát",
-            description = "Lịch phải CONFIRMED và của mình; chỉ trong ngày khảo sát, sớm nhất 60 phút (cấu hình) trước giờ hẹn, "
-                    + "bắt đầu muộn không bị chặn. Ghi thời gian bắt đầu thực tế, đơn chuyển SURVEYING và mở bản nháp đồ đạc "
-                    + "từ những gì khách đã khai."
-    )
-    public ResponseEntity<ApiResponse<FieldSurveyResponse>> startSurvey(
-            @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(ApiResponse.success("Đã bắt đầu khảo sát", fieldSurveyService.start(id, userDetails.getId())));
-    }
-
-    @PatchMapping("/{id}/complete")
-    @Operation(
-            summary = "Hoàn tất khảo sát",
-            description = "Lịch phải đang khảo sát (IN_PROGRESS) và bản nháp có ít nhất 1 món đồ. Ghi thời gian kết thúc thực tế; "
-                    + "body không bắt buộc, resultNote là nhận xét chung được ghi vào ghi chú của lịch. Đơn giữ SURVEYING chờ báo giá."
-    )
-    public ResponseEntity<ApiResponse<FieldSurveyResponse>> completeSurvey(
-            @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
-            @Valid @RequestBody(required = false) CompleteSurveyRequest request,
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        FieldSurveyResponse response = fieldSurveyService.complete(id, request, userDetails.getId());
-        return ResponseEntity.ok(ApiResponse.success("Đã hoàn tất khảo sát", response));
     }
 
     @PatchMapping("/{id}/fail")

@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.repository.SurveyAttachmentRepository;
 import java.util.Optional;
 import java.time.LocalDateTime;
 import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
@@ -54,13 +55,15 @@ class CustomerSurveyServiceTest {
     private SurveyScheduleValidator surveyScheduleValidator;
     @Mock
     private BookingAuditLogger bookingAuditLogger;
+    @Mock
+    private SurveyAttachmentRepository surveyAttachmentRepository;
 
     private CustomerSurveyServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new CustomerSurveyServiceImpl(bookingWorkflowService, bookingSurveyRepository, new SurveyMapper(),
-                surveyScheduleValidator, bookingAuditLogger);
+                surveyScheduleValidator, bookingAuditLogger, surveyAttachmentRepository);
     }
 
     private void givenBookingOwnedBy(Long customerUserId) {
@@ -84,6 +87,7 @@ class CustomerSurveyServiceTest {
         givenBookingOwnedBy(OWNER_ID);
         BookingSurvey pending = BookingSurvey.builder().id(41).surveyMethod(SurveyMethod.VIDEO_CALL).status(SurveyStatus.PENDING).build();
         when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(List.of(pending, confirmedSurvey()));
+        when(surveyAttachmentRepository.countBySurveyId(41)).thenReturn(3L);
 
         List<CustomerSurveyResponse> result = service.getByBooking(BOOKING_ID, OWNER_ID);
 
@@ -96,6 +100,29 @@ class CustomerSurveyServiceTest {
         assertThat(notScheduled.getSurveyDate()).isNull();
         assertThat(notScheduled.getTimeSlotLabel()).isNull();
         assertThat(notScheduled.getStaffName()).isNull();
+        // Số ảnh; cờ thao tác theo quy tắc: gọi video PENDING → đổi lịch, gửi ảnh được; tận nơi ASSIGNED → không
+        assertThat(notScheduled.getAttachmentCount()).isEqualTo(3);
+        assertThat(notScheduled.isCanReschedule()).isTrue();
+        assertThat(notScheduled.isCanUploadPhotos()).isTrue();
+        assertThat(confirmed.getAttachmentCount()).isZero();
+        assertThat(confirmed.isCanReschedule()).isFalse();
+        assertThat(confirmed.isCanUploadPhotos()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Cờ thao tác: qua ảnh PENDING → gửi ảnh được, không đổi lịch; đã nộp → không gì cả")
+    void testFlags_PhotoAndSubmitted() {
+        givenBookingOwnedBy(OWNER_ID);
+        when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(List.of(
+                BookingSurvey.builder().id(42).surveyMethod(SurveyMethod.PHOTO).status(SurveyStatus.PENDING).build(),
+                BookingSurvey.builder().id(43).surveyMethod(SurveyMethod.PHOTO).status(SurveyStatus.SUBMITTED).build()));
+
+        List<CustomerSurveyResponse> result = service.getByBooking(BOOKING_ID, OWNER_ID);
+
+        assertThat(result.get(0).isCanReschedule()).isFalse();
+        assertThat(result.get(0).isCanUploadPhotos()).isTrue();
+        assertThat(result.get(1).isCanReschedule()).isFalse();
+        assertThat(result.get(1).isCanUploadPhotos()).isFalse();
     }
 
     @Test

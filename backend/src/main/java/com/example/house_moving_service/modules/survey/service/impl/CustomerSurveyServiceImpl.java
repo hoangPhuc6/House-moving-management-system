@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.repository.SurveyAttachmentRepository;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -10,7 +11,6 @@ import com.example.house_moving_service.modules.survey.dto.request.CustomerResch
 import com.example.house_moving_service.modules.survey.dto.response.CustomerSurveyResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
-import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.mapper.SurveyMapper;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.CustomerSurveyService;
@@ -40,13 +40,14 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
     private final SurveyMapper surveyMapper;
     private final SurveyScheduleValidator surveyScheduleValidator;
     private final BookingAuditLogger bookingAuditLogger;
+    private final SurveyAttachmentRepository surveyAttachmentRepository;
 
     @Override
     @Transactional(readOnly = true)
     public List<CustomerSurveyResponse> getByBooking(Integer bookingId, Long currentUserId) {
         requireOwner(bookingWorkflowService.getSnapshot(bookingId), currentUserId);
         return bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(bookingId).stream()
-                .map(surveyMapper::toCustomerResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -65,7 +66,7 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
             throw new AppException(ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
         }
         // Đã phân người thì đổi lịch phải qua Điều phối; qua ảnh không có lịch hẹn
-        if (survey.getStatus() != SurveyStatus.PENDING || !survey.getSurveyMethod().hasAppointment()) {
+        if (!CustomerSurveyRules.canReschedule(survey)) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
 
@@ -86,7 +87,15 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
 
         log.info("Customer user id: {} rescheduled survey id: {} of booking id: {} to {} slot {}",
                 currentUserId, surveyId, bookingId, request.getSurveyDate(), slot.getId());
-        return surveyMapper.toCustomerResponse(survey);
+        return toResponse(survey);
+    }
+
+    private CustomerSurveyResponse toResponse(BookingSurvey survey) {
+        CustomerSurveyResponse response = surveyMapper.toCustomerResponse(survey);
+        response.setAttachmentCount(surveyAttachmentRepository.countBySurveyId(survey.getId()));
+        response.setCanReschedule(CustomerSurveyRules.canReschedule(survey));
+        response.setCanUploadPhotos(CustomerSurveyRules.canUploadPhotos(survey));
+        return response;
     }
 
     private static void requireOwner(BookingSnapshot booking, Long currentUserId) {

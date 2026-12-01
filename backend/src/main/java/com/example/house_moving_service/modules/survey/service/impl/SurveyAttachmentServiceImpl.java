@@ -1,9 +1,6 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
-import java.util.Set;
-import java.util.EnumSet;
 import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
-import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.PhotoCategory;
 import com.example.house_moving_service.modules.survey.entity.SurveyItem;
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
@@ -63,8 +60,6 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
     // Ai đang thao tác: quyết định điều kiện và nguồn ảnh (source)
     private enum Actor { SURVEYOR, MANAGEMENT, CUSTOMER, CREW }
 
-    private static final Set<SurveyStatus> CUSTOMER_EDITABLE = EnumSet.of(SurveyStatus.PENDING, SurveyStatus.ASSIGNED);
-    private static final Set<SurveyMethod> CUSTOMER_UPLOAD_METHODS = EnumSet.of(SurveyMethod.PHOTO, SurveyMethod.VIDEO_CALL);
     private static final int SUBJECT_MAX_LENGTH = 255;
 
     @Override
@@ -158,8 +153,7 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
             }
             case CUSTOMER -> {
                 // Khách gửi ảnh cho khảo sát qua ảnh / gọi video; tận nơi thì người khảo sát chụp
-                if (!CUSTOMER_EDITABLE.contains(survey.getStatus())
-                        || !CUSTOMER_UPLOAD_METHODS.contains(survey.getSurveyMethod())) {
+                if (!CustomerSurveyRules.canUploadPhotos(survey)) {
                     throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
                 }
             }
@@ -215,7 +209,7 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
         if (survey.getStatus() == SurveyStatus.SUBMITTED) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
-        if (actor == Actor.CUSTOMER && !CUSTOMER_EDITABLE.contains(survey.getStatus())) {
+        if (actor == Actor.CUSTOMER && !CustomerSurveyRules.canDeletePhotos(survey)) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
         SurveyAttachment attachment = surveyAttachmentRepository.findByIdAndSurveyId(attachmentId, surveyId)

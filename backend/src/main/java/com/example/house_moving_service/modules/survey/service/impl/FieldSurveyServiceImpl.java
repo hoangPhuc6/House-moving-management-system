@@ -2,21 +2,15 @@ package com.example.house_moving_service.modules.survey.service.impl;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemSnapshot;
-import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.quotation.dto.request.DraftItemCommand;
-import com.example.house_moving_service.modules.quotation.dto.request.DraftItemSeed;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyProperties;
 import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
-import com.example.house_moving_service.modules.survey.dto.request.LocationAccessRequest;
-import com.example.house_moving_service.modules.survey.dto.request.RouteAccessRequest;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveySummaryResponse;
@@ -108,10 +102,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         // Đơn giữ NEW_PENDING_SURVEY: bước khảo sát xem ở booking_surveys.status, không có trạng thái đơn riêng
         // TODO(M5): đồ khảo sát nay ghi ở survey_items, không ghi vào bản nháp báo giá; báo giá lấy danh sách đồ
         // qua hàm của phần khảo sát. Bản nháp mở ở đây chỉ còn để không vỡ luồng báo giá cũ
-        List<DraftItemSeed> seeds = bookingWorkflowService.getItems(bookingId).stream()
-                .map(FieldSurveyServiceImpl::toSeed)
-                .toList();
-        quotationDraftService.openDraftForSurvey(bookingId, id, userId, seeds);
+        quotationDraftService.openDraftForSurvey(bookingId, id, userId, List.of());
 
         log.info("Survey id: {} started by mover id: {} at {}", id, userId, now);
         return toFieldResponse(survey, bookingWorkflowService.getSnapshot(bookingId));
@@ -143,53 +134,6 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         loadInProgress(id, userId);
         surveyItemRepository.delete(findItem(id, itemId));
         log.info("Mover id: {} deleted item id: {} of survey id: {}", userId, itemId, id);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public FieldSurveyResponse updateRouteAccess(Integer id, RouteAccessRequest request, Long userId) {
-        BookingSurvey survey = loadInProgress(id, userId);
-        Integer bookingId = survey.getBooking().getId();
-        BookingRouteResponse route = bookingWorkflowService.getRoute(bookingId);
-
-        RouteAccessInfo oldPickup = route.getPickupAccess();
-        RouteAccessInfo oldDropoff = route.getDropoffAccess();
-        RouteAccessInfo newPickup = toAccessInfo(request.getPickup());
-        RouteAccessInfo newDropoff = toAccessInfo(request.getDropoff());
-        boolean pickupChanged = !newPickup.equals(oldPickup);
-        boolean dropoffChanged = !newDropoff.equals(oldDropoff);
-
-        if (pickupChanged || dropoffChanged) {
-            // null = giữ nguyên đầu đó
-            bookingWorkflowService.updateRouteAccess(bookingId,
-                    pickupChanged ? newPickup : null, dropoffChanged ? newDropoff : null);
-            bookingAuditLogger.log(bookingId, userId, SurveyAuditAction.SURVEY_ROUTE_UPDATED,
-                    "Lấy hàng: " + describeChange(pickupChanged, oldPickup, newPickup)
-                            + "; Giao hàng: " + describeChange(dropoffChanged, oldDropoff, newDropoff));
-            log.info("Mover id: {} updated route access of booking id: {} (survey id: {})", userId, bookingId, id);
-        }
-        return toFieldResponse(survey, bookingWorkflowService.getSnapshot(bookingId));
-    }
-
-    private static RouteAccessInfo toAccessInfo(LocationAccessRequest access) {
-        String extraNote = access.getExtraNote() != null && !access.getExtraNote().isBlank()
-                ? access.getExtraNote().trim()
-                : null;
-        return new RouteAccessInfo(access.getFloorNumber(), access.getHasElevator(), access.getWalkingDistanceMeters(), extraNote);
-    }
-
-    private static String describeChange(boolean changed, RouteAccessInfo oldValue, RouteAccessInfo newValue) {
-        return changed ? describeAccess(oldValue) + " → " + describeAccess(newValue) : "(không đổi)";
-    }
-
-    // Ghi đủ cả extraNote: ghi chú cũ khách gõ tự do (không đúng định dạng) nằm hết trong extraNote và sẽ bị ghi đè
-    private static String describeAccess(RouteAccessInfo access) {
-        if (access == null || RouteAccessInfo.EMPTY.equals(access)) {
-            return "(chưa có)";
-        }
-        String text = "Tầng " + access.floorNumber() + ", " + (access.hasElevator() ? "có" : "không") + " thang máy, hẻm "
-                + access.walkingDistanceMeters() + "m";
-        return access.extraNote() != null ? text + " (" + access.extraNote() + ")" : text;
     }
 
     @Override
@@ -262,11 +206,6 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         Integer bookingId = booking.id();
         return surveyMapper.toFieldResponse(survey, booking, bookingWorkflowService.getRoute(bookingId),
                 surveyItemRepository.findAllBySurveyIdOrderByIdAsc(survey.getId()));
-    }
-
-    private static DraftItemSeed toSeed(BookingItemSnapshot item) {
-        return new DraftItemSeed(item.id(), item.itemName(), item.quantity(), item.estimatedVolumeM3(),
-                item.isFragile(), item.packingRequired(), item.disassemblyRequired(), item.note());
     }
 
     private BookingSurvey loadOwned(Integer id, Long userId) {

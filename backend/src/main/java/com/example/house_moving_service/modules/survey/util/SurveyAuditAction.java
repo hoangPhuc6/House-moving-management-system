@@ -18,8 +18,6 @@ public final class SurveyAuditAction {
     public static final String SURVEY_FAILED = "SURVEY_FAILED";
     /** Mở lần khảo sát mới thay lần đã nộp. */
     public static final String SURVEY_RESURVEY = "SURVEY_RESURVEY";
-    /** Người khảo sát sửa thông tin đường vào (tầng, thang máy, hẻm). */
-    public static final String SURVEY_ROUTE_UPDATED = "SURVEY_ROUTE_UPDATED";
     /** Người khảo sát nộp kết quả. */
     public static final String SURVEY_SUBMITTED = "SURVEY_SUBMITTED";
 

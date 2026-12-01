@@ -130,7 +130,7 @@ class SurveyManagementServiceCancelFailTest {
         }
         verify(bookingAuditLogger, times(2)).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_CANCELLED, "Xếp nhầm lịch");
         verifyNoInteractions(quotationDraftService);
-        verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -212,7 +212,6 @@ class SurveyManagementServiceCancelFailTest {
                 "Lịch #40 (lịch mới #41, chép 2 món đồ): Khách vắng nhà");
         verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Khách vắng nhà");
         // Đơn không đổi trạng thái khi khảo sát thất bại
-        verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
         verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 

@@ -8,22 +8,17 @@ import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemSnapshot;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.quotation.dto.request.DraftItemSeed;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.config.SurveyProperties;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
 import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
-import com.example.house_moving_service.modules.survey.dto.request.LocationAccessRequest;
-import com.example.house_moving_service.modules.survey.dto.request.RouteAccessRequest;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
@@ -39,7 +34,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -48,13 +42,10 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
-import static org.mockito.ArgumentMatchers.endsWith;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -229,17 +220,13 @@ class FieldSurveyServiceTest {
                 .thenReturn(BookingSnapshot.builder().id(BOOKING_ID).bookingCode("BK-0007").status(status).build());
     }
 
-    // Phần dựng response sau khi bắt đầu: tuyến đường, đồ khách khai (để mở bản nháp báo giá)
+    // Phần dựng response sau khi bắt đầu: tuyến đường
     private void givenResponseData() {
         when(bookingWorkflowService.getRoute(BOOKING_ID)).thenReturn(BookingRouteResponse.builder().build());
-        when(bookingWorkflowService.getItems(BOOKING_ID)).thenReturn(List.of(
-                BookingItemSnapshot.builder().id(11).itemName("Tủ lạnh").quantity(1)
-                        .estimatedVolumeM3(new BigDecimal("1.20")).isFragile(true).packingRequired(false)
-                        .disassemblyRequired(false).note("Hàng Samsung").build()));
     }
 
     @Test
-    @DisplayName("start: đúng người, đúng ngày → giữ ASSIGNED; đơn không đổi trạng thái; mở bản nháp với seed từ đồ khách khai")
+    @DisplayName("start: đúng người, đúng ngày → giữ ASSIGNED; đơn không đổi trạng thái; mở bản nháp rỗng")
     void testStart_Success() {
         BookingSurvey s = givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
         givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
@@ -250,10 +237,9 @@ class FieldSurveyServiceTest {
         assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         verify(bookingSurveyRepository).saveAndFlush(s);
         // Đơn không đổi trạng thái khi bắt đầu khảo sát
-        verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
         verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
-        verify(quotationDraftService).openDraftForSurvey(BOOKING_ID, SURVEY_ID, MOVER_ID, List.of(new DraftItemSeed(
-                11, "Tủ lạnh", 1, new BigDecimal("1.20"), true, false, false, "Hàng Samsung")));
+        // Đồ khách khai lúc đặt đơn không còn: bản nháp mở rỗng
+        verify(quotationDraftService).openDraftForSurvey(BOOKING_ID, SURVEY_ID, MOVER_ID, List.of());
         assertThat(result.getItems()).isEmpty();
     }
 
@@ -340,7 +326,6 @@ class FieldSurveyServiceTest {
     void testStart_OpenDraftFails() {
         givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
         givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
-        when(bookingWorkflowService.getItems(BOOKING_ID)).thenReturn(List.of());
         doThrow(new AppException(ErrorCode.ERR_QUOTATION_ALREADY_ACCEPTED))
                 .when(quotationDraftService).openDraftForSurvey(any(), any(), any(), anyList());
 
@@ -439,94 +424,6 @@ class FieldSurveyServiceTest {
         verify(surveyItemRepository, never()).delete(any());
     }
 
-    // ---------- updateRouteAccess (bây giờ = 2026-11-02 09:00) ----------
-
-    private static final RouteAccessInfo OLD_PICKUP = new RouteAccessInfo(3, true, 20, null);
-    private static final RouteAccessInfo OLD_DROPOFF = new RouteAccessInfo(1, false, 0, null);
-
-    private static LocationAccessRequest access(int floor, boolean elevator, int walking, String extra) {
-        return LocationAccessRequest.builder().floorNumber(floor).hasElevator(elevator)
-                .walkingDistanceMeters(walking).extraNote(extra).build();
-    }
-
-    private static RouteAccessRequest routeRequest(LocationAccessRequest pickup, LocationAccessRequest dropoff) {
-        return RouteAccessRequest.builder().pickup(pickup).dropoff(dropoff).build();
-    }
-
-    // Lịch IN_PROGRESS của mình + tuyến đường hiện tại; phần dựng response sau khi cập nhật để mock trả rỗng
-    private BookingSurvey givenRouteEditing(RouteAccessInfo pickup, RouteAccessInfo dropoff) {
-        BookingSurvey s = survey(SurveyStatus.ASSIGNED, MOVER_ID);
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(s));
-        when(bookingWorkflowService.getRoute(BOOKING_ID))
-                .thenReturn(BookingRouteResponse.builder().pickupAccess(pickup).dropoffAccess(dropoff).build());
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder().id(BOOKING_ID).build());
-        return s;
-    }
-
-    @Test
-    @DisplayName("updateRouteAccess: đổi cả hai đầu → ghi xuống booking; nhật ký đơn ghi cũ → mới; extraNote được trim")
-    void testUpdateRouteAccess_BothChanged() {
-        BookingSurvey s = givenRouteEditing(OLD_PICKUP, OLD_DROPOFF);
-
-        service.updateRouteAccess(SURVEY_ID, routeRequest(access(5, false, 50, "  Hẻm xe máy  "), access(2, true, 10, " ")), MOVER_ID);
-
-        verify(bookingWorkflowService).updateRouteAccess(BOOKING_ID,
-                new RouteAccessInfo(5, false, 50, "Hẻm xe máy"), new RouteAccessInfo(2, true, 10, null));
-        verify(bookingAuditLogger).log(BOOKING_ID, MOVER_ID, SurveyAuditAction.SURVEY_ROUTE_UPDATED,
-                "Lấy hàng: Tầng 3, có thang máy, hẻm 20m → Tầng 5, không thang máy, hẻm 50m (Hẻm xe máy); "
-                        + "Giao hàng: Tầng 1, không thang máy, hẻm 0m → Tầng 2, có thang máy, hẻm 10m");
-    }
-
-    @Test
-    @DisplayName("updateRouteAccess: chỉ đổi điểm lấy → điểm giao truyền null (giữ nguyên), nhật ký đơn ghi '(không đổi)'")
-    void testUpdateRouteAccess_OnlyPickupChanged() {
-        BookingSurvey s = givenRouteEditing(OLD_PICKUP, OLD_DROPOFF);
-
-        service.updateRouteAccess(SURVEY_ID, routeRequest(access(4, true, 20, null), access(1, false, 0, null)), MOVER_ID);
-
-        verify(bookingWorkflowService).updateRouteAccess(eq(BOOKING_ID), eq(new RouteAccessInfo(4, true, 20, null)), isNull());
-        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(MOVER_ID), eq(SurveyAuditAction.SURVEY_ROUTE_UPDATED),
-                endsWith("; Giao hàng: (không đổi)"));
-    }
-
-    @Test
-    @DisplayName("updateRouteAccess: giống hệt giá trị cũ → không ghi booking, không ghi nhật ký, không lưu")
-    void testUpdateRouteAccess_NoChange() {
-        BookingSurvey s = givenRouteEditing(OLD_PICKUP, OLD_DROPOFF);
-
-        service.updateRouteAccess(SURVEY_ID, routeRequest(access(3, true, 20, null), access(1, false, 0, null)), MOVER_ID);
-
-        verify(bookingWorkflowService, never()).updateRouteAccess(any(), any(), any());
-        verify(bookingSurveyRepository, never()).saveAndFlush(any());
-        verifyNoInteractions(bookingAuditLogger);
-    }
-
-    @Test
-    @DisplayName("updateRouteAccess: ghi chú cũ khách gõ tự do / chưa có → nhật ký đơn giữ lại nguyên văn chữ cũ / ghi '(chưa có)'")
-    void testUpdateRouteAccess_OldFreeTextAndEmpty() {
-        RouteAccessInfo freeText = new RouteAccessInfo(0, false, 0, "Nhà trong hẻm sâu, gọi trước");
-        BookingSurvey s = givenRouteEditing(freeText, RouteAccessInfo.EMPTY);
-
-        service.updateRouteAccess(SURVEY_ID, routeRequest(access(2, false, 80, null), access(1, false, 0, null)), MOVER_ID);
-
-        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(MOVER_ID), eq(SurveyAuditAction.SURVEY_ROUTE_UPDATED), eq(
-                "Lấy hàng: Tầng 0, không thang máy, hẻm 0m (Nhà trong hẻm sâu, gọi trước) → Tầng 2, không thang máy, hẻm 80m; "
-                        + "Giao hàng: (chưa có) → Tầng 1, không thang máy, hẻm 0m"));
-    }
-
-    @Test
-    @DisplayName("updateRouteAccess: lịch không ASSIGNED → ERR_SURVEY_INVALID_STATUS; lịch người khác → ERR_SURVEY_FORBIDDEN")
-    void testUpdateRouteAccess_InvalidStatusAndNotOwner() {
-        RouteAccessRequest request = routeRequest(access(2, false, 0, null), access(1, false, 0, null));
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.PENDING, MOVER_ID)));
-        assertError(() -> service.updateRouteAccess(SURVEY_ID, request, MOVER_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
-
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey(SurveyStatus.ASSIGNED, OTHER_MOVER_ID)));
-        assertError(() -> service.updateRouteAccess(SURVEY_ID, request, MOVER_ID), ErrorCode.ERR_SURVEY_FORBIDDEN);
-
-        verifyNoInteractions(bookingWorkflowService);
-    }
-
     // ---------- complete / fail (bây giờ = 2026-11-02 09:00) ----------
 
     // Lịch ASSIGNED của mình có itemCount món đồ trong survey_items
@@ -556,7 +453,7 @@ class FieldSurveyServiceTest {
                 "Lịch #40: Cầu thang hẹp, phải tháo cửa tủ lạnh");
         assertThat(result.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         verify(bookingSurveyRepository).saveAndFlush(s);
-        verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 
     @Test

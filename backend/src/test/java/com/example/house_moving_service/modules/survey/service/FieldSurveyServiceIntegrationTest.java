@@ -10,15 +10,10 @@ import com.example.house_moving_service.modules.identity.repository.StaffReposit
 import com.example.house_moving_service.modules.identity.repository.UserRepository;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemSnapshot;
 import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
-import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.quotation.service.SurveyCompletionChecker;
 import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
-import com.example.house_moving_service.modules.survey.dto.request.LocationAccessRequest;
-import com.example.house_moving_service.modules.survey.dto.request.RouteAccessRequest;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
@@ -109,7 +104,6 @@ class FieldSurveyServiceIntegrationTest {
     @Test
     @DisplayName("Bắt đầu: lịch IN_PROGRESS, bản nháp có đúng các dòng khách khai, booking SURVEYING + 1 dòng lịch sử, booking_items giữ nguyên")
     void testStart_FullFlow() {
-        int declaredCount = bookingWorkflowService.getItems(booking.getId()).size();
         int historyBefore = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking.getId()).size();
 
         FieldSurveyResponse result = fieldSurveyService.start(survey.getId(), moverId);
@@ -121,7 +115,6 @@ class FieldSurveyServiceIntegrationTest {
         assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         assertThat(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(booking.getId()))
                 .hasSize(historyBefore + 1);
-        assertThat(bookingWorkflowService.getItems(booking.getId())).hasSize(declaredCount);
     }
 
     @Test
@@ -140,35 +133,12 @@ class FieldSurveyServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Cập nhật điều kiện ra vào → booking_routes lưu chuỗi mới, getRoute parse lại đúng; note của lịch có ROUTE_UPDATE")
-    void testUpdateRouteAccess_PersistedAndParsedBack() {
-        fieldSurveyService.start(survey.getId(), moverId);
-
-        FieldSurveyResponse result = fieldSurveyService.updateRouteAccess(survey.getId(), RouteAccessRequest.builder()
-                .pickup(LocationAccessRequest.builder().floorNumber(7).hasElevator(true).walkingDistanceMeters(35)
-                        .extraNote("Cổng sau").build())
-                .dropoff(LocationAccessRequest.builder().floorNumber(2).hasElevator(false).walkingDistanceMeters(0).build())
-                .build(), moverId);
-
-        BookingRouteResponse route = bookingWorkflowService.getRoute(booking.getId());
-        assertThat(route.getPickupAccess()).isEqualTo(new RouteAccessInfo(7, true, 35, "Cổng sau"));
-        assertThat(route.getDropoffAccess()).isEqualTo(new RouteAccessInfo(2, false, 0, null));
-        assertThat(result.getRoute().getPickupAccess()).isEqualTo(route.getPickupAccess());
-        assertThat(auditDetails(result.getBooking().getBookingId())).contains("SURVEY_ROUTE_UPDATED")
-                .contains("→ Tầng 7, có thang máy, hẻm 35m (Cổng sau)");
-    }
-
-    @Test
-    @DisplayName("Luồng MOVER đầy đủ: bắt đầu → thêm đồ → điều kiện ra vào → hoàn tất; checker của quotation trả true")
+    @DisplayName("Luồng MOVER đầy đủ: bắt đầu → thêm đồ → hoàn tất; checker của quotation trả true")
     void testFullMoverFlow_CompletionCheckerTrue() {
         fieldSurveyService.start(survey.getId(), moverId);
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(booking.getId())).isFalse();
 
         fieldSurveyService.addItem(survey.getId(), SurveyItemRequest.builder().itemName("Sofa").quantity(1).build(), moverId);
-        fieldSurveyService.updateRouteAccess(survey.getId(), RouteAccessRequest.builder()
-                .pickup(LocationAccessRequest.builder().floorNumber(3).hasElevator(true).walkingDistanceMeters(20).build())
-                .dropoff(LocationAccessRequest.builder().floorNumber(1).hasElevator(false).walkingDistanceMeters(0).build())
-                .build(), moverId);
         FieldSurveyResponse done = fieldSurveyService.complete(survey.getId(),
                 CompleteSurveyRequest.builder().resultNote("Cầu thang hẹp").build(), moverId);
 

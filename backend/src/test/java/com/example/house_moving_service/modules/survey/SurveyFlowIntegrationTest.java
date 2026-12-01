@@ -6,7 +6,6 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.common.storage.FileStorageService;
 import com.example.house_moving_service.common.storage.StoredFile;
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
 import com.example.house_moving_service.modules.booking.dto.request.CancelBookingRequest;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
@@ -28,10 +27,8 @@ import com.example.house_moving_service.modules.survey.dto.request.CancelSurveyR
 import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.CreateSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
-import com.example.house_moving_service.modules.survey.dto.request.LocationAccessRequest;
 import com.example.house_moving_service.modules.survey.dto.request.RescheduleSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.ResurveyRequest;
-import com.example.house_moving_service.modules.survey.dto.request.RouteAccessRequest;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.CustomerSurveyResponse;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
@@ -194,10 +191,9 @@ class SurveyFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("IT1 — Luồng chuẩn: dispatcher tạo → MOVER bắt đầu → sửa/thêm/xóa đồ → ra vào → ảnh → hoàn tất")
+    @DisplayName("IT1 — Luồng chuẩn: dispatcher tạo → MOVER bắt đầu → sửa/thêm/xóa đồ → ảnh → hoàn tất")
     void it1_happyPath() {
         int historyBefore = historyRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingA.getId()).size();
-        var declaredBefore = bookingWorkflowService.getItems(bookingA.getId());
 
         SurveyDetailResponse created = createSurvey(bookingA, slot1, mover1Id, dispatcherId);
         assertThat(created.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
@@ -216,10 +212,6 @@ class SurveyFlowIntegrationTest {
                 SurveyItemRequest.builder().itemName("Ghế nhựa").quantity(4).build(), mover1Id);
         fieldSurveyService.deleteItem(id, toDelete.getId(), mover1Id);
 
-        fieldSurveyService.updateRouteAccess(id, RouteAccessRequest.builder()
-                .pickup(LocationAccessRequest.builder().floorNumber(4).hasElevator(false).walkingDistanceMeters(60).build())
-                .dropoff(LocationAccessRequest.builder().floorNumber(1).hasElevator(true).walkingDistanceMeters(0).build())
-                .build(), mover1Id);
         attachmentService.upload(id, new MockMultipartFile("file", "phong-khach.png", "image/png", PNG), AttachmentUploadInfo.NONE, mover1Id, false);
 
         clock.set(DAY.atTime(slot1.getStartTime()).plusHours(1));
@@ -240,12 +232,6 @@ class SurveyFlowIntegrationTest {
         List<SurveyItemResponse> items = done.getItems();
         assertThat(items).extracting(SurveyItemResponse::getItemName).containsExactly("Tủ lạnh", "Tủ quần áo");
         assertThat(items.get(0).getQuantity()).isEqualTo(2);
-        // Đồ khách khai giữ nguyên; điều kiện ra vào lưu đúng định dạng
-        assertThat(bookingWorkflowService.getItems(bookingA.getId())).isEqualTo(declaredBefore);
-        assertThat(bookingRouteRepository.findByBookingId(bookingA.getId()).orElseThrow().getPickupNote())
-                .isEqualTo("Tầng: 4, Thang máy: Không, Cự ly hẻm: 60m");
-        assertThat(bookingWorkflowService.getRoute(bookingA.getId()).getPickupAccess())
-                .isEqualTo(new RouteAccessInfo(4, false, 60, null));
         // Đã đủ điều kiện lập báo giá chính thức
         assertThat(surveyCompletionChecker.isLatestSurveyCompleted(bookingA.getId())).isTrue();
     }

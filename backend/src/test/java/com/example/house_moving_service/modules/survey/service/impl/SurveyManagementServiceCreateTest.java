@@ -40,9 +40,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -244,7 +242,7 @@ class SurveyManagementServiceCreateTest {
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SURVEY_STAFF_CONFLICT);
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
-        verify(bookingWorkflowService, never()).changeStatus(anyInt(), any(), any(), any(), anyString());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -256,7 +254,7 @@ class SurveyManagementServiceCreateTest {
 
         service.create(CreateSurveyRequest.builder().bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ON_SITE).build(), ACTOR_ID);
 
-        verify(bookingWorkflowService, never()).changeStatus(anyInt(), any(), any(), any(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 
     // Hồ sơ staff giả: staff.id = 100 + users.id

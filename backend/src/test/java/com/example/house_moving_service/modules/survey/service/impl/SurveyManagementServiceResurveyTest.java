@@ -209,7 +209,7 @@ class SurveyManagementServiceResurveyTest {
         assertError(() -> service.resurvey(OLD_ID, reason("x"), ACTOR_ID), ErrorCode.ERR_QUOTATION_ALREADY_ACCEPTED);
         assertThat(old.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
         verify(quotationDraftService, never()).expireOpenQuotations(any(), any());
-        verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 
     @Test

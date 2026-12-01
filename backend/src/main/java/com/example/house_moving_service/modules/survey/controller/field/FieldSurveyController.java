@@ -6,7 +6,6 @@ import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
-import com.example.house_moving_service.modules.survey.dto.request.RouteAccessRequest;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
@@ -160,20 +159,6 @@ public class FieldSurveyController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         surveyAttachmentService.delete(id, attachmentId, userDetails.getId(), false);
         return ResponseEntity.ok(ApiResponse.success("Đã xóa tệp đính kèm"));
-    }
-
-    @PutMapping("/{id}/route-access")
-    @Operation(
-            summary = "Cập nhật điều kiện ra vào (tầng, thang máy, cự ly hẻm)",
-            description = "Lịch phải đang khảo sát (IN_PROGRESS). Ghi đè giá trị khách khai ở cả điểm lấy và điểm giao hàng; "
-                    + "giá trị cũ → mới được ghi vào ghi chú của lịch. Không có gì thay đổi thì không ghi gì."
-    )
-    public ResponseEntity<ApiResponse<FieldSurveyResponse>> updateRouteAccess(
-            @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
-            @Valid @RequestBody RouteAccessRequest request,
-            @AuthenticationPrincipal CustomUserDetails userDetails) {
-        FieldSurveyResponse response = fieldSurveyService.updateRouteAccess(id, request, userDetails.getId());
-        return ResponseEntity.ok(ApiResponse.success("Đã cập nhật điều kiện ra vào", response));
     }
 
     @PostMapping("/{id}/items")

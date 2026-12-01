@@ -239,7 +239,7 @@ class FieldSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("start: đúng người, đúng ngày → giữ ASSIGNED; booking → SURVEYING; mở bản nháp với seed từ đồ khách khai")
+    @DisplayName("start: đúng người, đúng ngày → giữ ASSIGNED; đơn không đổi trạng thái; mở bản nháp với seed từ đồ khách khai")
     void testStart_Success() {
         BookingSurvey s = givenConfirmedSurveyAt(TODAY, "09:30", MOVER_ID);
         givenBookingStatus(BookingStatus.NEW_PENDING_SURVEY);
@@ -249,8 +249,9 @@ class FieldSurveyServiceTest {
 
         assertThat(s.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         verify(bookingSurveyRepository).saveAndFlush(s);
-        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
-                BookingStatus.NEW_PENDING_SURVEY, MOVER_ID, "Bắt đầu khảo sát (lịch #40)");
+        // Đơn không đổi trạng thái khi bắt đầu khảo sát
+        verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
         verify(quotationDraftService).openDraftForSurvey(BOOKING_ID, SURVEY_ID, MOVER_ID, List.of(new DraftItemSeed(
                 11, "Tủ lạnh", 1, new BigDecimal("1.20"), true, false, false, "Hàng Samsung")));
         assertThat(result.getItems()).isEmpty();

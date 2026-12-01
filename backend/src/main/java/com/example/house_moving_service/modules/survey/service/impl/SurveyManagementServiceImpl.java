@@ -251,12 +251,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
 
         // Đồ đạc ghi dở không dùng để báo giá được; lần khảo sát sau mở bản nháp mới
         quotationDraftService.expireDraft(bookingId, "Khảo sát thất bại: " + reason);
-        // Trạng thái mới không có bước "đang khảo sát": đơn vẫn NEW_PENDING_SURVEY, changeStatus bỏ qua
-        // TODO(M4): bỏ khối này; bước khảo sát lấy từ booking_surveys.status
-        if (booking.status() == BookingStatus.NEW_PENDING_SURVEY) {
-            bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.NEW_PENDING_SURVEY,
-                    actorId, "Khảo sát thất bại: " + reason);
-        }
+        // Đơn giữ nguyên trạng thái: lần khảo sát mới ở booking_surveys.status
 
         log.info("Survey id: {} failed, new survey id: {} for booking id: {} by user id: {}", id, next.getId(), bookingId, actorId);
         return surveyQueryService.getDetail(next.getId());

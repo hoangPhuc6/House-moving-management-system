@@ -105,10 +105,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         survey.setStatus(SurveyStatus.ASSIGNED);
         bookingSurveyRepository.saveAndFlush(survey);
 
-        // Trạng thái mới không có bước "đang khảo sát": đơn vẫn NEW_PENDING_SURVEY nên changeStatus bỏ qua
-        // TODO(M4): bỏ lời gọi này; bước khảo sát lấy từ booking_surveys.status
-        bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
-                BookingStatus.NEW_PENDING_SURVEY, userId, "Bắt đầu khảo sát (lịch #" + id + ")");
+        // Đơn giữ NEW_PENDING_SURVEY: bước khảo sát xem ở booking_surveys.status, không có trạng thái đơn riêng
         // TODO(M5): đồ khảo sát nay ghi ở survey_items, không ghi vào bản nháp báo giá; báo giá lấy danh sách đồ
         // qua hàm của phần khảo sát. Bản nháp mở ở đây chỉ còn để không vỡ luồng báo giá cũ
         List<DraftItemSeed> seeds = bookingWorkflowService.getItems(bookingId).stream()

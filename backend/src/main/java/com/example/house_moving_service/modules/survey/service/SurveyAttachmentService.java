@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service;
 
+import com.example.house_moving_service.modules.survey.enums.AttachmentStage;
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
 import org.springframework.web.multipart.MultipartFile;
@@ -40,4 +41,12 @@ public interface SurveyAttachmentService {
 
     /** Khách xóa tệp do mình tải, khi khảo sát còn PENDING / ASSIGNED. */
     void deleteForCustomer(Integer bookingId, Integer surveyId, Integer attachmentId, Long userId);
+
+    /**
+     * Đội vận chuyển lưu ảnh lúc bốc (PICKUP) / sau khi giao (DROPOFF) vào lần khảo sát đã nộp gần nhất của đơn.
+     * Ghi source = CREW; món đồ gắn kèm phải thuộc lần đó. stage SURVEY → ERR_INVALID_INPUT; đơn chưa có lần đã nộp →
+     * ERR_SURVEY_INVALID_STATUS. Quyền gọi (Leader của chuyến) do phần vận chuyển kiểm.
+     */
+    SurveyAttachmentResponse uploadForCrew(Integer bookingId, MultipartFile file, AttachmentStage stage,
+                                           AttachmentUploadInfo info, Long userId);
 }

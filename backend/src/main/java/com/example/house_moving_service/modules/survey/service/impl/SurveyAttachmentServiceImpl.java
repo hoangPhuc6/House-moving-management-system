@@ -61,7 +61,7 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
     private final SurveyProperties surveyProperties;
 
     // Ai đang thao tác: quyết định điều kiện và nguồn ảnh (source)
-    private enum Actor { SURVEYOR, MANAGEMENT, CUSTOMER }
+    private enum Actor { SURVEYOR, MANAGEMENT, CUSTOMER, CREW }
 
     private static final Set<SurveyStatus> CUSTOMER_EDITABLE = EnumSet.of(SurveyStatus.PENDING, SurveyStatus.ASSIGNED);
     private static final Set<SurveyMethod> CUSTOMER_UPLOAD_METHODS = EnumSet.of(SurveyMethod.PHOTO, SurveyMethod.VIDEO_CALL);
@@ -71,7 +71,8 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
     @Transactional(rollbackFor = Exception.class)
     public SurveyAttachmentResponse upload(Integer surveyId, MultipartFile file, AttachmentUploadInfo info, Long userId,
                                            boolean isManagement) {
-        return doUpload(loadForUpdate(surveyId), file, info, userId, isManagement ? Actor.MANAGEMENT : Actor.SURVEYOR);
+        return doUpload(loadForUpdate(surveyId), file, info, userId, isManagement ? Actor.MANAGEMENT : Actor.SURVEYOR,
+                AttachmentStage.SURVEY);
     }
 
     @Override
@@ -100,7 +101,7 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
     public SurveyAttachmentResponse uploadForCustomer(Integer bookingId, Integer surveyId, MultipartFile file,
                                                       AttachmentUploadInfo info, Long userId) {
         requireBookingOwner(bookingId, userId);
-        return doUpload(loadOfBookingForUpdate(bookingId, surveyId), file, info, userId, Actor.CUSTOMER);
+        return doUpload(loadOfBookingForUpdate(bookingId, surveyId), file, info, userId, Actor.CUSTOMER, AttachmentStage.SURVEY);
     }
 
     @Override
@@ -120,9 +121,22 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
         doDelete(loadOfBookingForUpdate(bookingId, surveyId), attachmentId, userId, Actor.CUSTOMER);
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SurveyAttachmentResponse uploadForCrew(Integer bookingId, MultipartFile file, AttachmentStage stage,
+                                                  AttachmentUploadInfo info, Long userId) {
+        if (stage != AttachmentStage.PICKUP && stage != AttachmentStage.DROPOFF) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "ảnh của đội vận chuyển chỉ ở giai đoạn PICKUP hoặc DROPOFF");
+        }
+        Integer surveyId = bookingSurveyRepository.findFirstByBookingIdAndStatusOrderByCreatedAtDesc(bookingId, SurveyStatus.SUBMITTED)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS))
+                .getId();
+        return doUpload(loadForUpdate(surveyId), file, info, userId, Actor.CREW, stage);
+    }
+
     // Lịch đã khóa dòng: đếm số tệp và lưu trong cùng một lượt, hai lần tải đồng thời không cùng vượt giới hạn
     private SurveyAttachmentResponse doUpload(BookingSurvey survey, MultipartFile file, AttachmentUploadInfo info,
-                                              Long userId, Actor actor) {
+                                              Long userId, Actor actor, AttachmentStage stage) {
         Integer surveyId = survey.getId();
         switch (actor) {
             case MANAGEMENT -> {
@@ -133,6 +147,12 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
             case SURVEYOR -> {
                 requireOwner(survey, userId);
                 if (survey.getStatus() != SurveyStatus.ASSIGNED) {
+                    throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
+                }
+            }
+            case CREW -> {
+                // Lần đã nộp là căn cứ của báo giá khách cọc; ảnh bốc / giao gắn vào đó
+                if (survey.getStatus() != SurveyStatus.SUBMITTED) {
                     throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
                 }
             }
@@ -173,10 +193,14 @@ public class SurveyAttachmentServiceImpl implements SurveyAttachmentService {
                 .fileUrl(key)
                 .fileType(format.type())
                 .category(meta.category() != null ? meta.category() : PhotoCategory.OTHER)
-                .stage(AttachmentStage.SURVEY)
+                .stage(stage)
                 .subject(subject)
                 // Người khảo sát / Điều phối tải (kể cả lưu giúp ảnh khách gửi qua kênh khác) là SURVEYOR
-                .source(actor == Actor.CUSTOMER ? AttachmentSource.CUSTOMER : AttachmentSource.SURVEYOR)
+                .source(switch (actor) {
+                    case CUSTOMER -> AttachmentSource.CUSTOMER;
+                    case CREW -> AttachmentSource.CREW;
+                    default -> AttachmentSource.SURVEYOR;
+                })
                 .uploadedBy(userLookupService.getUserReference(userId))
                 .build());
 

@@ -575,4 +575,52 @@ class SurveyAttachmentServiceTest {
         assertThat(service.list(SURVEY_ID, MOVER_ID, false)).extracting(SurveyAttachmentResponse::getSource)
                 .containsExactly(AttachmentSource.CUSTOMER);
     }
+
+    // ---------- Đội vận chuyển ----------
+
+    private void givenLatestSubmitted(SurveyStatus lockedStatus) {
+        BookingSurvey found = BookingSurvey.builder().id(SURVEY_ID).build();
+        when(bookingSurveyRepository.findFirstByBookingIdAndStatusOrderByCreatedAtDesc(BOOKING_ID, SurveyStatus.SUBMITTED))
+                .thenReturn(Optional.of(found));
+        BookingSurvey locked = BookingSurvey.builder().id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
+                .surveyMethod(SurveyMethod.ON_SITE).status(lockedStatus).build();
+        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(locked));
+    }
+
+    @Test
+    @DisplayName("Đội vận chuyển tải ảnh PICKUP / DROPOFF vào lần đã nộp gần nhất → source CREW, đúng giai đoạn")
+    void testCrewUpload() {
+        when(storageProvider.getIfAvailable()).thenReturn(storage);
+        givenSaveSucceeds();
+        for (AttachmentStage stage : new AttachmentStage[]{AttachmentStage.PICKUP, AttachmentStage.DROPOFF}) {
+            givenLatestSubmitted(SurveyStatus.SUBMITTED);
+
+            SurveyAttachmentResponse result = service.uploadForCrew(BOOKING_ID, jpeg(), stage, null, 9L);
+
+            assertThat(result.getSource()).isEqualTo(AttachmentSource.CREW);
+            assertThat(result.getStage()).isEqualTo(stage);
+        }
+    }
+
+    @Test
+    @DisplayName("Đội vận chuyển: stage SURVEY → ERR_INVALID_INPUT; đơn chưa có lần đã nộp → ERR_SURVEY_INVALID_STATUS")
+    void testCrewUpload_Invalid() {
+        assertError(() -> service.uploadForCrew(BOOKING_ID, jpeg(), AttachmentStage.SURVEY, null, 9L), ErrorCode.ERR_INVALID_INPUT);
+
+        when(bookingSurveyRepository.findFirstByBookingIdAndStatusOrderByCreatedAtDesc(BOOKING_ID, SurveyStatus.SUBMITTED))
+                .thenReturn(Optional.empty());
+        assertError(() -> service.uploadForCrew(BOOKING_ID, jpeg(), AttachmentStage.PICKUP, null, 9L),
+                ErrorCode.ERR_SURVEY_INVALID_STATUS);
+        verifyNoInteractions(storageProvider);
+    }
+
+    @Test
+    @DisplayName("Đội vận chuyển: lần vừa bị khảo sát lại (không còn SUBMITTED lúc khóa) → ERR_SURVEY_INVALID_STATUS")
+    void testCrewUpload_ChangedBeforeLock() {
+        givenLatestSubmitted(SurveyStatus.CANCELLED);
+
+        assertError(() -> service.uploadForCrew(BOOKING_ID, jpeg(), AttachmentStage.DROPOFF, null, 9L),
+                ErrorCode.ERR_SURVEY_INVALID_STATUS);
+        verifyNoInteractions(storageProvider);
+    }
 }

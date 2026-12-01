@@ -15,6 +15,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -30,6 +31,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Một version báo giá của đơn. Số tiền, cọc và nhóm cột căn cứ chép từ PricingResult của engine giá.
+ */
 @Entity
 @Table(
         name = "quotations",
@@ -50,8 +54,17 @@ public class Quotation {
     @JoinColumn(name = "booking_id", nullable = false)
     private Booking booking;
 
+    // Lần khảo sát làm căn cứ (trọn gói); null với đơn thuê xe và bản phát sinh / quyết toán.
+    // Giữ id thay vì quan hệ để module báo giá không phụ thuộc entity của phần khảo sát.
+    @Column(name = "survey_id")
+    private Integer surveyId;
+
     @Column(name = "version", nullable = false)
     private Integer version;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 50)
+    private QuotationStatus status;
 
     @Column(name = "amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
@@ -62,16 +75,49 @@ public class Quotation {
     @Column(name = "final_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal finalAmount;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 30)
-    private QuotationStatus status;
+    @Column(name = "deposit_required", nullable = false, precision = 12, scale = 2)
+    private BigDecimal depositRequired;
+
+    @Column(name = "estimated_hours", nullable = false, precision = 4, scale = 1)
+    private BigDecimal estimatedHours;
+
+    // ---------- Căn cứ báo giá (PricingResult.basis) ----------
+
+    @Column(name = "distance_km", precision = 10, scale = 2)
+    private BigDecimal distanceKm;
+
+    @Column(name = "depot_to_pickup_km", precision = 10, scale = 2)
+    private BigDecimal depotToPickupKm;
+
+    @Column(name = "depot_to_dropoff_km", precision = 10, scale = 2)
+    private BigDecimal depotToDropoffKm;
+
+    @Column(name = "service_radius_km", precision = 6, scale = 2)
+    private BigDecimal serviceRadiusKm;
+
+    @Column(name = "workers")
+    private Integer workers;
+
+    @Column(name = "floors_from")
+    private Integer floorsFrom;
+
+    @Column(name = "floors_to")
+    private Integer floorsTo;
+
+    @Column(name = "alley_from_m")
+    private Integer alleyFromM;
+
+    @Column(name = "alley_to_m")
+    private Integer alleyToM;
 
     @Column(name = "note", columnDefinition = "text")
     private String note;
 
+    // Hạn chốt và cọc; null = không hết hạn (bản phát sinh / quyết toán lập sau khi đã cọc)
     @Column(name = "valid_until")
     private LocalDateTime validUntil;
 
+    // Người lập; null = hệ thống (đơn thuê xe)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     private User createdBy;
@@ -83,8 +129,9 @@ public class Quotation {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    // Bản nháp khảo sát lưu từng dòng qua QuotationItemRepository; báo giá chính thức lưu kèm dòng qua addItem
+    // Thứ tự dòng phải giữ đúng như PricingResult.lines vì bản phát sinh đổi số lượng theo vị trí dòng
     @Builder.Default
+    @OrderBy("id ASC")
     @OneToMany(mappedBy = "quotation", fetch = FetchType.LAZY, cascade = CascadeType.PERSIST)
     private List<QuotationItem> items = new ArrayList<>();
 
@@ -95,17 +142,11 @@ public class Quotation {
 
     @PrePersist
     public void prePersist() {
-        if (this.amount == null) {
-            this.amount = BigDecimal.ZERO;
-        }
         if (this.discountAmount == null) {
             this.discountAmount = BigDecimal.ZERO;
         }
-        if (this.finalAmount == null) {
-            this.finalAmount = BigDecimal.ZERO;
-        }
         if (this.status == null) {
-            this.status = QuotationStatus.DRAFT;
+            this.status = QuotationStatus.SENT;
         }
         if (this.version == null) {
             this.version = 1;

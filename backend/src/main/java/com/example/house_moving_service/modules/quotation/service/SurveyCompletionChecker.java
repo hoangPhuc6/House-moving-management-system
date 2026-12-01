@@ -8,6 +8,9 @@ package com.example.house_moving_service.modules.quotation.service;
  */
 public interface SurveyCompletionChecker {
 
-    /** true nếu lần khảo sát mới nhất của booking đã COMPLETED. */
+    /**
+     * true nếu lần khảo sát mới nhất của booking đã đủ để gửi báo giá. Nghĩa theo M4 bản mới: lần mới nhất đã SUBMITTED,
+     * hoặc ASSIGNED có ít nhất 1 món đồ (khảo sát qua ảnh: cả PENDING).
+     */
     boolean isLatestSurveyCompleted(Integer bookingId);
 }

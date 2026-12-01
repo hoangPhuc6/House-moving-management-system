@@ -38,13 +38,5 @@ public class PricingProperties {
      */
     @Deprecated(forRemoval = true)
     private int deepAlleyMeters = 50;
-
-    /**
-     * Số ngày báo giá chính thức còn hiệu lực kể từ lúc lập. Mặc định là 7 ngày.
-     *
-     * @deprecated Đã chuyển vào pricing_settings.quote_valid_hours (Admin sửa được). Còn giữ vì QuoteServiceImpl (phần báo giá) đang dùng; xóa cùng lúc.
-     */
-    @Deprecated(forRemoval = true)
-    private int quoteValidDays = 7;
 }
 

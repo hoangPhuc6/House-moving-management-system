@@ -1,0 +1,27 @@
+package com.example.house_moving_service.modules.quotation.service.impl;
+
+import com.example.house_moving_service.modules.quotation.dto.response.EffectiveQuotation;
+import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
+import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper;
+import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
+import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+public class QuotationLookupServiceImpl implements QuotationLookupService {
+
+    private final QuotationRepository quotationRepository;
+    private final QuotationMapper quotationMapper;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<EffectiveQuotation> findEffective(Integer bookingId) {
+        return quotationRepository.findTopByBookingIdAndStatusOrderByVersionDesc(bookingId, QuotationStatus.ACCEPTED)
+                .map(quotationMapper::toEffective);
+    }
+}

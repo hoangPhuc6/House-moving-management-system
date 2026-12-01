@@ -9,42 +9,67 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Thao tác trên bản nháp báo giá dành cho module survey: mở bản nháp khi bắt đầu khảo sát,
- * sửa đồ đạc trong lúc khảo sát, bỏ bản nháp khi khảo sát thất bại / khảo sát lại.
- * Tính giá, gửi khách, chấp nhận... thuộc service khác của module quotation (làm sau).
- * Không kiểm tra "ai được sửa": module gọi tự kiểm tra trước khi gọi.
+ * Thao tác trên báo giá dành cho phần khảo sát (M4): hết hạn báo giá đang chờ khi khảo sát lại / khảo sát thất bại /
+ * hủy đơn, và kiểm đơn đã có báo giá được chấp nhận chưa.
+ *
+ * <p>Schema mới không còn bản nháp báo giá: đồ đạc nằm ở survey_items (M4), quotation_items chỉ còn dòng tiền.
+ * Các hàm bản nháp còn giữ chữ ký để phần khảo sát cũ biên dịch được, xóa khi M4 bản mới merge (M4 đã thôi gọi).
+ * Không kiểm tra "ai được làm": module gọi tự kiểm tra trước khi gọi.
  */
 public interface QuotationDraftService {
 
+    /** Bản SENT của đơn → EXPIRED (khảo sát lại, hủy đơn). Không có thì không làm gì. */
+    void expireOpenQuotations(Integer bookingId, String reason);
+
     /**
-     * Mở bản nháp version mới cho booking: các báo giá DRAFT / SENT cũ chuyển EXPIRED;
-     * đồ đạc copy từ báo giá gần nhất nếu có, nếu không thì từ seedFromBookingItems.
-     * Ném ERR_QUOTATION_ALREADY_ACCEPTED nếu booking đã có báo giá được chấp nhận.
+     * Không còn bản nháp: làm giống {@link #expireOpenQuotations}.
+     *
+     * @deprecated Gọi {@link #expireOpenQuotations}; xóa khi M4 thôi gọi.
      */
+    @Deprecated
+    void expireDraft(Integer bookingId, String reason);
+
+    /** Đơn có bản ACCEPTED (M4 chặn khảo sát lại, lỗi 6004). */
+    boolean hasAcceptedQuotation(Integer bookingId);
+
+    // ---------- Bản nháp cũ: không còn trong schema mới, xóa sau khi M4 merge ----------
+
+    /**
+     * @deprecated Không còn bản nháp; luôn ném ERR_QUOTATION_NOT_EDITABLE (6002). Đồ đạc ghi vào survey_items (M4).
+     */
+    @Deprecated(forRemoval = true)
     QuotationDraftDto openDraftForSurvey(Integer bookingId, Integer surveyId, Long actorUserId,
                                          List<DraftItemSeed> seedFromBookingItems);
 
+    /** @deprecated Không còn bản nháp; luôn trả empty. */
+    @Deprecated(forRemoval = true)
     Optional<QuotationDraftDto> findCurrentDraft(Integer bookingId);
 
-    /** Mọi version của booking, mới nhất trước. */
+    /**
+     * Mọi version của booking, mới nhất trước.
+     *
+     * @deprecated Dùng API báo giá (QuoteService.getQuotations).
+     */
+    @Deprecated(forRemoval = true)
     List<QuotationDraftDto> findHistory(Integer bookingId);
 
+    /** @deprecated Dòng báo giá giờ là dòng tiền, không còn đồ đạc; xóa sau khi M4 merge. */
+    @Deprecated(forRemoval = true)
     List<QuotationItemDto> listItems(Integer quotationId);
 
-    /** Ném ERR_QUOTATION_NOT_EDITABLE nếu báo giá không còn DRAFT. */
+    /** @deprecated Không còn bản nháp; luôn ném ERR_QUOTATION_NOT_EDITABLE (6002). */
+    @Deprecated(forRemoval = true)
     QuotationItemDto addItem(Integer quotationId, DraftItemCommand command);
 
+    /** @deprecated Không còn bản nháp; luôn ném ERR_QUOTATION_NOT_EDITABLE (6002). */
+    @Deprecated(forRemoval = true)
     QuotationItemDto updateItem(Integer quotationId, Integer itemId, DraftItemCommand command);
 
+    /** @deprecated Không còn bản nháp; luôn ném ERR_QUOTATION_NOT_EDITABLE (6002). */
+    @Deprecated(forRemoval = true)
     void deleteItem(Integer quotationId, Integer itemId);
 
+    /** @deprecated Đếm dòng tiền của báo giá; xóa sau khi M4 merge. */
+    @Deprecated(forRemoval = true)
     long countItems(Integer quotationId);
-
-    /** Bản nháp hiện tại (nếu có) chuyển EXPIRED. Không có bản nháp thì không làm gì. */
-    void expireDraft(Integer bookingId, String reason);
-
-    /** Mọi báo giá DRAFT / SENT của booking chuyển EXPIRED (dùng khi khảo sát lại). */
-    void expireOpenQuotations(Integer bookingId, String reason);
-
-    boolean hasAcceptedQuotation(Integer bookingId);
 }

@@ -19,6 +19,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingAuditL
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.service.impl.BookingWorkflowServiceImpl;
+import com.example.house_moving_service.modules.booking.service.BookingPeopleLookup;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.mapper.UserMapper;
@@ -60,6 +61,8 @@ class BookingWorkflowServiceTest {
     private BookingAuditLogger bookingAuditLogger;
     @Mock
     private UserLookupService userLookupService;
+    @Mock
+    private BookingPeopleLookup bookingPeopleLookup;
 
     private BookingWorkflowServiceImpl bookingWorkflowService;
 
@@ -75,7 +78,8 @@ class BookingWorkflowServiceTest {
                 bookingItemRepository,
                 bookingAuditLogRepository,
                 bookingAuditLogger,
-                bookingMapper);
+                bookingMapper,
+                bookingPeopleLookup);
 
         Customer customer = Customer.builder().id(7L).fullName("Võ Minh Khách").build();
         booking = Booking.builder()
@@ -94,6 +98,7 @@ class BookingWorkflowServiceTest {
     @DisplayName("getSnapshot: Should map booking fields")
     void testGetSnapshot_Success() {
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
+        when(bookingPeopleLookup.customerAccountName(100)).thenReturn("Võ Minh Khách");
 
         BookingSnapshot snapshot = bookingWorkflowService.getSnapshot(100);
 

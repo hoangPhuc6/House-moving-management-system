@@ -1,0 +1,508 @@
+package com.example.house_moving_service.modules.quotation.service.impl;
+
+import com.example.house_moving_service.common.exception.AppException;
+import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
+import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
+import com.example.house_moving_service.modules.booking.entity.Booking;
+import com.example.house_moving_service.modules.booking.enums.ActorRole;
+import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.identity.entity.User;
+import com.example.house_moving_service.modules.identity.service.UserLookupService;
+import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
+import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
+import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
+import com.example.house_moving_service.modules.pricing.enums.QuoteItemCategory;
+import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
+import com.example.house_moving_service.modules.pricing.service.QuotePricingService;
+import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
+import com.example.house_moving_service.modules.quotation.dto.request.CreateQuoteRequest;
+import com.example.house_moving_service.modules.quotation.dto.request.RejectQuotationRequest;
+import com.example.house_moving_service.modules.quotation.dto.response.QuotationResponse;
+import com.example.house_moving_service.modules.quotation.entity.Quotation;
+import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
+import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper;
+import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
+import com.example.house_moving_service.modules.quotation.service.SurveyCompletionChecker;
+import com.example.house_moving_service.modules.quotation.util.QuotationAuditAction;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class QuoteServiceImplTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final LocalDateTime NOW = LocalDateTime.of(2030, 3, 1, 9, 0);
+    private static final Integer BOOKING_ID = 10;
+    private static final Long STAFF_ID = 5L;
+    private static final Long CUSTOMER_ID = 7L;
+
+    @Mock private QuotationRepository quotationRepository;
+    @Mock private BookingWorkflowService bookingWorkflowService;
+    @Mock private BookingAuditLogger bookingAuditLogger;
+    @Mock private UserLookupService userLookupService;
+    @Mock private QuotePricingService quotePricingService;
+    @Mock private TruckOnlyEstimateService truckOnlyEstimateService;
+    @Mock private PricingSettingsProvider pricingSettingsProvider;
+    @Mock private SurveyCompletionChecker surveyCompletionChecker;
+
+    private QuoteServiceImpl service;
+    private Booking booking;
+    /** Báo giá đã lưu theo id, giả lập bảng quotations. */
+    private final List<Quotation> stored = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        QuotationMapper mapper = new QuotationMapper();
+        QuotationVersionWriter writer = new QuotationVersionWriter(quotationRepository, bookingWorkflowService,
+                userLookupService, mapper);
+        QuotationResponseAssembler assembler = new QuotationResponseAssembler(quotationRepository, mapper);
+        Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
+        service = new QuoteServiceImpl(quotationRepository, writer, assembler, bookingWorkflowService, bookingAuditLogger,
+                quotePricingService, truckOnlyEstimateService, pricingSettingsProvider, surveyCompletionChecker, clock);
+
+        booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-2030-0001").serviceMode(ServiceMode.FULL_PACKAGE).build();
+        when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(booking);
+        when(bookingWorkflowService.getRoute(BOOKING_ID)).thenReturn(BookingRouteResponse.builder()
+                .estimatedDistanceKm(new BigDecimal("14.30"))
+                .depotToPickupKm(new BigDecimal("6.00"))
+                .depotToDropoffKm(new BigDecimal("12.40"))
+                .build());
+        when(pricingSettingsProvider.get()).thenReturn(PricingSettingsSnapshot.builder().quoteValidHours(24).build());
+        when(surveyCompletionChecker.isLatestSurveyCompleted(BOOKING_ID)).thenReturn(true);
+        when(bookingAuditLogger.resolveActorRole(STAFF_ID)).thenReturn(ActorRole.STAFF);
+        when(userLookupService.getUserReference(any())).thenAnswer(inv -> User.builder().id(inv.getArgument(0)).build());
+        when(quotationRepository.findUserNames(anyCollection())).thenReturn(List.of());
+
+        // Bảng quotations giả lập
+        when(quotationRepository.save(any(Quotation.class))).thenAnswer(inv -> {
+            Quotation q = inv.getArgument(0);
+            if (q.getId() == null) {
+                q.setId(100 + stored.size());
+                stored.add(q);
+            }
+            return q;
+        });
+        when(quotationRepository.findMaxVersion(BOOKING_ID)).thenAnswer(inv ->
+                stored.stream().mapToInt(Quotation::getVersion).max().orElse(0));
+        when(quotationRepository.findAllByBookingIdAndStatusIn(eq(BOOKING_ID), anyCollection())).thenAnswer(inv -> {
+            Collection<?> statuses = inv.getArgument(1);
+            return stored.stream().filter(q -> statuses.contains(q.getStatus())).toList();
+        });
+        when(quotationRepository.findByIdAndBookingId(anyInt(), eq(BOOKING_ID))).thenAnswer(inv ->
+                stored.stream().filter(q -> q.getId().equals(inv.getArgument(0))).findFirst());
+        when(quotationRepository.findTopByBookingIdOrderByVersionDesc(BOOKING_ID)).thenAnswer(inv ->
+                stored.stream().max((a, b) -> a.getVersion() - b.getVersion()));
+    }
+
+    private void bookingIn(BookingStatus status) {
+        BookingSnapshot snapshot = BookingSnapshot.builder().id(BOOKING_ID).status(status).customerUserId(CUSTOMER_ID).build();
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(snapshot);
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(snapshot);
+    }
+
+    private static PricingResult result(String finalAmount) {
+        BigDecimal amount = new BigDecimal(finalAmount);
+        return PricingResult.builder()
+                .lines(List.of(
+                        line(QuoteItemCategory.VEHICLE, 2, null, "Xe 1,5 tấn", "1", "500000"),
+                        line(QuoteItemCategory.LABOR, null, 3, "Nhân công", "4.5", "100000"),
+                        line(QuoteItemCategory.MATERIAL, null, 7, "Thùng carton", "10", "20000")))
+                .amount(amount)
+                .discountAmount(BigDecimal.ZERO)
+                .finalAmount(amount)
+                .depositRequired(amount.multiply(new BigDecimal("0.3")))
+                .basis(PricingResult.Basis.builder()
+                        .distanceKm(new BigDecimal("14")).depotToPickupKm(new BigDecimal("6"))
+                        .depotToDropoffKm(new BigDecimal("12")).serviceRadiusKm(new BigDecimal("20"))
+                        .workers(3).estimatedHours(new BigDecimal("5")).floorsFrom(2).build())
+                .build();
+    }
+
+    private static PricingResult.Line line(QuoteItemCategory category, Integer vehicleTypeId, Integer serviceId,
+                                           String name, String quantity, String unitPrice) {
+        BigDecimal qty = new BigDecimal(quantity);
+        BigDecimal price = new BigDecimal(unitPrice);
+        return PricingResult.Line.builder().category(category).vehicleTypeId(vehicleTypeId).serviceId(serviceId)
+                .itemName(name).quantity(qty).unitPrice(price).lineAmount(qty.multiply(price)).build();
+    }
+
+    private static CreateQuoteRequest request() {
+        return CreateQuoteRequest.builder()
+                .vehicles(List.of(new CreateQuoteRequest.VehicleLine(2, 1)))
+                .workers(3)
+                .estimatedHours(new BigDecimal("5"))
+                .floorsFrom(2)
+                .materials(List.of(new CreateQuoteRequest.ServiceLine(7, new BigDecimal("10"), null)))
+                .note("Ghi chú cho khách")
+                .build();
+    }
+
+    private Quotation storedQuotation(int version, QuotationStatus status, LocalDateTime validUntil) {
+        Quotation q = Quotation.builder().booking(booking).version(version).status(status).validUntil(validUntil)
+                .finalAmount(new BigDecimal("1000000")).build();
+        return quotationRepository.save(q);
+    }
+
+    // ---------- Gửi báo giá trọn gói ----------
+
+    @Test
+    @DisplayName("Báo giá đầu: lưu SENT đủ cột căn cứ, dòng đúng thứ tự, cọc từ engine, hạn = now + 24h, đơn sang SURVEYED_PENDING_CONFIRM")
+    void createQuote_FirstQuote_SavesAndTransitions() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+
+        QuotationResponse response = service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        Quotation saved = stored.get(0);
+        assertThat(saved.getVersion()).isEqualTo(1);
+        assertThat(saved.getStatus()).isEqualTo(QuotationStatus.SENT);
+        assertThat(saved.getValidUntil()).isEqualTo(NOW.plusHours(24));
+        assertThat(saved.getDepositRequired()).isEqualByComparingTo("585000");
+        assertThat(saved.getEstimatedHours()).isEqualByComparingTo("5");
+        assertThat(saved.getWorkers()).isEqualTo(3);
+        assertThat(saved.getServiceRadiusKm()).isEqualByComparingTo("20");
+        assertThat(saved.getCreatedBy().getId()).isEqualTo(STAFF_ID);
+        assertThat(saved.getItems()).extracting(i -> i.getCategory())
+                .containsExactly(QuoteItemCategory.VEHICLE, QuoteItemCategory.LABOR, QuoteItemCategory.MATERIAL);
+        assertThat(saved.getItems().get(1).getQuantity()).isEqualByComparingTo("4.5");
+        assertThat(response.getItems()).hasSize(3);
+        assertThat(response.getBasis().workers()).isEqualTo(3);
+
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.SURVEYED_PENDING_CONFIRM),
+                eq(STAFF_ID), eq(QuotationAuditAction.QUOTE_SENT), anyString());
+    }
+
+    @Test
+    @DisplayName("Km lấy từ lộ trình của đơn, không từ request; cọc khóa = null")
+    void createQuote_UsesRouteDistances() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        ArgumentCaptor<PricingInput> input = ArgumentCaptor.forClass(PricingInput.class);
+        verify(quotePricingService).price(input.capture());
+        assertThat(input.getValue().distanceKm()).isEqualByComparingTo("14.30");
+        assertThat(input.getValue().depotToPickupKm()).isEqualByComparingTo("6.00");
+        assertThat(input.getValue().depotToDropoffKm()).isEqualByComparingTo("12.40");
+        assertThat(input.getValue().lockedDeposit()).isNull();
+        assertThat(input.getValue().vehicles()).containsExactly(new PricingInput.VehicleItem(2, 1));
+    }
+
+    @Test
+    @DisplayName("Báo giá lại: bản SENT / REJECTED cũ → SUPERSEDED, chỉ 1 bản SENT, đơn giữ trạng thái")
+    void createQuote_Requote_SupersedesOldVersions() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation rejected = storedQuotation(1, QuotationStatus.REJECTED, NOW.plusHours(2));
+        Quotation sent = storedQuotation(2, QuotationStatus.SENT, NOW.plusHours(3));
+        when(quotePricingService.price(any())).thenReturn(result("2000000"));
+
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        assertThat(rejected.getStatus()).isEqualTo(QuotationStatus.SUPERSEDED);
+        assertThat(sent.getStatus()).isEqualTo(QuotationStatus.SUPERSEDED);
+        assertThat(stored.get(2).getVersion()).isEqualTo(3);
+        assertThat(stored).filteredOn(q -> q.getStatus() == QuotationStatus.SENT).hasSize(1);
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(STAFF_ID), eq(QuotationAuditAction.QUOTE_SENT), anyString());
+    }
+
+    @Test
+    @DisplayName("Báo giá lại khi đã có bản ACCEPTED (chưa cọc): bản ACCEPTED giữ nguyên tới khi bản mới được chấp nhận")
+    void createQuote_Requote_KeepsAccepted() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation accepted = storedQuotation(1, QuotationStatus.ACCEPTED, NOW.plusHours(2));
+        when(quotePricingService.price(any())).thenReturn(result("2000000"));
+
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        assertThat(accepted.getStatus()).isEqualTo(QuotationStatus.ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("Khảo sát lần mới nhất chưa hoàn tất → 5012, không tính giá")
+    void createQuote_SurveyNotCompleted_Throws() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(surveyCompletionChecker.isLatestSurveyCompleted(BOOKING_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, request(), STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE);
+        verify(quotePricingService, never()).price(any());
+    }
+
+    @Test
+    @DisplayName("Đơn sai trạng thái (đã cọc) → 4002")
+    void createQuote_WrongBookingStatus_Throws() {
+        bookingIn(BookingStatus.QUOTED_PENDING_SCHEDULE);
+
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, request(), STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("Đơn thuê xe không gửi báo giá trọn gói → 4002")
+    void createQuote_TruckOnly_Throws() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        booking.setServiceMode(ServiceMode.TRUCK_ONLY);
+
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, request(), STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("Nhân viên khảo sát nhập giảm giá → 1006; Điều phối nhập được")
+    void createQuote_DiscountOnlyCoordinatorOrAdmin() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+        CreateQuoteRequest withDiscount = request();
+        withDiscount.setDiscountAmount(new BigDecimal("50000"));
+
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, withDiscount, STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_FORBIDDEN);
+
+        when(bookingAuditLogger.resolveActorRole(STAFF_ID)).thenReturn(ActorRole.COORDINATOR);
+        service.createQuote(BOOKING_ID, withDiscount, STAFF_ID);
+        ArgumentCaptor<PricingInput> input = ArgumentCaptor.forClass(PricingInput.class);
+        verify(quotePricingService).price(input.capture());
+        assertThat(input.getValue().discountAmount()).isEqualByComparingTo("50000");
+    }
+
+    // ---------- Báo giá hệ thống thuê xe ----------
+
+    @Test
+    @DisplayName("Thuê xe: tính bằng TruckOnlyEstimateService (cùng hàm lúc đặt), created_by = null, survey_id = null, không đổi trạng thái đơn")
+    void createSystemQuoteForTruckOnly_SavesSystemQuote() {
+        TruckOnlyOrder order = TruckOnlyOrder.builder().rentalHours(new BigDecimal("4")).build();
+        RouteDistances route = RouteDistances.builder().distanceKm(new BigDecimal("10")).build();
+        when(truckOnlyEstimateService.price(order, route)).thenReturn(result("1200000"));
+
+        QuotationResponse response = service.createSystemQuoteForTruckOnly(BOOKING_ID, order, route);
+
+        Quotation saved = stored.get(0);
+        assertThat(saved.getCreatedBy()).isNull();
+        assertThat(saved.getSurveyId()).isNull();
+        assertThat(saved.getFinalAmount()).isEqualByComparingTo("1200000");
+        assertThat(saved.getValidUntil()).isEqualTo(NOW.plusHours(24));
+        assertThat(response.getCreatedById()).isNull();
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), isNull(), eq(QuotationAuditAction.QUOTE_SENT), anyString());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Thuê xe: lỗi tính giá ném ra nguyên vẹn (để thao tác duyệt rollback), không lưu gì")
+    void createSystemQuoteForTruckOnly_PricingError_Propagates() {
+        when(truckOnlyEstimateService.price(any(), any()))
+                .thenThrow(new AppException(ErrorCode.ERR_PRICE_RENTAL_HOURS_INVALID, "thuê tối thiểu 2 giờ"));
+
+        assertThatThrownBy(() -> service.createSystemQuoteForTruckOnly(BOOKING_ID,
+                TruckOnlyOrder.builder().build(), RouteDistances.builder().build()))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_PRICE_RENTAL_HOURS_INVALID);
+        assertThat(stored).isEmpty();
+    }
+
+    // ---------- Khách chấp nhận / từ chối ----------
+
+    @Test
+    @DisplayName("Chấp nhận: ACCEPTED, accepted_at, ghi final_amount qua recordAcceptedQuote, bản ACCEPTED cũ → SUPERSEDED")
+    void accept_Success() {
+        bookingIn(BookingStatus.IN_TRANSIT);
+        Quotation oldAccepted = storedQuotation(1, QuotationStatus.ACCEPTED, null);
+        Quotation revision = storedQuotation(2, QuotationStatus.SENT, null);
+        revision.setFinalAmount(new BigDecimal("1300000"));
+
+        QuotationResponse response = service.acceptQuotation(BOOKING_ID, revision.getId(), CUSTOMER_ID);
+
+        assertThat(response.getStatus()).isEqualTo(QuotationStatus.ACCEPTED);
+        assertThat(revision.getAcceptedAt()).isEqualTo(NOW);
+        assertThat(oldAccepted.getStatus()).isEqualTo(QuotationStatus.SUPERSEDED);
+        verify(bookingWorkflowService).recordAcceptedQuote(BOOKING_ID, new BigDecimal("1300000"), CUSTOMER_ID);
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(CUSTOMER_ID), eq(QuotationAuditAction.QUOTE_ACCEPTED), anyString());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Chấp nhận v1, nhân viên lập lại v2 (SENT, còn hạn), đơn đã cọc theo v1 → chấp nhận v2 bị chặn 6005, giá chốt không đổi")
+    void accept_PreDepositQuoteAfterDeposit_Throws() {
+        bookingIn(BookingStatus.QUOTED_PENDING_SCHEDULE);
+        Quotation v1 = storedQuotation(1, QuotationStatus.ACCEPTED, NOW.plusHours(2));
+        Quotation v2 = storedQuotation(2, QuotationStatus.SENT, NOW.plusHours(20));
+
+        assertThatThrownBy(() -> service.acceptQuotation(BOOKING_ID, v2.getId(), CUSTOMER_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_INVALID_STATUS);
+        assertThat(v1.getStatus()).isEqualTo(QuotationStatus.ACCEPTED);
+        assertThat(v2.getStatus()).isEqualTo(QuotationStatus.SENT);
+        verify(bookingWorkflowService, never()).recordAcceptedQuote(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Bản lập trước khi cọc, đơn còn chờ cọc → chấp nhận được; bản ACCEPTED trước → SUPERSEDED")
+    void accept_PreDepositQuoteBeforeDeposit_Success() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation v1 = storedQuotation(1, QuotationStatus.ACCEPTED, NOW.plusHours(2));
+        Quotation v2 = storedQuotation(2, QuotationStatus.SENT, NOW.plusHours(20));
+
+        service.acceptQuotation(BOOKING_ID, v2.getId(), CUSTOMER_ID);
+
+        assertThat(v2.getStatus()).isEqualTo(QuotationStatus.ACCEPTED);
+        assertThat(v1.getStatus()).isEqualTo(QuotationStatus.SUPERSEDED);
+    }
+
+    @Test
+    @DisplayName("Đơn đã cọc, bản lập trước khi cọc vẫn từ chối được (không đổi tiền)")
+    void reject_PreDepositQuoteAfterDeposit_Allowed() {
+        bookingIn(BookingStatus.QUOTED_PENDING_SCHEDULE);
+        storedQuotation(1, QuotationStatus.ACCEPTED, NOW.plusHours(2));
+        Quotation v2 = storedQuotation(2, QuotationStatus.SENT, NOW.plusHours(20));
+
+        assertThat(service.rejectQuotation(BOOKING_ID, v2.getId(), null, CUSTOMER_ID).getStatus())
+                .isEqualTo(QuotationStatus.REJECTED);
+    }
+
+    @Test
+    @DisplayName("Chấp nhận bản cũ (không phải version mới nhất) → 6007")
+    void accept_NotLatest_Throws() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation old = storedQuotation(1, QuotationStatus.SUPERSEDED, NOW.plusHours(1));
+        storedQuotation(2, QuotationStatus.SENT, NOW.plusHours(5));
+
+        assertThatThrownBy(() -> service.acceptQuotation(BOOKING_ID, old.getId(), CUSTOMER_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_NOT_LATEST);
+    }
+
+    @Test
+    @DisplayName("Chấp nhận báo giá quá hạn (valid_until = bây giờ) → 6006")
+    void accept_Expired_Throws() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation sent = storedQuotation(1, QuotationStatus.SENT, NOW);
+
+        assertThatThrownBy(() -> service.acceptQuotation(BOOKING_ID, sent.getId(), CUSTOMER_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_EXPIRED);
+        verify(bookingWorkflowService, never()).recordAcceptedQuote(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Chấp nhận bản mới nhất nhưng đã REJECTED → 6005")
+    void accept_NotSent_Throws() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation rejected = storedQuotation(1, QuotationStatus.REJECTED, NOW.plusHours(1));
+
+        assertThatThrownBy(() -> service.acceptQuotation(BOOKING_ID, rejected.getId(), CUSTOMER_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("Người không phải chủ đơn → ERR_BOOKING_FORBIDDEN")
+    void accept_NotOwner_Throws() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation sent = storedQuotation(1, QuotationStatus.SENT, NOW.plusHours(1));
+
+        assertThatThrownBy(() -> service.acceptQuotation(BOOKING_ID, sent.getId(), 999L))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_FORBIDDEN);
+        assertThatThrownBy(() -> service.getCustomerQuotations(BOOKING_ID, 999L))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("Báo giá không thuộc đơn → 6001")
+    void accept_NotFound_Throws() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+
+        assertThatThrownBy(() -> service.acceptQuotation(BOOKING_ID, 12345, CUSTOMER_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("Đơn đã hết hạn / đã hủy → 4002")
+    void accept_BookingExpired_Throws() {
+        bookingIn(BookingStatus.EXPIRED);
+        Quotation sent = storedQuotation(1, QuotationStatus.SENT, NOW.plusHours(1));
+
+        assertThatThrownBy(() -> service.acceptQuotation(BOOKING_ID, sent.getId(), CUSTOMER_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("Từ chối: REJECTED (không cần còn hạn), lý do ghi nhật ký, đơn giữ trạng thái")
+    void reject_Success() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation sent = storedQuotation(1, QuotationStatus.SENT, NOW.minusHours(1));
+
+        QuotationResponse response = service.rejectQuotation(BOOKING_ID, sent.getId(),
+                new RejectQuotationRequest("  Giá cao  "), CUSTOMER_ID);
+
+        assertThat(response.getStatus()).isEqualTo(QuotationStatus.REJECTED);
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(CUSTOMER_ID), eq(QuotationAuditAction.QUOTE_REJECTED), detail.capture());
+        assertThat(detail.getValue()).endsWith(": Giá cao");
+        verify(bookingWorkflowService, never()).recordAcceptedQuote(any(), any(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Xem báo giá của khách: chủ đơn thấy mọi version")
+    void getCustomerQuotations_Owner() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        storedQuotation(1, QuotationStatus.SUPERSEDED, null);
+        when(quotationRepository.findAllByBookingIdOrderByVersionDesc(BOOKING_ID)).thenReturn(List.copyOf(stored));
+
+        assertThat(service.getCustomerQuotations(BOOKING_ID, CUSTOMER_ID)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Xem một version không thuộc đơn → 6001")
+    void getQuotation_NotFound() {
+        when(quotationRepository.findByIdAndBookingId(55, BOOKING_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getQuotation(BOOKING_ID, 55))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_NOT_FOUND);
+    }
+}

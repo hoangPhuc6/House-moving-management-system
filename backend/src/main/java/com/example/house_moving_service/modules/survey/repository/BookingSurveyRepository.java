@@ -81,6 +81,13 @@ public interface BookingSurveyRepository extends JpaRepository<BookingSurvey, In
         String getStaffCode();
     }
 
+    /**
+     * Khóa dòng staff của người khảo sát (SELECT ... FOR UPDATE) đến hết transaction: hai lượt phân / đổi lịch cùng một
+     * người chạy lần lượt, lượt sau thấy lịch lượt trước vừa lưu. Bảng không có ràng buộc duy nhất người + ngày + khung giờ.
+     */
+    @Query(value = "SELECT st.id FROM staff st WHERE st.user_id = :userId FOR UPDATE", nativeQuery = true)
+    Optional<Integer> lockSurveyorRow(@Param("userId") Long userId);
+
     /** Hồ sơ staff theo users.id (đọc bằng SQL, không qua entity tài khoản); không có hồ sơ → rỗng. */
     @Query(value = """
             SELECT st.id AS "staffId", st.full_name AS "fullName", st.staff_code AS "staffCode"

@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.identity.service.StaffLookupService;
@@ -102,6 +104,20 @@ class SurveyScheduleValidatorTest {
 
         assertThat(result.getId()).isEqualTo(SLOT_ID);
         verify(bookingSurveyRepository).existsSurveySlotConflict(
+                STAFF_ID, TODAY.plusDays(1), SLOT_ID, SurveyStatus.OCCUPYING_SLOT, null);
+    }
+
+    @Test
+    @DisplayName("Có người + ngày + khung giờ: khóa dòng staff của người đó rồi mới so trùng lịch")
+    void testValidate_LocksSurveyorBeforeConflictCheck() {
+        givenSlot("08:00", "10:00");
+        when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(true);
+
+        validator.validate(full(TODAY.plusDays(1), null));
+
+        InOrder order = inOrder(bookingSurveyRepository);
+        order.verify(bookingSurveyRepository).lockSurveyorRow(STAFF_ID);
+        order.verify(bookingSurveyRepository).existsSurveySlotConflict(
                 STAFF_ID, TODAY.plusDays(1), SLOT_ID, SurveyStatus.OCCUPYING_SLOT, null);
     }
 

@@ -19,8 +19,8 @@ import java.time.LocalTime;
 /**
  * Kiểm tra lịch khảo sát dùng chung cho tạo / phân công / đổi lịch (task 4.6 mục 1.2).
  * Chỉ chạy những bước đủ dữ liệu: thiếu ngày / khung giờ / nhân viên thì bỏ qua bước cần field đó.
- * Lớp chặn cuối cho trùng lịch khảo sát là unique index uq_booking_surveys_staff_slot;
- * trùng với lịch chuyển nhà thì DB không chặn được, chỉ dựa vào StaffExternalScheduleChecker.
+ * Bảng không có ràng buộc duy nhất người + ngày + khung giờ: chặn trùng bằng cách khóa dòng staff của người khảo sát
+ * rồi mới so trùng (hai lượt cùng người chạy lần lượt). Trùng với lịch chuyển nhà dựa vào StaffExternalScheduleChecker.
  */
 @Component
 @RequiredArgsConstructor
@@ -46,6 +46,8 @@ class SurveyScheduleValidator {
         if (check.staffId() != null) {
             ensureAssignableSurveyor(check.staffId());
             if (check.surveyDate() != null && slot != null) {
+                // Khóa người khảo sát trước khi so trùng: hai lượt phân cùng người cùng lúc không cùng lọt qua bước kiểm
+                bookingSurveyRepository.lockSurveyorRow(check.staffId());
                 ensureNoSurveyConflict(check, slot);
                 ensureNotBusyElsewhere(check.staffId(), check.surveyDate(), slot);
             }

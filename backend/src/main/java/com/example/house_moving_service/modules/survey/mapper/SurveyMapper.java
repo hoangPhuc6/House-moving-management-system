@@ -67,6 +67,9 @@ public class SurveyMapper {
                 .surveyDate(survey.getSurveyDate())
                 .timeSlot(toTimeSlotResponse(survey.getTimeSlot()))
                 .staff(toStaffResponse(survey))
+                .assignedAt(survey.getAssignedAt())
+                .desiredStartAt(survey.getBooking().getDesiredStartAt())
+                .bookingCreatedAt(survey.getBooking().getCreatedAt())
                 .status(survey.getStatus())
                 .createdAt(survey.getCreatedAt())
                 .build();

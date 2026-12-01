@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.repository.SurveyAttachmentRepository;
 import org.mockito.ArgumentCaptor;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
@@ -73,6 +74,8 @@ class FieldSurveyServiceTest {
     @Mock
     private SurveyItemRepository surveyItemRepository;
     @Mock
+    private SurveyAttachmentRepository surveyAttachmentRepository;
+    @Mock
     private SurveyManagementService surveyManagementService;
     @Mock
     private BookingAuditLogger bookingAuditLogger;
@@ -84,7 +87,8 @@ class FieldSurveyServiceTest {
     void setUp() {
         surveyProperties = new SurveyProperties();
         service = new FieldSurveyServiceImpl(bookingSurveyRepository, bookingWorkflowService, quotationDraftService,
-                surveyItemRepository, surveyManagementService, new SurveyMapper(), surveyProperties, bookingAuditLogger, CLOCK);
+                surveyItemRepository, surveyManagementService, new SurveyMapper(), surveyProperties, bookingAuditLogger,
+                new SurveySummaryEnricher(surveyAttachmentRepository, surveyProperties, CLOCK), CLOCK);
     }
 
     private static BookingSurvey survey(SurveyStatus status, Long staffId) {

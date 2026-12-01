@@ -23,6 +23,12 @@ public interface FieldSurveyService {
      */
     List<SurveySummaryResponse> getMySurveys(Long userId, LocalDate from, LocalDate to, SurveyStatus status);
 
+    /**
+     * Việc của tôi: mọi lần khảo sát đang được phân cho tôi (ASSIGNED), kể cả qua ảnh (không có ngày), phân lâu nhất
+     * trước; mỗi dòng có số ảnh, giờ đi, cờ "sắp tới giờ đi".
+     */
+    List<SurveySummaryResponse> getMyWork(Long userId);
+
     FieldSurveyResponse getMySurvey(Integer id, Long userId);
 
     /**

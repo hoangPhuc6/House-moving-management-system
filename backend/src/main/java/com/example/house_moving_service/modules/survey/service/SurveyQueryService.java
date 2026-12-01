@@ -1,7 +1,7 @@
 package com.example.house_moving_service.modules.survey.service;
 
+import com.example.house_moving_service.modules.survey.dto.response.SurveyorOptionResponse;
 import com.example.house_moving_service.common.dto.PageResponse;
-import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyFilterRequest;
 import com.example.house_moving_service.modules.survey.dto.response.StaffAvailabilityResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyDetailResponse;
@@ -17,7 +17,8 @@ import java.util.List;
  */
 public interface SurveyQueryService {
 
-    // Không truyền sort: sắp theo ngày khảo sát rồi giờ bắt đầu, lịch chưa có ngày xếp cuối
+    // Không truyền sort: sắp theo ngày khảo sát rồi giờ bắt đầu, lịch chưa có ngày xếp cuối; bộ lọc nhanh (queue)
+    // có thứ tự riêng (xem SurveyQueue). Mỗi dòng có số ảnh, giờ đi, cờ "sắp tới giờ đi"
     PageResponse<SurveySummaryResponse> search(SurveyFilterRequest filter, Pageable pageable);
 
     SurveyDetailResponse getDetail(Integer id);
@@ -25,8 +26,11 @@ public interface SurveyQueryService {
     // Mọi lần khảo sát của booking, mới nhất trước
     List<SurveySummaryResponse> getByBooking(Integer bookingId);
 
-    // MOVER đang làm việc, sắp theo họ tên: danh sách để chọn người khảo sát
-    List<StaffSummary> listAvailableMovers();
+    /**
+     * Người chọn được để phân khảo sát (staff đang làm, tài khoản hoạt động, vai trò STAFF, tạm nhận MOVER), sắp theo
+     * họ tên, kèm số khảo sát qua ảnh đang giữ.
+     */
+    List<SurveyorOptionResponse> listSurveyors();
 
     /**
      * Rảnh / bận của một MOVER trong một ngày, theo từng khung giờ đang bật. Bận nếu đã có lịch khảo sát

@@ -93,6 +93,22 @@ class FieldSurveyControllerTest {
     }
 
     @Test
+    @DisplayName("GET my-work - MOVER → 200 với id lấy từ token; DISPATCHER → 403; không bị hiểu là /{id}")
+    void testGetMyWork() throws Exception {
+        when(fieldSurveyService.getMyWork(8L)).thenReturn(List.of(
+                SurveySummaryResponse.builder().id(40).bookingCode("BK-0007").attachmentCount(3).departureSoon(true).build()));
+
+        mockMvc.perform(get(URL + "/my-work").with(user(principal(8L, RoleCode.MOVER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(40))
+                .andExpect(jsonPath("$.data[0].attachmentCount").value(3))
+                .andExpect(jsonPath("$.data[0].departureSoon").value(true));
+        mockMvc.perform(get(URL + "/my-work").with(user(principal(3L, RoleCode.DISPATCHER))))
+                .andExpect(status().isForbidden());
+        verify(fieldSurveyService, never()).getMySurvey(any(), any());
+    }
+
+    @Test
     @DisplayName("GET danh sách - chưa đăng nhập → 401")
     void testGetMySurveys_Unauthenticated() throws Exception {
         mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());

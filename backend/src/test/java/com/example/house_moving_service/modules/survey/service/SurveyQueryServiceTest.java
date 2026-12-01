@@ -1,5 +1,8 @@
 package com.example.house_moving_service.modules.survey.service;
 
+import com.example.house_moving_service.modules.survey.config.SurveyProperties;
+import com.example.house_moving_service.modules.survey.service.impl.SurveySummaryEnricher;
+import com.example.house_moving_service.modules.survey.repository.SurveyAttachmentRepository;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
@@ -7,9 +10,6 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingRout
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
-import com.example.house_moving_service.modules.identity.enums.RoleCode;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyFilterRequest;
 import com.example.house_moving_service.modules.survey.dto.response.StaffAvailabilityResponse;
@@ -74,7 +74,7 @@ class SurveyQueryServiceTest {
     @Mock
     private SurveyItemRepository surveyItemRepository;
     @Mock
-    private StaffLookupService staffLookupService;
+    private SurveyAttachmentRepository surveyAttachmentRepository;
     @Mock
     private SurveyTimeSlotService surveyTimeSlotService;
     @Mock
@@ -88,7 +88,8 @@ class SurveyQueryServiceTest {
     @BeforeEach
     void setUp() {
         service = new SurveyQueryServiceImpl(bookingSurveyRepository, bookingWorkflowService, surveyItemRepository,
-                staffLookupService, surveyTimeSlotService, externalScheduleChecker, new SurveyMapper(), CLOCK);
+                surveyTimeSlotService, externalScheduleChecker, new SurveyMapper(),
+                new SurveySummaryEnricher(surveyAttachmentRepository, new SurveyProperties(), CLOCK), CLOCK);
         booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-0007")
                 .contactName("Nguyễn Văn A").contactPhone("0901234567").build();
         booking.setRoute(BookingRoute.builder().pickupAddress("12 Lê Lợi, Q1").build());
@@ -256,8 +257,7 @@ class SurveyQueryServiceTest {
 
     private void givenMover() {
         when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(true);
-        when(staffLookupService.findSummary(STAFF_ID))
-                .thenReturn(Optional.of(StaffSummary.builder().userId(STAFF_ID).fullName("Trần Mover").build()));
+        when(bookingSurveyRepository.findSurveyorByUserId(STAFF_ID)).thenReturn(Optional.of(surveyorView("Trần Mover")));
         when(surveyTimeSlotService.getAll(true)).thenReturn(List.of(
                 slotResponse(1, "08:00", "10:00"), slotResponse(2, "10:00", "12:00"), slotResponse(3, "13:30", "15:30")));
     }
@@ -268,13 +268,55 @@ class SurveyQueryServiceTest {
         return s;
     }
 
-    @Test
-    @DisplayName("listAvailableMovers: lấy MOVER đang làm việc từ identity")
-    void testListAvailableMovers() {
-        List<StaffSummary> movers = List.of(StaffSummary.builder().userId(STAFF_ID).fullName("Trần Mover").build());
-        when(staffLookupService.findActiveByRole(RoleCode.MOVER)).thenReturn(movers);
+    private static BookingSurveyRepository.SurveyorView surveyorView(String fullName) {
+        return new BookingSurveyRepository.SurveyorView() {
+            @Override
+            public Integer getStaffId() {
+                return 108;
+            }
 
-        assertThat(service.listAvailableMovers()).isSameAs(movers);
+            @Override
+            public String getFullName() {
+                return fullName;
+            }
+
+            @Override
+            public String getStaffCode() {
+                return "NV-014";
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("listSurveyors: người chọn được đọc bằng SQL, kèm số khảo sát qua ảnh đang giữ")
+    void testListSurveyors() {
+        when(bookingSurveyRepository.findAssignableSurveyors()).thenReturn(List.of(new BookingSurveyRepository.SurveyorOptionView() {
+            @Override
+            public Long getUserId() {
+                return STAFF_ID;
+            }
+
+            @Override
+            public String getStaffCode() {
+                return "NV-014";
+            }
+
+            @Override
+            public String getFullName() {
+                return "Trần Văn Hùng";
+            }
+
+            @Override
+            public Long getPhotoSurveysHeld() {
+                return 2L;
+            }
+        }));
+
+        assertThat(service.listSurveyors()).singleElement().satisfies(option -> {
+            assertThat(option.getUserId()).isEqualTo(STAFF_ID);
+            assertThat(option.getFullName()).isEqualTo("Trần Văn Hùng");
+            assertThat(option.getPhotoSurveysHeld()).isEqualTo(2);
+        });
     }
 
     @Test

@@ -68,6 +68,17 @@ public class FieldSurveyController {
         return ResponseEntity.ok(ApiResponse.ok(fieldSurveyService.getMySurveys(userDetails.getId(), from, to, status)));
     }
 
+    @GetMapping("/my-work")
+    @Operation(
+            summary = "Việc của tôi",
+            description = "Mọi lần khảo sát đang được phân cho tôi (ASSIGNED), kể cả khảo sát qua ảnh không có ngày; phân lâu "
+                    + "nhất trước. Mỗi dòng có số ảnh, giờ đi của đơn, cờ departureSoon (sắp tới giờ đi mà chưa nộp)."
+    )
+    public ResponseEntity<ApiResponse<List<SurveySummaryResponse>>> getMyWork(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.ok(fieldSurveyService.getMyWork(userDetails.getId())));
+    }
+
     @GetMapping("/{id}")
     @Operation(
             summary = "Chi tiết một lịch khảo sát của tôi",

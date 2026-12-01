@@ -1,10 +1,10 @@
 package com.example.house_moving_service.modules.survey.controller.management;
 
+import com.example.house_moving_service.modules.survey.dto.response.SurveyorOptionResponse;
 import com.example.house_moving_service.modules.survey.enums.PhotoCategory;
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.common.dto.PageResponse;
-import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
 import com.example.house_moving_service.modules.survey.dto.request.AssignSurveyStaffRequest;
 import com.example.house_moving_service.modules.survey.dto.request.CancelSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.CreateSurveyRequest;
@@ -198,9 +198,11 @@ public class ManagementSurveyController {
     }
 
     @GetMapping("/surveys/movers")
-    @Operation(summary = "Danh sách nhân viên khảo sát (MOVER) đang làm việc", description = "Sắp theo họ tên.")
-    public ResponseEntity<ApiResponse<List<StaffSummary>>> listMovers() {
-        return ResponseEntity.ok(ApiResponse.ok(surveyQueryService.listAvailableMovers()));
+    @Operation(summary = "Danh sách người để chọn đi khảo sát",
+            description = "Nhân viên đang làm, tài khoản hoạt động, vai trò STAFF (tạm nhận MOVER), sắp theo họ tên; "
+                    + "kèm photoSurveysHeld: số khảo sát qua ảnh đang được phân mà chưa nộp. userId dùng làm staffId khi phân người.")
+    public ResponseEntity<ApiResponse<List<SurveyorOptionResponse>>> listMovers() {
+        return ResponseEntity.ok(ApiResponse.ok(surveyQueryService.listSurveyors()));
     }
 
     @GetMapping("/surveys/movers/{staffId}/availability")
@@ -221,7 +223,10 @@ public class ManagementSurveyController {
     @Operation(
             summary = "Tìm kiếm danh sách lịch khảo sát",
             description = "Lọc theo khoảng ngày, nhân viên, trạng thái, phương thức, mã đơn, số điện thoại liên hệ. "
-                    + "Không truyền sort thì sắp theo ngày khảo sát rồi giờ bắt đầu, lịch chưa có ngày xếp cuối."
+                    + "Bộ lọc nhanh queue: PHOTO_READY (qua ảnh, chưa phân người, đã có ảnh; cũ nhất trước), "
+                    + "ASSIGNED_NOT_SUBMITTED (đã phân, chưa nộp; phân lâu nhất trước), WAITING_PHOTOS (qua ảnh chưa nộp; "
+                    + "chờ lâu nhất tính từ lúc đặt đơn trước). Không truyền sort và queue thì sắp theo ngày khảo sát rồi giờ bắt "
+                    + "đầu, lịch chưa có ngày xếp cuối. Mỗi dòng có số ảnh, lúc phân, giờ đi, lúc đặt đơn, cờ departureSoon."
     )
     public ResponseEntity<ApiResponse<PageResponse<SurveySummaryResponse>>> searchSurveys(
             SurveyFilterRequest filter,

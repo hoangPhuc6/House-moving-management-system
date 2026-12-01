@@ -23,6 +23,12 @@ public class SurveyProperties {
      */
     private int maxAttachments = 50;
 
-    /** Trong số đó, tối đa bao nhiêu video (mỗi video tới 50 MB, gấp nhiều lần ảnh). Ảnh và PDF không giới hạn riêng. */
+    /** Trong số đó, tối đa bao nhiêu video (mỗi video tới 50 MB, gấp nhiều lần ảnh). Ảnh không giới hạn riêng. */
     private int maxVideoAttachments = 5;
+
+    /**
+     * Danh sách khảo sát đánh dấu "sắp tới giờ đi" khi khảo sát chưa nộp mà giờ đi của đơn còn trong bấy nhiêu giờ tới
+     * (hoặc đã qua). Chỉ để hiển thị, không chặn gì. Mặc định 48 giờ.
+     */
+    private int departureSoonHours = 48;
 }

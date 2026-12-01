@@ -54,6 +54,7 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
     private final SurveyMapper surveyMapper;
     private final SurveyProperties surveyProperties;
     private final BookingAuditLogger bookingAuditLogger;
+    private final SurveySummaryEnricher summaryEnricher;
     private final Clock clock;
 
     @Override
@@ -69,9 +70,17 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         }
 
         Set<SurveyStatus> statuses = status != null ? EnumSet.of(status) : EnumSet.allOf(SurveyStatus.class);
-        return bookingSurveyRepository.findByStaffAndDateRange(userId, fromDate, toDate, statuses).stream()
+        return summaryEnricher.enrich(bookingSurveyRepository.findByStaffAndDateRange(userId, fromDate, toDate, statuses).stream()
                 .map(surveyMapper::toSummary)
-                .toList();
+                .toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SurveySummaryResponse> getMyWork(Long userId) {
+        return summaryEnricher.enrich(bookingSurveyRepository.findAssignedTo(userId, SurveyStatus.ASSIGNED).stream()
+                .map(surveyMapper::toSummary)
+                .toList());
     }
 
     @Override

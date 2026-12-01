@@ -35,6 +35,43 @@ public interface BookingSurveyRepository extends JpaRepository<BookingSurvey, In
             """, nativeQuery = true)
     boolean existsAssignableSurveyor(@Param("userId") Long userId);
 
+    /** Một người chọn được để phân khảo sát, kèm số khảo sát qua ảnh đang giữ. */
+    interface SurveyorOptionView {
+        Long getUserId();
+
+        String getStaffCode();
+
+        String getFullName();
+
+        Long getPhotoSurveysHeld();
+    }
+
+    /** Người phân đi khảo sát được (cùng điều kiện existsAssignableSurveyor), sắp theo họ tên. */
+    @Query(value = """
+            SELECT u.id AS "userId", st.staff_code AS "staffCode", st.full_name AS "fullName",
+                   (SELECT COUNT(*) FROM booking_surveys bs
+                    WHERE bs.survey_staff_id = st.id AND bs.status = 'ASSIGNED' AND bs.survey_method = 'PHOTO') AS "photoSurveysHeld"
+            FROM staff st
+            JOIN users u ON u.id = st.user_id
+            WHERE st.work_status = 'ACTIVE'
+              AND u.is_active = true
+              AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                          WHERE ur.user_id = u.id AND r.code IN ('STAFF', 'MOVER'))
+            ORDER BY st.full_name
+            """, nativeQuery = true)
+    List<SurveyorOptionView> findAssignableSurveyors();
+
+    // Việc của người khảo sát: mọi lần đang được phân cho người đó (kể cả qua ảnh, không có ngày), phân lâu nhất trước
+    @Query("""
+            SELECT s FROM BookingSurvey s
+            JOIN FETCH s.booking b
+            LEFT JOIN FETCH b.route
+            LEFT JOIN FETCH s.timeSlot
+            WHERE s.surveyorUserId = :userId AND s.status = :status
+            ORDER BY s.assignedAt ASC, s.id ASC
+            """)
+    List<BookingSurvey> findAssignedTo(@Param("userId") Long userId, @Param("status") SurveyStatus status);
+
     /** Hồ sơ staff của một tài khoản: staff.id, họ tên, mã nhân viên. */
     interface SurveyorView {
         Integer getStaffId();

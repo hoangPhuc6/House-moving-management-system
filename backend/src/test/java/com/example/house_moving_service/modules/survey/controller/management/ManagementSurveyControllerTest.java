@@ -1,9 +1,9 @@
 package com.example.house_moving_service.modules.survey.controller.management;
 
+import com.example.house_moving_service.modules.survey.dto.response.SurveyorOptionResponse;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
 import com.example.house_moving_service.modules.identity.entity.Role;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
@@ -254,15 +254,16 @@ class ManagementSurveyControllerTest {
     // ---------- MOVER và lịch rảnh / bận ----------
 
     @Test
-    @DisplayName("GET /surveys/movers - trả danh sách MOVER, không bị hiểu là /surveys/{id}")
+    @DisplayName("GET /surveys/movers - trả danh sách người chọn được kèm số khảo sát qua ảnh đang giữ, không bị hiểu là /surveys/{id}")
     void testListMovers() throws Exception {
-        when(surveyQueryService.listAvailableMovers())
-                .thenReturn(List.of(StaffSummary.builder().userId(8L).fullName("Trần Mover").build()));
+        when(surveyQueryService.listSurveyors()).thenReturn(List.of(
+                SurveyorOptionResponse.builder().userId(8L).fullName("Trần Mover").photoSurveysHeld(2).build()));
 
         mockMvc.perform(get(SURVEYS_URL + "/movers").with(user("dispatcher@housemoving.vn").roles("DISPATCHER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].userId").value(8))
-                .andExpect(jsonPath("$.data[0].fullName").value("Trần Mover"));
+                .andExpect(jsonPath("$.data[0].fullName").value("Trần Mover"))
+                .andExpect(jsonPath("$.data[0].photoSurveysHeld").value(2));
         verify(surveyQueryService, never()).getDetail(any());
     }
 

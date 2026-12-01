@@ -131,7 +131,7 @@ class SurveyQueryServiceTest {
         BookingRouteResponse route = BookingRouteResponse.builder().pickupAddress("12 Lê Lợi, Q1").build();
         when(bookingWorkflowService.getRoute(BOOKING_ID)).thenReturn(route);
         QuotationDraftDto draft = QuotationDraftDto.builder().id(30).bookingId(BOOKING_ID).version(2)
-                .status(QuotationStatus.DRAFT).build();
+                .status(QuotationStatus.SENT).build();
         when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.of(draft));
         when(quotationDraftService.listItems(30)).thenReturn(List.of(QuotationItemDto.builder().id(1).itemName("Tủ lạnh").build()));
 

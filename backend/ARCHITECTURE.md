@@ -31,7 +31,7 @@ com.example.house_moving_service/
     ├── voucher/            # Mã giảm giá                                      (5 file)
     ├── pricing/            # Bộ tính giá: dịch vụ, phụ phí tự động, voucher   (18 file)
     ├── booking/            # Đơn hàng: khách đặt/hủy, nhân viên quản lý       (40 file)
-    ├── quotation/          # Báo giá: bản nháp khảo sát, báo giá chính thức, chấp thuận/từ chối, hết hạn
+    ├── quotation/          # Báo giá (M5): gửi báo giá trọn gói, báo giá hệ thống thuê xe, chấp nhận/từ chối, bản phát sinh/quyết toán, hết hạn
     └── survey/             # Khảo sát: lịch, phân công, hiện trường, tệp      (60 file)
 ```
 
@@ -112,7 +112,7 @@ Các controller hiện có:
 | `booking/client/BookingController` | `/api/v1/bookings` | `@CustomerOnly` |
 | `booking/management/ManagementBookingController` | `/api/v1/management/bookings` | `@StaffOnly` |
 | `quotation/client/QuotationController` | `/api/v1/bookings/{bookingId}/quotations` | `@CustomerOnly` |
-| `quotation/management/ManagementQuotationController` | `/api/v1/management/pricing/bookings/{id}/quote`, `.../quotations` | `@StaffOnly` |
+| `quotation/management/ManagementQuotationController` | `/api/v1/management/bookings/{bookingId}/quotations` (POST gửi, GET danh sách, GET `/{quotationId}`) | `@PreAuthorize(STAFF, COORDINATOR, ADMIN)` |
 | `survey/admin/AdminSurveyTimeSlotController` | `/api/v1/admin/survey-time-slots` | `@AdminOnly` |
 | `survey/management/ManagementSurveyTimeSlotController` | `/api/v1/management/survey-time-slots` | `@StaffOnly` |
 | `survey/management/ManagementSurveyController` | `/api/v1/management/surveys`, `/api/v1/management/bookings/{id}/surveys` | `@StaffOnly` |
@@ -141,7 +141,7 @@ Annotation chỉ trả lời câu hỏi *"role này có được gọi API khôn
 survey ────► booking, quotation, identity, common.storage
 scheduling ► booking, identity, survey (SurveyStaffScheduleService; cài đặt StaffExternalScheduleChecker)
 inventory ─► scheduling (MovingScheduleLookupService), booking (BookingWorkflowService, BookingCancelledEvent), identity
-quotation ─► booking, pricing, voucher, catalog, identity
+quotation ─► booking (BookingWorkflowService, BookingAuditLogger, TruckOnlyBookingApprovedEvent), pricing (QuotePricingService, TruckOnlyEstimateService, PricingSettingsProvider), identity
 booking ──► pricing ──► catalog
    │           │
    │           └──────► voucher
@@ -153,6 +153,7 @@ security ◄──► identity        (ngoại lệ được chấp nhận)
 ```
 
 - **Đảo phụ thuộc quotation / survey:** quotation cần biết "khảo sát mới nhất đã hoàn tất chưa" nhưng không được phụ thuộc survey (survey đã phụ thuộc quotation). Interface `SurveyCompletionChecker` đặt ở `quotation/service`, survey cài đặt (`SurveyCompletionCheckerImpl`).
+- **Duyệt đơn thuê xe → báo giá hệ thống:** booking không gọi quotation. Điều phối duyệt đơn thuê xe thì booking phát `TruckOnlyBookingApprovedEvent` (kèm xe, số người, giờ thuê, lầu, vật tư, km đã lưu); `TruckOnlyApprovedQuotationListener` (quotation) lập báo giá hệ thống **trong cùng transaction**, lỗi tính giá làm thao tác duyệt rollback.
 - **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) hoàn kho vật tư đã cấp cho các chuyến chưa chạy, **trong cùng transaction**.
 
 ### Quy tắc
@@ -173,13 +174,17 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | pricing | `PricingService` | booking, quotation | `calculatePrice` (giá tham khảo), `calculate(PricingInput)` (báo giá chính thức) |
 | identity | `StaffLookupService` | survey | `findActiveByRole`, `findSummary`, `getReference`, `isActiveStaffWithRole` |
 | identity | `UserLookupService` | booking, quotation, survey | `getUserReference` |
-| booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference`, `getSnapshot` kiểm chủ đơn / mã đơn, `addToTotalAmount` khi chốt vật tư) | `getSnapshot`, `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference` |
-| quotation | `QuotationDraftService` | survey | Mở / sửa / hết hạn bản nháp báo giá trong lúc khảo sát |
+| booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference`, `getSnapshot` kiểm chủ đơn / mã đơn, `addToTotalAmount` khi chốt vật tư) | `getSnapshot`, `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference`; quotation dùng `lockForUpdate`, `transitionStatus`, `recordAcceptedQuote`, `expire` |
+| quotation | `QuotationDraftService` | survey | `expireOpenQuotations`, `expireDraft` (@Deprecated), `hasAcceptedQuotation`; các hàm bản nháp cũ còn giữ chữ ký, xóa khi M4 bản mới merge |
+| quotation | `QuoteService` | booking (qua `TruckOnlyBookingApprovedEvent`) | `createSystemQuoteForTruckOnly` |
+| quotation | `QuoteRevisionService` | (sắp tới) M7 phát sinh / quyết toán, M8 vật tư thực dùng | `revise(bookingId, QuoteChanges, actor, note[, settlement])` |
+| quotation | `QuotationLookupService` | (sắp tới) M6, M8, M9, M11 | `findEffective(bookingId)`: bản ACCEPTED mới nhất kèm dòng |
 | quotation (survey cài đặt) | `SurveyCompletionChecker` | quotation | `isLatestSurveyCompleted` |
 | survey | `SurveyStaffScheduleService` | (sau này) điều phối vận chuyển | `hasSurveyBetween`: MOVER có lịch khảo sát trong khoảng giờ không |
 | survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` |
 | scheduling | `MovingScheduleLookupService` | inventory | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED) |
 | booking | sự kiện `BookingCancelledEvent` | survey, inventory | Phát khi đơn bị hủy (khách hoặc nhân viên) |
+| booking | sự kiện `TruckOnlyBookingApprovedEvent` | quotation | Phát khi Điều phối duyệt đơn thuê xe |
 
 `ServiceLookupService` tách riêng khỏi `ServiceCatalogService` (API cho controller), nên module khác chỉ phụ thuộc đúng phần cần dùng. Interface này do một bean riêng (`ServiceLookupServiceImpl`) cài đặt, không dùng chung bean với `ServiceCatalogServiceImpl`: mock hay thay đổi một bên không ảnh hưởng bên kia.
 
@@ -224,7 +229,7 @@ Code mới **không được** thêm vào danh sách này.
 | Prefix | Class đọc | Nội dung |
 |---|---|---|
 | `app.jwt.*` | `JwtTokenProvider`, `RefreshTokenService` | Secret, thời hạn access token (mặc định 15 phút), refresh token (mặc định 1 ngày) |
-| `app.pricing.*` | `pricing/config/PricingProperties` | Lead time tối thiểu, số km đã gồm trong giá xe, hệ số đường vòng Haversine, mốc hẻm sâu (`deep-alley-meters`), số ngày hiệu lực báo giá (`quote-valid-days`), lịch quét báo giá quá hạn (`quote-expiry-cron`) |
+| `app.pricing.*` | `pricing/config/PricingProperties` | Lead time tối thiểu, số km đã gồm trong giá xe, hệ số đường vòng Haversine, mốc hẻm sâu (`deep-alley-meters`), lịch quét báo giá quá hạn (`quote-expiry-cron`). Hạn báo giá lấy từ `pricing_settings.quote_valid_hours` (Admin sửa được) |
 | `app.map.*` | `pricing/config/MapApiProperties` | Bật/tắt, nhà cung cấp (Goong), API key, timeout |
 | `app.survey.*` | `survey/config/SurveyProperties` | Số phút được bắt đầu sớm, số tệp đính kèm tối đa, số video tối đa |
 | `app.storage.*` | `common/storage/StorageProperties` | Nhà cung cấp (`MINIO` hoặc để trống), thời hạn link tải, thông tin MinIO |

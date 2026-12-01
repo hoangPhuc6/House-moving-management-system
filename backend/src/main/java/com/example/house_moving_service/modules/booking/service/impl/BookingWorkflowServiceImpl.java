@@ -17,6 +17,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingReposi
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.service.BookingPeopleLookup;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
 import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
@@ -44,6 +45,7 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
     private final BookingMapper bookingMapper;
+    private final BookingPeopleLookup bookingPeopleLookup;
 
     // Đơn đã có báo giá và chưa kết thúc: báo giá đầu, bản sửa tại điểm đi, bản quyết toán đều chốt lại giá được
     private static final Set<BookingStatus> QUOTE_ACCEPTABLE_STATUSES = EnumSet.of(
@@ -82,12 +84,10 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
     }
 
     private BookingSnapshot toSnapshot(Booking booking) {
-        Long customerUserId = null;
-        String customerName = null;
-        if (booking.getCustomer() != null) {
-            customerUserId = booking.getCustomer().getId();
-            customerName = booking.getCustomer().getFullName();
-        }
+        // Chỉ đọc id của khách (không nạp entity Customer: cột customers.full_name không còn trong schema mới);
+        // tên đọc từ users.full_name bằng SQL như phần quản lý đơn
+        Long customerUserId = booking.getCustomer() != null ? booking.getCustomer().getId() : null;
+        String customerName = customerUserId != null ? bookingPeopleLookup.customerAccountName(booking.getId()) : null;
 
         return BookingSnapshot.builder()
                 .id(booking.getId())

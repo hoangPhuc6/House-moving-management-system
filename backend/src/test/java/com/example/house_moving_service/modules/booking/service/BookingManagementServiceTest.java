@@ -44,6 +44,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
+import com.example.house_moving_service.modules.booking.event.TruckOnlyBookingApprovedEvent;
+import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
+import com.example.house_moving_service.modules.catalog.entity.Service;
+import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
+import com.example.house_moving_service.modules.pricing.engine.model.SystemServiceCode;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -62,6 +70,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -310,15 +319,25 @@ class BookingManagementServiceTest {
     }
 
     private void stubReload(Booking booking) {
-        when(bookingRouteRepository.findByBookingId(200)).thenReturn(Optional.empty());
-        when(bookingServiceRepository.findAllByBookingId(200)).thenReturn(Collections.emptyList());
+        // Lộ trình, xe, dịch vụ đã lưu lúc đặt: dùng để dựng dữ liệu báo giá hệ thống khi duyệt
+        when(bookingRouteRepository.findByBookingId(200)).thenReturn(Optional.of(BookingRoute.builder().id(1)
+                .pickupFloor(3).dropoffFloor(0)
+                .estimatedDistanceKm(new BigDecimal("12.40")).depotToPickupKm(new BigDecimal("5.00"))
+                .depotToDropoffKm(new BigDecimal("15.20")).build()));
+        when(bookingVehicleRepository.findAllByBookingIdOrderByIdAsc(200)).thenReturn(List.of(BookingVehicle.builder()
+                .vehicleType(VehicleType.builder().id(2).build()).quantity(1).build()));
+        when(bookingServiceRepository.findAllByBookingId(200)).thenReturn(List.of(
+                com.example.house_moving_service.modules.booking.entity.BookingService.builder()
+                        .service(Service.builder().id(1).code(SystemServiceCode.LABOR.name()).build()).quantity(2).build(),
+                com.example.house_moving_service.modules.booking.entity.BookingService.builder()
+                        .service(Service.builder().id(7).code("BOX_M").build()).quantity(10).note("Thùng vừa").build()));
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(200)).thenReturn(Collections.emptyList());
         when(bookingMapper.toDetailResponse(any(), any(), any(), any())).thenAnswer(inv -> BookingDetailResponse.builder()
                 .id(200).status(((Booking) inv.getArgument(0)).getStatus()).build());
     }
 
     @Test
-    @DisplayName("Duyệt đơn thuê xe: PENDING_REVIEW → SURVEYED_PENDING_CONFIRM, nhật ký REVIEW_APPROVED, không hủy, không phát event")
+    @DisplayName("Duyệt đơn thuê xe: PENDING_REVIEW → SURVEYED_PENDING_CONFIRM, nhật ký REVIEW_APPROVED, không hủy, phát event lập báo giá hệ thống")
     void review_Approve() {
         Booking booking = pendingTruckOnly();
         when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
@@ -335,8 +354,21 @@ class BookingManagementServiceTest {
         verify(bookingAuditLogger).logStatusChange(eq(200), eq(adminUserId), eq(BookingAuditAction.REVIEW_APPROVED),
                 eq("Điều phối xác nhận còn xe và người"), eq(BookingStatus.PENDING_REVIEW),
                 eq(BookingStatus.SURVEYED_PENDING_CONFIRM));
-        verify(eventPublisher, never()).publishEvent(any());
-        verify(bookingVehicleRepository).findAllByBookingIdOrderByIdAsc(200);
+        // Báo giá hệ thống (M5) nhận đúng dữ liệu lúc đặt: xe, số người từ dòng LABOR, vật tư, giờ thuê, lầu, km
+        ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue()).isInstanceOf(TruckOnlyBookingApprovedEvent.class);
+        TruckOnlyBookingApprovedEvent approved = (TruckOnlyBookingApprovedEvent) event.getValue();
+        assertThat(approved.bookingId()).isEqualTo(200);
+        assertThat(approved.actorUserId()).isEqualTo(adminUserId);
+        assertThat(approved.order().vehicles()).containsExactly(new VehicleItem(2, 1));
+        assertThat(approved.order().workers()).isEqualTo(2);
+        assertThat(approved.order().rentalHours()).isEqualByComparingTo("4");
+        assertThat(approved.order().floorsFrom()).isEqualTo(3);
+        assertThat(approved.order().materials()).containsExactly(new ServiceItem(7, BigDecimal.valueOf(10), "Thùng vừa"));
+        assertThat(approved.route().distanceKm()).isEqualByComparingTo("12.40");
+        assertThat(approved.route().depotToDropoffKm()).isEqualByComparingTo("15.20");
+        verify(bookingVehicleRepository, atLeastOnce()).findAllByBookingIdOrderByIdAsc(200);
     }
 
     @Test

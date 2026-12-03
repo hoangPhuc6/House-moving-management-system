@@ -1,5 +1,10 @@
 package com.example.house_moving_service.modules.survey.repository.specification;
 
+import jakarta.persistence.criteria.Subquery;
+import jakarta.persistence.criteria.Root;
+import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
+import com.example.house_moving_service.modules.survey.entity.SurveyAttachment;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyFilterRequest;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
@@ -26,7 +31,6 @@ public final class BookingSurveySpecification {
                 fetchedBooking.fetch("route", JoinType.LEFT);
                 booking = (Join<BookingSurvey, Booking>) fetchedBooking;
                 root.fetch("timeSlot", JoinType.LEFT);
-                root.fetch("surveyStaff", JoinType.LEFT);
             } else {
                 booking = root.join("booking", JoinType.INNER);
             }
@@ -47,7 +51,8 @@ public final class BookingSurveySpecification {
 
             // 2. Nhân viên khảo sát
             if (filter.getStaffId() != null) {
-                predicates.add(cb.equal(root.get("surveyStaff").get("id"), filter.getStaffId()));
+                // staffId là users.id của người khảo sát
+                predicates.add(cb.equal(root.get("surveyorUserId"), filter.getStaffId()));
             }
 
             // 3. Trạng thái và phương thức khảo sát
@@ -68,6 +73,25 @@ public final class BookingSurveySpecification {
             if (filter.getCustomerPhone() != null && !filter.getCustomerPhone().trim().isEmpty()) {
                 String phonePattern = "%" + filter.getCustomerPhone().trim() + "%";
                 predicates.add(cb.like(booking.get("contactPhone"), phonePattern));
+            }
+
+            // 6. Bộ lọc nhanh của Điều phối
+            if (filter.getQueue() != null) {
+                switch (filter.getQueue()) {
+                    case PHOTO_READY -> {
+                        predicates.add(cb.equal(root.get("surveyMethod"), SurveyMethod.PHOTO));
+                        predicates.add(cb.equal(root.get("status"), SurveyStatus.PENDING));
+                        Subquery<Integer> photo = query.subquery(Integer.class);
+                        Root<SurveyAttachment> attachment = photo.from(SurveyAttachment.class);
+                        photo.select(cb.literal(1)).where(cb.equal(attachment.get("survey"), root));
+                        predicates.add(cb.exists(photo));
+                    }
+                    case ASSIGNED_NOT_SUBMITTED -> predicates.add(cb.equal(root.get("status"), SurveyStatus.ASSIGNED));
+                    case WAITING_PHOTOS -> {
+                        predicates.add(cb.equal(root.get("surveyMethod"), SurveyMethod.PHOTO));
+                        predicates.add(root.get("status").in(SurveyStatus.ACTIVE));
+                    }
+                }
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));

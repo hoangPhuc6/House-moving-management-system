@@ -98,7 +98,7 @@ class BookingWorkflowServiceTest {
     @DisplayName("getSnapshot: Should map booking fields")
     void testGetSnapshot_Success() {
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
-        when(bookingPeopleLookup.customerAccountName(100)).thenReturn("Võ Minh Khách");
+        when(bookingRepository.findCustomerAccount(100)).thenReturn(Optional.of(customerAccount(7L, "Võ Minh Khách")));
 
         BookingSnapshot snapshot = bookingWorkflowService.getSnapshot(100);
 
@@ -113,6 +113,34 @@ class BookingWorkflowServiceTest {
                 .desiredStartAt(LocalDateTime.of(2026, 11, 5, 8, 0))
                 .note("Gọi trước 30 phút")
                 .build());
+    }
+
+    private static BookingRepository.CustomerAccountView customerAccount(Long userId, String fullName) {
+        return new BookingRepository.CustomerAccountView() {
+            @Override
+            public Long getUserId() {
+                return userId;
+            }
+
+            @Override
+            public String getFullName() {
+                return fullName;
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("getSnapshot: chủ đơn lấy theo users.id, không theo khóa của entity Customer")
+    void testGetSnapshot_CustomerFromAccountQuery() {
+        // Entity Customer mang id khác (customers.id); snapshot phải dùng users.id đọc bằng SQL
+        booking.setCustomer(Customer.builder().id(55L).build());
+        when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findCustomerAccount(100)).thenReturn(Optional.of(customerAccount(7L, "Võ Minh Khách")));
+
+        BookingSnapshot snapshot = bookingWorkflowService.getSnapshot(100);
+
+        assertThat(snapshot.customerUserId()).isEqualTo(7L);
+        assertThat(snapshot.customerName()).isEqualTo("Võ Minh Khách");
     }
 
     @Test

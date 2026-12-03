@@ -54,9 +54,9 @@ app:
     haversine-winding-factor: 1.3
     quote-expiry-cron: "0 */10 * * * *"
   survey:
-    early-start-minutes: 60
     max-attachments: 50
     max-video-attachments: 5
+    departure-soon-hours: 48
   moving:
     early-start-minutes: 60
     incident-report-window-hours: 24

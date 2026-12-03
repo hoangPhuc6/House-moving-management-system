@@ -11,7 +11,7 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 
-/** Tạo lịch khảo sát. Ngày / khung giờ / nhân viên có thể để trống và xếp sau; đủ cả ba thì lịch là CONFIRMED. */
+/** Tạo lần khảo sát. Ngày / khung giờ / người có thể để trống và xếp sau; có người thì ASSIGNED. */
 @Getter
 @Setter
 @NoArgsConstructor

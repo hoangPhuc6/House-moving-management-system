@@ -54,6 +54,25 @@ public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaS
             """, nativeQuery = true)
     Optional<String> findCustomerAccountName(@Param("bookingId") Integer bookingId);
 
+    /** Tài khoản đặt đơn: users.id và họ tên. */
+    interface CustomerAccountView {
+        Long getUserId();
+
+        String getFullName();
+    }
+
+    /**
+     * Tài khoản đặt đơn (bookings.customer_id → customers.user_id → users), đọc bằng SQL để không phụ thuộc entity
+     * tài khoản: bảng customers có id riêng, khác users.id.
+     */
+    @Query(value = """
+            SELECT u.id AS "userId", u.full_name AS "fullName" FROM bookings b
+            JOIN customers c ON c.id = b.customer_id
+            JOIN users u ON u.id = c.user_id
+            WHERE b.id = :bookingId
+            """, nativeQuery = true)
+    Optional<CustomerAccountView> findCustomerAccount(@Param("bookingId") Integer bookingId);
+
     /** Một dòng (id, họ tên) của bảng users. */
     interface UserNameView {
         Long getId();

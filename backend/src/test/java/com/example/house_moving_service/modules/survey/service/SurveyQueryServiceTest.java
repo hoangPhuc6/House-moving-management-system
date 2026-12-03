@@ -1,5 +1,8 @@
 package com.example.house_moving_service.modules.survey.service;
 
+import com.example.house_moving_service.modules.survey.config.SurveyProperties;
+import com.example.house_moving_service.modules.survey.service.impl.SurveySummaryEnricher;
+import com.example.house_moving_service.modules.survey.repository.SurveyAttachmentRepository;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
@@ -7,28 +10,23 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingRout
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
-import com.example.house_moving_service.modules.identity.entity.Staff;
-import com.example.house_moving_service.modules.identity.enums.RoleCode;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
-import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
-import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyFilterRequest;
 import com.example.house_moving_service.modules.survey.dto.response.StaffAvailabilityResponse;
 import com.example.house_moving_service.modules.survey.dto.response.StaffAvailabilityResponse.SlotAvailability;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyDetailResponse;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveySummaryResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyTimeSlotResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
+import com.example.house_moving_service.modules.survey.entity.SurveyItem;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
 import com.example.house_moving_service.modules.survey.enums.SlotBusyReason;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.mapper.SurveyMapper;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
 import com.example.house_moving_service.modules.survey.service.impl.SurveyQueryServiceImpl;
 import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,9 +72,9 @@ class SurveyQueryServiceTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
-    private QuotationDraftService quotationDraftService;
+    private SurveyItemRepository surveyItemRepository;
     @Mock
-    private StaffLookupService staffLookupService;
+    private SurveyAttachmentRepository surveyAttachmentRepository;
     @Mock
     private SurveyTimeSlotService surveyTimeSlotService;
     @Mock
@@ -89,23 +87,24 @@ class SurveyQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SurveyQueryServiceImpl(bookingSurveyRepository, bookingWorkflowService, quotationDraftService,
-                staffLookupService, surveyTimeSlotService, externalScheduleChecker, new SurveyMapper(), CLOCK);
+        service = new SurveyQueryServiceImpl(bookingSurveyRepository, bookingWorkflowService, surveyItemRepository,
+                surveyTimeSlotService, externalScheduleChecker, new SurveyMapper(),
+                new SurveySummaryEnricher(surveyAttachmentRepository, new SurveyProperties(), CLOCK), CLOCK);
         booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-0007")
                 .contactName("Nguyễn Văn A").contactPhone("0901234567").build();
         booking.setRoute(BookingRoute.builder().pickupAddress("12 Lê Lợi, Q1").build());
     }
 
     private BookingSurvey survey(int id, SurveyStatus status) {
-        return BookingSurvey.builder().id(id).booking(booking).surveyMethod(SurveyMethod.ONSITE).status(status).build();
+        return BookingSurvey.builder().id(id).booking(booking).surveyMethod(SurveyMethod.ON_SITE).status(status).build();
     }
 
     private BookingSurvey scheduledSurvey(int id) {
-        BookingSurvey s = survey(id, SurveyStatus.CONFIRMED);
+        BookingSurvey s = survey(id, SurveyStatus.ASSIGNED);
         s.setSurveyDate(LocalDate.of(2026, 11, 3));
-        s.setTimeSlot(SurveyTimeSlot.builder().id(1).startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0))
+        s.setTimeSlot(SurveyTimeSlot.builder().id(1).label("Sáng").startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(10, 0))
                 .isActive(true).build());
-        s.setSurveyStaff(Staff.builder().id(8L).staffCode("MV001").fullName("Trần Mover").build());
+        s.assignSurveyor(108, 8L, "Trần Mover", "MV001");
         return s;
     }
 
@@ -122,61 +121,59 @@ class SurveyQueryServiceTest {
     }
 
     @Test
-    @DisplayName("getDetail: lần khảo sát mới nhất → có bản nháp + dòng báo giá; previousSurveys không chứa chính nó")
-    void testGetDetail_Latest_HasDraft() {
+    @DisplayName("getDetail: có danh sách đồ của chính lần khảo sát, theo thứ tự ghi; previousSurveys không chứa chính nó")
+    void testGetDetail_WithItems() {
         BookingSurvey latest = scheduledSurvey(2);
-        BookingSurvey old = survey(1, SurveyStatus.RESURVEY_REQUIRED);
+        BookingSurvey old = survey(1, SurveyStatus.CANCELLED);
         when(bookingSurveyRepository.findById(2)).thenReturn(Optional.of(latest));
         when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(List.of(latest, old));
         BookingRouteResponse route = BookingRouteResponse.builder().pickupAddress("12 Lê Lợi, Q1").build();
         when(bookingWorkflowService.getRoute(BOOKING_ID)).thenReturn(route);
-        QuotationDraftDto draft = QuotationDraftDto.builder().id(30).bookingId(BOOKING_ID).version(2)
-                .status(QuotationStatus.SENT).build();
-        when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.of(draft));
-        when(quotationDraftService.listItems(30)).thenReturn(List.of(QuotationItemDto.builder().id(1).itemName("Tủ lạnh").build()));
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(2)).thenReturn(List.of(
+                SurveyItem.builder().id(1).survey(latest).itemName("Tủ lạnh").quantity(1).isFragile(true).build(),
+                SurveyItem.builder().id(2).survey(latest).itemName("Giường").quantity(2).build()));
 
         SurveyDetailResponse detail = service.getDetail(2);
 
         assertThat(detail.getId()).isEqualTo(2);
         assertThat(detail.getBookingCode()).isEqualTo("BK-0007");
         assertThat(detail.getPickupAddress()).isEqualTo("12 Lê Lợi, Q1");
-        assertThat(detail.getTimeSlot().getLabel()).isEqualTo("08:00 - 10:00");
+        assertThat(detail.getTimeSlot().getLabel()).isEqualTo("Sáng");
         assertThat(detail.getStaff().getStaffCode()).isEqualTo("MV001");
         assertThat(detail.getRoute()).isSameAs(route);
-        assertThat(detail.getCurrentDraft().id()).isEqualTo(30);
-        assertThat(detail.getDraftItems()).extracting(QuotationItemDto::itemName).containsExactly("Tủ lạnh");
+        assertThat(detail.getItems()).extracting(SurveyItemResponse::getItemName).containsExactly("Tủ lạnh", "Giường");
+        assertThat(detail.getItems().get(0).getIsFragile()).isTrue();
         assertThat(detail.getPreviousSurveys()).extracting(SurveySummaryResponse::getId).containsExactly(1);
     }
 
     @Test
-    @DisplayName("getDetail: lần khảo sát cũ → không hiện bản nháp, không hỏi quotation")
-    void testGetDetail_Old_NoDraft() {
+    @DisplayName("getDetail: lần khảo sát cũ vẫn xem được danh sách đồ của chính nó")
+    void testGetDetail_Old_OwnItems() {
         BookingSurvey latest = scheduledSurvey(2);
-        BookingSurvey old = survey(1, SurveyStatus.RESURVEY_REQUIRED);
+        BookingSurvey old = survey(1, SurveyStatus.SUBMITTED);
         when(bookingSurveyRepository.findById(1)).thenReturn(Optional.of(old));
         when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(List.of(latest, old));
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(1)).thenReturn(List.of(
+                SurveyItem.builder().id(9).survey(old).itemName("Sofa").quantity(1).build()));
 
         SurveyDetailResponse detail = service.getDetail(1);
 
-        assertThat(detail.getCurrentDraft()).isNull();
-        assertThat(detail.getDraftItems()).isNull();
+        assertThat(detail.getItems()).extracting(SurveyItemResponse::getItemName).containsExactly("Sofa");
         assertThat(detail.getPreviousSurveys()).extracting(SurveySummaryResponse::getId).containsExactly(2);
-        verifyNoInteractions(quotationDraftService);
     }
 
     @Test
-    @DisplayName("getDetail: mới nhất nhưng chưa có bản nháp → currentDraft null, không gọi listItems")
-    void testGetDetail_Latest_NoDraftYet() {
+    @DisplayName("getDetail: chưa ghi đồ → danh sách rỗng")
+    void testGetDetail_NoItems() {
         BookingSurvey only = survey(5, SurveyStatus.PENDING);
         when(bookingSurveyRepository.findById(5)).thenReturn(Optional.of(only));
         when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID)).thenReturn(List.of(only));
-        when(quotationDraftService.findCurrentDraft(BOOKING_ID)).thenReturn(Optional.empty());
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(5)).thenReturn(List.of());
 
         SurveyDetailResponse detail = service.getDetail(5);
 
-        assertThat(detail.getCurrentDraft()).isNull();
+        assertThat(detail.getItems()).isEmpty();
         assertThat(detail.getPreviousSurveys()).isEmpty();
-        verify(quotationDraftService, never()).listItems(any());
     }
 
     @Test
@@ -255,30 +252,71 @@ class SurveyQueryServiceTest {
 
     private static SurveyTimeSlotResponse slotResponse(int id, String start, String end) {
         return SurveyTimeSlotResponse.builder().id(id).startTime(LocalTime.parse(start)).endTime(LocalTime.parse(end))
-                .isActive(true).label(start + " - " + end).build();
+                .isActive(true).label("Sáng").build();
     }
 
     private void givenMover() {
-        when(staffLookupService.isActiveStaffWithRole(STAFF_ID, RoleCode.MOVER)).thenReturn(true);
-        when(staffLookupService.findSummary(STAFF_ID))
-                .thenReturn(Optional.of(StaffSummary.builder().userId(STAFF_ID).fullName("Trần Mover").build()));
+        when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(true);
+        when(bookingSurveyRepository.findSurveyorByUserId(STAFF_ID)).thenReturn(Optional.of(surveyorView("Trần Mover")));
         when(surveyTimeSlotService.getAll(true)).thenReturn(List.of(
                 slotResponse(1, "08:00", "10:00"), slotResponse(2, "10:00", "12:00"), slotResponse(3, "13:30", "15:30")));
     }
 
     private BookingSurvey surveyAtSlot(int surveyId, int slotId) {
-        BookingSurvey s = survey(surveyId, SurveyStatus.CONFIRMED);
+        BookingSurvey s = survey(surveyId, SurveyStatus.ASSIGNED);
         s.setTimeSlot(SurveyTimeSlot.builder().id(slotId).build());
         return s;
     }
 
-    @Test
-    @DisplayName("listAvailableMovers: lấy MOVER đang làm việc từ identity")
-    void testListAvailableMovers() {
-        List<StaffSummary> movers = List.of(StaffSummary.builder().userId(STAFF_ID).fullName("Trần Mover").build());
-        when(staffLookupService.findActiveByRole(RoleCode.MOVER)).thenReturn(movers);
+    private static BookingSurveyRepository.SurveyorView surveyorView(String fullName) {
+        return new BookingSurveyRepository.SurveyorView() {
+            @Override
+            public Integer getStaffId() {
+                return 108;
+            }
 
-        assertThat(service.listAvailableMovers()).isSameAs(movers);
+            @Override
+            public String getFullName() {
+                return fullName;
+            }
+
+            @Override
+            public String getStaffCode() {
+                return "NV-014";
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("listSurveyors: người chọn được đọc bằng SQL, kèm số khảo sát qua ảnh đang giữ")
+    void testListSurveyors() {
+        when(bookingSurveyRepository.findAssignableSurveyors()).thenReturn(List.of(new BookingSurveyRepository.SurveyorOptionView() {
+            @Override
+            public Long getUserId() {
+                return STAFF_ID;
+            }
+
+            @Override
+            public String getStaffCode() {
+                return "NV-014";
+            }
+
+            @Override
+            public String getFullName() {
+                return "Trần Văn Hùng";
+            }
+
+            @Override
+            public Long getPhotoSurveysHeld() {
+                return 2L;
+            }
+        }));
+
+        assertThat(service.listSurveyors()).singleElement().satisfies(option -> {
+            assertThat(option.getUserId()).isEqualTo(STAFF_ID);
+            assertThat(option.getFullName()).isEqualTo("Trần Văn Hùng");
+            assertThat(option.getPhotoSurveysHeld()).isEqualTo(2);
+        });
     }
 
     @Test
@@ -333,11 +371,11 @@ class SurveyQueryServiceTest {
     @Test
     @DisplayName("availability: nhân viên không phải MOVER đang làm việc → ERR_SURVEY_STAFF_INVALID")
     void testAvailability_InvalidStaff() {
-        when(staffLookupService.isActiveStaffWithRole(STAFF_ID, RoleCode.MOVER)).thenReturn(false);
+        when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> service.getStaffAvailability(STAFF_ID, TODAY))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SURVEY_STAFF_INVALID);
-        verifyNoInteractions(bookingSurveyRepository, surveyTimeSlotService);
+        verifyNoInteractions(surveyTimeSlotService);
     }
 }

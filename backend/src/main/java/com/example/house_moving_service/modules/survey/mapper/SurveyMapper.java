@@ -1,20 +1,18 @@
 package com.example.house_moving_service.modules.survey.mapper;
 
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemSnapshot;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.identity.entity.Staff;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
 import com.example.house_moving_service.modules.survey.dto.response.CustomerSurveyResponse;
 import com.example.house_moving_service.modules.survey.dto.response.FieldBookingInfo;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyDetailResponse;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyStaffResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveySummaryResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyTimeSlotResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
+import com.example.house_moving_service.modules.survey.entity.SurveyItem;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
 import org.springframework.stereotype.Component;
 
@@ -35,18 +33,23 @@ public class SurveyMapper {
                 .startTime(slot.getStartTime())
                 .endTime(slot.getEndTime())
                 .isActive(slot.getIsActive())
-                .label(slot.getStartTime().format(TIME_FORMAT) + " - " + slot.getEndTime().format(TIME_FORMAT))
+                .label(slot.getLabel())
                 .build();
     }
 
-    public SurveyStaffResponse toStaffResponse(Staff staff) {
-        if (staff == null) {
+    // Chuỗi hiển thị cho khách, ví dụ "Sáng (08:30 - 11:30)"
+    private static String displayLabel(SurveyTimeSlot slot) {
+        return slot.getLabel() + " (" + slot.getStartTime().format(TIME_FORMAT) + " - " + slot.getEndTime().format(TIME_FORMAT) + ")";
+    }
+
+    public SurveyStaffResponse toStaffResponse(BookingSurvey survey) {
+        if (!survey.hasSurveyor()) {
             return null;
         }
         return SurveyStaffResponse.builder()
-                .userId(staff.getId())
-                .staffCode(staff.getStaffCode())
-                .fullName(staff.getFullName())
+                .userId(survey.getSurveyorUserId())
+                .staffCode(survey.getSurveyorCode())
+                .fullName(survey.getSurveyorName())
                 .build();
     }
 
@@ -63,7 +66,10 @@ public class SurveyMapper {
                 .surveyMethod(survey.getSurveyMethod())
                 .surveyDate(survey.getSurveyDate())
                 .timeSlot(toTimeSlotResponse(survey.getTimeSlot()))
-                .staff(toStaffResponse(survey.getSurveyStaff()))
+                .staff(toStaffResponse(survey))
+                .assignedAt(survey.getAssignedAt())
+                .desiredStartAt(survey.getBooking().getDesiredStartAt())
+                .bookingCreatedAt(survey.getBooking().getCreatedAt())
                 .status(survey.getStatus())
                 .createdAt(survey.getCreatedAt())
                 .build();
@@ -71,16 +77,13 @@ public class SurveyMapper {
 
     // Chỉ thông tin khách cần biết: không note nội bộ, không tệp đính kèm, không liên hệ riêng của nhân viên
     public CustomerSurveyResponse toCustomerResponse(BookingSurvey survey) {
-        SurveyTimeSlotResponse slot = toTimeSlotResponse(survey.getTimeSlot());
         return CustomerSurveyResponse.builder()
                 .id(survey.getId())
                 .surveyMethod(survey.getSurveyMethod())
                 .status(survey.getStatus())
                 .surveyDate(survey.getSurveyDate())
-                .timeSlotLabel(slot != null ? slot.getLabel() : null)
-                .staffName(survey.getSurveyStaff() != null ? survey.getSurveyStaff().getFullName() : null)
-                .actualStartAt(survey.getActualStartAt())
-                .actualEndAt(survey.getActualEndAt())
+                .timeSlotLabel(survey.getTimeSlot() != null ? displayLabel(survey.getTimeSlot()) : null)
+                .staffName(survey.getSurveyorName())
                 .createdAt(survey.getCreatedAt())
                 .build();
     }
@@ -88,17 +91,15 @@ public class SurveyMapper {
     public FieldSurveyResponse toFieldResponse(BookingSurvey survey,
                                                BookingSnapshot booking,
                                                BookingRouteResponse route,
-                                               List<BookingItemSnapshot> declaredItems,
-                                               List<QuotationItemDto> draftItems) {
+                                               List<SurveyItem> items) {
         return FieldSurveyResponse.builder()
                 .id(survey.getId())
                 .status(survey.getStatus())
                 .surveyMethod(survey.getSurveyMethod())
                 .surveyDate(survey.getSurveyDate())
                 .timeSlot(toTimeSlotResponse(survey.getTimeSlot()))
-                .actualStartAt(survey.getActualStartAt())
-                .actualEndAt(survey.getActualEndAt())
-                .note(survey.getNote())
+                .assignedAt(survey.getAssignedAt())
+                .assignNote(survey.getAssignNote())
                 .booking(FieldBookingInfo.builder()
                         .bookingId(booking.id())
                         .bookingCode(booking.bookingCode())
@@ -108,15 +109,13 @@ public class SurveyMapper {
                         .note(booking.note())
                         .build())
                 .route(route)
-                .declaredItems(declaredItems)
-                .draftItems(draftItems)
+                .items(toItemResponses(items))
                 .build();
     }
 
     public SurveyDetailResponse toDetail(BookingSurvey survey,
                                          BookingRouteResponse route,
-                                         QuotationDraftDto currentDraft,
-                                         List<QuotationItemDto> draftItems,
+                                         List<SurveyItem> items,
                                          List<SurveySummaryResponse> previousSurveys) {
         SurveySummaryResponse summary = toSummary(survey);
         return SurveyDetailResponse.builder()
@@ -132,13 +131,29 @@ public class SurveyMapper {
                 .staff(summary.getStaff())
                 .status(summary.getStatus())
                 .createdAt(summary.getCreatedAt())
-                .actualStartAt(survey.getActualStartAt())
-                .actualEndAt(survey.getActualEndAt())
-                .note(survey.getNote())
+                .assignedBy(survey.getAssignedBy())
+                .assignedAt(survey.getAssignedAt())
+                .assignNote(survey.getAssignNote())
                 .route(route)
-                .currentDraft(currentDraft)
-                .draftItems(draftItems)
+                .items(toItemResponses(items))
                 .previousSurveys(previousSurveys)
                 .build();
+    }
+
+    public SurveyItemResponse toItemResponse(SurveyItem item) {
+        return SurveyItemResponse.builder()
+                .id(item.getId())
+                .itemName(item.getItemName())
+                .quantity(item.getQuantity())
+                .isFragile(item.getIsFragile())
+                .disassemblyRequired(item.getDisassemblyRequired())
+                .note(item.getNote())
+                .pickupCondition(item.getPickupCondition())
+                .dropoffCondition(item.getDropoffCondition())
+                .build();
+    }
+
+    private List<SurveyItemResponse> toItemResponses(List<SurveyItem> items) {
+        return items == null ? List.of() : items.stream().map(this::toItemResponse).toList();
     }
 }

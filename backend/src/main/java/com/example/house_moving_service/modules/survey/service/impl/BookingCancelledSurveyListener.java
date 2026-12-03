@@ -1,21 +1,21 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
 
 /**
- * Đơn hàng bị hủy → hủy lịch khảo sát đang hoạt động (kể cả IN_PROGRESS) và cho báo giá đang mở hết hiệu lực.
+ * Đơn hàng bị hủy → hủy lịch khảo sát đang mở (PENDING, ASSIGNED) và cho báo giá đang mở hết hiệu lực.
  * Chạy đồng bộ trong transaction hủy đơn: lỗi ở đây làm thao tác hủy đơn rollback, không để dữ liệu lệch nhau.
  * Chỉ phụ thuộc repository + QuotationDraftService (không dùng SurveyManagementService) để bean nhỏ, không vòng.
  */
@@ -26,7 +26,7 @@ public class BookingCancelledSurveyListener {
 
     private final BookingSurveyRepository bookingSurveyRepository;
     private final QuotationDraftService quotationDraftService;
-    private final Clock clock;
+    private final BookingAuditLogger bookingAuditLogger;
 
     @EventListener
     @Transactional(rollbackFor = Exception.class)
@@ -36,7 +36,8 @@ public class BookingCancelledSurveyListener {
                 : "Đơn hàng bị hủy";
 
         bookingSurveyRepository.findFirstByBookingIdAndStatusIn(event.bookingId(), SurveyStatus.ACTIVE)
-                // Khóa rồi kiểm tra lại: MOVER có thể vừa hoàn tất / báo thất bại đúng lúc đơn bị hủy
+                // Khóa rồi kiểm tra lại: báo giá có thể vừa chốt (SUBMITTED) / Điều phối vừa hủy đúng lúc đơn bị hủy;
+                // lần đã nộp là căn cứ của báo giá cũ nên giữ nguyên
                 .flatMap(found -> bookingSurveyRepository.findByIdForUpdate(found.getId()))
                 .filter(survey -> survey.getStatus().isActive())
                 .ifPresent(survey -> cancel(survey, event.actorUserId(), reason));
@@ -48,10 +49,9 @@ public class BookingCancelledSurveyListener {
     private void cancel(BookingSurvey survey, Long actorUserId, String reason) {
         SurveyStatus oldStatus = survey.getStatus();
         survey.setStatus(SurveyStatus.CANCELLED);
-        survey.appendNote("CANCEL", actorUserId,
-                oldStatus == SurveyStatus.IN_PROGRESS ? reason + " (đang khảo sát dở)" : reason,
-                LocalDateTime.now(clock));
         bookingSurveyRepository.save(survey);
+        bookingAuditLogger.log(survey.getBooking().getId(), actorUserId, SurveyAuditAction.SURVEY_CANCELLED,
+                "Lịch #" + survey.getId() + ": " + reason);
         log.info("Cancelled survey id: {} ({}) because booking id: {} was cancelled",
                 survey.getId(), oldStatus, survey.getBooking().getId());
     }

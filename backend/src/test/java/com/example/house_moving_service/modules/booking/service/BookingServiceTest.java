@@ -11,6 +11,7 @@ import com.example.house_moving_service.modules.booking.dto.request.CreateBookin
 import com.example.house_moving_service.modules.booking.dto.request.RequestedServiceRequest;
 import com.example.house_moving_service.modules.booking.dto.request.RouteCheckRequest;
 import com.example.house_moving_service.modules.booking.dto.request.SurveyPreferenceRequest;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.booking.dto.response.BookingAuditLogResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingDetailResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSummaryResponse;
@@ -186,7 +187,7 @@ class BookingServiceTest {
                         RequestedServiceRequest.builder().serviceId(301).quantity(1).note("Tủ 3 cánh").build(),
                         RequestedServiceRequest.builder().serviceId(201).quantity(1).note("Thùng lớn").build()))
                 .survey(SurveyPreferenceRequest.builder()
-                        .method(SurveyPreferenceRequest.VIDEO_CALL)
+                        .method(SurveyMethod.VIDEO_CALL)
                         .date(LocalDate.of(2026, 12, 2))
                         .timeSlotId(3)
                         .build())
@@ -308,7 +309,8 @@ class BookingServiceTest {
         verify(eventPublisher).publishEvent(eventCaptor.capture());
         assertThat(eventCaptor.getValue()).isEqualTo(BookingCreatedEvent.builder()
                 .bookingId(1).customerUserId(userId).serviceMode(ServiceMode.FULL_PACKAGE)
-                .surveyMethod("VIDEO_CALL").surveyDate(LocalDate.of(2026, 12, 2)).surveyTimeSlotId(3)
+                .desiredStartAt(NOW.plusDays(3))
+                .surveyMethod(SurveyMethod.VIDEO_CALL).surveyDate(LocalDate.of(2026, 12, 2)).surveyTimeSlotId(3)
                 .depotToPickupKm(new BigDecimal("14.20"))
                 .build());
 
@@ -351,7 +353,7 @@ class BookingServiceTest {
     @Test
     @DisplayName("Khảo sát tận nơi, điểm đi trong bán kính → nhận đơn")
     void createBooking_OnSiteInsideRadius_Succeeds() {
-        request.getSurvey().setMethod(SurveyPreferenceRequest.ON_SITE);
+        request.getSurvey().setMethod(SurveyMethod.ON_SITE);
         request.setServices(List.of());
         stubCustomer();
         stubSaveFlow();
@@ -365,7 +367,7 @@ class BookingServiceTest {
     @Test
     @DisplayName("Khảo sát tận nơi, điểm đi ngoài bán kính → lỗi, không lưu gì")
     void createBooking_OnSiteOutsideRadius_Throws() {
-        request.getSurvey().setMethod(SurveyPreferenceRequest.ON_SITE);
+        request.getSurvey().setMethod(SurveyMethod.ON_SITE);
         stubCustomer();
         stubSelectableServices();
         when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
@@ -638,7 +640,7 @@ class BookingServiceTest {
     @DisplayName("Thuê xe gửi kèm khảo sát → lỗi dữ liệu")
     void createTruckOnly_WithSurvey_Rejected() {
         truckRequest();
-        request.setSurvey(SurveyPreferenceRequest.builder().method(SurveyPreferenceRequest.VIDEO_CALL).build());
+        request.setSurvey(SurveyPreferenceRequest.builder().method(SurveyMethod.VIDEO_CALL).build());
 
         assertThatThrownBy(() -> bookingService.createBooking(request, userId))
                 .isInstanceOf(AppException.class)

@@ -3,19 +3,25 @@ package com.example.house_moving_service.modules.survey.enums;
 import java.util.EnumSet;
 import java.util.Set;
 
+/**
+ * Trạng thái một lần khảo sát (booking_surveys.status). Khảo sát lại hoặc sau khi thất bại là một lần khảo sát mới,
+ * không có trạng thái riêng.
+ */
 public enum SurveyStatus {
+    /** Đã có lịch hẹn khách chọn (hoặc khảo sát qua ảnh), chưa phân người khảo sát. */
     PENDING,
-    CONFIRMED,
-    IN_PROGRESS,
-    COMPLETED,
-    CANCELLED,
-    RESURVEY_REQUIRED;
+    /** Điều phối đã phân người khảo sát. */
+    ASSIGNED,
+    /** Người khảo sát đã nộp kết quả: danh sách đồ, ảnh và báo giá khách đã đồng ý (đặt khi gửi báo giá). */
+    SUBMITTED,
+    /** Lần khảo sát bị bỏ: đơn hủy, khảo sát thất bại (đã tạo lần mới). */
+    CANCELLED;
 
-    // Khảo sát còn đang chạy; mỗi booking tối đa 1 (uq_booking_surveys_one_active_per_booking)
-    public static final Set<SurveyStatus> ACTIVE = EnumSet.of(PENDING, CONFIRMED, IN_PROGRESS);
+    // Khảo sát còn đang mở; mỗi đơn tối đa 1
+    public static final Set<SurveyStatus> ACTIVE = EnumSet.of(PENDING, ASSIGNED);
 
-    // Đang giữ khung giờ của nhân viên (uq_booking_surveys_staff_slot)
-    public static final Set<SurveyStatus> OCCUPYING_SLOT = EnumSet.of(CONFIRMED, IN_PROGRESS);
+    // Đang giữ khung giờ của người khảo sát
+    public static final Set<SurveyStatus> OCCUPYING_SLOT = EnumSet.of(ASSIGNED);
 
     public boolean isActive() {
         return ACTIVE.contains(this);

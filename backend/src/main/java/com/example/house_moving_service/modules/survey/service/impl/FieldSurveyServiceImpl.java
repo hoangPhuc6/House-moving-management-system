@@ -2,22 +2,9 @@ package com.example.house_moving_service.modules.survey.service.impl;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemSnapshot;
-import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
-import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.quotation.dto.request.DraftItemCommand;
-import com.example.house_moving_service.modules.quotation.dto.request.DraftItemSeed;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
-import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
-import com.example.house_moving_service.modules.survey.config.SurveyProperties;
-import com.example.house_moving_service.modules.survey.dto.request.CompleteSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.FailSurveyRequest;
-import com.example.house_moving_service.modules.survey.dto.request.LocationAccessRequest;
-import com.example.house_moving_service.modules.survey.dto.request.RouteAccessRequest;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.FieldSurveyResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveySummaryResponse;
@@ -25,6 +12,9 @@ import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.mapper.SurveyMapper;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
+import com.example.house_moving_service.modules.survey.entity.SurveyItem;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.service.FieldSurveyService;
 import com.example.house_moving_service.modules.survey.service.SurveyManagementService;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
@@ -47,15 +36,13 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
 
     private static final int DEFAULT_RANGE_DAYS = 7;
     private static final int MAX_RANGE_DAYS = 31;
-    private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES = EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
-    private static final Set<SurveyStatus> STATUSES_WITH_DRAFT = EnumSet.of(SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED);
 
     private final BookingSurveyRepository bookingSurveyRepository;
     private final BookingWorkflowService bookingWorkflowService;
-    private final QuotationDraftService quotationDraftService;
+    private final SurveyItemRepository surveyItemRepository;
     private final SurveyManagementService surveyManagementService;
     private final SurveyMapper surveyMapper;
-    private final SurveyProperties surveyProperties;
+    private final SurveySummaryEnricher summaryEnricher;
     private final Clock clock;
 
     @Override
@@ -71,9 +58,17 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         }
 
         Set<SurveyStatus> statuses = status != null ? EnumSet.of(status) : EnumSet.allOf(SurveyStatus.class);
-        return bookingSurveyRepository.findByStaffAndDateRange(userId, fromDate, toDate, statuses).stream()
+        return summaryEnricher.enrich(bookingSurveyRepository.findByStaffAndDateRange(userId, fromDate, toDate, statuses).stream()
                 .map(surveyMapper::toSummary)
-                .toList();
+                .toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SurveySummaryResponse> getMyWork(Long userId) {
+        return summaryEnricher.enrich(bookingSurveyRepository.findAssignedTo(userId, SurveyStatus.ASSIGNED).stream()
+                .map(surveyMapper::toSummary)
+                .toList());
     }
 
     @Override
@@ -85,128 +80,30 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public FieldSurveyResponse start(Integer id, Long userId) {
-        BookingSurvey survey = loadOwnedForUpdate(id, userId);
-        if (survey.getStatus() != SurveyStatus.CONFIRMED) {
-            throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
-        }
-        Integer bookingId = survey.getBooking().getId();
-        BookingSnapshot booking = bookingWorkflowService.getSnapshot(bookingId);
-        if (CLOSED_BOOKING_STATUSES.contains(booking.status())) {
-            throw new AppException(ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
-        }
-        LocalDateTime now = LocalDateTime.now(clock);
-        ensureCanStartAt(survey, now);
-
-        survey.setStatus(SurveyStatus.IN_PROGRESS);
-        survey.setActualStartAt(now);
-        bookingSurveyRepository.saveAndFlush(survey);
-
-        // Trạng thái mới không có bước "đang khảo sát": đơn vẫn NEW_PENDING_SURVEY nên changeStatus bỏ qua
-        // TODO(M4): bỏ lời gọi này; bước khảo sát lấy từ booking_surveys.status
-        bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
-                BookingStatus.NEW_PENDING_SURVEY, userId, "Bắt đầu khảo sát (lịch #" + id + ")");
-        // Lần đầu: đồ đạc copy từ khách khai; khảo sát lại: quotation tự copy từ báo giá gần nhất
-        // TODO(M4): đặt đơn không còn ghi booking_items nên danh sách này rỗng với đơn mới; đồ đạc ghi vào survey_items
-        List<DraftItemSeed> seeds = bookingWorkflowService.getItems(bookingId).stream()
-                .map(FieldSurveyServiceImpl::toSeed)
-                .toList();
-        quotationDraftService.openDraftForSurvey(bookingId, id, userId, seeds);
-
-        log.info("Survey id: {} started by mover id: {} at {}", id, userId, now);
-        return toFieldResponse(survey, bookingWorkflowService.getSnapshot(bookingId));
+    public SurveyItemResponse addItem(Integer id, SurveyItemRequest request, Long userId) {
+        BookingSurvey survey = loadInProgress(id, userId);
+        SurveyItem item = SurveyItem.builder().survey(survey).build();
+        apply(item, request);
+        SurveyItem saved = surveyItemRepository.saveAndFlush(item);
+        log.info("Mover id: {} added item id: {} to survey id: {}", userId, saved.getId(), id);
+        return surveyMapper.toItemResponse(saved);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public QuotationItemDto addItem(Integer id, SurveyItemRequest request, Long userId) {
-        Integer draftId = editableDraftId(id, userId);
-        return quotationDraftService.addItem(draftId, toCommand(request));
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public QuotationItemDto updateItem(Integer id, Integer itemId, SurveyItemRequest request, Long userId) {
-        Integer draftId = editableDraftId(id, userId);
-        return quotationDraftService.updateItem(draftId, itemId, toCommand(request));
+    public SurveyItemResponse updateItem(Integer id, Integer itemId, SurveyItemRequest request, Long userId) {
+        loadInProgress(id, userId);
+        SurveyItem item = findItem(id, itemId);
+        apply(item, request);
+        return surveyMapper.toItemResponse(surveyItemRepository.saveAndFlush(item));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteItem(Integer id, Integer itemId, Long userId) {
-        Integer draftId = editableDraftId(id, userId);
-        quotationDraftService.deleteItem(draftId, itemId);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public FieldSurveyResponse updateRouteAccess(Integer id, RouteAccessRequest request, Long userId) {
-        BookingSurvey survey = loadInProgress(id, userId);
-        Integer bookingId = survey.getBooking().getId();
-        BookingRouteResponse route = bookingWorkflowService.getRoute(bookingId);
-
-        RouteAccessInfo oldPickup = route.getPickupAccess();
-        RouteAccessInfo oldDropoff = route.getDropoffAccess();
-        RouteAccessInfo newPickup = toAccessInfo(request.getPickup());
-        RouteAccessInfo newDropoff = toAccessInfo(request.getDropoff());
-        boolean pickupChanged = !newPickup.equals(oldPickup);
-        boolean dropoffChanged = !newDropoff.equals(oldDropoff);
-
-        if (pickupChanged || dropoffChanged) {
-            // null = giữ nguyên đầu đó
-            bookingWorkflowService.updateRouteAccess(bookingId,
-                    pickupChanged ? newPickup : null, dropoffChanged ? newDropoff : null);
-            survey.appendNote("ROUTE_UPDATE", userId,
-                    "Lấy hàng: " + describeChange(pickupChanged, oldPickup, newPickup)
-                            + "; Giao hàng: " + describeChange(dropoffChanged, oldDropoff, newDropoff),
-                    LocalDateTime.now(clock));
-            bookingSurveyRepository.saveAndFlush(survey);
-            log.info("Mover id: {} updated route access of booking id: {} (survey id: {})", userId, bookingId, id);
-        }
-        return toFieldResponse(survey, bookingWorkflowService.getSnapshot(bookingId));
-    }
-
-    private static RouteAccessInfo toAccessInfo(LocationAccessRequest access) {
-        String extraNote = access.getExtraNote() != null && !access.getExtraNote().isBlank()
-                ? access.getExtraNote().trim()
-                : null;
-        return new RouteAccessInfo(access.getFloorNumber(), access.getHasElevator(), access.getWalkingDistanceMeters(), extraNote);
-    }
-
-    private static String describeChange(boolean changed, RouteAccessInfo oldValue, RouteAccessInfo newValue) {
-        return changed ? describeAccess(oldValue) + " → " + describeAccess(newValue) : "(không đổi)";
-    }
-
-    // Ghi đủ cả extraNote: ghi chú cũ khách gõ tự do (không đúng định dạng) nằm hết trong extraNote và sẽ bị ghi đè
-    private static String describeAccess(RouteAccessInfo access) {
-        if (access == null || RouteAccessInfo.EMPTY.equals(access)) {
-            return "(chưa có)";
-        }
-        String text = "Tầng " + access.floorNumber() + ", " + (access.hasElevator() ? "có" : "không") + " thang máy, hẻm "
-                + access.walkingDistanceMeters() + "m";
-        return access.extraNote() != null ? text + " (" + access.extraNote() + ")" : text;
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public FieldSurveyResponse complete(Integer id, CompleteSurveyRequest request, Long userId) {
-        BookingSurvey survey = loadInProgress(id, userId);
-        if (quotationDraftService.countItems(currentDraftId(survey)) == 0) {
-            throw new AppException(ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE, "chưa có đồ đạc");
-        }
-
-        LocalDateTime now = LocalDateTime.now(clock);
-        survey.setStatus(SurveyStatus.COMPLETED);
-        survey.setActualEndAt(now);
-        String resultNote = request != null ? request.getResultNote() : null;
-        if (resultNote != null && !resultNote.isBlank()) {
-            survey.appendNote("RESULT", userId, resultNote, now);
-        }
-        bookingSurveyRepository.saveAndFlush(survey);
-
-        // Booking giữ SURVEYING; module quotation chuyển QUOTED khi gửi báo giá cho khách
-        log.info("Survey id: {} completed by mover id: {} at {}", id, userId, now);
-        return toFieldResponse(survey, bookingWorkflowService.getSnapshot(survey.getBooking().getId()));
+        loadInProgress(id, userId);
+        surveyItemRepository.delete(findItem(id, itemId));
+        log.info("Mover id: {} deleted item id: {} of survey id: {}", userId, itemId, id);
     }
 
     @Override
@@ -217,70 +114,34 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
         return toFieldResponse(survey, bookingWorkflowService.getSnapshot(survey.getBooking().getId()));
     }
 
-    /**
-     * Bản nháp MOVER được sửa: lịch của mình, đang IN_PROGRESS (khóa lịch để không sửa đúng lúc lịch bị hoàn tất / hủy).
-     * itemId không thuộc bản nháp thì QuotationDraftService báo ERR_QUOTATION_ITEM_NOT_FOUND.
-     */
-    private Integer editableDraftId(Integer id, Long userId) {
-        return currentDraftId(loadInProgress(id, userId));
+    // Món đồ phải thuộc đúng lần khảo sát này (chống truyền id món đồ của lần khảo sát khác)
+    private SurveyItem findItem(Integer surveyId, Integer itemId) {
+        return surveyItemRepository.findByIdAndSurveyId(itemId, surveyId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_ITEM_NOT_FOUND, itemId));
     }
 
-    // Lịch của mình, đã khóa, đang IN_PROGRESS: điều kiện chung của mọi thao tác ghi kết quả khảo sát
+    private static void apply(SurveyItem item, SurveyItemRequest request) {
+        item.setItemName(request.getItemName().trim());
+        item.setQuantity(request.getQuantity());
+        item.setIsFragile(Boolean.TRUE.equals(request.getIsFragile()));
+        item.setDisassemblyRequired(Boolean.TRUE.equals(request.getDisassemblyRequired()));
+        item.setNote(request.getNote() != null && !request.getNote().isBlank() ? request.getNote().trim() : null);
+    }
+
+    // Lịch của mình, đã khóa, đang ASSIGNED: điều kiện chung của mọi thao tác ghi kết quả khảo sát
+    // (đã SUBMITTED / CANCELLED thì khóa danh sách đồ)
     private BookingSurvey loadInProgress(Integer id, Long userId) {
         BookingSurvey survey = loadOwnedForUpdate(id, userId);
-        if (survey.getStatus() != SurveyStatus.IN_PROGRESS) {
+        if (survey.getStatus() != SurveyStatus.ASSIGNED) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
         return survey;
     }
 
-    // Không còn bản nháp (vd. đơn vừa bị hủy) → ERR_SURVEY_INVALID_STATUS
-    private Integer currentDraftId(BookingSurvey survey) {
-        return quotationDraftService.findCurrentDraft(survey.getBooking().getId())
-                .map(QuotationDraftDto::id)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS));
-    }
-
-    private static DraftItemCommand toCommand(SurveyItemRequest request) {
-        return new DraftItemCommand(
-                request.getItemName().trim(),
-                request.getQuantity(),
-                request.getUnit(),
-                request.getEstimatedVolumeM3(),
-                Boolean.TRUE.equals(request.getIsFragile()),
-                Boolean.TRUE.equals(request.getPackingRequired()),
-                Boolean.TRUE.equals(request.getDisassemblyRequired()),
-                request.getNote());
-    }
-
-    // Chỉ trong ngày khảo sát, sớm nhất earlyStartMinutes phút trước giờ bắt đầu khung; bắt đầu muộn thì không chặn
-    private void ensureCanStartAt(BookingSurvey survey, LocalDateTime now) {
-        if (!survey.getSurveyDate().equals(now.toLocalDate())) {
-            throw new AppException(ErrorCode.ERR_SURVEY_INVALID_DATE, "chỉ bắt đầu được trong ngày khảo sát");
-        }
-        LocalDateTime earliest = survey.getSurveyDate().atTime(survey.getTimeSlot().getStartTime())
-                .minusMinutes(surveyProperties.getEarlyStartMinutes());
-        if (now.isBefore(earliest)) {
-            throw new AppException(ErrorCode.ERR_SURVEY_INVALID_DATE, "quá sớm so với giờ hẹn");
-        }
-    }
-
     private FieldSurveyResponse toFieldResponse(BookingSurvey survey, BookingSnapshot booking) {
         Integer bookingId = booking.id();
-        List<QuotationItemDto> draftItems = null;
-        if (STATUSES_WITH_DRAFT.contains(survey.getStatus()) && isLatestSurvey(survey)) {
-            draftItems = quotationDraftService.findCurrentDraft(bookingId)
-                    .map(draft -> quotationDraftService.listItems(draft.id()))
-                    .orElse(null);
-        }
-        // TODO(M4): getItems đã @Deprecated (bỏ booking_items), đổi sang đồ đạc của survey_items
         return surveyMapper.toFieldResponse(survey, booking, bookingWorkflowService.getRoute(bookingId),
-                bookingWorkflowService.getItems(bookingId), draftItems);
-    }
-
-    private static DraftItemSeed toSeed(BookingItemSnapshot item) {
-        return new DraftItemSeed(item.id(), item.itemName(), item.quantity(), item.estimatedVolumeM3(),
-                item.isFragile(), item.packingRequired(), item.disassemblyRequired(), item.note());
+                surveyItemRepository.findAllBySurveyIdOrderByIdAsc(survey.getId()));
     }
 
     private BookingSurvey loadOwned(Integer id, Long userId) {
@@ -298,15 +159,9 @@ public class FieldSurveyServiceImpl implements FieldSurveyService {
     }
 
     private void requireOwner(BookingSurvey survey, Long userId) {
-        if (survey.getSurveyStaff() == null || !survey.getSurveyStaff().getId().equals(userId)) {
+        if (survey.getSurveyorUserId() == null || !survey.getSurveyorUserId().equals(userId)) {
             throw new AppException(ErrorCode.ERR_SURVEY_FORBIDDEN);
         }
     }
 
-
-    private boolean isLatestSurvey(BookingSurvey survey) {
-        return bookingSurveyRepository.findTopByBookingIdOrderByCreatedAtDesc(survey.getBooking().getId())
-                .map(latest -> latest.getId().equals(survey.getId()))
-                .orElse(false);
-    }
 }

@@ -36,7 +36,7 @@ class AdminSurveyTimeSlotControllerTest {
 
     private static final String ADMIN_URL = "/api/v1/admin/survey-time-slots";
     private static final String MANAGEMENT_URL = "/api/v1/management/survey-time-slots";
-    private static final String VALID_BODY = "{\"startTime\":\"18:00\",\"endTime\":\"20:00\"}";
+    private static final String VALID_BODY = "{\"label\":\"Tối\",\"startTime\":\"18:00\",\"endTime\":\"20:00\"}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -47,7 +47,7 @@ class AdminSurveyTimeSlotControllerTest {
     private SurveyTimeSlotResponse response(int id, String start, String end, boolean active) {
         return SurveyTimeSlotResponse.builder()
                 .id(id).startTime(LocalTime.parse(start)).endTime(LocalTime.parse(end))
-                .isActive(active).label(start + " - " + end)
+                .isActive(active).label("Tối")
                 .build();
     }
 
@@ -66,7 +66,7 @@ class AdminSurveyTimeSlotControllerTest {
                 .andExpect(jsonPath("$.message").value("Tạo khung giờ khảo sát thành công"))
                 .andExpect(jsonPath("$.data.id").value(9))
                 .andExpect(jsonPath("$.data.startTime").value("18:00"))
-                .andExpect(jsonPath("$.data.label").value("18:00 - 20:00"));
+                .andExpect(jsonPath("$.data.label").value("Tối"));
     }
 
     @Test
@@ -75,7 +75,7 @@ class AdminSurveyTimeSlotControllerTest {
         mockMvc.perform(post(ADMIN_URL)
                         .with(user("admin@housemoving.vn").roles("ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"endTime\":\"20:00\"}"))
+                        .content("{\"label\":\"Tối\",\"endTime\":\"20:00\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_INVALID_INPUT.getCode()))
                 .andExpect(jsonPath("$.errors.startTime").exists());
@@ -154,7 +154,7 @@ class AdminSurveyTimeSlotControllerTest {
         for (String role : List.of("DISPATCHER", "ADMIN")) {
             mockMvc.perform(get(MANAGEMENT_URL).with(user(role.toLowerCase() + "@housemoving.vn").roles(role)))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[0].label").value("08:00 - 10:00"));
+                    .andExpect(jsonPath("$.data[0].label").value("Tối"));
         }
     }
 

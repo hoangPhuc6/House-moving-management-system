@@ -30,4 +30,14 @@ public class SurveySummaryResponse {
     private SurveyStaffResponse staff;
     private SurveyStatus status;
     private LocalDateTime createdAt;
+
+    // Lúc được phân người (null khi chưa phân)
+    private LocalDateTime assignedAt;
+    // Giờ khách muốn chuyển và lúc đặt đơn (bộ lọc "Chờ ảnh" tính thời gian chờ từ đây)
+    private LocalDateTime desiredStartAt;
+    private LocalDateTime bookingCreatedAt;
+    // Số ảnh, video của lần khảo sát
+    private long attachmentCount;
+    // Khảo sát chưa nộp mà giờ đi đã gần (xem app.survey.departure-soon-hours) hoặc đã qua
+    private boolean departureSoon;
 }

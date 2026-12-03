@@ -1,8 +1,9 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.identity.enums.RoleCode;
 import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
@@ -63,7 +64,7 @@ class SurveyScheduleValidatorTest {
 
     @BeforeEach
     void setUp() {
-        validator = new SurveyScheduleValidator(surveyTimeSlotService, staffLookupService, bookingSurveyRepository,
+        validator = new SurveyScheduleValidator(surveyTimeSlotService, bookingSurveyRepository,
                 externalScheduleChecker, CLOCK);
     }
 
@@ -81,7 +82,7 @@ class SurveyScheduleValidatorTest {
     }
 
     private void givenValidMover() {
-        when(staffLookupService.isActiveStaffWithRole(STAFF_ID, RoleCode.MOVER)).thenReturn(true);
+        when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(true);
     }
 
     private static void assertError(Runnable call, ErrorCode expected) {
@@ -107,12 +108,26 @@ class SurveyScheduleValidatorTest {
     }
 
     @Test
+    @DisplayName("Có người + ngày + khung giờ: khóa dòng staff của người đó rồi mới so trùng lịch")
+    void testValidate_LocksSurveyorBeforeConflictCheck() {
+        givenSlot("08:00", "10:00");
+        when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(true);
+
+        validator.validate(full(TODAY.plusDays(1), null));
+
+        InOrder order = inOrder(bookingSurveyRepository);
+        order.verify(bookingSurveyRepository).lockSurveyorRow(STAFF_ID);
+        order.verify(bookingSurveyRepository).existsSurveySlotConflict(
+                STAFF_ID, TODAY.plusDays(1), SLOT_ID, SurveyStatus.OCCUPYING_SLOT, null);
+    }
+
+    @Test
     @DisplayName("Ngày khảo sát đã qua → ERR_SURVEY_INVALID_DATE")
     void testValidate_PastDate() {
         givenSlot("08:00", "10:00");
 
         assertError(() -> validator.validate(full(TODAY.minusDays(1), null)), ErrorCode.ERR_SURVEY_INVALID_DATE);
-        verifyNoInteractions(staffLookupService, bookingSurveyRepository);
+        verifyNoInteractions(bookingSurveyRepository);
     }
 
     @Test
@@ -176,10 +191,10 @@ class SurveyScheduleValidatorTest {
     @DisplayName("Nhân viên không phải MOVER đang làm việc → ERR_SURVEY_STAFF_INVALID")
     void testValidate_InvalidStaff() {
         givenSlot("08:00", "10:00");
-        when(staffLookupService.isActiveStaffWithRole(STAFF_ID, RoleCode.MOVER)).thenReturn(false);
+        when(bookingSurveyRepository.existsAssignableSurveyor(STAFF_ID)).thenReturn(false);
 
         assertError(() -> validator.validate(full(TODAY.plusDays(1), null)), ErrorCode.ERR_SURVEY_STAFF_INVALID);
-        verifyNoInteractions(bookingSurveyRepository);
+        verify(bookingSurveyRepository, never()).existsSurveySlotConflict(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -249,7 +264,8 @@ class SurveyScheduleValidatorTest {
         SurveyTimeSlot result = validator.validate(new ScheduleCheck(null, null, STAFF_ID, null, null));
 
         assertThat(result).isNull();
-        verifyNoInteractions(surveyTimeSlotService, bookingSurveyRepository, externalScheduleChecker);
+        verifyNoInteractions(surveyTimeSlotService, externalScheduleChecker);
+        verify(bookingSurveyRepository, never()).existsSurveySlotConflict(any(), any(), any(), any(), any());
     }
 
     @Test

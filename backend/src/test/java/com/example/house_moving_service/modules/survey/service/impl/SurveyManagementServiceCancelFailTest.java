@@ -1,12 +1,17 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import java.util.List;
+import org.mockito.ArgumentCaptor;
+import com.example.house_moving_service.modules.survey.entity.SurveyItem;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.dto.request.CancelSurveyRequest;
@@ -17,6 +22,7 @@ import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.SurveyQueryService;
+import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +37,7 @@ import java.time.ZonedDateTime;
 import java.util.EnumSet;
 import java.util.Optional;
 
+import static org.mockito.Mockito.times;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -56,26 +63,30 @@ class SurveyManagementServiceCancelFailTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
-    private StaffLookupService staffLookupService;
-    @Mock
     private SurveyScheduleValidator surveyScheduleValidator;
     @Mock
     private SurveyQueryService surveyQueryService;
     @Mock
     private QuotationDraftService quotationDraftService;
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
+    @Mock
+    private SurveyItemRepository surveyItemRepository;
+    @Mock
+    private SurveyRadiusPolicy surveyRadiusPolicy;
 
     private SurveyManagementServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, CLOCK);
+        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyItemRepository, surveyRadiusPolicy, CLOCK);
     }
 
     private BookingSurvey givenSurvey(SurveyStatus status) {
         BookingSurvey survey = BookingSurvey.builder()
                 .id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
-                .surveyMethod(SurveyMethod.ONSITE).status(status)
+                .surveyMethod(SurveyMethod.ON_SITE).status(status)
                 .build();
         when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey));
         return survey;
@@ -107,25 +118,25 @@ class SurveyManagementServiceCancelFailTest {
     // ---------- cancel ----------
 
     @Test
-    @DisplayName("cancel: PENDING / CONFIRMED → CANCELLED + note CANCEL; không đổi booking, không đụng báo giá")
+    @DisplayName("cancel: PENDING / CONFIRMED → CANCELLED + nhật ký đơn SURVEY_CANCELLED; không đổi booking, không đụng báo giá")
     void testCancel_Success() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.CONFIRMED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.ASSIGNED}) {
             BookingSurvey survey = givenSurvey(status);
             givenDetailReturned();
 
             service.cancel(SURVEY_ID, cancelReason("  Xếp nhầm lịch  "), ACTOR_ID);
 
             assertThat(survey.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-            assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][CANCEL][user#3] Xếp nhầm lịch");
         }
+        verify(bookingAuditLogger, times(2)).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_CANCELLED, "Xếp nhầm lịch");
         verifyNoInteractions(quotationDraftService);
-        verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("cancel: IN_PROGRESS / COMPLETED / CANCELLED → ERR_SURVEY_INVALID_STATUS, không lưu")
+    @DisplayName("cancel: SUBMITTED / CANCELLED → ERR_SURVEY_INVALID_STATUS, không lưu")
     void testCancel_InvalidStatus() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED, SurveyStatus.CANCELLED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.SUBMITTED, SurveyStatus.CANCELLED}) {
             givenSurvey(status);
 
             assertError(() -> service.cancel(SURVEY_ID, cancelReason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
@@ -143,69 +154,106 @@ class SurveyManagementServiceCancelFailTest {
 
     // ---------- fail ----------
 
-    @Test
-    @DisplayName("fail: IN_PROGRESS → RESURVEY_REQUIRED + note FAIL; bản nháp EXPIRED; booking SURVEYING → PENDING_SURVEY")
-    void testFail_InProgress() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.IN_PROGRESS);
-        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
-        givenDetailReturned();
+    private static final int NEW_ID = 41;
 
-        service.fail(SURVEY_ID, failReason(" Khách vắng nhà "), ACTOR_ID);
-
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
-        assertThat(survey.getNote()).isEqualTo("[2026-11-02 09:00][FAIL][user#3] Khách vắng nhà");
-        verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Khách vắng nhà");
-        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
-                BookingStatus.NEW_PENDING_SURVEY, ACTOR_ID, "Khảo sát thất bại: Khách vắng nhà");
-        verify(bookingSurveyRepository).saveAndFlush(survey);
+    // Lần mới lưu xong có id NEW_ID; đơn có [lần mới, lần cũ]
+    private void givenNewSurveyCreated(BookingSurvey old) {
+        when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(Booking.builder().id(BOOKING_ID).build());
+        when(bookingSurveyRepository.saveAndFlush(any(BookingSurvey.class))).thenAnswer(inv -> {
+            BookingSurvey saved = inv.getArgument(0);
+            if (saved.getId() == null) {
+                saved.setId(NEW_ID);
+            }
+            return saved;
+        });
+        when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID))
+                .thenAnswer(inv -> List.of(BookingSurvey.builder().id(NEW_ID).build(), old));
+        when(surveyQueryService.getDetail(NEW_ID)).thenReturn(SurveyDetailResponse.builder().id(NEW_ID).build());
     }
 
     @Test
-    @DisplayName("fail: CONFIRMED (chưa bấm bắt đầu, booking chưa SURVEYING) → RESURVEY_REQUIRED, không đổi trạng thái booking")
-    void testFail_ConfirmedBeforeStart() {
-        BookingSurvey survey = givenSurvey(SurveyStatus.CONFIRMED);
+    @DisplayName("fail: ASSIGNED → lần cũ CANCELLED, tự tạo lần mới PENDING cùng hình thức (chưa có lịch, người), chép đồ; trả lần mới")
+    void testFail_CreatesNextSurvey() {
+        BookingSurvey old = givenSurvey(SurveyStatus.ASSIGNED);
+        old.setSurveyDate(java.time.LocalDate.of(2026, 11, 3));
         givenBooking(BookingStatus.NEW_PENDING_SURVEY);
-        givenDetailReturned();
+        givenNewSurveyCreated(old);
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(SURVEY_ID)).thenReturn(List.of(
+                SurveyItem.builder().id(1).survey(old).itemName("Tủ lạnh").quantity(1).isFragile(true)
+                        .disassemblyRequired(false).note("Hai cánh").pickupCondition("x").build(),
+                SurveyItem.builder().id(2).survey(old).itemName("Giường").quantity(2).isFragile(false)
+                        .disassemblyRequired(true).build()));
+
+        SurveyDetailResponse result = service.fail(SURVEY_ID, failReason(" Khách vắng nhà "), ACTOR_ID);
+
+        assertThat(result.getId()).isEqualTo(NEW_ID);
+        assertThat(old.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
+        ArgumentCaptor<BookingSurvey> saved = ArgumentCaptor.forClass(BookingSurvey.class);
+        verify(bookingSurveyRepository, times(2)).saveAndFlush(saved.capture());
+        BookingSurvey next = saved.getAllValues().get(1);
+        assertThat(next.getStatus()).isEqualTo(SurveyStatus.PENDING);
+        assertThat(next.getSurveyMethod()).isEqualTo(SurveyMethod.ON_SITE);
+        assertThat(next.getSurveyDate()).isNull();
+        assertThat(next.getTimeSlot()).isNull();
+        assertThat(next.hasSurveyor()).isFalse();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SurveyItem>> copies = ArgumentCaptor.forClass(List.class);
+        verify(surveyItemRepository).saveAll(copies.capture());
+        assertThat(copies.getValue()).extracting(SurveyItem::getItemName).containsExactly("Tủ lạnh", "Giường");
+        assertThat(copies.getValue()).allSatisfy(item -> {
+            assertThat(item.getSurvey()).isSameAs(next);
+            assertThat(item.getId()).isNull();
+            assertThat(item.getPickupCondition()).isNull();
+        });
+        assertThat(copies.getValue().get(0).getNote()).isEqualTo("Hai cánh");
+        assertThat(copies.getValue().get(1).getDisassemblyRequired()).isTrue();
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_FAILED,
+                "Lịch #40 (lịch mới #41, chép 2 món đồ): Khách vắng nhà");
+        verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Khách vắng nhà");
+        // Đơn không đổi trạng thái khi khảo sát thất bại
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("fail: lần cũ chưa có đồ → chép từ lần gần nhất có đồ trước đó; không lần nào có đồ → không chép")
+    void testFail_CopyFromLatestWithItems() {
+        BookingSurvey old = givenSurvey(SurveyStatus.ASSIGNED);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
+        givenNewSurveyCreated(old);
+        BookingSurvey older = BookingSurvey.builder().id(30).build();
+        when(bookingSurveyRepository.findAllByBookingIdOrderByCreatedAtDesc(BOOKING_ID))
+                .thenAnswer(inv -> List.of(BookingSurvey.builder().id(NEW_ID).build(), old, older));
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(SURVEY_ID)).thenReturn(List.of());
+        when(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(30)).thenReturn(List.of(
+                SurveyItem.builder().id(9).survey(older).itemName("Sofa").quantity(1).build()));
 
         service.fail(SURVEY_ID, failReason("Không vào được chung cư"), ACTOR_ID);
 
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.RESURVEY_REQUIRED);
-        verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Không vào được chung cư");
-        // Trạng thái mới không có bước "đang khảo sát": lời gọi giữ đơn ở NEW_PENDING_SURVEY (changeStatus bỏ qua)
-        verify(bookingWorkflowService).changeStatus(BOOKING_ID, EnumSet.of(BookingStatus.NEW_PENDING_SURVEY),
-                BookingStatus.NEW_PENDING_SURVEY, ACTOR_ID, "Khảo sát thất bại: Không vào được chung cư");
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_FAILED,
+                "Lịch #40 (lịch mới #41, chép 1 món đồ): Không vào được chung cư");
     }
 
     @Test
-    @DisplayName("fail: PENDING / COMPLETED → ERR_SURVEY_INVALID_STATUS, không đụng booking / báo giá")
+    @DisplayName("fail: PENDING / SUBMITTED / CANCELLED → ERR_SURVEY_INVALID_STATUS, không tạo lần mới, không đụng booking / báo giá")
     void testFail_InvalidStatus() {
-        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.COMPLETED, SurveyStatus.RESURVEY_REQUIRED}) {
+        for (SurveyStatus status : new SurveyStatus[]{SurveyStatus.PENDING, SurveyStatus.SUBMITTED, SurveyStatus.CANCELLED}) {
             givenSurvey(status);
 
             assertError(() -> service.fail(SURVEY_ID, failReason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
-        verifyNoInteractions(quotationDraftService, bookingWorkflowService);
+        verifyNoInteractions(quotationDraftService, bookingWorkflowService, surveyItemRepository);
+        verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    @DisplayName("fail: đơn đã hủy → ERR_SURVEY_BOOKING_INVALID_STATUS")
+    @DisplayName("fail: đơn đã hủy → ERR_SURVEY_BOOKING_INVALID_STATUS, không tạo lần mới")
     void testFail_BookingCancelled() {
-        givenSurvey(SurveyStatus.IN_PROGRESS);
+        givenSurvey(SurveyStatus.ASSIGNED);
         givenBooking(BookingStatus.CANCELLED);
 
         assertError(() -> service.fail(SURVEY_ID, failReason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
         verifyNoInteractions(quotationDraftService);
-    }
-
-    @Test
-    @DisplayName("fail: đổi trạng thái booking lỗi → lỗi lan ra (transaction rollback cả survey lẫn báo giá)")
-    void testFail_BookingChangeFails() {
-        givenSurvey(SurveyStatus.IN_PROGRESS);
-        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
-        doThrow(new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS))
-                .when(bookingWorkflowService).changeStatus(any(), any(), any(), any(), any());
-
-        assertError(() -> service.fail(SURVEY_ID, failReason("x"), ACTOR_ID), ErrorCode.ERR_BOOKING_INVALID_STATUS);
-        verify(surveyQueryService, never()).getDetail(any());
+        verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
 }

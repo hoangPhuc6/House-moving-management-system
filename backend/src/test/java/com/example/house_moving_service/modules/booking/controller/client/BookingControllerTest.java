@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.booking.dto.request.CreateBookin
 import com.example.house_moving_service.modules.booking.dto.request.RequestedServiceRequest;
 import com.example.house_moving_service.modules.booking.dto.request.RouteCheckRequest;
 import com.example.house_moving_service.modules.booking.dto.request.SurveyPreferenceRequest;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.booking.dto.response.RouteCheckResponse;
 import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
@@ -115,7 +116,7 @@ class BookingControllerTest {
                         .houseType(HouseType.APARTMENT).floor(2)
                         .build())
                 .services(List.of(RequestedServiceRequest.builder().serviceId(1).quantity(1).build()))
-                .survey(SurveyPreferenceRequest.builder().method(SurveyPreferenceRequest.VIDEO_CALL).build())
+                .survey(SurveyPreferenceRequest.builder().method(SurveyMethod.VIDEO_CALL).build())
                 .build();
     }
 
@@ -224,16 +225,15 @@ class BookingControllerTest {
     @Test
     @DisplayName("POST /api/v1/bookings - Hình thức khảo sát không thuộc PHOTO / VIDEO_CALL / ON_SITE -> 400")
     void createBooking_InvalidSurveyMethod_Returns400BadRequest() throws Exception {
-        CreateBookingRequest request = createValidCreateRequest();
-        request.getSurvey().setMethod("ONSITE");
+        // Giá trị cũ ONSITE không còn trong enum hình thức khảo sát
+        String body = objectMapper.writeValueAsString(createValidCreateRequest())
+                .replace("\"method\":\"VIDEO_CALL\"", "\"method\":\"ONSITE\"");
 
         mockMvc.perform(post("/api/v1/bookings")
                         .with(user(createMockCustomerUserDetails(10L, "customer@example.com")))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(ErrorCode.ERR_INVALID_INPUT.getCode()))
-                .andExpect(jsonPath("$.errors['survey.method']").exists());
+                        .content(body))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

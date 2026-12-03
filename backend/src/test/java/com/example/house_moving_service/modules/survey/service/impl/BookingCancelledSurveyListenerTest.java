@@ -1,9 +1,10 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.event.BookingCancelledEvent;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
-import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
@@ -15,12 +16,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZonedDateTime;
 import java.util.Optional;
 
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -33,25 +31,24 @@ class BookingCancelledSurveyListenerTest {
     private static final int BOOKING_ID = 7;
     private static final int SURVEY_ID = 40;
     private static final long ACTOR_ID = 12L;
-    private static final Clock CLOCK = Clock.fixed(
-            ZonedDateTime.of(LocalDate.of(2026, 11, 2), LocalTime.of(14, 0), SurveyClockConfig.BUSINESS_ZONE).toInstant(),
-            SurveyClockConfig.BUSINESS_ZONE);
 
     @Mock
     private BookingSurveyRepository bookingSurveyRepository;
     @Mock
     private QuotationDraftService quotationDraftService;
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
 
     private BookingCancelledSurveyListener listener;
 
     @BeforeEach
     void setUp() {
-        listener = new BookingCancelledSurveyListener(bookingSurveyRepository, quotationDraftService, CLOCK);
+        listener = new BookingCancelledSurveyListener(bookingSurveyRepository, quotationDraftService, bookingAuditLogger);
     }
 
     private BookingSurvey survey(SurveyStatus status) {
         return BookingSurvey.builder().id(SURVEY_ID).booking(Booking.builder().id(BOOKING_ID).build())
-                .surveyMethod(SurveyMethod.ONSITE).status(status).build();
+                .surveyMethod(SurveyMethod.ON_SITE).status(status).build();
     }
 
     // Lần tìm đầu thấy lịch đang hoạt động; lần đọc có khóa trả trạng thái mới nhất (lockedState)
@@ -64,27 +61,17 @@ class BookingCancelledSurveyListenerTest {
     }
 
     @Test
-    @DisplayName("Có lịch CONFIRMED → CANCELLED, note 'Đơn hàng bị hủy: lý do'; báo giá đang mở (DRAFT + SENT) hết hiệu lực")
+    @DisplayName("Có lịch CONFIRMED → CANCELLED, nhật ký đơn 'Đơn hàng bị hủy: lý do'; báo giá đang mở (DRAFT + SENT) hết hiệu lực")
     void testConfirmedSurvey_Cancelled() {
-        BookingSurvey locked = givenActiveSurvey(SurveyStatus.CONFIRMED, SurveyStatus.CONFIRMED);
+        BookingSurvey locked = givenActiveSurvey(SurveyStatus.ASSIGNED, SurveyStatus.ASSIGNED);
 
         listener.onBookingCancelled(new BookingCancelledEvent(BOOKING_ID, ACTOR_ID, " Khách đổi ý "));
 
         assertThat(locked.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-        assertThat(locked.getNote()).isEqualTo("[2026-11-02 14:00][CANCEL][user#12] Đơn hàng bị hủy: Khách đổi ý");
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_CANCELLED,
+                "Lịch #40: Đơn hàng bị hủy: Khách đổi ý");
         verify(bookingSurveyRepository).save(locked);
         verify(quotationDraftService).expireOpenQuotations(BOOKING_ID, "Đơn hàng bị hủy: Khách đổi ý");
-    }
-
-    @Test
-    @DisplayName("Lịch đang IN_PROGRESS vẫn bị hủy; note ghi rõ 'đang khảo sát dở'")
-    void testInProgressSurvey_Cancelled() {
-        BookingSurvey locked = givenActiveSurvey(SurveyStatus.IN_PROGRESS, SurveyStatus.IN_PROGRESS);
-
-        listener.onBookingCancelled(new BookingCancelledEvent(BOOKING_ID, ACTOR_ID, "Khách đổi ý"));
-
-        assertThat(locked.getStatus()).isEqualTo(SurveyStatus.CANCELLED);
-        assertThat(locked.getNote()).endsWith("Đơn hàng bị hủy: Khách đổi ý (đang khảo sát dở)");
     }
 
     @Test
@@ -103,23 +90,23 @@ class BookingCancelledSurveyListenerTest {
     @Test
     @DisplayName("Lịch vừa được hoàn tất ngay trước khi khóa → không ghi đè trạng thái COMPLETED")
     void testSurveyFinishedBeforeLock_NotOverwritten() {
-        BookingSurvey locked = givenActiveSurvey(SurveyStatus.IN_PROGRESS, SurveyStatus.COMPLETED);
+        BookingSurvey locked = givenActiveSurvey(SurveyStatus.ASSIGNED, SurveyStatus.SUBMITTED);
 
         listener.onBookingCancelled(new BookingCancelledEvent(BOOKING_ID, ACTOR_ID, "Khách đổi ý"));
 
-        assertThat(locked.getStatus()).isEqualTo(SurveyStatus.COMPLETED);
-        assertThat(locked.getNote()).isNull();
+        assertThat(locked.getStatus()).isEqualTo(SurveyStatus.SUBMITTED);
+        verifyNoInteractions(bookingAuditLogger);
         verify(bookingSurveyRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Event không có lý do → note chỉ ghi 'Đơn hàng bị hủy'")
+    @DisplayName("Event không có lý do → nhật ký đơn chỉ ghi 'Đơn hàng bị hủy'")
     void testNoReason() {
         BookingSurvey locked = givenActiveSurvey(SurveyStatus.PENDING, SurveyStatus.PENDING);
 
         listener.onBookingCancelled(new BookingCancelledEvent(BOOKING_ID, ACTOR_ID, null));
 
-        assertThat(locked.getNote()).endsWith("[CANCEL][user#12] Đơn hàng bị hủy");
+        verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_CANCELLED, "Lịch #40: Đơn hàng bị hủy");
         verify(quotationDraftService).expireOpenQuotations(BOOKING_ID, "Đơn hàng bị hủy");
     }
 }

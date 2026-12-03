@@ -64,6 +64,7 @@ public enum ErrorCode {
     ERR_SURVEY_ATTACHMENT_LIMIT(5017, HttpStatus.BAD_REQUEST, "Vượt giới hạn tệp đính kèm của lịch khảo sát: %s"),
     ERR_SURVEY_STAFF_BUSY(5018, HttpStatus.CONFLICT, "Nhân viên đã có lịch làm việc khác trong khung giờ này"),
     ERR_SURVEY_TIME_SLOT_IN_USE(5019, HttpStatus.CONFLICT, "Khung giờ đang được dùng cho lịch khảo sát sắp tới, không thể đổi giờ"),
+    ERR_SURVEY_ITEM_NOT_FOUND(5020, HttpStatus.NOT_FOUND, "Không tìm thấy món đồ với ID: %s"),
     ERR_QUOTATION_NOT_FOUND(6001, HttpStatus.NOT_FOUND, "Không tìm thấy báo giá với ID: %s"),
     ERR_QUOTATION_NOT_EDITABLE(6002, HttpStatus.BAD_REQUEST, "Báo giá không còn ở trạng thái nháp, không thể chỉnh sửa"),
     ERR_QUOTATION_ITEM_NOT_FOUND(6003, HttpStatus.NOT_FOUND, "Không tìm thấy dòng báo giá với ID: %s"),

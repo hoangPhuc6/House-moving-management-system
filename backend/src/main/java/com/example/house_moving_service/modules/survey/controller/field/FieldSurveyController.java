@@ -81,8 +81,7 @@ public class FieldSurveyController {
     @GetMapping("/{id}")
     @Operation(
             summary = "Chi tiết một lịch khảo sát của tôi",
-            description = "Kèm liên hệ, tuyến đường (điều kiện ra vào), đồ khách đã khai và đồ đạc đang ghi trên bản nháp. "
-                    + "Lịch không phải của mình → 403."
+            description = "Kèm liên hệ, lộ trình, ghi chú phân công và danh sách đồ của lần này. Lịch không phải của mình → 403."
     )
     public ResponseEntity<ApiResponse<FieldSurveyResponse>> getMySurvey(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
@@ -93,8 +92,8 @@ public class FieldSurveyController {
     @PatchMapping("/{id}/fail")
     @Operation(
             summary = "Báo không khảo sát được",
-            description = "Đã tới nơi / đang khảo sát nhưng không làm được (khách vắng, không vào được nhà...). Lịch phải "
-                    + "CONFIRMED / IN_PROGRESS → cần khảo sát lại; bản nháp hết hiệu lực; đơn về chờ khảo sát để xếp lịch mới."
+            description = "Khách vắng, không liên lạc được, không vào được nhà... Lịch của mình đang ASSIGNED → CANCELLED, hệ thống "
+                    + "tự tạo lần mới PENDING cho Điều phối hẹn lại, phân người. Lý do bắt buộc."
     )
     public ResponseEntity<ApiResponse<FieldSurveyResponse>> failSurvey(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
@@ -145,8 +144,8 @@ public class FieldSurveyController {
     }
 
     @PostMapping("/{id}/items")
-    @Operation(summary = "Thêm đồ đạc", description = "Lịch phải đang khảo sát (IN_PROGRESS). Không có giá. Dòng thêm mới là đồ phát sinh tại nhà, "
-            + "không gắn với đồ khách khai (bookingItemId = null).")
+    @Operation(summary = "Thêm đồ đạc", description = "Lịch của mình, đang ASSIGNED (đã nộp / đã hủy thì khóa). Không có giá: "
+            + "báo giá lập sau từ danh sách này. Field: itemName, quantity (≥ 1), isFragile, disassemblyRequired, note.")
     public ResponseEntity<ApiResponse<SurveyItemResponse>> addItem(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @Valid @RequestBody SurveyItemRequest request,
@@ -156,7 +155,7 @@ public class FieldSurveyController {
     }
 
     @PutMapping("/{id}/items/{itemId}")
-    @Operation(summary = "Sửa đồ đạc", description = "Sửa một dòng trên bản nháp; không làm thay đổi đồ khách đã khai.")
+    @Operation(summary = "Sửa đồ đạc", description = "Ghi đè một món trong danh sách đồ của lịch; món không thuộc lịch → 404 (5020).")
     public ResponseEntity<ApiResponse<SurveyItemResponse>> updateItem(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @Parameter(description = "ID dòng đồ đạc", required = true) @PathVariable Integer itemId,
@@ -167,7 +166,7 @@ public class FieldSurveyController {
     }
 
     @DeleteMapping("/{id}/items/{itemId}")
-    @Operation(summary = "Xóa đồ đạc", description = "Xóa một dòng trên bản nháp; không làm thay đổi đồ khách đã khai.")
+    @Operation(summary = "Xóa đồ đạc", description = "Xóa một món trong danh sách đồ của lịch; món không thuộc lịch → 404 (5020).")
     public ResponseEntity<ApiResponse<Void>> deleteItem(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @Parameter(description = "ID dòng đồ đạc", required = true) @PathVariable Integer itemId,

@@ -65,8 +65,8 @@ public class ManagementSurveyController {
     @PostMapping("/surveys")
     @Operation(
             summary = "Tạo lịch khảo sát cho đơn hàng",
-            description = "Đơn phải ở PENDING / PENDING_SURVEY và chưa có lịch khảo sát đang hoạt động. "
-                    + "Ngày, khung giờ, nhân viên có thể để trống và xếp sau; đủ cả ba thì lịch là CONFIRMED, thiếu thì PENDING."
+            description = "Trường hợp đặc biệt (lần khảo sát đầu tự tạo lúc khách đặt đơn). Đơn phải NEW_PENDING_SURVEY và chưa có "
+                    + "lần khảo sát đang mở. Ngày, khung giờ, người có thể để trống và xếp sau; có người thì ASSIGNED, chưa có thì PENDING."
     )
     public ResponseEntity<ApiResponse<SurveyDetailResponse>> createSurvey(
             @Valid @RequestBody CreateSurveyRequest request,
@@ -79,9 +79,10 @@ public class ManagementSurveyController {
 
     @PatchMapping("/surveys/{id}/assign")
     @Operation(
-            summary = "Phân công / đổi nhân viên khảo sát",
-            description = "Lịch phải ở PENDING / CONFIRMED. Ngày và khung giờ giữ nguyên; lịch đã có ngày + khung giờ thì "
-                    + "kiểm tra người mới không trùng lịch. Lịch có đủ ngày, khung giờ, nhân viên sẽ thành CONFIRMED."
+            summary = "Phân công / đổi người khảo sát",
+            description = "Lần khảo sát PENDING / ASSIGNED. Ngày và khung giờ giữ nguyên; có ngày + khung giờ thì kiểm người mới không "
+                    + "trùng lịch khảo sát khác, không bận chuyến vận chuyển. Ghi người phân, giờ phân, note → assign_note; "
+                    + "lần khảo sát thành ASSIGNED. Người không phải nhân viên khảo sát → 400 (5005)."
     )
     public ResponseEntity<ApiResponse<SurveyDetailResponse>> assignStaff(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
@@ -94,9 +95,10 @@ public class ManagementSurveyController {
 
     @PatchMapping("/surveys/{id}/reschedule")
     @Operation(
-            summary = "Dời lịch hẹn khảo sát (trước khi khảo sát)",
-            description = "Dùng khi khách xin đổi ngày / giờ. Lịch phải ở PENDING / CONFIRMED; đã bắt đầu khảo sát thì không dời được. "
-                    + "staffId / surveyMethod để trống thì giữ như cũ. Bắt buộc có lý do, được ghi vào ghi chú kèm lịch cũ → lịch mới."
+            summary = "Đổi lịch, hình thức, người khảo sát",
+            description = "Lần khảo sát PENDING / ASSIGNED. Ngày + khung giờ bắt buộc khi hình thức (sau khi đổi) là VIDEO_CALL / "
+                    + "ON_SITE; đổi sang PHOTO thì bỏ ngày, khung giờ. Đổi sang ON_SITE phải trong bán kính khảo sát tận nơi (4007). "
+                    + "staffId / surveyMethod để trống thì giữ như cũ. Bắt buộc có lý do; nhật ký đơn ghi lịch cũ → mới."
     )
     public ResponseEntity<ApiResponse<SurveyDetailResponse>> rescheduleSurvey(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
@@ -109,9 +111,9 @@ public class ManagementSurveyController {
 
     @PatchMapping("/surveys/{id}/cancel")
     @Operation(
-            summary = "Hủy lịch khảo sát chưa diễn ra",
-            description = "Lịch phải ở PENDING / CONFIRMED (lịch không cần nữa). Đã tới nơi / đang khảo sát mà không làm được "
-                    + "thì dùng API báo thất bại. Không đổi trạng thái đơn hàng; tạo lịch mới sau nếu cần."
+            summary = "Hủy lần khảo sát",
+            description = "Lần khảo sát PENDING / ASSIGNED không cần nữa (xếp nhầm...). Khách vắng / không làm được thì dùng API báo "
+                    + "thất bại (tự tạo lần mới). Không đổi trạng thái đơn; tạo lần mới sau nếu cần."
     )
     public ResponseEntity<ApiResponse<SurveyDetailResponse>> cancelSurvey(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
@@ -125,9 +127,8 @@ public class ManagementSurveyController {
     @PatchMapping("/surveys/{id}/fail")
     @Operation(
             summary = "Báo khảo sát thất bại",
-            description = "Đã tới nơi / đang khảo sát nhưng không làm được (khách vắng, không vào được nhà...). Lịch phải ở "
-                    + "CONFIRMED / IN_PROGRESS → RESURVEY_REQUIRED; bản nháp báo giá hết hiệu lực; đơn đang SURVEYING về "
-                    + "PENDING_SURVEY để tạo lịch khảo sát mới."
+            description = "Khách vắng, không liên lạc được, không vào được nhà... Lần khảo sát ASSIGNED → CANCELLED, tự tạo lần "
+                    + "mới PENDING cùng hình thức (chưa có lịch, người; chép danh sách đồ). Trả chi tiết lần MỚI."
     )
     public ResponseEntity<ApiResponse<SurveyDetailResponse>> failSurvey(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
@@ -140,13 +141,13 @@ public class ManagementSurveyController {
 
     @PostMapping("/surveys/{id}/resurvey")
     @Operation(
-            summary = "Khảo sát lại (sau khi đã khảo sát xong)",
-            description = "Lịch phải COMPLETED và là lần khảo sát mới nhất; đơn ở SURVEYING / QUOTED và khách chưa chấp nhận báo giá. "
-                    + "Lịch cũ → RESURVEY_REQUIRED, báo giá đang mở hết hiệu lực, đơn về PENDING_SURVEY, tạo lịch khảo sát mới "
-                    + "(có thể truyền luôn ngày / khung giờ / nhân viên). Trả về lịch MỚI."
+            summary = "Khảo sát lại (sau khi đã nộp)",
+            description = "Lần SUBMITTED mới nhất; đơn NEW_PENDING_SURVEY / SURVEYED_PENDING_CONFIRM (chưa cọc) và khách chưa chấp "
+                    + "nhận báo giá (6xxx). Lần cũ giữ SUBMITTED, báo giá đang mở hết hiệu lực, đơn về NEW_PENDING_SURVEY, tạo lần mới "
+                    + "(có thể truyền luôn ngày / khung giờ / người), chép danh sách đồ, không chép ảnh. Trả lần MỚI."
     )
     public ResponseEntity<ApiResponse<SurveyDetailResponse>> resurvey(
-            @Parameter(description = "ID lịch khảo sát đã hoàn tất", required = true) @PathVariable Integer id,
+            @Parameter(description = "ID lần khảo sát đã nộp", required = true) @PathVariable Integer id,
             @Valid @RequestBody ResurveyRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         log.info("Management request to resurvey from survey id: {} by user id: {}", id, userDetails.getId());
@@ -207,7 +208,7 @@ public class ManagementSurveyController {
 
     @GetMapping("/surveys/movers/{staffId}/availability")
     @Operation(
-            summary = "Lịch rảnh / bận của một MOVER trong ngày",
+            summary = "Lịch rảnh / bận của một người khảo sát trong ngày",
             description = "Mỗi khung giờ đang bật một phần tử: available = false kèm lý do SURVEY (đã có lịch khảo sát) "
                     + "hoặc OTHER_SCHEDULE (bận việc khác). Không truyền date thì lấy hôm nay. Chỉ để hiển thị, "
                     + "chặn trùng thật sự vẫn kiểm tra lúc lưu."
@@ -237,8 +238,8 @@ public class ManagementSurveyController {
     @GetMapping("/surveys/{id}")
     @Operation(
             summary = "Xem chi tiết một lịch khảo sát",
-            description = "Kèm tuyến đường (điều kiện ra vào), bản nháp báo giá hiện tại nếu là lần khảo sát mới nhất "
-                    + "và các lần khảo sát khác của cùng đơn hàng."
+            description = "Kèm lộ trình, danh sách đồ của lần này, người phân / giờ phân / ghi chú phân công và các lần khảo sát "
+                    + "khác của cùng đơn (mỗi lần có người khảo sát: gợi ý khi phân lại)."
     )
     public ResponseEntity<ApiResponse<SurveyDetailResponse>> getSurveyDetail(
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id) {

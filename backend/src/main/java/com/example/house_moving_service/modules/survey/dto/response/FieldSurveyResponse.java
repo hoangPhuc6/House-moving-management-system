@@ -14,8 +14,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Chi tiết một lịch khảo sát cho MOVER được phân công: những gì cần mang theo khi tới nhà khách
- * (liên hệ, tuyến đường kèm điều kiện ra vào, đồ khách đã khai) và đồ đạc đang ghi trên bản nháp.
+ * Chi tiết một lịch khảo sát cho người khảo sát được phân: liên hệ, lộ trình, ghi chú phân công và danh sách đồ
+ * của lần khảo sát này.
  */
 @Getter
 @Setter

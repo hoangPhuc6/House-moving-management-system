@@ -14,8 +14,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Chi tiết một lịch khảo sát cho quản lý: các field của SurveySummaryResponse + thời gian thực tế, ghi chú,
- * tuyến đường (kèm điều kiện ra vào), bản nháp báo giá hiện tại và các lần khảo sát khác của cùng booking.
+ * Chi tiết một lần khảo sát cho quản lý: các field của SurveySummaryResponse + người phân, giờ phân, ghi chú phân
+ * công, lộ trình, danh sách đồ của lần này và các lần khảo sát khác của cùng đơn.
  */
 @Getter
 @Setter

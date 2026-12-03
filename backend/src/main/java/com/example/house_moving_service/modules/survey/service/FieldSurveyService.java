@@ -11,7 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Luồng của MOVER được phân công đi khảo sát. Mọi thao tác chỉ áp dụng cho lịch của chính người gọi
+ * Luồng của người khảo sát được phân công. Mọi thao tác chỉ áp dụng cho lịch của chính người gọi
  * (lịch người khác → ERR_SURVEY_FORBIDDEN).
  */
 public interface FieldSurveyService {

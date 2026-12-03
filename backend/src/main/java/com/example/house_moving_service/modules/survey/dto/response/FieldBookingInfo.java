@@ -8,7 +8,7 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-// Thông tin đơn hàng MOVER cần khi đi khảo sát: liên hệ ai, khách muốn chuyển khi nào, khách dặn gì
+// Thông tin đơn hàng người khảo sát cần khi đi khảo sát: liên hệ ai, khách muốn chuyển khi nào, khách dặn gì
 @Getter
 @Setter
 @NoArgsConstructor

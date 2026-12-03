@@ -14,27 +14,26 @@ import com.example.house_moving_service.modules.survey.dto.response.SurveyDetail
 public interface SurveyManagementService {
 
     /**
-     * Tạo lịch khảo sát cho booking đang PENDING / PENDING_SURVEY và chưa có lịch nào đang hoạt động.
-     * Đủ ngày + khung giờ + nhân viên → CONFIRMED, thiếu → PENDING. Không đổi trạng thái booking.
+     * Tạo lần khảo sát (trường hợp đặc biệt; lần đầu tự tạo lúc khách đặt đơn) cho đơn NEW_PENDING_SURVEY chưa có lần
+     * nào đang mở. Có người → ASSIGNED, chưa có → PENDING. Không đổi trạng thái đơn.
      */
     SurveyDetailResponse create(CreateSurveyRequest request, Long actorId);
 
     /**
-     * Phân công / đổi MOVER cho lịch PENDING / CONFIRMED; ngày và khung giờ giữ nguyên.
-     * Lịch đã có ngày + khung giờ thì kiểm tra trùng lịch cho người mới; chưa có thì chỉ kiểm tra người hợp lệ.
-     * Phân công lại đúng người đang phụ trách thì không đổi gì.
+     * Phân / đổi người khảo sát cho lần PENDING / ASSIGNED; ngày và khung giờ giữ nguyên. Có ngày + khung giờ thì kiểm
+     * trùng lịch cho người mới; chưa có (qua ảnh) thì chỉ kiểm người hợp lệ. Phân lại đúng người đang phụ trách thì
+     * không đổi gì.
      */
     SurveyDetailResponse assign(Integer id, AssignSurveyStaffRequest request, Long actorId);
 
     /**
-     * Dời lịch hẹn (ngày, khung giờ, có thể kèm đổi người / phương thức) cho lịch PENDING / CONFIRMED.
-     * Đã bắt đầu khảo sát thì không dời được; khảo sát xong muốn làm lại thì dùng khảo sát lại.
+     * Đổi lịch hẹn, hình thức, người cho lần PENDING / ASSIGNED. Đã nộp muốn làm lại thì dùng khảo sát lại.
      */
     SurveyDetailResponse reschedule(Integer id, RescheduleSurveyRequest request, Long actorId);
 
     /**
-     * Hủy lịch chưa diễn ra (PENDING / CONFIRMED) → CANCELLED. Không đổi trạng thái booking, không đụng báo giá;
-     * dispatcher tạo lịch mới sau nếu cần.
+     * Hủy lần PENDING / ASSIGNED → CANCELLED. Không đổi trạng thái đơn, không đụng báo giá; Điều phối tạo lần mới
+     * sau nếu cần.
      */
     SurveyDetailResponse cancel(Integer id, CancelSurveyRequest request, Long actorId);
 

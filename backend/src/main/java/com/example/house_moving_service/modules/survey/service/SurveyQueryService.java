@@ -13,7 +13,7 @@ import java.util.List;
 
 /**
  * Các thao tác chỉ đọc trên lịch khảo sát. Thao tác ghi nằm ở SurveyManagementService;
- * tách riêng để luồng MOVER (task 4.7) và khách hàng (task 4.9) dùng lại phần đọc mà không kéo theo phần ghi.
+ * tách riêng để luồng người khảo sát và khách dùng lại phần đọc mà không kéo theo phần ghi.
  */
 public interface SurveyQueryService {
 
@@ -33,8 +33,8 @@ public interface SurveyQueryService {
     List<SurveyorOptionResponse> listSurveyors();
 
     /**
-     * Rảnh / bận của một MOVER trong một ngày, theo từng khung giờ đang bật. Bận nếu đã có lịch khảo sát
-     * CONFIRMED / IN_PROGRESS ở khung giờ đó, hoặc StaffExternalScheduleChecker (nếu có) báo bận việc khác.
+     * Rảnh / bận của một người khảo sát trong một ngày, theo từng khung giờ đang bật. Bận nếu đã có lần khảo sát
+     * ASSIGNED ở khung giờ đó, hoặc StaffExternalScheduleChecker (nếu có) báo bận việc khác.
      * Chỉ để hiển thị: chặn trùng thật sự vẫn do SurveyScheduleValidator làm lúc lưu.
      * date null → hôm nay (giờ Việt Nam).
      */

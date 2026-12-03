@@ -17,6 +17,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingReposi
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
+import com.example.house_moving_service.modules.booking.service.BookingPeopleLookup;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
 import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
@@ -45,6 +46,7 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
     private final BookingMapper bookingMapper;
+    private final BookingPeopleLookup bookingPeopleLookup;
 
     // Đơn đã có báo giá và chưa kết thúc: báo giá đầu, bản sửa tại điểm đi, bản quyết toán đều chốt lại giá được
     private static final Set<BookingStatus> QUOTE_ACCEPTABLE_STATUSES = EnumSet.of(

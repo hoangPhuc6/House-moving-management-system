@@ -39,8 +39,17 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.house_moving_service.modules.booking.event.TruckOnlyBookingApprovedEvent;
+import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
+import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
+import com.example.house_moving_service.modules.pricing.engine.model.SystemServiceCode;
+
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -176,8 +185,9 @@ public class BookingManagementServiceImpl implements BookingManagementService {
             bookingAuditLogger.logStatusChange(bookingId, staffUserId, BookingAuditAction.REVIEW_APPROVED,
                     reason != null ? reason : "Điều phối xác nhận còn xe và người", oldStatus,
                     BookingStatus.SURVEYED_PENDING_CONFIRM);
-            // TODO(M5): gọi hàm lập báo giá hệ thống cho đơn thuê xe (created_by = null) trong transaction này,
-            //  từ xe, số người, số giờ, km, vật tư đã lưu; lỗi thì thao tác duyệt rollback
+            // Phần báo giá lập báo giá hệ thống (created_by = null) từ dữ liệu đã lưu, chạy cùng transaction này:
+            // lỗi tính giá thì thao tác duyệt rollback
+            eventPublisher.publishEvent(toTruckOnlyApprovedEvent(booking, staffUserId));
         } else {
             // Từ chối: hủy đơn; chưa cọc nên không có cancel_mode
             booking.setStatus(BookingStatus.CANCELLED);
@@ -194,6 +204,47 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
         return toManagementDetail(booking, route, services, histories);
+    }
+
+    /**
+     * Dữ liệu đơn thuê xe như lúc khách đặt (cùng cách dựng với BookingServiceImpl.createTruckOnly) để báo giá hệ thống
+     * khớp giá khách đã xem: xe (booking_vehicles), số người (dòng LABOR), vật tư mua kèm (các dòng còn lại của
+     * booking_services), giờ thuê, lầu và km (booking_routes).
+     */
+    private TruckOnlyBookingApprovedEvent toTruckOnlyApprovedEvent(Booking booking, Long staffUserId) {
+        Integer bookingId = booking.getId();
+        BookingRoute route = bookingRouteRepository.findByBookingId(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_PRICE_INVALID_INPUT, "đơn chưa có lộ trình"));
+
+        int workers = 0;
+        List<ServiceItem> materials = new ArrayList<>();
+        for (com.example.house_moving_service.modules.booking.entity.BookingService line
+                : bookingServiceRepository.findAllByBookingId(bookingId)) {
+            if (SystemServiceCode.LABOR.name().equals(line.getService().getCode())) {
+                workers += line.getQuantity() != null ? line.getQuantity() : 0;
+            } else {
+                materials.add(new ServiceItem(line.getService().getId(),
+                        BigDecimal.valueOf(line.getQuantity() != null ? line.getQuantity() : 0), line.getNote()));
+            }
+        }
+
+        TruckOnlyOrder order = TruckOnlyOrder.builder()
+                .vehicles(bookingVehicleRepository.findAllByBookingIdOrderByIdAsc(bookingId).stream()
+                        .map(v -> new VehicleItem(v.getVehicleType().getId(), v.getQuantity()))
+                        .toList())
+                .workers(workers)
+                .rentalHours(booking.getRentalHours())
+                .floorsFrom(route.getPickupFloor())
+                .floorsTo(route.getDropoffFloor())
+                .materials(materials)
+                .build();
+        RouteDistances distances = RouteDistances.builder()
+                .distanceKm(route.getEstimatedDistanceKm())
+                .depotToPickupKm(route.getDepotToPickupKm())
+                .depotToDropoffKm(route.getDepotToDropoffKm())
+                .outOfServiceArea(route.isOutOfServiceArea())
+                .build();
+        return new TruckOnlyBookingApprovedEvent(bookingId, staffUserId, order, distances);
     }
 
     /**

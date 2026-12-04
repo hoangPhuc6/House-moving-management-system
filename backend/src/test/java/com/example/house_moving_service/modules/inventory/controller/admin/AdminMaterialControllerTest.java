@@ -4,7 +4,7 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.inventory.dto.request.CreateMaterialRequest;
 import com.example.house_moving_service.modules.inventory.dto.response.MaterialResponse;
-import com.example.house_moving_service.modules.inventory.enums.MaterialCategory;
+import com.example.house_moving_service.modules.inventory.enums.InventoryItemKind;
 import com.example.house_moving_service.modules.inventory.service.MaterialService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -40,16 +40,17 @@ class AdminMaterialControllerTest {
     private MaterialService materialService;
 
     private static CreateMaterialRequest validRequest() {
-        return CreateMaterialRequest.builder().code("BOX-L").name("Thùng carton lớn")
-                .category(MaterialCategory.CONSUMABLE).unit("cái").unitPrice(new BigDecimal("15000")).minStock(10).build();
+        return CreateMaterialRequest.builder().name("Thùng carton 60x40x40").unit("thùng")
+                .kind(InventoryItemKind.CONSUMABLE).serviceId(12).minStock(10).build();
     }
 
     @Test
-    @DisplayName("POST - ADMIN tạo vật tư → 201, tồn 0")
+    @DisplayName("POST - ADMIN tạo hàng kho → 201, stock 0, có dịch vụ và giá bán")
     void create_success() throws Exception {
         when(materialService.create(any(CreateMaterialRequest.class))).thenReturn(MaterialResponse.builder()
-                .id(1).code("BOX-L").category(MaterialCategory.CONSUMABLE).quantityOnHand(0).minStock(10)
-                .lowStock(true).isActive(true).build());
+                .id(1).name("Thùng carton 60x40x40").kind(InventoryItemKind.CONSUMABLE).serviceId(12)
+                .serviceName("Thùng carton 60x40x40 (vừa)").unitPrice(new BigDecimal("25000"))
+                .stock(0).minStock(10).lowStock(true).isActive(true).build());
 
         mockMvc.perform(post(URL)
                         .with(user("admin@example.com").roles("ADMIN"))
@@ -57,13 +58,14 @@ class AdminMaterialControllerTest {
                         .content(objectMapper.writeValueAsString(validRequest())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(1000))
-                .andExpect(jsonPath("$.data.code").value("BOX-L"))
-                .andExpect(jsonPath("$.data.quantityOnHand").value(0))
+                .andExpect(jsonPath("$.data.kind").value("CONSUMABLE"))
+                .andExpect(jsonPath("$.data.serviceId").value(12))
+                .andExpect(jsonPath("$.data.stock").value(0))
                 .andExpect(jsonPath("$.data.lowStock").value(true));
     }
 
     @Test
-    @DisplayName("POST - thiếu code / name / category / unit → 400")
+    @DisplayName("POST - thiếu name / unit / kind → 400")
     void create_validation() throws Exception {
         mockMvc.perform(post(URL)
                         .with(user("admin@example.com").roles("ADMIN"))
@@ -73,21 +75,35 @@ class AdminMaterialControllerTest {
     }
 
     @Test
-    @DisplayName("POST - trùng code → 409 mã 9002")
-    void create_duplicate() throws Exception {
+    @DisplayName("POST - serviceId sai quy tắc → 400 mã 9012")
+    void create_serviceInvalid() throws Exception {
         when(materialService.create(any(CreateMaterialRequest.class)))
-                .thenThrow(new AppException(ErrorCode.ERR_MATERIAL_CODE_DUPLICATE, "BOX-L"));
+                .thenThrow(new AppException(ErrorCode.ERR_INVENTORY_SERVICE_INVALID, "dụng cụ không được gắn dịch vụ"));
+
+        mockMvc.perform(post(URL)
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validRequest())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(9012));
+    }
+
+    @Test
+    @DisplayName("POST - dịch vụ đã gắn hàng khác → 409 mã 9013")
+    void create_serviceDuplicate() throws Exception {
+        when(materialService.create(any(CreateMaterialRequest.class)))
+                .thenThrow(new AppException(ErrorCode.ERR_INVENTORY_SERVICE_DUPLICATE, 12));
 
         mockMvc.perform(post(URL)
                         .with(user("admin@example.com").roles("ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(validRequest())))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(9002));
+                .andExpect(jsonPath("$.code").value(9013));
     }
 
     @Test
-    @DisplayName("POST - DISPATCHER không được quản lý danh mục vật tư → 403")
+    @DisplayName("POST - DISPATCHER không được quản lý danh mục hàng kho → 403")
     void create_forbiddenForDispatcher() throws Exception {
         mockMvc.perform(post(URL)
                         .with(user("dispatcher@example.com").roles("DISPATCHER"))

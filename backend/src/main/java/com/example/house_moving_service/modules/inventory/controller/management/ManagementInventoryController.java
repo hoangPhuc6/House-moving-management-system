@@ -40,7 +40,7 @@ import java.util.List;
 @RequestMapping("/api/v1/management")
 @StaffOnly
 @RequiredArgsConstructor
-@Tag(name = "Management - Inventory", description = "Điều phối viên xem tồn kho và lịch sử giao dịch, nhập kho, xuất hủy hàng hư trong kho, kiểm kê")
+@Tag(name = "Management - Inventory", description = "Nhân viên xem tồn kho và lịch sử giao dịch, nhập kho, hủy hàng hư trong kho, kiểm kê")
 @SecurityRequirement(name = "bearerAuth")
 public class ManagementInventoryController {
 
@@ -49,9 +49,9 @@ public class ManagementInventoryController {
 
     @GetMapping("/materials")
     @Operation(
-            summary = "Danh sách vật tư và tồn kho (phân trang)",
-            description = "Cho điều phối chọn vật tư khi xuất cho chuyến. Lọc giống API admin: category, isActive, keyword "
-                    + "(một phần mã hoặc tên), lowStock. Mỗi dòng có quantityOnHand và cờ lowStock."
+            summary = "Danh sách hàng kho và tồn (phân trang)",
+            description = "Lọc giống API admin: kind, isActive, keyword (một phần tên), lowStock. Mỗi dòng có stock và "
+                    + "cờ lowStock."
     )
     public ResponseEntity<ApiResponse<PageResponse<MaterialResponse>>> searchMaterials(
             @ParameterObject MaterialFilterRequest filter,
@@ -61,13 +61,14 @@ public class ManagementInventoryController {
 
     @GetMapping("/materials/{id}/transactions")
     @Operation(
-            summary = "Lịch sử nhập xuất của một vật tư",
-            description = "Trả thông tin vật tư (kèm tồn hiện tại), totals = tổng quantity theo từng loại giao dịch trong "
-                    + "khoảng lọc (đủ 5 loại, không có thì 0) và trang giao dịch. Lọc type, from / to (yyyy-MM-dd, tính "
-                    + "cả ngày to). Không truyền sort thì mới nhất trước. Mỗi dòng có balanceAfter = tồn sau giao dịch."
+            summary = "Lịch sử nhập xuất của một hàng kho",
+            description = "Trả thông tin hàng (kèm tồn hiện tại), totals = tổng delta (có dấu) theo từng loại giao dịch "
+                    + "trong khoảng lọc (đủ 4 loại IN / OUT / RETURN / ADJUST, không có thì 0) và trang giao dịch. Lọc "
+                    + "txnType, from / to (yyyy-MM-dd, tính cả ngày to). Không truyền sort thì mới nhất trước. Mỗi dòng "
+                    + "có stockAfter = tồn sau giao dịch."
     )
     public ResponseEntity<ApiResponse<MaterialHistoryResponse>> getMaterialHistory(
-            @Parameter(description = "ID vật tư", required = true) @PathVariable Integer id,
+            @Parameter(description = "ID hàng kho", required = true) @PathVariable Integer id,
             @ParameterObject MaterialHistoryFilterRequest filter,
             @ParameterObject @PageableDefault(size = 10) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.ok(inventoryService.getMaterialHistory(id, filter, pageable)));
@@ -76,7 +77,7 @@ public class ManagementInventoryController {
     @GetMapping("/inventory/transactions")
     @Operation(
             summary = "Tra cứu giao dịch kho",
-            description = "Mọi giao dịch toàn kho, lọc materialId, type, bookingId, scheduleId, from / to (yyyy-MM-dd, "
+            description = "Mọi giao dịch toàn kho, lọc itemId, txnType, bookingId, slipId, from / to (yyyy-MM-dd, "
                     + "tính cả ngày to). Không truyền sort thì mới nhất trước (createdAt desc, id desc)."
     )
     public ResponseEntity<ApiResponse<PageResponse<InventoryTransactionResponse>>> searchTransactions(
@@ -87,9 +88,9 @@ public class ManagementInventoryController {
 
     @GetMapping("/inventory/low-stock")
     @Operation(
-            summary = "Vật tư tồn thấp",
-            description = "Vật tư đang hoạt động có quantityOnHand < minStock, thiếu nhiều nhất trước. Vật tư đang tắt "
-                    + "không được liệt kê."
+            summary = "Hàng tồn thấp",
+            description = "Hàng đang hoạt động có stock < minStock, thiếu nhiều nhất trước. Hàng đang tắt không được "
+                    + "liệt kê."
     )
     public ResponseEntity<ApiResponse<List<MaterialResponse>>> getLowStock() {
         return ResponseEntity.ok(ApiResponse.ok(inventoryService.getLowStock()));
@@ -98,9 +99,9 @@ public class ManagementInventoryController {
     @PostMapping("/inventory/imports")
     @Operation(
             summary = "Nhập kho",
-            description = "Mỗi món thành một giao dịch IMPORT (+quantity, lưu unitCost). Cả phiếu trong một transaction: "
-                    + "một món lỗi thì không món nào được nhập. Vật tư phải đang hoạt động, quantity > 0, unitCost ≥ 0, "
-                    + "không trùng materialId trong phiếu. Kết quả sắp theo materialId tăng dần."
+            description = "Mỗi món thành một giao dịch IN (delta = +quantity). Cả phiếu trong một transaction: một món "
+                    + "lỗi thì không món nào được nhập. Hàng phải đang hoạt động, quantity > 0, không trùng "
+                    + "inventoryItemId trong phiếu. Kết quả sắp theo inventoryItemId tăng dần."
     )
     public ResponseEntity<ApiResponse<List<InventoryTransactionResponse>>> importStock(
             @Valid @RequestBody ImportInventoryRequest request,
@@ -112,9 +113,10 @@ public class ManagementInventoryController {
 
     @PostMapping("/inventory/damages")
     @Operation(
-            summary = "Xuất hủy hàng hư trong kho",
-            description = "Ghi DAMAGED và trừ tồn đúng quantity. Không được vượt tồn hiện tại (409 mã 9004), bắt buộc lý "
-                    + "do. Vật tư phải đang hoạt động. Hàng hư / mất trong chuyến thì ghi lúc chốt chuyến, không dùng API này."
+            summary = "Hủy hàng hư trong kho",
+            description = "Ghi OUT không gắn phiếu (delta = −quantity) và trừ tồn. Không được vượt tồn hiện tại (409 mã "
+                    + "9004), bắt buộc lý do. Hàng phải đang hoạt động. Dụng cụ hư / mất khi đi chuyến thì ghi biên bản "
+                    + "lúc kiểm nhận phiếu vật tư, không dùng API này."
     )
     public ResponseEntity<ApiResponse<InventoryTransactionResponse>> writeOffDamaged(
             @Valid @RequestBody DamageInventoryRequest request,
@@ -127,9 +129,8 @@ public class ManagementInventoryController {
     @PostMapping("/inventory/adjustments")
     @Operation(
             summary = "Kiểm kê",
-            description = "Nhập số đếm thực tế (≥ 0). Chênh lệch = actualQuantity − tồn hiện tại, ghi ADJUST với quantity = "
-                    + "|chênh lệch| và quantityChange = chênh lệch (dương hoặc âm); tồn kho thành actualQuantity. Bắt buộc "
-                    + "lý do. Không lệch → 400 mã 9011, không ghi gì."
+            description = "Nhập số đếm thực tế (≥ 0). Ghi ADJUST với delta = actualQuantity − tồn hiện tại (dương hoặc "
+                    + "âm); tồn thành actualQuantity. Bắt buộc lý do. Không lệch → 400 mã 9011, không ghi gì."
     )
     public ResponseEntity<ApiResponse<InventoryTransactionResponse>> adjust(
             @Valid @RequestBody AdjustInventoryRequest request,

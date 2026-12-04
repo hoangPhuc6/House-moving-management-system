@@ -124,6 +124,8 @@ public enum ErrorCode {
     ERR_ALLOCATION_SETTLE_MISMATCH(9009, HttpStatus.BAD_REQUEST, "Số liệu chốt vật tư không khớp: %s"),
     ERR_ALLOCATION_TOOL_USED(9010, HttpStatus.BAD_REQUEST, "Dụng cụ (TOOL) phải hoàn kho, không được ghi số đã dùng: %s"),
     ERR_INVENTORY_ADJUST_NO_CHANGE(9011, HttpStatus.BAD_REQUEST, "Số kiểm kê khớp tồn hiện tại, không có chênh lệch để điều chỉnh"),
+    ERR_INVENTORY_SERVICE_INVALID(9012, HttpStatus.BAD_REQUEST, "Dịch vụ gắn với hàng kho không hợp lệ: %s"),
+    ERR_INVENTORY_SERVICE_DUPLICATE(9013, HttpStatus.CONFLICT, "Dịch vụ đã được gắn với hàng kho khác: %s"),
     ERR_INTERNAL_SERVER(9999, HttpStatus.INTERNAL_SERVER_ERROR, "Lỗi hệ thống ngoài dự tính");
 
     private final int code;

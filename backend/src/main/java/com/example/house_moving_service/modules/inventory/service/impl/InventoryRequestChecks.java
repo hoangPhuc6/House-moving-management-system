@@ -2,7 +2,7 @@ package com.example.house_moving_service.modules.inventory.service.impl;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.inventory.entity.Material;
+import com.example.house_moving_service.modules.inventory.entity.InventoryItem;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -30,9 +30,9 @@ final class InventoryRequestChecks {
         }
     }
 
-    static void requireActive(Material material) {
-        if (!Boolean.TRUE.equals(material.getIsActive())) {
-            throw new AppException(ErrorCode.ERR_MATERIAL_INACTIVE, material.getCode());
+    static void requireActive(InventoryItem item) {
+        if (!Boolean.TRUE.equals(item.getIsActive())) {
+            throw new AppException(ErrorCode.ERR_MATERIAL_INACTIVE, item.getName());
         }
     }
 

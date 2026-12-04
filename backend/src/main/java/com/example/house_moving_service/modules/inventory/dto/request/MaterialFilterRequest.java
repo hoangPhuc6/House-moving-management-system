@@ -1,13 +1,13 @@
 package com.example.house_moving_service.modules.inventory.dto.request;
 
-import com.example.house_moving_service.modules.inventory.enums.MaterialCategory;
+import com.example.house_moving_service.modules.inventory.enums.InventoryItemKind;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Bộ lọc danh sách vật tư (query param), mọi field đều không bắt buộc. */
+/** Bộ lọc danh sách hàng kho (query param), mọi field đều không bắt buộc. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -15,11 +15,11 @@ import lombok.Setter;
 @Builder
 public class MaterialFilterRequest {
 
-    private MaterialCategory category;
+    private InventoryItemKind kind;
 
     private Boolean isActive;
 
-    // Tìm theo một phần mã hoặc tên, không phân biệt hoa thường
+    // Tìm theo một phần tên, không phân biệt hoa thường
     private String keyword;
 
     // true: tồn < tồn tối thiểu; false: tồn ≥ tồn tối thiểu

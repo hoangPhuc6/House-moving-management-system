@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/materials")
 @AdminOnly
 @RequiredArgsConstructor
-@Tag(name = "Admin - Materials", description = "Quản lý danh mục vật tư / dụng cụ kho dành cho Quản trị viên")
+@Tag(name = "Admin - Materials", description = "Quản lý danh mục hàng kho (vật tư bán cho khách và dụng cụ) dành cho Quản trị viên")
 @SecurityRequirement(name = "bearerAuth")
 public class AdminMaterialController {
 
@@ -40,8 +40,8 @@ public class AdminMaterialController {
 
     @GetMapping
     @Operation(summary = "Danh sách vật tư (phân trang)",
-            description = "Lọc theo category (CONSUMABLE / TOOL), isActive, keyword (một phần mã hoặc tên), "
-                    + "lowStock (true: tồn < tồn tối thiểu). Không truyền sort thì sắp theo mã; page bắt đầu từ 0.")
+            description = "Lọc theo kind (CONSUMABLE / TOOL), isActive, keyword (một phần tên), lowStock (true: tồn < "
+                    + "tồn tối thiểu). Không truyền sort thì sắp theo tên; page bắt đầu từ 0.")
     public ResponseEntity<ApiResponse<PageResponse<MaterialResponse>>> search(
             @ParameterObject MaterialFilterRequest filter,
             @ParameterObject @PageableDefault(size = 10) Pageable pageable) {
@@ -49,39 +49,41 @@ public class AdminMaterialController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Chi tiết vật tư", description = "Kèm tồn hiện tại và cờ lowStock.")
+    @Operation(summary = "Chi tiết hàng kho", description = "Kèm tồn hiện tại, cờ lowStock, dịch vụ gắn kèm và giá bán.")
     public ResponseEntity<ApiResponse<MaterialResponse>> getById(@PathVariable Integer id) {
         return ResponseEntity.ok(ApiResponse.ok(materialService.getById(id)));
     }
 
     @PostMapping
-    @Operation(summary = "Thêm vật tư",
-            description = "Mã được chuẩn hóa viết hoa, không trùng (không phân biệt hoa thường). Vật tư mới: tồn = 0, "
-                    + "isActive = true; muốn có hàng phải nhập kho. unitPrice / minStock không truyền thì 0. "
-                    + "TOOL nên để unitPrice = 0 (không bán cho khách).")
+    @Operation(summary = "Thêm hàng kho",
+            description = "Hàng mới: stock = 0, isActive = true; muốn có hàng phải nhập kho. minStock không truyền thì 0. "
+                    + "CONSUMABLE bắt buộc serviceId (dịch vụ tồn tại, đang hoạt động, loại PACKING, chưa gắn hàng khác); "
+                    + "TOOL không có serviceId. "
+                    + "Sai → 400 mã 9012; dịch vụ đã gắn hàng khác → 409 mã 9013.")
     public ResponseEntity<ApiResponse<MaterialResponse>> create(@Valid @RequestBody CreateMaterialRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Thêm vật tư thành công", materialService.create(request)));
+                .body(ApiResponse.success("Thêm hàng kho thành công", materialService.create(request)));
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Cập nhật vật tư",
-            description = "Sửa name, unit, unitPrice, minStock, description. Không sửa được code, category, "
-                    + "quantityOnHand. Giá mới chỉ áp dụng cho lần cấp phát sau.")
+    @Operation(summary = "Cập nhật hàng kho",
+            description = "Sửa name, unit, minStock, serviceId. Đổi sang dịch vụ khác thì kiểm như khi thêm; giữ nguyên dịch vụ "
+                    + "thì không kiểm lại (dịch vụ đã tắt vẫn sửa được hàng). Không sửa được "
+                    + "kind, stock. Giá bán lấy từ dịch vụ, sửa ở danh mục dịch vụ.")
     public ResponseEntity<ApiResponse<MaterialResponse>> update(
             @PathVariable Integer id,
             @Valid @RequestBody UpdateMaterialRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Cập nhật vật tư thành công", materialService.update(id, request)));
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật hàng kho thành công", materialService.update(id, request)));
     }
 
     @PatchMapping("/{id}/status")
-    @Operation(summary = "Bật / tắt vật tư",
-            description = "isActive true → false: vật tư không được nhập / xuất kho nữa (tồn giữ nguyên). "
+    @Operation(summary = "Bật / tắt hàng kho",
+            description = "isActive true → false: hàng không được nhập / xuất kho nữa (tồn giữ nguyên). "
                     + "false → true: dùng lại bình thường.")
     public ResponseEntity<ApiResponse<MaterialResponse>> updateStatus(
             @PathVariable Integer id,
             @Valid @RequestBody UpdateMaterialStatusRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Đổi trạng thái vật tư thành công",
+        return ResponseEntity.ok(ApiResponse.success("Đổi trạng thái hàng kho thành công",
                 materialService.updateStatus(id, request)));
     }
 }

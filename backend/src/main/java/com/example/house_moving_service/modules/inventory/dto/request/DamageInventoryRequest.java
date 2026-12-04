@@ -9,7 +9,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Xuất hủy hàng hư ngay trong kho (DAMAGED, trừ tồn). quantity ≤ 0 do service báo ERR_INVENTORY_INVALID_QUANTITY. */
+/**
+ * Hủy hàng hư ngay trong kho: ghi OUT không gắn phiếu, trừ tồn. quantity ≤ 0 do service báo
+ * ERR_INVENTORY_INVALID_QUANTITY.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -17,8 +20,8 @@ import lombok.Setter;
 @Builder
 public class DamageInventoryRequest {
 
-    @NotNull(message = "Vật tư không được để trống")
-    private Integer materialId;
+    @NotNull(message = "Hàng kho không được để trống")
+    private Integer inventoryItemId;
 
     @NotNull(message = "Số lượng không được để trống")
     private Integer quantity;

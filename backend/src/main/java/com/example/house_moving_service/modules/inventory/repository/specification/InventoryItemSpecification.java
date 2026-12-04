@@ -1,7 +1,8 @@
 package com.example.house_moving_service.modules.inventory.repository.specification;
 
 import com.example.house_moving_service.modules.inventory.dto.request.MaterialFilterRequest;
-import com.example.house_moving_service.modules.inventory.entity.Material;
+import com.example.house_moving_service.modules.inventory.entity.InventoryItem;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -12,33 +13,35 @@ import java.util.List;
 import java.util.Locale;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class MaterialSpecification {
+public final class InventoryItemSpecification {
 
-    public static Specification<Material> filter(MaterialFilterRequest filter) {
+    public static Specification<InventoryItem> filter(MaterialFilterRequest filter) {
         return (root, query, cb) -> {
+            // Fetch dịch vụ khi không phải count query để map tên / giá không bị N+1
+            if (query != null && Long.class != query.getResultType() && long.class != query.getResultType()) {
+                root.fetch("service", JoinType.LEFT);
+            }
             if (filter == null) {
                 return cb.conjunction();
             }
 
             List<Predicate> predicates = new ArrayList<>();
 
-            if (filter.getCategory() != null) {
-                predicates.add(cb.equal(root.get("category"), filter.getCategory()));
+            if (filter.getKind() != null) {
+                predicates.add(cb.equal(root.get("kind"), filter.getKind()));
             }
             if (filter.getIsActive() != null) {
                 predicates.add(cb.equal(root.get("isActive"), filter.getIsActive()));
             }
             if (filter.getKeyword() != null && !filter.getKeyword().isBlank()) {
                 String pattern = "%" + escapeLike(filter.getKeyword().trim().toUpperCase(Locale.ROOT)) + "%";
-                predicates.add(cb.or(
-                        cb.like(cb.upper(root.get("code")), pattern, '\\'),
-                        cb.like(cb.upper(root.get("name")), pattern, '\\')));
+                predicates.add(cb.like(cb.upper(root.get("name")), pattern, '\\'));
             }
             if (filter.getLowStock() != null) {
-                // Tồn thấp: quantity_on_hand < min_stock (so sánh hai cột của cùng dòng)
+                // Tồn thấp: stock < min_stock (so sánh hai cột của cùng dòng)
                 predicates.add(Boolean.TRUE.equals(filter.getLowStock())
-                        ? cb.lessThan(root.get("quantityOnHand"), root.get("minStock"))
-                        : cb.greaterThanOrEqualTo(root.get("quantityOnHand"), root.get("minStock")));
+                        ? cb.lessThan(root.get("stock"), root.get("minStock"))
+                        : cb.greaterThanOrEqualTo(root.get("stock"), root.get("minStock")));
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));

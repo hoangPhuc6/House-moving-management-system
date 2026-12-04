@@ -3,47 +3,54 @@ package com.example.house_moving_service.modules.inventory.service.impl;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.catalog.entity.Service;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
+import com.example.house_moving_service.modules.catalog.service.ServiceLookupService;
 import com.example.house_moving_service.modules.inventory.dto.request.CreateMaterialRequest;
 import com.example.house_moving_service.modules.inventory.dto.request.MaterialFilterRequest;
 import com.example.house_moving_service.modules.inventory.dto.request.UpdateMaterialRequest;
 import com.example.house_moving_service.modules.inventory.dto.request.UpdateMaterialStatusRequest;
 import com.example.house_moving_service.modules.inventory.dto.response.MaterialResponse;
-import com.example.house_moving_service.modules.inventory.entity.Material;
+import com.example.house_moving_service.modules.inventory.entity.InventoryItem;
+import com.example.house_moving_service.modules.inventory.enums.InventoryItemKind;
 import com.example.house_moving_service.modules.inventory.mapper.MaterialMapper;
-import com.example.house_moving_service.modules.inventory.repository.MaterialRepository;
-import com.example.house_moving_service.modules.inventory.repository.specification.MaterialSpecification;
+import com.example.house_moving_service.modules.inventory.repository.InventoryItemRepository;
+import com.example.house_moving_service.modules.inventory.repository.specification.InventoryItemSpecification;
 import com.example.house_moving_service.modules.inventory.service.MaterialService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.util.Locale;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
 
 @Slf4j
-@Service
+@org.springframework.stereotype.Service
 @RequiredArgsConstructor
 public class MaterialServiceImpl implements MaterialService {
 
-    static final Sort DEFAULT_SORT = Sort.by(Sort.Order.asc("code"), Sort.Order.asc("id"));
+    static final Sort DEFAULT_SORT = Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"));
 
-    private final MaterialRepository materialRepository;
+    private final InventoryItemRepository itemRepository;
     private final MaterialMapper materialMapper;
+    private final ServiceLookupService serviceLookupService;
+    private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<MaterialResponse> search(MaterialFilterRequest filter, Pageable pageable) {
-        // Không truyền sort thì sắp theo mã vật tư
+        // Không truyền sort thì sắp theo tên
         Pageable sorted = pageable.getSort().isSorted()
                 ? pageable
                 : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), DEFAULT_SORT);
-        return PageResponse.from(materialRepository
-                .findAll(MaterialSpecification.filter(filter), sorted)
+        return PageResponse.from(itemRepository
+                .findAll(InventoryItemSpecification.filter(filter), sorted)
                 .map(materialMapper::toResponse));
     }
 
@@ -56,74 +63,120 @@ public class MaterialServiceImpl implements MaterialService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public MaterialResponse create(CreateMaterialRequest request) {
-        String code = normalizeCode(request.getCode());
-        if (materialRepository.existsByCodeIgnoreCase(code)) {
-            throw new AppException(ErrorCode.ERR_MATERIAL_CODE_DUPLICATE, code);
-        }
+        Service service = resolveService(request.getKind(), request.getServiceId(), null);
 
-        // Tồn ban đầu luôn = 0: muốn có hàng phải nhập kho để có giao dịch IMPORT đối soát
-        Material material = Material.builder()
-                .code(code)
+        // Tồn ban đầu luôn = 0: muốn có hàng phải nhập kho để có giao dịch IN đối soát
+        InventoryItem item = InventoryItem.builder()
+                .service(service)
                 .name(request.getName().trim())
-                .category(request.getCategory())
                 .unit(request.getUnit().trim())
-                .unitPrice(request.getUnitPrice() != null ? request.getUnitPrice() : BigDecimal.ZERO)
-                .quantityOnHand(0)
+                .kind(request.getKind())
+                .stock(0)
                 .minStock(request.getMinStock() != null ? request.getMinStock() : 0)
-                .description(trimToNull(request.getDescription()))
                 .isActive(true)
+                .createdAt(LocalDateTime.now(clock))
                 .build();
 
-        Material saved = materialRepository.save(material);
-        log.info("Material created: id={}, code={}, category={}", saved.getId(), code, saved.getCategory());
+        InventoryItem saved = saveCheckingServiceUnique(item, request.getServiceId());
+        log.info("Inventory item created: id={}, kind={}, serviceId={}", saved.getId(), saved.getKind(),
+                request.getServiceId());
         return materialMapper.toResponse(saved);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public MaterialResponse update(Integer id, UpdateMaterialRequest request) {
-        Material material = findOrThrow(id);
+        InventoryItem item = findOrThrow(id);
 
-        // Không đụng code, category, quantityOnHand
-        if (material.getUnitPrice() == null || material.getUnitPrice().compareTo(request.getUnitPrice()) != 0) {
-            log.info("Material id={} unitPrice {} -> {}", id, material.getUnitPrice(), request.getUnitPrice());
+        // Không đụng kind, stock
+        Integer oldServiceId = item.getService() != null ? item.getService().getId() : null;
+        Service service;
+        if (oldServiceId != null && oldServiceId.equals(request.getServiceId())) {
+            // Giữ nguyên dịch vụ thì không kiểm lại: dịch vụ bị tắt sau này không được chặn việc sửa tên / minStock
+            service = item.getService();
+        } else {
+            service = resolveService(item.getKind(), request.getServiceId(), id);
+            log.info("Inventory item id={} serviceId {} -> {}", id, oldServiceId, request.getServiceId());
         }
-        material.setName(request.getName().trim());
-        material.setUnit(request.getUnit().trim());
-        material.setUnitPrice(request.getUnitPrice());
-        material.setMinStock(request.getMinStock());
-        material.setDescription(trimToNull(request.getDescription()));
+        item.setService(service);
+        item.setName(request.getName().trim());
+        item.setUnit(request.getUnit().trim());
+        item.setMinStock(request.getMinStock());
 
-        return materialMapper.toResponse(materialRepository.save(material));
+        return materialMapper.toResponse(saveCheckingServiceUnique(item, request.getServiceId()));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public MaterialResponse updateStatus(Integer id, UpdateMaterialStatusRequest request) {
-        Material material = findOrThrow(id);
-        if (!Objects.equals(material.getIsActive(), request.getIsActive())) {
-            log.info("Material id={} isActive {} -> {}", id, material.getIsActive(), request.getIsActive());
-            material.setIsActive(request.getIsActive());
-            material = materialRepository.save(material);
+        InventoryItem item = findOrThrow(id);
+        if (!Objects.equals(item.getIsActive(), request.getIsActive())) {
+            log.info("Inventory item id={} isActive {} -> {}", id, item.getIsActive(), request.getIsActive());
+            item.setIsActive(request.getIsActive());
+            item = itemRepository.save(item);
         }
-        return materialMapper.toResponse(material);
+        return materialMapper.toResponse(item);
     }
 
-    private Material findOrThrow(Integer id) {
-        return materialRepository.findById(id)
+    /**
+     * Lưu và flush ngay để bắt UNIQUE service_id: hai Admin gắn cùng dịch vụ một lúc thì cả hai đều qua bước kiểm
+     * existsByServiceId, người sau bị DB chặn. Đổi lỗi đó thành ERR_INVENTORY_SERVICE_DUPLICATE thay vì 500.
+     */
+    private InventoryItem saveCheckingServiceUnique(InventoryItem item, Integer serviceId) {
+        try {
+            return itemRepository.saveAndFlush(item);
+        } catch (DataIntegrityViolationException ex) {
+            if (serviceId != null && isServiceUniqueViolation(ex)) {
+                throw new AppException(ErrorCode.ERR_INVENTORY_SERVICE_DUPLICATE, serviceId);
+            }
+            throw ex;
+        }
+    }
+
+    private static boolean isServiceUniqueViolation(DataIntegrityViolationException ex) {
+        String message = ex.getMostSpecificCause().getMessage();
+        return message != null && message.contains("service_id");
+    }
+
+    private InventoryItem findOrThrow(Integer id) {
+        return itemRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_MATERIAL_NOT_FOUND, id));
     }
 
-    // " box-l " -> "BOX-L"
-    static String normalizeCode(String raw) {
-        return raw.trim().toUpperCase(Locale.ROOT);
-    }
-
-    private static String trimToNull(String value) {
-        if (value == null) {
+    /**
+     * CONSUMABLE: serviceId bắt buộc, dịch vụ phải tồn tại, đang hoạt động, thuộc loại PACKING và chưa gắn với hàng
+     * khác (bỏ qua chính hàng đang sửa).
+     * TOOL: serviceId phải null.
+     */
+    private Service resolveService(InventoryItemKind kind, Integer serviceId, Integer currentItemId) {
+        if (kind == InventoryItemKind.TOOL) {
+            if (serviceId != null) {
+                throw new AppException(ErrorCode.ERR_INVENTORY_SERVICE_INVALID, "dụng cụ không được gắn dịch vụ");
+            }
             return null;
         }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        if (serviceId == null) {
+            throw new AppException(ErrorCode.ERR_INVENTORY_SERVICE_INVALID, "vật tư bán cho khách phải gắn dịch vụ");
+        }
+        List<Service> found = serviceLookupService.findAllByIds(List.of(serviceId));
+        if (found.isEmpty()) {
+            throw new AppException(ErrorCode.ERR_INVENTORY_SERVICE_INVALID, "không tìm thấy dịch vụ " + serviceId);
+        }
+        Service service = found.get(0);
+        if (!Boolean.TRUE.equals(service.getIsActive())) {
+            throw new AppException(ErrorCode.ERR_INVENTORY_SERVICE_INVALID, "dịch vụ " + serviceId + " đang ngừng hoạt động");
+        }
+        // Vật tư bán cho khách chỉ gắn dịch vụ loại PACKING (findAllByIds đã tải sẵn serviceType)
+        if (service.getServiceType() == null || service.getServiceType().getCode() != ServiceTypeCode.PACKING) {
+            throw new AppException(ErrorCode.ERR_INVENTORY_SERVICE_INVALID,
+                    "dịch vụ " + serviceId + " không thuộc loại vật tư đóng gói (PACKING)");
+        }
+        boolean taken = currentItemId == null
+                ? itemRepository.existsByServiceId(serviceId)
+                : itemRepository.existsByServiceIdAndIdNot(serviceId, currentItemId);
+        if (taken) {
+            throw new AppException(ErrorCode.ERR_INVENTORY_SERVICE_DUPLICATE, serviceId);
+        }
+        return service;
     }
 }

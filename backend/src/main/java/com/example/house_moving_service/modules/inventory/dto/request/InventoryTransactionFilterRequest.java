@@ -1,6 +1,6 @@
 package com.example.house_moving_service.modules.inventory.dto.request;
 
-import com.example.house_moving_service.modules.inventory.enums.InventoryTransactionType;
+import com.example.house_moving_service.modules.inventory.enums.InventoryTxnType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -18,13 +18,13 @@ import java.time.LocalDate;
 @Builder
 public class InventoryTransactionFilterRequest {
 
-    private Integer materialId;
+    private Integer itemId;
 
-    private InventoryTransactionType type;
+    private InventoryTxnType txnType;
 
     private Integer bookingId;
 
-    private Integer scheduleId;
+    private Integer slipId;
 
     // Khoảng ngày tạo giao dịch (yyyy-MM-dd), tính cả ngày cuối
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)

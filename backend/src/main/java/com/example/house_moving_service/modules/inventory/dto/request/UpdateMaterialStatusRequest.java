@@ -7,7 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Bật / tắt vật tư. Vật tư đang tắt không được nhập / xuất kho. */
+/** Bật / tắt vật tư. Hàng đang tắt không được nhập / xuất kho. */
 @Getter
 @Setter
 @NoArgsConstructor

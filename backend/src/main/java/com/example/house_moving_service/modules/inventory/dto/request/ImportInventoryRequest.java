@@ -11,7 +11,7 @@ import lombok.Setter;
 
 import java.util.List;
 
-/** Phiếu nhập kho: mỗi món thành một giao dịch IMPORT; một món lỗi thì cả phiếu không được nhập. */
+/** Phiếu nhập kho: mỗi món thành một giao dịch IN; một món lỗi thì cả phiếu không được nhập. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -19,8 +19,8 @@ import java.util.List;
 @Builder
 public class ImportInventoryRequest {
 
-    // Không được trùng materialId trong cùng phiếu
-    @NotEmpty(message = "Danh sách vật tư nhập không được để trống")
+    // Không được trùng inventoryItemId trong cùng phiếu
+    @NotEmpty(message = "Danh sách hàng nhập không được để trống")
     private List<@Valid ImportInventoryItemRequest> items;
 
     // Ghi chú chung, ghi vào từng giao dịch (vd: số phiếu, nhà cung cấp)

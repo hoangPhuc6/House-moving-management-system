@@ -10,7 +10,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Kiểm kê: số đếm thực tế của một vật tư; chênh lệch so với tồn hiện tại ghi thành ADJUST. */
+/** Kiểm kê: số đếm thực tế của một hàng kho; chênh lệch so với tồn hiện tại ghi thành ADJUST. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,8 +18,8 @@ import lombok.Setter;
 @Builder
 public class AdjustInventoryRequest {
 
-    @NotNull(message = "Vật tư không được để trống")
-    private Integer materialId;
+    @NotNull(message = "Hàng kho không được để trống")
+    private Integer inventoryItemId;
 
     @NotNull(message = "Số lượng thực tế không được để trống")
     @PositiveOrZero(message = "Số lượng thực tế không được âm")

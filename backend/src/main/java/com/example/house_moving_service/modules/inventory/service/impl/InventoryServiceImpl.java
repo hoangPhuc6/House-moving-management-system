@@ -12,15 +12,17 @@ import com.example.house_moving_service.modules.inventory.dto.request.MaterialHi
 import com.example.house_moving_service.modules.inventory.dto.response.InventoryTransactionResponse;
 import com.example.house_moving_service.modules.inventory.dto.response.MaterialHistoryResponse;
 import com.example.house_moving_service.modules.inventory.dto.response.MaterialResponse;
-import com.example.house_moving_service.modules.inventory.entity.Material;
-import com.example.house_moving_service.modules.inventory.enums.InventoryTransactionType;
+import com.example.house_moving_service.modules.inventory.entity.InventoryItem;
+import com.example.house_moving_service.modules.inventory.entity.InventoryTransaction;
+import com.example.house_moving_service.modules.inventory.enums.InventoryTxnType;
 import com.example.house_moving_service.modules.inventory.mapper.InventoryTransactionMapper;
 import com.example.house_moving_service.modules.inventory.mapper.MaterialMapper;
+import com.example.house_moving_service.modules.inventory.repository.InventoryItemRepository;
 import com.example.house_moving_service.modules.inventory.repository.InventoryTransactionRepository;
-import com.example.house_moving_service.modules.inventory.repository.MaterialRepository;
 import com.example.house_moving_service.modules.inventory.repository.specification.InventoryTransactionSpecification;
 import com.example.house_moving_service.modules.inventory.service.InventoryService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -32,8 +34,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -47,7 +53,7 @@ public class InventoryServiceImpl implements InventoryService {
 
     private final InventoryLedger inventoryLedger;
     private final InventoryTransactionMapper transactionMapper;
-    private final MaterialRepository materialRepository;
+    private final InventoryItemRepository itemRepository;
     private final MaterialMapper materialMapper;
     private final InventoryTransactionRepository transactionRepository;
 
@@ -55,31 +61,29 @@ public class InventoryServiceImpl implements InventoryService {
     @Transactional(rollbackFor = Exception.class)
     public List<InventoryTransactionResponse> importStock(ImportInventoryRequest request, Long actorUserId) {
         List<ImportInventoryItemRequest> items = request.getItems().stream()
-                .sorted(Comparator.comparing(ImportInventoryItemRequest::getMaterialId))
+                .sorted(Comparator.comparing(ImportInventoryItemRequest::getInventoryItemId))
                 .toList();
-        InventoryRequestChecks.requireDistinct(items.stream().map(ImportInventoryItemRequest::getMaterialId).toList(),
-                "materialId");
+        InventoryRequestChecks.requireDistinct(
+                items.stream().map(ImportInventoryItemRequest::getInventoryItemId).toList(), "inventoryItemId");
         items.forEach(item -> InventoryRequestChecks.requirePositiveQuantity(item.getQuantity()));
 
-        // Khóa và kiểm hết mọi món trước (materialId tăng dần) rồi mới ghi, để một món lỗi thì không món nào được nhập
+        // Khóa và kiểm hết mọi món trước (id tăng dần) rồi mới ghi, để một món lỗi thì không món nào được nhập
         for (ImportInventoryItemRequest item : items) {
-            InventoryRequestChecks.requireActive(inventoryLedger.lockMaterial(item.getMaterialId()));
+            InventoryRequestChecks.requireActive(inventoryLedger.lockItem(item.getInventoryItemId()));
         }
 
         String note = InventoryRequestChecks.trimToNull(request.getNote());
-        List<InventoryTransactionResponse> result = new ArrayList<>(items.size());
+        List<InventoryTransaction> posted = new ArrayList<>(items.size());
         for (ImportInventoryItemRequest item : items) {
-            result.add(transactionMapper.toResponse(inventoryLedger.post(InventoryLedger.Entry.builder()
-                    .materialId(item.getMaterialId())
-                    .type(InventoryTransactionType.IMPORT)
-                    .quantity(item.getQuantity())
-                    .quantityChange(item.getQuantity())
-                    .unitCost(item.getUnitCost())
+            posted.add(inventoryLedger.post(InventoryLedger.Entry.builder()
+                    .itemId(item.getInventoryItemId())
+                    .type(InventoryTxnType.IN)
+                    .delta(item.getQuantity())
                     .note(note)
                     .actorUserId(actorUserId)
-                    .build())));
+                    .build()));
         }
-        return result;
+        return toResponses(posted);
     }
 
     @Override
@@ -90,14 +94,15 @@ public class InventoryServiceImpl implements InventoryService {
         if (note == null) {
             throw new AppException(ErrorCode.ERR_INVALID_INPUT, "xuất hủy bắt buộc ghi lý do");
         }
-        InventoryRequestChecks.requireActive(inventoryLedger.lockMaterial(request.getMaterialId()));
+        InventoryItem item = inventoryLedger.lockItem(request.getInventoryItemId());
+        InventoryRequestChecks.requireActive(item);
+        inventoryLedger.requireAvailable(item, request.getQuantity());
 
-        // Ledger tự chặn vượt tồn (ERR_INVENTORY_INSUFFICIENT)
-        return transactionMapper.toResponse(inventoryLedger.post(InventoryLedger.Entry.builder()
-                .materialId(request.getMaterialId())
-                .type(InventoryTransactionType.DAMAGED)
-                .quantity(request.getQuantity())
-                .quantityChange(-request.getQuantity())
+        // Hủy hàng hư trong kho: OUT không gắn phiếu, note bắt buộc
+        return toResponse(inventoryLedger.post(InventoryLedger.Entry.builder()
+                .itemId(item.getId())
+                .type(InventoryTxnType.OUT)
+                .delta(-request.getQuantity())
                 .note(note)
                 .actorUserId(actorUserId)
                 .build()));
@@ -113,19 +118,18 @@ public class InventoryServiceImpl implements InventoryService {
         if (note == null) {
             throw new AppException(ErrorCode.ERR_INVALID_INPUT, "kiểm kê bắt buộc ghi lý do");
         }
-        // Khóa trước rồi mới đọc tồn để chênh lệch tính trên số mới nhất. Vật tư đang tắt vẫn kiểm kê được
-        Material material = inventoryLedger.lockMaterial(request.getMaterialId());
-        // actual ≥ 0 và onHand ≥ 0 nên hiệu luôn nằm trong int
-        int difference = request.getActualQuantity() - material.getQuantityOnHand();
-        if (difference == 0) {
+        // Khóa trước rồi mới đọc tồn để chênh lệch tính trên số mới nhất. Hàng đang tắt vẫn kiểm kê được
+        InventoryItem item = inventoryLedger.lockItem(request.getInventoryItemId());
+        // actual ≥ 0 và stock ≥ 0 nên hiệu luôn nằm trong int
+        int delta = request.getActualQuantity() - item.getStock();
+        if (delta == 0) {
             throw new AppException(ErrorCode.ERR_INVENTORY_ADJUST_NO_CHANGE);
         }
 
-        return transactionMapper.toResponse(inventoryLedger.post(InventoryLedger.Entry.builder()
-                .materialId(material.getId())
-                .type(InventoryTransactionType.ADJUST)
-                .quantity(Math.abs(difference))
-                .quantityChange(difference)
+        return toResponse(inventoryLedger.post(InventoryLedger.Entry.builder()
+                .itemId(item.getId())
+                .type(InventoryTxnType.ADJUST)
+                .delta(delta)
                 .note(note)
                 .actorUserId(actorUserId)
                 .build()));
@@ -134,39 +138,39 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional(readOnly = true)
     public List<MaterialResponse> getLowStock() {
-        return materialRepository.findActiveLowStock().stream().map(materialMapper::toResponse).toList();
+        return itemRepository.findActiveLowStock().stream().map(materialMapper::toResponse).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public MaterialHistoryResponse getMaterialHistory(Integer materialId, MaterialHistoryFilterRequest filter,
+    public MaterialHistoryResponse getMaterialHistory(Integer itemId, MaterialHistoryFilterRequest filter,
                                                       Pageable pageable) {
-        Material material = materialRepository.findById(materialId)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_MATERIAL_NOT_FOUND, materialId));
+        InventoryItem item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_MATERIAL_NOT_FOUND, itemId));
         MaterialHistoryFilterRequest f = filter != null ? filter : new MaterialHistoryFilterRequest();
 
         PageResponse<InventoryTransactionResponse> transactions = searchTransactions(
                 InventoryTransactionFilterRequest.builder()
-                        .materialId(materialId).type(f.getType()).from(f.getFrom()).to(f.getTo())
+                        .itemId(itemId).txnType(f.getTxnType()).from(f.getFrom()).to(f.getTo())
                         .build(),
                 pageable);
 
         // Đủ mọi loại để client không phải kiểm thiếu khóa; lọc theo loại thì các loại khác = 0
-        Map<InventoryTransactionType, Long> totals = new EnumMap<>(InventoryTransactionType.class);
-        for (InventoryTransactionType type : InventoryTransactionType.values()) {
+        Map<InventoryTxnType, Long> totals = new EnumMap<>(InventoryTxnType.class);
+        for (InventoryTxnType type : InventoryTxnType.values()) {
             totals.put(type, 0L);
         }
         LocalDateTime from = f.getFrom() != null ? f.getFrom().atStartOfDay() : MIN_TIME;
         LocalDateTime toExclusive = f.getTo() != null ? f.getTo().plusDays(1).atStartOfDay() : MAX_TIME;
         for (InventoryTransactionRepository.TypeTotal row
-                : transactionRepository.sumQuantityByType(materialId, from, toExclusive)) {
-            if (f.getType() == null || f.getType() == row.getType()) {
+                : transactionRepository.sumDeltaByType(itemId, from, toExclusive)) {
+            if (f.getTxnType() == null || f.getTxnType() == row.getType()) {
                 totals.put(row.getType(), row.getTotal() != null ? row.getTotal() : 0L);
             }
         }
 
         return MaterialHistoryResponse.builder()
-                .material(materialMapper.toResponse(material))
+                .material(materialMapper.toResponse(item))
                 .totals(totals)
                 .transactions(transactions)
                 .build();
@@ -179,8 +183,42 @@ public class InventoryServiceImpl implements InventoryService {
         Pageable sorted = pageable.getSort().isSorted()
                 ? pageable
                 : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), DEFAULT_TRANSACTION_SORT);
-        return PageResponse.from(transactionRepository
-                .findAll(InventoryTransactionSpecification.filter(filter), sorted)
-                .map(transactionMapper::toResponse));
+        Page<InventoryTransaction> page = transactionRepository
+                .findAll(InventoryTransactionSpecification.filter(filter), sorted);
+        Map<Long, String> names = actorNames(page.getContent());
+        return PageResponse.from(page.map(tx -> transactionMapper.toResponse(tx, actorName(names, tx))));
+    }
+
+    private InventoryTransactionResponse toResponse(InventoryTransaction tx) {
+        return toResponses(List.of(tx)).get(0);
+    }
+
+    private List<InventoryTransactionResponse> toResponses(List<InventoryTransaction> transactions) {
+        Map<Long, String> names = actorNames(transactions);
+        return transactions.stream()
+                .map(tx -> transactionMapper.toResponse(tx, actorName(names, tx)))
+                .toList();
+    }
+
+    // Giao dịch không có người thao tác thì null (Map.of() không nhận khóa null)
+    private static String actorName(Map<Long, String> names, InventoryTransaction tx) {
+        Long actorId = InventoryTransactionMapper.actorId(tx);
+        return actorId != null ? names.get(actorId) : null;
+    }
+
+    // Tên hiển thị người thao tác theo id, một truy vấn cho cả trang. Tạm thời là email (TODO(P-03): họ tên)
+    private Map<Long, String> actorNames(List<InventoryTransaction> transactions) {
+        Set<Long> ids = transactions.stream()
+                .map(InventoryTransactionMapper::actorId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = new HashMap<>();
+        for (InventoryTransactionRepository.ActorEmail row : transactionRepository.findActorEmails(ids)) {
+            names.put(row.getId(), row.getEmail());
+        }
+        return names;
     }
 }

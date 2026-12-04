@@ -1,27 +1,28 @@
 package com.example.house_moving_service.modules.inventory.mapper;
 
+import com.example.house_moving_service.modules.catalog.entity.Service;
 import com.example.house_moving_service.modules.inventory.dto.response.MaterialResponse;
-import com.example.house_moving_service.modules.inventory.entity.Material;
+import com.example.house_moving_service.modules.inventory.entity.InventoryItem;
 import org.springframework.stereotype.Component;
 
 @Component
 public class MaterialMapper {
 
-    public MaterialResponse toResponse(Material material) {
+    public MaterialResponse toResponse(InventoryItem item) {
+        Service service = item.getService();
         return MaterialResponse.builder()
-                .id(material.getId())
-                .code(material.getCode())
-                .name(material.getName())
-                .category(material.getCategory())
-                .unit(material.getUnit())
-                .unitPrice(material.getUnitPrice())
-                .quantityOnHand(material.getQuantityOnHand())
-                .minStock(material.getMinStock())
-                .lowStock(material.isLowStock())
-                .description(material.getDescription())
-                .isActive(material.getIsActive())
-                .createdAt(material.getCreatedAt())
-                .updatedAt(material.getUpdatedAt())
+                .id(item.getId())
+                .name(item.getName())
+                .unit(item.getUnit())
+                .kind(item.getKind())
+                .serviceId(service != null ? service.getId() : null)
+                .serviceName(service != null ? service.getName() : null)
+                .unitPrice(service != null ? service.getBasePrice() : null)
+                .stock(item.getStock())
+                .minStock(item.getMinStock())
+                .lowStock(item.isLowStock())
+                .isActive(item.getIsActive())
+                .createdAt(item.getCreatedAt())
                 .build();
     }
 }

@@ -2,8 +2,7 @@ package com.example.house_moving_service.modules.inventory.entity;
 
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.identity.entity.User;
-import com.example.house_moving_service.modules.inventory.enums.InventoryTransactionType;
-import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
+import com.example.house_moving_service.modules.inventory.enums.InventoryTxnType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,7 +13,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -22,13 +20,12 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * Sổ nhật ký kho: mỗi lần tồn kho thay đổi ghi một dòng, chỉ INSERT, không bao giờ UPDATE / DELETE
- * (@Immutable, không có setter). Sai thì ghi giao dịch ADJUST mới. Chỉ InventoryLedger tạo dòng mới.
- * quantity luôn dương; quantityChange là thay đổi thật của tồn; balanceAfter là tồn sau giao dịch để đối soát.
+ * Sổ nhật ký kho: mỗi lần tồn thay đổi ghi một dòng, chỉ INSERT, không bao giờ UPDATE / DELETE (@Immutable, không có
+ * setter). Sai thì ghi giao dịch mới. Chỉ InventoryLedger tạo dòng mới.
+ * delta có dấu (IN / RETURN dương, OUT âm, ADJUST = tồn kiểm − tồn cũ); stockAfter là tồn sau giao dịch để đối soát.
  */
 @Entity
 @Immutable
@@ -44,52 +41,41 @@ public class InventoryTransaction {
     private Integer id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "material_id", nullable = false, updatable = false)
-    private Material material;
+    @JoinColumn(name = "inventory_item_id", nullable = false, updatable = false)
+    private InventoryItem item;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "transaction_type", nullable = false, length = 20, updatable = false)
-    private InventoryTransactionType transactionType;
+    @Column(name = "txn_type", nullable = false, length = 50, updatable = false)
+    private InventoryTxnType txnType;
 
-    @Column(name = "quantity", nullable = false, updatable = false)
-    private int quantity;
+    @Column(name = "delta", nullable = false, updatable = false)
+    private int delta;
 
-    @Column(name = "quantity_change", nullable = false, updatable = false)
-    private int quantityChange;
+    @Column(name = "stock_after", nullable = false, updatable = false)
+    private int stockAfter;
 
-    @Column(name = "balance_after", nullable = false, updatable = false)
-    private int balanceAfter;
-
-    // Giá nhập, dùng cho IMPORT
-    @Column(name = "unit_cost", precision = 12, scale = 2, updatable = false)
-    private BigDecimal unitCost;
-
+    // Lấy từ phiếu vật tư, không nhận từ request
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "booking_id", updatable = false)
     private Booking booking;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "schedule_id", updatable = false)
-    private MovingSchedule schedule;
+    @JoinColumn(name = "slip_id", updatable = false)
+    private MaterialSlip slip;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "allocation_id", updatable = false)
-    private MaterialAllocation allocation;
-
-    @Column(name = "note", columnDefinition = "text", updatable = false)
-    private String note;
-
+    // Chỉ dùng để ghi (gán bằng UserLookupService.getUserReference). Không đọc qua quan hệ này: tải User kéo theo
+    // Staff / Customer (OneToOne mappedBy luôn tải ngay) đang lệch schema v4
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by", updatable = false)
     private User createdBy;
 
+    // Cùng cột created_by, chỉ đọc: lấy id người thao tác mà không tải User
+    @Column(name = "created_by", insertable = false, updatable = false)
+    private Long createdById;
+
+    @Column(name = "note", columnDefinition = "text", updatable = false)
+    private String note;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
-
-    @PrePersist
-    public void prePersist() {
-        if (this.createdAt == null) {
-            this.createdAt = LocalDateTime.now();
-        }
-    }
 }

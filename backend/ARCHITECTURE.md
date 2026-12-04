@@ -66,7 +66,7 @@ Hiện trạng từng module:
 | booking | controller/{client,management}, dto, entity, enums, event, mapper, repository(+specification), service(+impl), util |
 | quotation | controller, dto, entity, enums, mapper, repository, scheduler, service(+impl) |
 | survey | config, controller/{admin,client,field,management}, dto, entity, enums, mapper, repository(+specification), service(+impl) |
-| inventory (M8) | controller/{admin,management,field,client}, dto, entity, enums, mapper, repository(+specification), service(+impl: `InventoryLedger` là nơi duy nhất đổi tồn kho; `BookingCancelledInventoryListener`) |
+| inventory (M8) | controller/{admin,management}, dto, entity (`InventoryItem`, `InventoryTransaction`, `MaterialSlip`, `MaterialSlipLine`), enums, mapper, repository(+specification), service(+impl: `InventoryLedger` là nơi duy nhất đổi `inventory_items.stock`; `BookingCancelledInventoryListener`) |
 
 ---
 
@@ -123,9 +123,6 @@ Các controller hiện có:
 | `scheduling/management/ManagementMovingScheduleController` | `/api/v1/management/bookings/{id}/moving-schedules`, `/api/v1/management/moving-schedules` (danh sách, `available-vehicles`, `available-staff`, `{id}/...`) | `@StaffOnly` |
 | `inventory/admin/AdminMaterialController` | `/api/v1/admin/materials` | `@AdminOnly` |
 | `inventory/management/ManagementInventoryController` | `/api/v1/management/materials` (+ `/{id}/transactions`), `/api/v1/management/inventory/{imports,damages,adjustments,low-stock,transactions}` | `@StaffOnly` |
-| `inventory/management/ManagementMaterialAllocationController` | `/api/v1/management/moving-schedules/{scheduleId}/materials` (xem, xuất, `/settle`), `/api/v1/management/material-allocations/{id}/cancel`, `/api/v1/management/bookings/{bookingId}/materials` | `@StaffOnly` |
-| `inventory/field/FieldMaterialController` | `/api/v1/field/moving-schedules/{scheduleId}/materials` | `@MoverOnly` |
-| `inventory/client/CustomerMaterialController` | `/api/v1/bookings/{bookingId}/materials` | `@CustomerOnly` |
 
 ### Quyền sở hữu dữ liệu (chống IDOR)
 
@@ -140,7 +137,7 @@ Annotation chỉ trả lời câu hỏi *"role này có được gọi API khôn
 ```
 survey ────► booking, quotation, identity, common.storage
 scheduling ► booking, identity, survey (SurveyStaffScheduleService; cài đặt StaffExternalScheduleChecker)
-inventory ─► scheduling (MovingScheduleLookupService), booking (BookingWorkflowService, BookingCancelledEvent), identity
+inventory ─► catalog (ServiceLookupService), booking (BookingWorkflowService, BookingCancelledEvent), identity
 quotation ─► booking (BookingWorkflowService, BookingAuditLogger, TruckOnlyBookingApprovedEvent), pricing (QuotePricingService, TruckOnlyEstimateService, PricingSettingsProvider), identity
 booking ──► pricing ──► catalog
    │           │
@@ -154,7 +151,7 @@ security ◄──► identity        (ngoại lệ được chấp nhận)
 
 - **Đảo phụ thuộc quotation / survey:** quotation cần biết "khảo sát mới nhất đã hoàn tất chưa" nhưng không được phụ thuộc survey (survey đã phụ thuộc quotation). Interface `SurveyCompletionChecker` đặt ở `quotation/service`, survey cài đặt (`SurveyCompletionCheckerImpl`).
 - **Duyệt đơn thuê xe → báo giá hệ thống:** booking không gọi quotation. Điều phối duyệt đơn thuê xe thì booking phát `TruckOnlyBookingApprovedEvent` (kèm xe, số người, giờ thuê, lầu, vật tư, km đã lưu); `TruckOnlyApprovedQuotationListener` (quotation) lập báo giá hệ thống **trong cùng transaction**, lỗi tính giá làm thao tác duyệt rollback.
-- **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) hoàn kho vật tư đã cấp cho các chuyến chưa chạy, **trong cùng transaction**.
+- **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) hoàn kho theo phiếu vật tư (tạm thời chưa làm gì, viết lại ở D-03), **trong cùng transaction**.
 
 ### Quy tắc
 
@@ -169,12 +166,12 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 
 | Module cung cấp | Interface | Dùng bởi | Method |
 |---|---|---|---|
-| catalog | `ServiceLookupService` | pricing, booking | `findAllByIds`, `findByCode`, `getReference` |
+| catalog | `ServiceLookupService` | pricing, booking, inventory (`findAllByIds` kiểm dịch vụ gắn hàng kho) | `findAllByIds`, `findByCode`, `getReference` |
 | voucher | `VoucherService` | pricing, booking | `getValidVoucher`, `lockValidVoucher`, `getReference`, `increaseUsage`, `releaseUsage` |
 | pricing | `PricingService` | booking, quotation | `calculatePrice` (giá tham khảo), `calculate(PricingInput)` (báo giá chính thức) |
 | identity | `StaffLookupService` | survey | `findActiveByRole`, `findSummary`, `getReference`, `isActiveStaffWithRole` |
-| identity | `UserLookupService` | booking, quotation, survey | `getUserReference` |
-| booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference`, `getSnapshot` kiểm chủ đơn / mã đơn, `addToTotalAmount` khi chốt vật tư) | `getSnapshot`, `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference`; quotation dùng `lockForUpdate`, `transitionStatus`, `recordAcceptedQuote`, `expire` |
+| identity | `UserLookupService` | booking, quotation, survey, inventory | `getUserReference` |
+| booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference` gắn đơn vào giao dịch kho) | `getSnapshot`, `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference`; quotation dùng `lockForUpdate`, `transitionStatus`, `recordAcceptedQuote`, `expire` |
 | quotation | `QuotationDraftService` | survey | `expireOpenQuotations`, `expireDraft` (@Deprecated), `hasAcceptedQuotation`; các hàm bản nháp cũ còn giữ chữ ký, xóa khi M4 bản mới merge |
 | quotation | `QuoteService` | booking (qua `TruckOnlyBookingApprovedEvent`) | `createSystemQuoteForTruckOnly` |
 | quotation | `QuoteRevisionService` | (sắp tới) M7 phát sinh / quyết toán, M8 vật tư thực dùng | `revise(bookingId, QuoteChanges, actor, note[, settlement])` |
@@ -182,7 +179,7 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | quotation (survey cài đặt) | `SurveyCompletionChecker` | quotation | `isLatestSurveyCompleted` |
 | survey | `SurveyStaffScheduleService` | (sau này) điều phối vận chuyển | `hasSurveyBetween`: MOVER có lịch khảo sát trong khoảng giờ không |
 | survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` |
-| scheduling | `MovingScheduleLookupService` | inventory | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED) |
+| scheduling | `MovingScheduleLookupService` | (sắp tới) inventory D-02 phần B | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED) |
 | booking | sự kiện `BookingCancelledEvent` | survey, inventory | Phát khi đơn bị hủy (khách hoặc nhân viên) |
 | booking | sự kiện `TruckOnlyBookingApprovedEvent` | quotation | Phát khi Điều phối duyệt đơn thuê xe |
 

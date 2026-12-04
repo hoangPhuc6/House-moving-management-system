@@ -8,17 +8,20 @@ import com.example.house_moving_service.modules.inventory.dto.request.UpdateMate
 import com.example.house_moving_service.modules.inventory.dto.response.MaterialResponse;
 import org.springframework.data.domain.Pageable;
 
-/** Quản lý danh mục vật tư (Admin). Không đổi tồn kho: tồn chỉ đổi qua nhập / xuất / hoàn / kiểm kê. */
+/** Quản lý danh mục hàng kho (Admin). Không đổi tồn: tồn chỉ đổi qua nhập / xuất / hoàn / kiểm kê. */
 public interface MaterialService {
 
     PageResponse<MaterialResponse> search(MaterialFilterRequest filter, Pageable pageable);
 
     MaterialResponse getById(Integer id);
 
-    /** Tạo vật tư với tồn = 0. Trùng code (không phân biệt hoa thường) → ERR_MATERIAL_CODE_DUPLICATE. */
+    /**
+     * Tạo hàng với tồn = 0. CONSUMABLE bắt buộc serviceId tồn tại và chưa gắn hàng khác, TOOL không có serviceId
+     * (ERR_INVENTORY_SERVICE_INVALID / ERR_INVENTORY_SERVICE_DUPLICATE).
+     */
     MaterialResponse create(CreateMaterialRequest request);
 
-    /** Sửa name, unit, unitPrice, minStock, description; không đổi code, category, quantityOnHand. */
+    /** Sửa name, unit, minStock, serviceId (cùng quy tắc serviceId như tạo); không đổi kind, stock. */
     MaterialResponse update(Integer id, UpdateMaterialRequest request);
 
     MaterialResponse updateStatus(Integer id, UpdateMaterialStatusRequest request);

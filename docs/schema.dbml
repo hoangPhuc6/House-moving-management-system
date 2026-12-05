@@ -210,6 +210,11 @@ Enum feedback_status {
   HIDDEN
 }
 
+Enum discount_type {
+  PERCENTAGE    // Giảm theo % trên quotations.amount
+  FIXED_AMOUNT  // Giảm số tiền cố định
+}
+
 // ============================== IDENTITY ==============================
 
 Table users {
@@ -388,6 +393,37 @@ Table inventory_items {
   created_at timestamp
 }
 
+// ============================== VOUCHER ==============================
+
+Table vouchers {
+  id int [pk, increment]
+  code varchar(30) [not null, unique, note: 'Mã khách nhập, lưu chữ in hoa. VD: TET2027']
+  name varchar(255) [not null]
+  description text
+  discount_type discount_type [not null]
+  discount_value decimal(12,2) [not null, note: 'PERCENTAGE: 1–100; FIXED_AMOUNT: số tiền giảm']
+  max_discount_amount decimal(12,2) [note: 'Trần giảm cho PERCENTAGE. Null = không giới hạn']
+  min_order_value decimal(12,2) [not null, default: 0, note: 'So với quotations.amount (trước giảm). Kiểm lại mỗi lần lập báo giá']
+  service_mode service_mode [note: 'Gói được áp. Null = áp cả hai gói']
+  starts_at timestamp [not null]
+  ends_at timestamp [not null]
+  usage_limit_total int [note: 'Tổng lượt tối đa. Null = không giới hạn']
+  usage_limit_per_customer int [not null, default: 1]
+  is_active boolean [not null, default: true, note: 'Admin bật/tắt chương trình']
+  created_by int [ref: > users.id]
+  created_at timestamp [not null]
+  updated_at timestamp
+
+  Note: '''
+  Không lưu cột đếm lượt. Lượt đã dùng = số bookings có voucher_id này và status khác CANCELLED/EXPIRED (đơn hủy/hết hạn tự trả lượt).
+  Kiểm lượt khi đặt đơn phải khóa dòng voucher (SELECT ... FOR UPDATE).
+  Voucher chỉ là cách tính quotations.discount_amount:
+  PERCENTAGE → min(amount × discount_value / 100, max_discount_amount); FIXED_AMOUNT → min(discount_value, amount).
+  TRUCK_ONLY trừ ngay vào báo giá hệ thống lúc đặt; FULL_PACKAGE giữ mã lúc đặt, áp khi lập báo giá.
+  Mọi version báo giá (kể cả phát sinh, quyết toán) đều tính lại; không còn đạt min_order_value thì discount_amount = 0, ghi lý do ở quotations.note.
+  '''
+}
+
 // ============================== BOOKING ==============================
 
 Table bookings {
@@ -401,6 +437,7 @@ Table bookings {
   contact_phone varchar(20)
   note text
   final_amount decimal(12,2) [note: 'Tự ghi = final_amount của báo giá ACCEPTED cuối cùng. Null = chưa chốt. Tiền đền không trừ vào đây']
+  voucher_id int [ref: > vouchers.id, note: 'Voucher khách nhập lúc đặt. Null = không dùng. Lượt dùng tính từ cột này']
   cancel_mode cancel_mode
   cancel_reason text
   cancelled_at timestamp

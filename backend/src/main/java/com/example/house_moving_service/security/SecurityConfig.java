@@ -64,8 +64,8 @@ public class SecurityConfig {
                         .requestMatchers(AccessZones.DOCS).permitAll()
                         .requestMatchers(HttpMethod.GET, AccessZones.PUBLIC).permitAll()
                         .requestMatchers(AccessZones.ADMIN).hasRole(RoleCode.ADMIN.name())
-                        .requestMatchers(AccessZones.MANAGEMENT).hasAnyRole(RoleCode.ADMIN.name(), RoleCode.DISPATCHER.name())
-                        .requestMatchers(AccessZones.FIELD).hasRole(RoleCode.MOVER.name())
+                        .requestMatchers(AccessZones.MANAGEMENT).hasAnyRole(RoleCode.ADMIN.name(), RoleCode.COORDINATOR.name())
+                        .requestMatchers(AccessZones.FIELD).hasRole(RoleCode.STAFF.name())
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

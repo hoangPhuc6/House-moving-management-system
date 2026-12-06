@@ -383,14 +383,14 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         return vehicles;
     }
 
-    /** Khóa từng nhân viên, kiểm tra là MOVER đang làm việc, không trùng chuyến chưa xong khác và lịch khảo sát. */
+    /** Khóa từng nhân viên, kiểm tra là STAFF đang làm việc, không trùng chuyến chưa xong khác và lịch khảo sát. */
     private void lockAndCheckStaff(Collection<Long> staffIds, LocalDateTime start, LocalDateTime end, Integer excludeScheduleId) {
         staffIds.stream().sorted()
                 .forEach(id -> movingScheduleRepository.acquireTransactionLock(LOCK_NAMESPACE_STAFF, Math.toIntExact(id)));
 
         for (Long staffId : staffIds) {
-            // Nhân viên hiện trường (giám sát / bốc xếp / tài xế) đều mang role MOVER, giống phân công khảo sát
-            if (!staffLookupService.isActiveStaffWithRole(staffId, RoleCode.MOVER)) {
+            // Nhân viên hiện trường (giám sát / bốc xếp / tài xế) đều mang role STAFF, giống phân công khảo sát
+            if (!staffLookupService.isActiveStaffWithRole(staffId, RoleCode.STAFF)) {
                 throw new AppException(ErrorCode.ERR_MOVING_STAFF_INVALID, staffId);
             }
         }

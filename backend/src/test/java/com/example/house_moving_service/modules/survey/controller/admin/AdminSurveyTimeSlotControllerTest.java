@@ -99,7 +99,7 @@ class AdminSurveyTimeSlotControllerTest {
     @Test
     @DisplayName("POST - DISPATCHER / MOVER gọi API admin → 403")
     void testCreate_NonAdmin_Forbidden() throws Exception {
-        for (String role : List.of("DISPATCHER", "MOVER")) {
+        for (String role : List.of("COORDINATOR", "STAFF")) {
             mockMvc.perform(post(ADMIN_URL)
                             .with(user(role.toLowerCase() + "@housemoving.vn").roles(role))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -151,7 +151,7 @@ class AdminSurveyTimeSlotControllerTest {
     void testManagementGetActive_Staff() throws Exception {
         when(surveyTimeSlotService.getAll(true)).thenReturn(List.of(response(1, "08:00", "10:00", true)));
 
-        for (String role : List.of("DISPATCHER", "ADMIN")) {
+        for (String role : List.of("COORDINATOR", "ADMIN")) {
             mockMvc.perform(get(MANAGEMENT_URL).with(user(role.toLowerCase() + "@housemoving.vn").roles(role)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data[0].label").value("Tối"));
@@ -161,7 +161,7 @@ class AdminSurveyTimeSlotControllerTest {
     @Test
     @DisplayName("GET management - MOVER / CUSTOMER → 403")
     void testManagementGetActive_Forbidden() throws Exception {
-        for (String role : List.of("MOVER", "CUSTOMER")) {
+        for (String role : List.of("STAFF", "CUSTOMER")) {
             mockMvc.perform(get(MANAGEMENT_URL).with(user(role.toLowerCase() + "@test.vn").roles(role)))
                     .andExpect(status().isForbidden());
         }

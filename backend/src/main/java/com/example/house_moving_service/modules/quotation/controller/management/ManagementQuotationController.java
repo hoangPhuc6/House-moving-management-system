@@ -29,7 +29,7 @@ import java.util.List;
 @RequestMapping("/api/v1/management/bookings/{bookingId}/quotations")
 @Slf4j
 // Người khảo sát (STAFF), Điều phối, Admin. Ghi thẳng tên vai trò theo schema mới như API xem trước giá (M2),
-// chưa dùng @StaffOnly vì annotation đó còn theo tên vai trò cũ (DISPATCHER).
+// @StaffOnly không có STAFF nên vẫn khai báo riêng ở đây.
 @PreAuthorize("hasAnyRole('STAFF', 'COORDINATOR', 'ADMIN')")
 @Tag(name = "Management - Quotation", description = "Gửi và xem báo giá của đơn dành cho người khảo sát, Điều phối, Admin")
 @SecurityRequirement(name = "bearerAuth")

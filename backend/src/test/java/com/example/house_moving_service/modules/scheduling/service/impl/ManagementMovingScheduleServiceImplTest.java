@@ -328,7 +328,7 @@ class ManagementMovingScheduleServiceImplTest {
         @DisplayName("Không phải MOVER đang làm việc → ERR_MOVING_STAFF_INVALID")
         void notMover() {
             scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(1L, RoleCode.MOVER)).thenReturn(false);
+            when(staffLookupService.isActiveStaffWithRole(1L, RoleCode.STAFF)).thenReturn(false);
 
             AppException ex = assertThrows(AppException.class,
                     () -> service.assignStaff(10, request(item(1, StaffAssignmentRole.SUPERVISOR)), 5L));
@@ -340,7 +340,7 @@ class ManagementMovingScheduleServiceImplTest {
         @DisplayName("Trùng chuyến vận chuyển khác → ERR_MOVING_STAFF_CONFLICT")
         void movingConflict() {
             scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.MOVER))).thenReturn(true);
+            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), eq(START), eq(END), eq(10)))
                     .thenReturn(List.of(2L));
 
@@ -354,7 +354,7 @@ class ManagementMovingScheduleServiceImplTest {
         @DisplayName("Trùng lịch khảo sát → ERR_MOVING_STAFF_SURVEY_CONFLICT")
         void surveyConflict() {
             scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.MOVER))).thenReturn(true);
+            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
             when(surveyStaffScheduleService.hasSurveyBetween(1L, START, END)).thenReturn(true);
 
@@ -375,7 +375,7 @@ class ManagementMovingScheduleServiceImplTest {
                     .staff(Staff.builder().id(1L).userId(1L).build()).role(StaffAssignmentRole.SUPERVISOR)
                     .status(AssignmentStatus.ASSIGNED).build();
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(oldSupervisor));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.MOVER))).thenReturn(true);
+            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
             when(staffLookupService.getReference(2L)).thenReturn(Staff.builder().id(2L).userId(2L).build());
 
@@ -509,7 +509,7 @@ class ManagementMovingScheduleServiceImplTest {
                             .role(StaffAssignmentRole.SUPERVISOR).status(AssignmentStatus.CONFIRMED).build()));
             when(vehicleRepository.findAllById(anyCollection())).thenReturn(List.of(v));
             when(vehicleAssignmentRepository.findConflictingVehicleIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            when(staffLookupService.isActiveStaffWithRole(3L, RoleCode.MOVER)).thenReturn(true);
+            when(staffLookupService.isActiveStaffWithRole(3L, RoleCode.STAFF)).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
             LocalDateTime newStart = START.plusDays(1);
 

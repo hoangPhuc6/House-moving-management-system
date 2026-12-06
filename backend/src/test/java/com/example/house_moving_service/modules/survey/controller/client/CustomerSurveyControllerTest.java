@@ -89,7 +89,7 @@ class CustomerSurveyControllerTest {
     @Test
     @DisplayName("MOVER / DISPATCHER / ADMIN gọi API của khách → 403; chưa đăng nhập → 401")
     void testOtherRoles_Forbidden() throws Exception {
-        for (RoleCode role : List.of(RoleCode.MOVER, RoleCode.DISPATCHER, RoleCode.ADMIN)) {
+        for (RoleCode role : List.of(RoleCode.STAFF, RoleCode.COORDINATOR, RoleCode.ADMIN)) {
             mockMvc.perform(get(URL).with(user(principal(1L, role))))
                     .andExpect(status().isForbidden());
         }
@@ -149,7 +149,7 @@ class CustomerSurveyControllerTest {
     @Test
     @DisplayName("PATCH reschedule - DISPATCHER / ADMIN dùng API của khách → 403")
     void testReschedule_OtherRoles_Forbidden() throws Exception {
-        for (RoleCode role : List.of(RoleCode.DISPATCHER, RoleCode.ADMIN)) {
+        for (RoleCode role : List.of(RoleCode.COORDINATOR, RoleCode.ADMIN)) {
             mockMvc.perform(patch(RESCHEDULE_URL).with(user(principal(1L, role)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"surveyDate\":\"2026-11-05\",\"timeSlotId\":2}"))
@@ -212,7 +212,7 @@ class CustomerSurveyControllerTest {
     @Test
     @DisplayName("Ảnh khảo sát - MOVER / DISPATCHER / ADMIN dùng API của khách → 403")
     void testAttachments_OtherRoles_Forbidden() throws Exception {
-        for (RoleCode role : List.of(RoleCode.MOVER, RoleCode.DISPATCHER, RoleCode.ADMIN)) {
+        for (RoleCode role : List.of(RoleCode.STAFF, RoleCode.COORDINATOR, RoleCode.ADMIN)) {
             mockMvc.perform(get(ATTACHMENTS_URL).with(user(principal(1L, role))))
                     .andExpect(status().isForbidden());
         }

@@ -75,10 +75,10 @@ class StaffLookupServiceTest {
     @Test
     @DisplayName("findActiveByRole: map mọi nhân viên repository trả về")
     void testFindActiveByRole_Success() {
-        when(staffRepository.findAllActiveByRole(RoleCode.MOVER))
+        when(staffRepository.findAllActiveByRole(RoleCode.STAFF))
                 .thenReturn(List.of(staff(3L, "Trần Văn Hùng"), staff(4L, "Nguyễn Đức Thịnh")));
 
-        List<StaffSummary> result = staffLookupService.findActiveByRole(RoleCode.MOVER);
+        List<StaffSummary> result = staffLookupService.findActiveByRole(RoleCode.STAFF);
 
         assertThat(result).extracting(StaffSummary::userId).containsExactly(3L, 4L);
         assertThat(result).extracting(StaffSummary::staffId).containsExactly(103L, 104L);
@@ -87,10 +87,10 @@ class StaffLookupServiceTest {
     @Test
     @DisplayName("isActiveStaffWithRole: gọi repository theo users.id, đầu vào null thì không truy vấn")
     void testIsActiveStaffWithRole() {
-        when(staffRepository.existsActiveByUserIdAndRole(3L, RoleCode.MOVER)).thenReturn(true);
+        when(staffRepository.existsActiveByUserIdAndRole(3L, RoleCode.STAFF)).thenReturn(true);
 
-        assertThat(staffLookupService.isActiveStaffWithRole(3L, RoleCode.MOVER)).isTrue();
-        assertThat(staffLookupService.isActiveStaffWithRole(null, RoleCode.MOVER)).isFalse();
+        assertThat(staffLookupService.isActiveStaffWithRole(3L, RoleCode.STAFF)).isTrue();
+        assertThat(staffLookupService.isActiveStaffWithRole(null, RoleCode.STAFF)).isFalse();
         assertThat(staffLookupService.isActiveStaffWithRole(3L, null)).isFalse();
         verify(staffRepository, times(1)).existsActiveByUserIdAndRole(any(), any());
     }

@@ -58,20 +58,21 @@ class BookingRepositoryTest {
     private Long customer1Id;
     private Long customer2Id;
     private Long customer1UserId;
+    private Long customer2UserId;
 
     @BeforeEach
     void setUp() {
         customer1UserId = jdbc.queryForObject("SELECT id FROM users WHERE email = 'lan.nguyen@gmail.com'", Long.class);
         customer1Id = jdbc.queryForObject("SELECT id FROM customers WHERE user_id = ?", Long.class, customer1UserId);
 
-        Long user2 = jdbc.queryForObject("""
+        customer2UserId = jdbc.queryForObject("""
                 INSERT INTO users (email, password, full_name, phone_number, is_active, created_at)
                 VALUES ('repo.test.customer2@gmail.com', '$2a$10$dummyHashPassword123', 'Trần Khách Hàng 2',
                         '0902222222', true, now())
                 RETURNING id""", Long.class);
         customer2Id = jdbc.queryForObject("""
                 INSERT INTO customers (user_id, customer_code, created_at) VALUES (?, 'KH-REPO-002', now())
-                RETURNING id""", Long.class, user2);
+                RETURNING id""", Long.class, customer2UserId);
     }
 
     private Customer customerRef(Long id) {
@@ -151,18 +152,18 @@ class BookingRepositoryTest {
     }
 
     @Test
-    @DisplayName("findAllByCustomerId: phân trang, chỉ đơn của khách đó, đóng gói sang PageResponse")
+    @DisplayName("findAllByCustomerUserId: phân trang, chỉ đơn của khách đó, đóng gói sang PageResponse")
     void testFindAllByCustomerId_WithPaginationAndPageResponse() {
         bookingRepository.save(newBooking("BK-REPO-PAGE1", customer1Id, BookingStatus.NEW_PENDING_SURVEY));
         bookingRepository.save(newBooking("BK-REPO-PAGE2", customer1Id, BookingStatus.QUOTED_PENDING_SCHEDULE));
         bookingRepository.save(newBooking("BK-REPO-PAGE3", customer2Id, BookingStatus.NEW_PENDING_SURVEY));
 
-        Page<Booking> page = bookingRepository.findAllByCustomerId(customer1Id, PageRequest.of(0, 10));
+        Page<Booking> page = bookingRepository.findAllByCustomerUserId(customer1UserId, PageRequest.of(0, 10));
         assertThat(page.getContent()).extracting(Booking::getBookingCode)
                 .contains("BK-REPO-PAGE1", "BK-REPO-PAGE2")
                 .doesNotContain("BK-REPO-PAGE3");
 
-        Page<Booking> customer2Page = bookingRepository.findAllByCustomerId(customer2Id, PageRequest.of(0, 10));
+        Page<Booking> customer2Page = bookingRepository.findAllByCustomerUserId(customer2UserId, PageRequest.of(0, 10));
         assertThat(customer2Page.getTotalElements()).isEqualTo(1);
 
         PageResponse<Booking> pageResponse = PageResponse.from(customer2Page);
@@ -175,22 +176,22 @@ class BookingRepositoryTest {
     }
 
     @Test
-    @DisplayName("findByIdAndCustomerId: bảo vệ quyền sở hữu, chống IDOR")
+    @DisplayName("findByIdAndCustomerUserId: bảo vệ quyền sở hữu, chống IDOR")
     void testFindByIdAndCustomerId_IdorProtection() {
         Booking booking = bookingRepository.save(newBooking("BK-REPO-IDOR", customer1Id, BookingStatus.NEW_PENDING_SURVEY));
 
-        assertThat(bookingRepository.findByIdAndCustomerId(booking.getId(), customer1Id)).isPresent();
-        assertThat(bookingRepository.findByIdAndCustomerId(booking.getId(), customer2Id)).isEmpty();
+        assertThat(bookingRepository.findByIdAndCustomerUserId(booking.getId(), customer1UserId)).isPresent();
+        assertThat(bookingRepository.findByIdAndCustomerUserId(booking.getId(), customer2UserId)).isEmpty();
     }
 
     @Test
-    @DisplayName("findAllByCustomerIdAndStatus: lọc đúng trạng thái")
+    @DisplayName("findAllByCustomerUserIdAndStatus: lọc đúng trạng thái")
     void testFindAllByCustomerIdAndStatus_FiltersProperly() {
         bookingRepository.save(newBooking("BK-REPO-ST1", customer2Id, BookingStatus.NEW_PENDING_SURVEY));
         bookingRepository.save(newBooking("BK-REPO-ST2", customer2Id, BookingStatus.QUOTED_PENDING_SCHEDULE));
 
-        Page<Booking> pendingPage = bookingRepository.findAllByCustomerIdAndStatus(
-                customer2Id, BookingStatus.NEW_PENDING_SURVEY, PageRequest.of(0, 10));
+        Page<Booking> pendingPage = bookingRepository.findAllByCustomerUserIdAndStatus(
+                customer2UserId, BookingStatus.NEW_PENDING_SURVEY, PageRequest.of(0, 10));
 
         assertThat(pendingPage.getTotalElements()).isEqualTo(1);
         assertThat(pendingPage.getContent().get(0).getBookingCode()).isEqualTo("BK-REPO-ST1");

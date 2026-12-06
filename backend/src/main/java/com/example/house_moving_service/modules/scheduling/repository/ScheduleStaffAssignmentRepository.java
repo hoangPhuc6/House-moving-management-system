@@ -19,7 +19,7 @@ import java.util.Optional;
 public interface ScheduleStaffAssignmentRepository extends JpaRepository<ScheduleStaffAssignment, Integer> {
 
     // Dòng phân công của một nhân viên trên chuyến (unique theo chuyến + nhân viên)
-    Optional<ScheduleStaffAssignment> findByMovingScheduleIdAndStaffId(Integer movingScheduleId, Long staffId);
+    Optional<ScheduleStaffAssignment> findByMovingScheduleIdAndStaffUserId(Integer movingScheduleId, Long staffUserId);
 
     // Phân công của các chuyến, kèm nhân viên và tài khoản (họ tên, số điện thoại)
     @Query("""
@@ -39,8 +39,8 @@ public interface ScheduleStaffAssignmentRepository extends JpaRepository<Schedul
      * [start, end). Chạm biên không tính là trùng. excludeScheduleId = 0 nếu không cần loại trừ chuyến nào.
      */
     @Query("""
-            SELECT DISTINCT a.staff.id FROM ScheduleStaffAssignment a
-            WHERE a.staff.id IN :staffIds
+            SELECT DISTINCT a.staff.userId FROM ScheduleStaffAssignment a
+            WHERE a.staff.userId IN :staffIds
               AND a.status NOT IN :closedStatuses
               AND a.movingSchedule.status IN :scheduleStatuses
               AND a.movingSchedule.id <> :excludeScheduleId
@@ -64,7 +64,7 @@ public interface ScheduleStaffAssignmentRepository extends JpaRepository<Schedul
     @Query("""
             SELECT COUNT(a) > 0 FROM ScheduleStaffAssignment a
             WHERE a.movingSchedule.booking.id = :bookingId
-              AND a.staff.id = :staffId
+              AND a.staff.userId = :staffId
               AND a.role = :role
               AND a.status <> :cancelledAssignment
               AND a.movingSchedule.status <> :cancelledSchedule

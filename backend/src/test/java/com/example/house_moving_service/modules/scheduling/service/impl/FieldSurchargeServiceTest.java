@@ -131,7 +131,7 @@ class FieldSurchargeServiceTest {
     }
 
     private void givenAssignment(long userId, StaffAssignmentRole role) {
-        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffId(SCHEDULE_ID, userId)).thenReturn(Optional.of(
+        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(SCHEDULE_ID, userId)).thenReturn(Optional.of(
                 ScheduleStaffAssignment.builder().id((int) userId).role(role).status(AssignmentStatus.CONFIRMED).build()));
     }
 

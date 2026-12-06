@@ -83,7 +83,7 @@ class MovingHistoryServiceTest {
     }
 
     private static ScheduleStaffAssignment staff(MovingSchedule s, long userId, StaffAssignmentRole role, AssignmentStatus status) {
-        Staff staff = Staff.builder().id(userId).fullName("NV " + userId)
+        Staff staff = Staff.builder().id(userId).userId(userId).fullName("NV " + userId)
                 .user(User.builder().id(userId).phoneNumber("090" + userId).build()).build();
         return ScheduleStaffAssignment.builder().id((int) userId).movingSchedule(s).staff(staff).role(role).status(status).build();
     }

@@ -99,7 +99,7 @@ public class FieldIncidentServiceImpl implements FieldIncidentService {
 
     // Có dòng phân công chưa hủy trên chuyến (mọi role)
     private boolean isAssigned(Integer scheduleId, Long userId) {
-        return staffAssignmentRepository.findByMovingScheduleIdAndStaffId(scheduleId, userId)
+        return staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(scheduleId, userId)
                 .filter(a -> a.getStatus() != AssignmentStatus.CANCELLED)
                 .isPresent();
     }

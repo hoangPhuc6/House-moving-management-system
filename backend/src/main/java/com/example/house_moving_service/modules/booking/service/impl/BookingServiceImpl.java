@@ -147,7 +147,7 @@ public class BookingServiceImpl implements BookingService {
         // 3. Khách hàng
         userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_UNAUTHORIZED));
-        Customer customer = customerRepository.findById(currentUserId)
+        Customer customer = customerRepository.findByUserId(currentUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_CUSTOMER_NOT_FOUND));
 
         // 4. Dịch vụ khách chọn: gộp trùng, kiểm tồn tại / đang hoạt động / đúng nhóm được chọn theo gói
@@ -361,7 +361,7 @@ public class BookingServiceImpl implements BookingService {
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, id));
 
         // 1. Kiểm tra quyền sở hữu (chống tấn công IDOR)
-        if (booking.getCustomer() == null || !booking.getCustomer().getId().equals(currentUserId)) {
+        if (booking.getCustomer() == null || !booking.getCustomer().getUserId().equals(currentUserId)) {
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }
 
@@ -385,9 +385,9 @@ public class BookingServiceImpl implements BookingService {
 
         Page<Booking> bookingPage;
         if (status != null) {
-            bookingPage = bookingRepository.findAllByCustomerIdAndStatus(currentUserId, status, pageable);
+            bookingPage = bookingRepository.findAllByCustomerUserIdAndStatus(currentUserId, status, pageable);
         } else {
-            bookingPage = bookingRepository.findAllByCustomerId(currentUserId, pageable);
+            bookingPage = bookingRepository.findAllByCustomerUserId(currentUserId, pageable);
         }
 
         List<BookingSummaryResponse> summaryList = bookingPage.getContent().stream()
@@ -420,7 +420,7 @@ public class BookingServiceImpl implements BookingService {
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, id));
 
         // 2. Kiểm tra quyền sở hữu (chống tấn công IDOR)
-        if (booking.getCustomer() == null || !booking.getCustomer().getId().equals(currentUserId)) {
+        if (booking.getCustomer() == null || !booking.getCustomer().getUserId().equals(currentUserId)) {
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }
 

@@ -23,18 +23,19 @@ public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaS
     boolean existsByBookingCode(String bookingCode);
 
     @EntityGraph(attributePaths = { "route" })
-    @Query("SELECT b FROM Booking b WHERE b.customer.id = :customerId")
-    Page<Booking> findAllByCustomerId(@Param("customerId") Long customerId, Pageable pageable);
+    // Đơn của tài khoản khách (users.id); bookings.customer_id → customers.id nên so qua customers.user_id
+    @Query("SELECT b FROM Booking b WHERE b.customer.userId = :customerUserId")
+    Page<Booking> findAllByCustomerUserId(@Param("customerUserId") Long customerUserId, Pageable pageable);
 
     @EntityGraph(attributePaths = { "route" })
-    @Query("SELECT b FROM Booking b WHERE b.customer.id = :customerId AND b.status = :status")
-    Page<Booking> findAllByCustomerIdAndStatus(
-            @Param("customerId") Long customerId,
+    @Query("SELECT b FROM Booking b WHERE b.customer.userId = :customerUserId AND b.status = :status")
+    Page<Booking> findAllByCustomerUserIdAndStatus(
+            @Param("customerUserId") Long customerUserId,
             @Param("status") BookingStatus status,
             Pageable pageable);
 
-    @Query("SELECT b FROM Booking b WHERE b.id = :id AND b.customer.id = :customerId")
-    Optional<Booking> findByIdAndCustomerId(@Param("id") Integer id, @Param("customerId") Long customerId);
+    @Query("SELECT b FROM Booking b WHERE b.id = :id AND b.customer.userId = :customerUserId")
+    Optional<Booking> findByIdAndCustomerUserId(@Param("id") Integer id, @Param("customerUserId") Long customerUserId);
 
     // Khóa dòng (SELECT ... FOR UPDATE) đến hết transaction để hai thao tác đổi trạng thái không ghi đè nhau
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -372,12 +372,12 @@ class ManagementMovingScheduleServiceImplTest {
             MovingSchedule schedule = schedule(MovingScheduleStatus.PLANNED);
             scheduleLocked(schedule);
             ScheduleStaffAssignment oldSupervisor = ScheduleStaffAssignment.builder().id(3).movingSchedule(schedule)
-                    .staff(Staff.builder().id(1L).build()).role(StaffAssignmentRole.SUPERVISOR)
+                    .staff(Staff.builder().id(1L).userId(1L).build()).role(StaffAssignmentRole.SUPERVISOR)
                     .status(AssignmentStatus.ASSIGNED).build();
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(oldSupervisor));
             when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.MOVER))).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            when(staffLookupService.getReference(2L)).thenReturn(Staff.builder().id(2L).build());
+            when(staffLookupService.getReference(2L)).thenReturn(Staff.builder().id(2L).userId(2L).build());
 
             service.assignStaff(10, request(item(1, StaffAssignmentRole.MOVER), item(2, StaffAssignmentRole.SUPERVISOR)), 5L);
 
@@ -419,7 +419,7 @@ class ManagementMovingScheduleServiceImplTest {
                     ScheduleVehicleAssignment.builder().vehicle(vehicle(1, VehicleStatus.AVAILABLE))
                             .status(AssignmentStatus.ASSIGNED).build()));
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).build())
+                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).userId(1L).build())
                             .role(StaffAssignmentRole.MOVER).status(AssignmentStatus.ASSIGNED).build()));
 
             AppException ex = assertThrows(AppException.class, () -> service.confirm(10, 5L));
@@ -434,7 +434,7 @@ class ManagementMovingScheduleServiceImplTest {
             scheduleLocked(schedule);
             ScheduleVehicleAssignment v = ScheduleVehicleAssignment.builder().vehicle(vehicle(1, VehicleStatus.AVAILABLE))
                     .status(AssignmentStatus.ASSIGNED).build();
-            ScheduleStaffAssignment s = ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).build())
+            ScheduleStaffAssignment s = ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).userId(1L).build())
                     .role(StaffAssignmentRole.SUPERVISOR).status(AssignmentStatus.ASSIGNED).build();
             when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(v));
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(s));
@@ -505,7 +505,7 @@ class ManagementMovingScheduleServiceImplTest {
             when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
                     ScheduleVehicleAssignment.builder().vehicle(v).status(AssignmentStatus.CONFIRMED).build()));
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(3L).build())
+                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(3L).userId(3L).build())
                             .role(StaffAssignmentRole.SUPERVISOR).status(AssignmentStatus.CONFIRMED).build()));
             when(vehicleRepository.findAllById(anyCollection())).thenReturn(List.of(v));
             when(vehicleAssignmentRepository.findConflictingVehicleIds(anyCollection(), any(), any(), any())).thenReturn(List.of());

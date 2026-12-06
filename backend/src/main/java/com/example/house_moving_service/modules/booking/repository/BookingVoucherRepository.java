@@ -19,7 +19,7 @@ public interface BookingVoucherRepository extends JpaRepository<BookingVoucher, 
     @Query("SELECT COUNT(bv) FROM BookingVoucher bv WHERE bv.voucher.id = :voucherId")
     long countByVoucherId(@Param("voucherId") Integer voucherId);
 
-    @Query("SELECT COUNT(bv) FROM BookingVoucher bv WHERE bv.voucher.id = :voucherId AND bv.booking.customer.id = :customerId")
+    @Query("SELECT COUNT(bv) FROM BookingVoucher bv WHERE bv.voucher.id = :voucherId AND bv.booking.customer.userId = :customerId")
     long countByVoucherIdAndBooking_CustomerId(@Param("voucherId") Integer voucherId,
             @Param("customerId") Long customerId);
 

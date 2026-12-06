@@ -76,8 +76,7 @@ class PaymentManagementServiceTest {
 
         Customer customer = Customer.builder()
                 .id(1L)
-                .fullName("Tran Van C")
-                .phoneNumber("0912345678")
+                .userId(1L)
                 .build();
 
         booking = Booking.builder()

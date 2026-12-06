@@ -115,7 +115,7 @@ class BookingManagementServiceTest {
                 Clock.fixed(NOW.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant(), ZoneId.of("Asia/Ho_Chi_Minh")));
         adminUserId = 99L;
         adminUser = User.builder().id(adminUserId).email("admin@housemoving.vn").isActive(true).build();
-        customer = Customer.builder().id(1L).fullName("Le Van B").phoneNumber("0988776655").build();
+        customer = Customer.builder().id(1L).userId(1L).build();
 
         booking = Booking.builder()
                 .id(100)

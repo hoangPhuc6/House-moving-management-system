@@ -66,7 +66,7 @@ Hiện trạng từng module:
 | booking | controller/{client,management}, dto, entity, enums, event, mapper, repository(+specification), service(+impl), util |
 | quotation | controller, dto, entity, enums, mapper, repository, scheduler, service(+impl) |
 | survey | config, controller/{admin,client,field,management}, dto, entity, enums, mapper, repository(+specification), service(+impl) |
-| inventory (M8) | controller/{admin,management}, dto, entity (`InventoryItem`, `InventoryTransaction`, `MaterialSlip`, `MaterialSlipLine`), enums, mapper, repository(+specification), service(+impl: `InventoryLedger` là nơi duy nhất đổi `inventory_items.stock`; `BookingCancelledInventoryListener`) |
+| inventory (M8) | controller/{admin,field,management}, dto, entity (`InventoryItem`, `InventoryTransaction`, `MaterialSlip`, `MaterialSlipLine`), enums, event (`MaterialSlipReturnedEvent`), mapper, repository(+specification), service(+impl: `InventoryLedger` là nơi duy nhất đổi `inventory_items.stock`; `BookingCancelledInventoryListener`; `MaterialSlipServiceImpl`, `FieldMaterialSlipServiceImpl`, `MaterialSlipLookupServiceImpl`) |
 
 ---
 
@@ -123,6 +123,8 @@ Các controller hiện có:
 | `scheduling/management/ManagementMovingScheduleController` | `/api/v1/management/bookings/{id}/moving-schedules`, `/api/v1/management/moving-schedules` (danh sách, `available-vehicles`, `available-staff`, `{id}/...`) | `@StaffOnly` |
 | `inventory/admin/AdminMaterialController` | `/api/v1/admin/materials` | `@AdminOnly` |
 | `inventory/management/ManagementInventoryController` | `/api/v1/management/materials` (+ `/{id}/transactions`), `/api/v1/management/inventory/{imports,damages,adjustments,low-stock,transactions}` | `@StaffOnly` |
+| `inventory/management/ManagementMaterialSlipController` | `/api/v1/management/bookings/{bookingId}/material-slip` (POST lập, GET xem, GET `/suggestion`), `/api/v1/management/material-slips` (danh sách, `pending-bookings`, `/{id}`, PUT `/{id}/lines`, POST `/{id}/additional-issues`, PATCH `/{id}/confirm-return`) | `@StaffOnly` cho API xem; `@AdminOnly` cho lập phiếu, sửa dòng, xuất thêm, kiểm nhận |
+| `inventory/field/FieldMaterialSlipController` | `/api/v1/field/moving-schedules/{scheduleId}/material-slip`, `/api/v1/field/material-slips/{id}/{receive,return}` | `@MoverOnly` + chỉ Leader của chuyến (kiểm ở service qua `MovingTripAccess`) |
 
 ### Quyền sở hữu dữ liệu (chống IDOR)
 
@@ -137,7 +139,7 @@ Annotation chỉ trả lời câu hỏi *"role này có được gọi API khôn
 ```
 survey ────► booking, quotation, identity, common.storage
 scheduling ► booking, identity, survey (SurveyStaffScheduleService; cài đặt StaffExternalScheduleChecker)
-inventory ─► catalog (ServiceLookupService), booking (BookingWorkflowService, BookingCancelledEvent), identity
+inventory ─► catalog (ServiceLookupService), booking (BookingWorkflowService, BookingCancelledEvent), quotation (QuotationLookupService), pricing (enum QuoteItemCategory), identity
 quotation ─► booking (BookingWorkflowService, BookingAuditLogger, TruckOnlyBookingApprovedEvent), pricing (QuotePricingService, TruckOnlyEstimateService, PricingSettingsProvider), identity
 booking ──► pricing ──► catalog
    │           │
@@ -179,8 +181,11 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | quotation (survey cài đặt) | `SurveyCompletionChecker` | quotation | `isLatestSurveyCompleted` |
 | survey | `SurveyStaffScheduleService` | (sau này) điều phối vận chuyển | `hasSurveyBetween`: MOVER có lịch khảo sát trong khoảng giờ không |
 | survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` |
-| scheduling | `MovingScheduleLookupService` | (sắp tới) inventory D-02 phần B | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED) |
+| scheduling | `MovingScheduleLookupService` | (chưa ai dùng) | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED) |
 | booking | sự kiện `BookingCancelledEvent` | survey, inventory | Phát khi đơn bị hủy (khách hoặc nhân viên) |
+| inventory | `MaterialSlipLookupService` | (sắp tới) P-07 xét đơn COMPLETED | `isSlipReturned(bookingId)`, `hasSlip(bookingId)` |
+| inventory | sự kiện `MaterialSlipReturnedEvent` | (sắp tới) P-07 | Phát khi Admin kiểm nhận phiếu (RETURN_PENDING → RETURNED), trong cùng transaction |
+| inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Inject không bắt buộc; **chưa có bean cài đặt (chờ T-02, T-03) thì mọi API Leader trả `ERR_SLIP_NOT_LEADER`**. Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |
 | booking | sự kiện `TruckOnlyBookingApprovedEvent` | quotation | Phát khi Điều phối duyệt đơn thuê xe |
 
 `ServiceLookupService` tách riêng khỏi `ServiceCatalogService` (API cho controller), nên module khác chỉ phụ thuộc đúng phần cần dùng. Interface này do một bean riêng (`ServiceLookupServiceImpl`) cài đặt, không dùng chung bean với `ServiceCatalogServiceImpl`: mock hay thay đổi một bên không ảnh hưởng bên kia.

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,9 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, In
     boolean existsByServiceId(Integer serviceId);
 
     boolean existsByServiceIdAndIdNot(Integer serviceId, Integer id);
+
+    // Hàng kho gắn với các dịch vụ (vật tư trên báo giá → hàng kho), mỗi dịch vụ tối đa một hàng
+    List<InventoryItem> findAllByServiceIdIn(Collection<Integer> serviceIds);
 
     // Hàng đang hoạt động có tồn < tồn tối thiểu, thiếu nhiều nhất trước
     @Query("SELECT i FROM InventoryItem i LEFT JOIN FETCH i.service "

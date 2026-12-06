@@ -2,17 +2,13 @@ package com.example.house_moving_service.modules.booking.service.impl;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemSnapshot;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
-import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
@@ -22,14 +18,12 @@ import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
 import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
 import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Optional;
 import java.util.EnumSet;
 import java.util.Set;
@@ -42,7 +36,6 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
 
     private final BookingRepository bookingRepository;
     private final BookingRouteRepository bookingRouteRepository;
-    private final BookingItemRepository bookingItemRepository;
     private final BookingAuditLogRepository bookingAuditLogRepository;
     private final BookingAuditLogger bookingAuditLogger;
     private final BookingMapper bookingMapper;
@@ -77,6 +70,7 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     @Deprecated(forRemoval = true)
+    @SuppressWarnings("removal")
     public BigDecimal addToTotalAmount(Integer bookingId, BigDecimal amount) {
         Booking booking = findBookingForUpdate(bookingId);
         log.warn("addToTotalAmount is no longer applied (no total_amount column): booking id {} amount {} ignored, "
@@ -105,41 +99,8 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
 
     @Override
     @Transactional(readOnly = true)
-    @Deprecated
-    public List<BookingItemSnapshot> getItems(Integer bookingId) {
-        ensureExists(bookingId);
-        // Bảng booking_items không còn trong schema mới: không đọc DB, đơn nào cũng không có đồ đạc khai lúc đặt
-        return List.of();
-    }
-
-    @Override
-    @Deprecated
-    public BookingItem getItemReference(Integer bookingItemId) {
-        return bookingItemRepository.getReferenceById(bookingItemId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public BookingRouteResponse getRoute(Integer bookingId) {
         return bookingMapper.toRouteResponse(findRoute(bookingId));
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void updateRouteAccess(Integer bookingId, RouteAccessInfo pickup, RouteAccessInfo dropoff) {
-        BookingRoute route = findRoute(bookingId);
-
-        if (pickup != null) {
-            route.setPickupNote(RouteAccessNoteCodec.format(pickup));
-            route.setPickupFloor(pickup.floorNumber());
-        }
-        if (dropoff != null) {
-            route.setDropoffNote(RouteAccessNoteCodec.format(dropoff));
-            route.setDropoffFloor(dropoff.floorNumber());
-        }
-        bookingRouteRepository.save(route);
-
-        log.info("Updated route access for booking id: {}", bookingId);
     }
 
     @Override

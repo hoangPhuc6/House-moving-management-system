@@ -1,6 +1,5 @@
 package com.example.house_moving_service.modules.booking.dto.response;
 
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
 import com.example.house_moving_service.modules.booking.enums.HouseType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
@@ -42,17 +41,5 @@ public class BookingRouteResponse {
     private BigDecimal depotToPickupKm;
     private BigDecimal depotToDropoffKm;
     private Boolean outOfServiceArea;
-
-    /**
-     * Tầng / thang máy / cự ly hẻm tách từ pickupNote, dropoffNote.
-     *
-     * @deprecated Tầng và loại nhà đã có cột riêng (booking_routes.*_floor, *_house_type); số lầu, độ dài hẻm khi báo giá nằm trên quotations. Còn giữ vì phần khảo sát đang đọc / ghi; xóa khi phần khảo sát chuyển xong.
-     */
-    @Deprecated(forRemoval = true)
-    private RouteAccessInfo pickupAccess;
-
-    /** @deprecated Như {@link #pickupAccess}. */
-    @Deprecated(forRemoval = true)
-    private RouteAccessInfo dropoffAccess;
 }
 

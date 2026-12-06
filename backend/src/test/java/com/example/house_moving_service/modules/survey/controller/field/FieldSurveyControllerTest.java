@@ -252,7 +252,7 @@ class FieldSurveyControllerTest {
                 .thenThrow(new MaxUploadSizeExceededException(50L * 1024 * 1024));
 
         mockMvc.perform(multipart(URL + "/40/attachments").file(PHOTO).with(user(principal(8L, RoleCode.STAFF))))
-                .andExpect(status().isPayloadTooLarge())
+                .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_FILE_TOO_LARGE.getCode()));
     }
 

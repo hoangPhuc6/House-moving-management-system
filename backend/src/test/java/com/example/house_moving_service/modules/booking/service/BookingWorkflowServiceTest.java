@@ -2,17 +2,13 @@ package com.example.house_moving_service.modules.booking.service;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemSnapshot;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
-import com.example.house_moving_service.modules.booking.repository.BookingItemRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
@@ -33,7 +29,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -53,8 +48,6 @@ class BookingWorkflowServiceTest {
     @Mock
     private BookingRouteRepository bookingRouteRepository;
     @Mock
-    private BookingItemRepository bookingItemRepository;
-    @Mock
     private BookingAuditLogRepository bookingAuditLogRepository;
 
     @Mock
@@ -70,12 +63,11 @@ class BookingWorkflowServiceTest {
 
     @BeforeEach
     void setUp() {
-        // BookingMapper thật để kiểm tra luôn phần tách chuỗi pickupAccess / dropoffAccess
+        // BookingMapper thật để kiểm tra luôn phần map lộ trình
         BookingMapper bookingMapper = new BookingMapper();
         bookingWorkflowService = new BookingWorkflowServiceImpl(
                 bookingRepository,
                 bookingRouteRepository,
-                bookingItemRepository,
                 bookingAuditLogRepository,
                 bookingAuditLogger,
                 bookingMapper,
@@ -165,66 +157,42 @@ class BookingWorkflowServiceTest {
     }
 
     @Test
-    @DisplayName("getItems: bảng booking_items đã bỏ nên trả rỗng, không đọc DB")
-    void testGetItems_ReturnsEmptyWithoutQuery() {
-        when(bookingRepository.existsById(100)).thenReturn(true);
-
-        List<BookingItemSnapshot> items = bookingWorkflowService.getItems(100);
-
-        assertThat(items).isEmpty();
-        verify(bookingItemRepository, never()).findAllByBookingId(any());
-    }
-
-    @Test
-    @DisplayName("getRoute: Should return route with access info parsed from note strings")
-    void testGetRoute_ParsesAccessInfo() {
+    @DisplayName("getRoute: Should map route columns and keep note strings as they are")
+    void testGetRoute_MapsColumns() {
         BookingRoute route = BookingRoute.builder()
                 .id(5).booking(booking)
                 .pickupAddress("12 Lê Lợi")
-                .pickupNote("Tầng: 3, Thang máy: Không, Cự ly hẻm: 15m (Phải vác thang bộ từ lầu 3 xuống)")
+                .pickupFloor(3)
+                .pickupNote("Phải vác thang bộ từ lầu 3 xuống")
                 .dropoffAddress("34 Nguyễn Huệ")
-                .dropoffNote("Tầng: 12, Thang máy: Có, Cự ly hẻm: 0m")
+                .dropoffFloor(12)
                 .build();
         when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.of(route));
 
         BookingRouteResponse response = bookingWorkflowService.getRoute(100);
 
-        assertThat(response.getPickupAccess())
-                .isEqualTo(new RouteAccessInfo(3, false, 15, "Phải vác thang bộ từ lầu 3 xuống"));
-        assertThat(response.getDropoffAccess()).isEqualTo(new RouteAccessInfo(12, true, 0, null));
-        // Giữ chuỗi gốc cho FE cũ
-        assertThat(response.getPickupNote()).startsWith("Tầng: 3");
+        assertThat(response.getId()).isEqualTo(5);
+        assertThat(response.getPickupAddress()).isEqualTo("12 Lê Lợi");
+        assertThat(response.getPickupFloor()).isEqualTo(3);
+        assertThat(response.getPickupNote()).isEqualTo("Phải vác thang bộ từ lầu 3 xuống");
+        assertThat(response.getDropoffAddress()).isEqualTo("34 Nguyễn Huệ");
+        assertThat(response.getDropoffFloor()).isEqualTo(12);
+        assertThat(response.getDropoffNote()).isNull();
     }
 
     @Test
-    @DisplayName("updateRouteAccess: Should rewrite note strings and keep the side passed as null")
-    void testUpdateRouteAccess_Success() {
-        BookingRoute route = BookingRoute.builder()
-                .id(5).booking(booking)
-                .pickupNote("Tầng: 0, Thang máy: Không, Cự ly hẻm: 0m")
-                .dropoffNote("Tầng: 2, Thang máy: Có, Cự ly hẻm: 0m")
-                .build();
-        when(bookingRouteRepository.findByBookingId(100)).thenReturn(Optional.of(route));
-
-        bookingWorkflowService.updateRouteAccess(100, new RouteAccessInfo(4, false, 20, "Hẻm xe máy"), null);
-
-        assertThat(route.getPickupNote()).isEqualTo("Tầng: 4, Thang máy: Không, Cự ly hẻm: 20m (Hẻm xe máy)");
-        assertThat(route.getDropoffNote()).isEqualTo("Tầng: 2, Thang máy: Có, Cự ly hẻm: 0m");
-        verify(bookingRouteRepository).save(route);
-    }
-
-    @Test
-    @DisplayName("updateRouteAccess: Should throw ERR_BOOKING_NOT_FOUND when route does not exist")
-    void testUpdateRouteAccess_NotFound() {
+    @DisplayName("getRoute: Should throw ERR_BOOKING_NOT_FOUND when route does not exist")
+    void testGetRoute_NotFound() {
         when(bookingRouteRepository.findByBookingId(999)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> bookingWorkflowService.updateRouteAccess(999, RouteAccessInfo.EMPTY, null))
+        assertThatThrownBy(() -> bookingWorkflowService.getRoute(999))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_NOT_FOUND);
     }
 
     @Test
     @DisplayName("changeStatus: Should change status with row lock and record history")
+    @SuppressWarnings("deprecation")
     void testChangeStatus_Success() {
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -239,6 +207,7 @@ class BookingWorkflowServiceTest {
 
     @Test
     @DisplayName("changeStatus: Should throw ERR_BOOKING_INVALID_STATUS when current status is not allowed")
+    @SuppressWarnings("deprecation")
     void testChangeStatus_InvalidFromStatus() {
         booking.setStatus(BookingStatus.CANCELLED);
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
@@ -253,6 +222,7 @@ class BookingWorkflowServiceTest {
 
     @Test
     @DisplayName("changeStatus: Should do nothing when booking is already in the target status")
+    @SuppressWarnings("deprecation")
     void testChangeStatus_AlreadyInTargetStatus() {
         booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
@@ -265,6 +235,7 @@ class BookingWorkflowServiceTest {
 
     @Test
     @DisplayName("changeStatus: Should throw ERR_BOOKING_NOT_FOUND when booking does not exist")
+    @SuppressWarnings("deprecation")
     void testChangeStatus_NotFound() {
         when(bookingRepository.findByIdForUpdate(999)).thenReturn(Optional.empty());
 
@@ -319,6 +290,7 @@ class BookingWorkflowServiceTest {
 
     @Test
     @DisplayName("changeStatus cũ: người gọi khai cho phép nhưng bảng không có bước (chưa gán xe mà chạy) → vẫn từ chối")
+    @SuppressWarnings("deprecation")
     void testChangeStatus_TableOverridesLooseAllowedFrom() {
         booking.setStatus(BookingStatus.QUOTED_PENDING_SCHEDULE);
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
@@ -445,6 +417,7 @@ class BookingWorkflowServiceTest {
 
     @Test
     @DisplayName("changeStatus cũ: bước có trong bảng nhưng người gọi khai chặt hơn → giữ chặt (từ chối)")
+    @SuppressWarnings("deprecation")
     void testChangeStatus_StricterAllowedFromKept() {
         booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));

@@ -5,8 +5,6 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.pricing.dto.GeoPoint;
 import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
 import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
-import com.example.house_moving_service.modules.pricing.dto.request.LocationDto;
-import com.example.house_moving_service.modules.pricing.dto.request.RouteDto;
 import com.example.house_moving_service.modules.pricing.engine.KmRounding;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import lombok.RequiredArgsConstructor;
@@ -64,27 +62,6 @@ public class RouteDistanceHelper {
         return goongOrHaversine(goongClient.distances(List.of(depot), List.of(point)), 0, 0, depot, point);
     }
 
-    /**
-     * Km điểm đi → điểm đến cho API tính giá cũ: ưu tiên số nhập tay, rồi Goong, cuối cùng Haversine.
-     *
-     * @deprecated chỉ engine tính giá cũ dùng; xóa cùng lúc bỏ engine cũ. Code mới dùng {@link #resolveRouteDistances}.
-     */
-    @Deprecated
-    public BigDecimal resolveDistance(RouteDto route) {
-        if (route == null) {
-            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        }
-        if (route.getManualDistanceKm() != null && route.getManualDistanceKm().signum() > 0) {
-            return route.getManualDistanceKm().setScale(2, RoundingMode.HALF_UP);
-        }
-        GeoPoint pickup = toPoint(route.getPickup());
-        GeoPoint dropoff = toPoint(route.getDropoff());
-        if (pickup == null || dropoff == null) {
-            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        }
-        return goongOrHaversine(goongClient.distances(List.of(pickup), List.of(dropoff)), 0, 0, pickup, dropoff);
-    }
-
     private BigDecimal goongOrHaversine(BigDecimal[][] goong, int row, int col, GeoPoint from, GeoPoint to) {
         if (goong != null && goong[row][col] != null && goong[row][col].signum() > 0) {
             return goong[row][col].setScale(2, RoundingMode.HALF_UP);
@@ -98,11 +75,6 @@ public class RouteDistanceHelper {
 
     private static GeoPoint depot(PricingSettingsSnapshot settings) {
         return new GeoPoint(settings.depotLat(), settings.depotLng());
-    }
-
-    private static GeoPoint toPoint(LocationDto location) {
-        return location == null || location.getLat() == null || location.getLng() == null
-                ? null : new GeoPoint(location.getLat(), location.getLng());
     }
 
     private static void requireCoordinates(GeoPoint point, String what) {

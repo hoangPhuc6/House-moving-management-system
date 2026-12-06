@@ -47,10 +47,6 @@ app:
     refresh-expiration: ${JWT_REFRESH_EXPIRATION_MS:86400000}
   pricing:
     min-lead-hours: 2
-    # 2 khóa dưới chỉ engine giá cũ còn dùng (đã @Deprecated), xóa cùng lúc bỏ engine cũ
-    base-transport-included-km: 10.0
-    # Cự ly đi bộ (m) từ chỗ đậu xe vượt mốc này thì tính phụ phí hẻm sâu
-    deep-alley-meters: 50
     haversine-winding-factor: 1.3
     quote-expiry-cron: "0 */10 * * * *"
   survey:

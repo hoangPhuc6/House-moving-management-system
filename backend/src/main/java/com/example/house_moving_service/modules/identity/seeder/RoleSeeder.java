@@ -23,29 +23,30 @@ public class RoleSeeder implements CommandLineRunner {
     }
 
     private void seedRoles() {
+        // Trùng với V2__seed.sql; chỉ thêm khi DB thiếu (vd DB tạo không qua Flyway)
         List<Role> defaultRoles = List.of(
                 Role.builder()
                         .code(RoleCode.ADMIN)
                         .name("Quản trị viên")
-                        .description("Toàn quyền quản trị hệ thống")
+                        .description("Quản lý bảng giá, tài khoản, xác nhận thanh toán, duyệt hoàn cọc và khiếu nại")
                         .isActive(true)
                         .build(),
                 Role.builder()
-                        .code(RoleCode.DISPATCHER)
-                        .name("Nhân viên điều phối")
-                        .description("Điều phối đơn hàng, xe tải và nhân lực vận chuyển")
+                        .code(RoleCode.COORDINATOR)
+                        .name("Điều phối viên")
+                        .description("Phân khảo sát, lập báo giá gói chỉ thuê xe, gán xe và đội")
                         .isActive(true)
                         .build(),
                 Role.builder()
-                        .code(RoleCode.MOVER)
-                        .name("Nhân viên vận chuyển")
-                        .description("Trực tiếp bốc vác, tháo dỡ và vận chuyển đồ đạc")
+                        .code(RoleCode.STAFF)
+                        .name("Nhân viên")
+                        .description("Khảo sát, lập báo giá, vận chuyển; trưởng nhóm lập báo giá phát sinh")
                         .isActive(true)
                         .build(),
                 Role.builder()
                         .code(RoleCode.CUSTOMER)
                         .name("Khách hàng")
-                        .description("Khách hàng sử dụng dịch vụ chuyển nhà")
+                        .description("Đặt đơn, gửi ảnh khảo sát, chấp nhận báo giá, thanh toán")
                         .isActive(true)
                         .build());
 

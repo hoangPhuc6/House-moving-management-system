@@ -105,13 +105,13 @@ class SurveyAccessIntegrationTest {
         long thinh = fixture.userId(SurveyDbFixture.THINH);
         String url = "/api/v1/field/surveys/" + survey.getId();
 
-        mockMvc.perform(get(url).with(user(principal(hung, RoleCode.MOVER))))
+        mockMvc.perform(get(url).with(user(principal(hung, RoleCode.STAFF))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(survey.getId()));
-        mockMvc.perform(get(url).with(user(principal(thinh, RoleCode.MOVER))))
+        mockMvc.perform(get(url).with(user(principal(thinh, RoleCode.STAFF))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_SURVEY_FORBIDDEN.getCode()));
-        mockMvc.perform(get(url + "/attachments").with(user(principal(thinh, RoleCode.MOVER))))
+        mockMvc.perform(get(url + "/attachments").with(user(principal(thinh, RoleCode.STAFF))))
                 .andExpect(status().isForbidden());
     }
 }

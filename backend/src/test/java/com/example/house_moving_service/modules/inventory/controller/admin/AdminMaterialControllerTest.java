@@ -106,7 +106,7 @@ class AdminMaterialControllerTest {
     @DisplayName("POST - DISPATCHER không được quản lý danh mục hàng kho → 403")
     void create_forbiddenForDispatcher() throws Exception {
         mockMvc.perform(post(URL)
-                        .with(user("dispatcher@example.com").roles("DISPATCHER"))
+                        .with(user("dispatcher@example.com").roles("COORDINATOR"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(validRequest())))
                 .andExpect(status().isForbidden());

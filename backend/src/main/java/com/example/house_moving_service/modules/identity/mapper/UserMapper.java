@@ -25,6 +25,9 @@ public class UserMapper {
                 .phoneNumber(getPhoneNumber(user))
                 .isActive(user.getIsActive())
                 .roles(getRoleCodes(user))
+                .customerCode(user.getCustomer() != null ? user.getCustomer().getCustomerCode() : null)
+                .birthday(user.getCustomer() != null ? user.getCustomer().getBirthday() : null)
+                .staffCode(user.getStaff() != null ? user.getStaff().getStaffCode() : null)
                 .createdAt(user.getCreatedAt())
                 .build();
     }

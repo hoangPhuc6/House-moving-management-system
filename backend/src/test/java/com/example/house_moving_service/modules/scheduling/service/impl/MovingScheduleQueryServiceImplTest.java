@@ -109,7 +109,7 @@ class MovingScheduleQueryServiceImplTest {
     @Test
     @DisplayName("Nhân viên: đánh dấu bận chuyến (MOVING), bận khảo sát (SURVEY), rảnh")
     void staffAvailability() {
-        when(staffLookupService.findActiveByRole(RoleCode.MOVER)).thenReturn(List.of(
+        when(staffLookupService.findActiveByRole(RoleCode.STAFF)).thenReturn(List.of(
                 new StaffSummary(3L, 103L, "STF-003", "Lê Hoàng Nhân Công", "mover1@housemoving.vn", "ACTIVE"),
                 new StaffSummary(4L, 104L, "STF-004", "Phạm Minh Tài Xế", "mover2@housemoving.vn", "ACTIVE"),
                 new StaffSummary(5L, 105L, "STF-005", "Nguyễn Văn Rảnh", "mover3@housemoving.vn", "ACTIVE")));
@@ -130,7 +130,7 @@ class MovingScheduleQueryServiceImplTest {
     @Test
     @DisplayName("Không có nhân viên hiện trường → danh sách rỗng, không truy vấn trùng lịch")
     void noMovers() {
-        when(staffLookupService.findActiveByRole(RoleCode.MOVER)).thenReturn(List.of());
+        when(staffLookupService.findActiveByRole(RoleCode.STAFF)).thenReturn(List.of());
 
         assertTrue(service.findStaffAvailability(query()).isEmpty());
     }

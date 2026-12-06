@@ -76,7 +76,7 @@ class FieldSurveyControllerTest {
                 .thenReturn(List.of(SurveySummaryResponse.builder().id(40).bookingCode("BK-0007").build()));
 
         mockMvc.perform(get(URL).param("from", "2026-11-02").param("status", "ASSIGNED")
-                        .with(user(principal(8L, RoleCode.MOVER))))
+                        .with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].bookingCode").value("BK-0007"));
         verify(fieldSurveyService).getMySurveys(8L, LocalDate.of(2026, 11, 2), null, SurveyStatus.ASSIGNED);
@@ -85,7 +85,7 @@ class FieldSurveyControllerTest {
     @Test
     @DisplayName("GET danh sách - ADMIN / DISPATCHER / CUSTOMER → 403 (vùng FIELD chỉ cho MOVER)")
     void testGetMySurveys_OtherRolesForbidden() throws Exception {
-        for (RoleCode role : List.of(RoleCode.ADMIN, RoleCode.DISPATCHER, RoleCode.CUSTOMER)) {
+        for (RoleCode role : List.of(RoleCode.ADMIN, RoleCode.COORDINATOR, RoleCode.CUSTOMER)) {
             mockMvc.perform(get(URL).with(user(principal(1L, role))))
                     .andExpect(status().isForbidden());
         }
@@ -98,12 +98,12 @@ class FieldSurveyControllerTest {
         when(fieldSurveyService.getMyWork(8L)).thenReturn(List.of(
                 SurveySummaryResponse.builder().id(40).bookingCode("BK-0007").attachmentCount(3).departureSoon(true).build()));
 
-        mockMvc.perform(get(URL + "/my-work").with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(get(URL + "/my-work").with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(40))
                 .andExpect(jsonPath("$.data[0].attachmentCount").value(3))
                 .andExpect(jsonPath("$.data[0].departureSoon").value(true));
-        mockMvc.perform(get(URL + "/my-work").with(user(principal(3L, RoleCode.DISPATCHER))))
+        mockMvc.perform(get(URL + "/my-work").with(user(principal(3L, RoleCode.COORDINATOR))))
                 .andExpect(status().isForbidden());
         verify(fieldSurveyService, never()).getMySurvey(any(), any());
     }
@@ -117,7 +117,7 @@ class FieldSurveyControllerTest {
     @Test
     @DisplayName("GET danh sách - status không hợp lệ → 400")
     void testGetMySurveys_InvalidStatus() throws Exception {
-        mockMvc.perform(get(URL).param("status", "DONE").with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(get(URL).param("status", "DONE").with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(fieldSurveyService);
     }
@@ -128,7 +128,7 @@ class FieldSurveyControllerTest {
         when(fieldSurveyService.getMySurvey(40, 8L))
                 .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
-        mockMvc.perform(get(URL + "/40").with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(get(URL + "/40").with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(40));
     }
@@ -138,7 +138,7 @@ class FieldSurveyControllerTest {
     void testGetMySurvey_NotOwner() throws Exception {
         when(fieldSurveyService.getMySurvey(any(), any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_FORBIDDEN));
 
-        mockMvc.perform(get(URL + "/41").with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(get(URL + "/41").with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_SURVEY_FORBIDDEN.getCode()));
     }
@@ -153,7 +153,7 @@ class FieldSurveyControllerTest {
         when(fieldSurveyService.addItem(eq(40), any(SurveyItemRequest.class), eq(8L)))
                 .thenReturn(SurveyItemResponse.builder().id(5).itemName("Sofa").quantity(1).build());
 
-        mockMvc.perform(post(URL + "/40/items").with(user(principal(8L, RoleCode.MOVER)))
+        mockMvc.perform(post(URL + "/40/items").with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON).content(ITEM_BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").value("Đã thêm đồ đạc"))
@@ -163,7 +163,7 @@ class FieldSurveyControllerTest {
     @Test
     @DisplayName("POST items - thiếu tên / số lượng 0 → 400, báo đúng field")
     void testAddItem_Validation() throws Exception {
-        mockMvc.perform(post(URL + "/40/items").with(user(principal(8L, RoleCode.MOVER)))
+        mockMvc.perform(post(URL + "/40/items").with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"itemName\":\" \",\"quantity\":0}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.itemName").exists())
@@ -177,11 +177,11 @@ class FieldSurveyControllerTest {
         when(fieldSurveyService.updateItem(eq(40), eq(5), any(SurveyItemRequest.class), eq(8L)))
                 .thenReturn(SurveyItemResponse.builder().id(5).quantity(2).build());
 
-        mockMvc.perform(put(URL + "/40/items/5").with(user(principal(8L, RoleCode.MOVER)))
+        mockMvc.perform(put(URL + "/40/items/5").with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"itemName\":\"Sofa\",\"quantity\":2}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.quantity").value(2));
-        mockMvc.perform(delete(URL + "/40/items/5").with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(delete(URL + "/40/items/5").with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Đã xóa đồ đạc"));
         verify(fieldSurveyService).deleteItem(40, 5, 8L);
@@ -190,7 +190,7 @@ class FieldSurveyControllerTest {
     @Test
     @DisplayName("Đồ đạc - DISPATCHER gọi vùng FIELD → 403")
     void testItems_DispatcherForbidden() throws Exception {
-        mockMvc.perform(post(URL + "/40/items").with(user(principal(3L, RoleCode.DISPATCHER)))
+        mockMvc.perform(post(URL + "/40/items").with(user(principal(3L, RoleCode.COORDINATOR)))
                         .contentType(MediaType.APPLICATION_JSON).content(ITEM_BODY))
                 .andExpect(status().isForbidden());
     }
@@ -206,15 +206,15 @@ class FieldSurveyControllerTest {
         when(fieldSurveyService.fail(eq(40), any(), eq(8L)))
                 .thenReturn(FieldSurveyResponse.builder().id(40).status(SurveyStatus.CANCELLED).build());
 
-        mockMvc.perform(patch(URL + "/40/fail").with(user(principal(8L, RoleCode.MOVER)))
+        mockMvc.perform(patch(URL + "/40/fail").with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Khách vắng nhà\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
-        mockMvc.perform(patch(URL + "/40/fail").with(user(principal(8L, RoleCode.MOVER)))
+        mockMvc.perform(patch(URL + "/40/fail").with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.reason").exists());
-        mockMvc.perform(patch(URL + "/40/fail").with(user(principal(3L, RoleCode.DISPATCHER)))
+        mockMvc.perform(patch(URL + "/40/fail").with(user(principal(3L, RoleCode.COORDINATOR)))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}"))
                 .andExpect(status().isForbidden());
     }
@@ -230,7 +230,7 @@ class FieldSurveyControllerTest {
         when(surveyAttachmentService.upload(eq(40), any(), any(), eq(8L), eq(false)))
                 .thenReturn(SurveyAttachmentResponse.builder().id(100).fileType(AttachmentType.IMAGE).accessUrl("http://minio/x").build());
 
-        mockMvc.perform(multipart(URL + "/40/attachments").file(PHOTO).with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(multipart(URL + "/40/attachments").file(PHOTO).with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").value("Đã tải lên tệp đính kèm"))
                 .andExpect(jsonPath("$.data.fileType").value("IMAGE"));
@@ -239,7 +239,7 @@ class FieldSurveyControllerTest {
     @Test
     @DisplayName("POST attachments - thiếu part 'file' → 400 ERR_INVALID_INPUT")
     void testUploadAttachment_MissingFile() throws Exception {
-        mockMvc.perform(multipart(URL + "/40/attachments").with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(multipart(URL + "/40/attachments").with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_INVALID_INPUT.getCode()));
         verify(surveyAttachmentService, never()).upload(any(), any(), any(), any(), anyBoolean());
@@ -251,7 +251,7 @@ class FieldSurveyControllerTest {
         when(surveyAttachmentService.upload(any(), any(), any(), any(), anyBoolean()))
                 .thenThrow(new MaxUploadSizeExceededException(50L * 1024 * 1024));
 
-        mockMvc.perform(multipart(URL + "/40/attachments").file(PHOTO).with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(multipart(URL + "/40/attachments").file(PHOTO).with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.code").value(ErrorCode.ERR_FILE_TOO_LARGE.getCode()));
     }
@@ -262,15 +262,15 @@ class FieldSurveyControllerTest {
         when(surveyAttachmentService.list(40, 8L, false))
                 .thenReturn(List.of(SurveyAttachmentResponse.builder().id(100).build()));
 
-        mockMvc.perform(get(URL + "/40/attachments").with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(get(URL + "/40/attachments").with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(100));
-        mockMvc.perform(delete(URL + "/40/attachments/100").with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(delete(URL + "/40/attachments/100").with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Đã xóa tệp đính kèm"));
         verify(surveyAttachmentService).delete(40, 100, 8L, false);
 
-        mockMvc.perform(get(URL + "/40/attachments").with(user(principal(3L, RoleCode.DISPATCHER))))
+        mockMvc.perform(get(URL + "/40/attachments").with(user(principal(3L, RoleCode.COORDINATOR))))
                 .andExpect(status().isForbidden());
     }
 }

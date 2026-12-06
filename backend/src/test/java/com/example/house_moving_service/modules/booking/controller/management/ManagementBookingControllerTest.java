@@ -137,7 +137,7 @@ class ManagementBookingControllerTest {
     @Test
     @DisplayName("GET /api/v1/management/bookings - Dispatcher truy cập thành công -> Trả về 200 OK")
     void searchBookings_DispatcherRole_Returns200() throws Exception {
-        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.DISPATCHER);
+        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.COORDINATOR);
         BookingSummaryResponse summary = createMockSummary(2, "BKG2610190002", BookingStatus.QUOTED_PENDING_SCHEDULE);
         PageResponse<BookingSummaryResponse> pageResponse = PageResponse.<BookingSummaryResponse>builder()
                 .pageNo(1)
@@ -225,7 +225,7 @@ class ManagementBookingControllerTest {
     @Test
     @DisplayName("GET /api/v1/management/bookings/{id} - Dispatcher xem chi tiết đơn -> Trả về 200 OK")
     void getBookingDetail_DispatcherCanViewAnyBooking_Returns200() throws Exception {
-        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.DISPATCHER);
+        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.COORDINATOR);
         BookingDetailResponse detail = createMockDetail(100, "BKG100", BookingStatus.NEW_PENDING_SURVEY);
 
         when(bookingManagementService.getBookingDetailByManagement(100)).thenReturn(detail);
@@ -300,7 +300,7 @@ class ManagementBookingControllerTest {
     @Test
     @DisplayName("PATCH /{id}/cancel - Gửi nguyên nhân COMPANY -> service nhận đúng nguyên nhân")
     void cancelBooking_WithCause_PassesCause() throws Exception {
-        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.DISPATCHER);
+        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.COORDINATOR);
         when(bookingManagementService.cancelBookingByManagement(eq(100), any(ManagementCancelBookingRequest.class), eq(2L)))
                 .thenReturn(createMockDetail(100, "BKG100", BookingStatus.CANCELLED));
 
@@ -349,7 +349,7 @@ class ManagementBookingControllerTest {
     @Test
     @DisplayName("PATCH /{id}/review - Điều phối duyệt đơn thuê xe -> 200, trạng thái SURVEYED_PENDING_CONFIRM")
     void reviewBooking_DispatcherApproves_Returns200() throws Exception {
-        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.DISPATCHER);
+        CustomUserDetails dispatcher = createMockUserDetails(2L, "dispatcher@example.com", RoleCode.COORDINATOR);
         when(bookingManagementService.reviewTruckOnlyBooking(eq(200), any(ReviewBookingRequest.class), eq(2L)))
                 .thenReturn(createMockDetail(200, "BK-TRUCK-200", BookingStatus.SURVEYED_PENDING_CONFIRM));
 

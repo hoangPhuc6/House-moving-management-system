@@ -56,14 +56,22 @@ public class AuthService {
                 user.addRole(customerRole);
                 user = userRepository.save(user);
 
-                // customers có id riêng, user_id là khóa ngoại tới users
-                Customer customer = customerRepository.save(Customer.builder()
+                // customers có id riêng, user_id là khóa ngoại; mã khách sinh từ customers.id sau khi insert
+                Customer customer = customerRepository.saveAndFlush(Customer.builder()
                                 .userId(user.getId())
                                 .birthday(request.getBirthday())
                                 .build());
+                customer.setCustomerCode(customerCode(customer.getId()));
+                // Ghi mã khách ngay, không đợi tới lúc commit (truy vấn SQL trong cùng transaction mới thấy)
+                customer = customerRepository.saveAndFlush(customer);
                 user.setCustomer(customer);
 
                 return userMapper.toUserResponse(user);
+        }
+
+        // KH-000123: cùng dạng với dữ liệu mẫu trong V2__seed.sql
+        static String customerCode(Long customerId) {
+                return String.format("KH-%06d", customerId);
         }
 
         private static String blankToNull(String value) {

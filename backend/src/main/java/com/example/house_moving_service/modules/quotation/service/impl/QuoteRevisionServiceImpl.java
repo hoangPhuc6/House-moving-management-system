@@ -17,6 +17,7 @@ import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper
 import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
 import com.example.house_moving_service.modules.quotation.service.QuoteRevisionService;
 import com.example.house_moving_service.modules.quotation.util.QuotationAuditAction;
+import com.example.house_moving_service.modules.voucher.dto.VoucherDiscountRule;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,7 @@ public class QuoteRevisionServiceImpl implements QuoteRevisionService {
     private final QuotePricingService quotePricingService;
     private final BookingWorkflowService bookingWorkflowService;
     private final BookingAuditLogger bookingAuditLogger;
+    private final QuoteVoucherDiscount quoteVoucherDiscount;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -72,9 +74,13 @@ public class QuoteRevisionServiceImpl implements QuoteRevisionService {
                 .findTopByBookingIdAndStatusOrderByVersionDesc(bookingId, QuotationStatus.ACCEPTED)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_QUOTATION_NO_EFFECTIVE));
         PricingResult previous = quotationMapper.toPricingResult(effective);
-        PricingResult result = quotePricingService.reprice(previous, changes);
+        // Đơn có voucher: số giảm tính lại theo tổng mới (kiểm lại min_order_value); không voucher: giữ số giảm cũ
+        VoucherDiscountRule voucher = quoteVoucherDiscount.ruleOf(snapshot).orElse(null);
+        PricingResult result = voucher == null
+                ? quotePricingService.reprice(previous, changes)
+                : quotePricingService.reprice(previous, changes, quoteVoucherDiscount.discountOf(voucher));
 
-        // Quyết toán không đổi tiền: bản đang hiệu lực chính là số quyết toán
+        // Quyết toán không đổi tiền (so sau khi đã tính lại số giảm): bản đang hiệu lực chính là số quyết toán
         if (settlement && sameMoney(previous, result)) {
             log.info("Settlement of booking id: {} changes no amount, keep quotation version {}",
                     bookingId, effective.getVersion());
@@ -82,11 +88,13 @@ public class QuoteRevisionServiceImpl implements QuoteRevisionService {
         }
 
         // Lập sau khi đã cọc nên không có hạn; bản SENT đang chờ (nếu có) → SUPERSEDED
-        Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, actorUserId, null, trimToNull(note));
+        Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, actorUserId, null,
+                QuoteVoucherDiscount.noteWithReason(trimToNull(note), voucher, result));
         bookingAuditLogger.log(bookingId, actorUserId, QuotationAuditAction.QUOTE_REVISED,
                 kind + " phiên bản " + quotation.getVersion() + ": " + NoteFormat.money(quotation.getFinalAmount())
                         + " đ (đang hiệu lực: phiên bản " + effective.getVersion() + ", "
-                        + NoteFormat.money(effective.getFinalAmount()) + " đ)");
+                        + NoteFormat.money(effective.getFinalAmount()) + " đ)"
+                        + QuoteVoucherDiscount.auditSuffix(voucher, result));
         return responseAssembler.toResponse(quotation);
     }
 

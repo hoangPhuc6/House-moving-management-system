@@ -28,8 +28,8 @@ com.example.house_moving_service/
 └── modules/
     ├── identity/           # Tài khoản, đăng nhập, role, refresh token        (29 file)
     ├── catalog/            # Danh mục dịch vụ và nhóm dịch vụ, giá niêm yết   (23 file)
-    ├── voucher/            # Mã giảm giá                                      (5 file)
-    ├── pricing/            # Bộ tính giá: dịch vụ, phụ phí tự động, voucher   (18 file)
+    ├── voucher/            # Mã giảm giá: bảng vouchers (V4), cách tính số giảm (8 file)
+    ├── pricing/            # Bộ tính giá: dịch vụ, phụ phí tự động, giảm giá  (18 file)
     ├── booking/            # Đơn hàng: khách đặt/hủy, nhân viên quản lý       (40 file)
     ├── quotation/          # Báo giá (M5): gửi báo giá trọn gói, báo giá hệ thống thuê xe, chấp nhận/từ chối, bản phát sinh/quyết toán, hết hạn
     └── survey/             # Khảo sát: lịch, phân công, hiện trường, tệp      (60 file)
@@ -61,7 +61,7 @@ Hiện trạng từng module:
 |---|---|
 | identity | controller, dto, entity, enums, mapper, repository, seeder, service |
 | catalog | controller/{admin,client}, dto, entity, enums, repository, service(+impl) |
-| voucher | entity, enums, repository, service(+impl) |
+| voucher | dto (`VoucherDiscountRule`), entity, enums, repository, service(+impl: `VoucherServiceImpl`, `VoucherLookupServiceImpl`) |
 | pricing | config, controller, dto, engine, helper, service(+impl) |
 | booking | controller/{client,management}, dto, entity, enums, event, mapper, repository(+specification), service(+impl), util |
 | quotation | controller, dto, entity, enums, mapper, repository, scheduler, service(+impl) |
@@ -140,12 +140,11 @@ Annotation chỉ trả lời câu hỏi *"role này có được gọi API khôn
 survey ────► booking, quotation, identity, common.storage
 scheduling ► booking, identity, survey (SurveyStaffScheduleService; cài đặt StaffExternalScheduleChecker)
 inventory ─► catalog (ServiceLookupService), booking (BookingWorkflowService, BookingCancelledEvent), quotation (QuotationLookupService), pricing (enum QuoteItemCategory), identity
-quotation ─► booking (BookingWorkflowService, BookingAuditLogger, TruckOnlyBookingApprovedEvent), pricing (QuotePricingService, TruckOnlyEstimateService, PricingSettingsProvider), identity
+quotation ─► booking (BookingWorkflowService, BookingAuditLogger, TruckOnlyBookingApprovedEvent), pricing (QuotePricingService, TruckOnlyEstimateService, PricingSettingsProvider), voucher (VoucherLookupService), identity
 booking ──► pricing ──► catalog
-   │           │
-   │           └──────► voucher
-   ├──────────────────► catalog, voucher
+   ├──────────────────► catalog
    └──────────────────► identity
+voucher ──► booking (enum ServiceMode), identity     (pricing không phụ thuộc voucher)
 
 mọi module ──► common, security
 security ◄──► identity        (ngoại lệ được chấp nhận)
@@ -169,11 +168,12 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | Module cung cấp | Interface | Dùng bởi | Method |
 |---|---|---|---|
 | catalog | `ServiceLookupService` | pricing, booking, inventory (`findAllByIds` kiểm dịch vụ gắn hàng kho) | `findAllByIds`, `findByCode`, `getReference` |
-| voucher | `VoucherService` | pricing, booking | `getValidVoucher`, `lockValidVoucher`, `getReference`, `increaseUsage`, `releaseUsage` |
+| voucher | `VoucherService` | (sắp tới) Q-09 nhận mã lúc đặt đơn | `getValidVoucher`, `lockValidVoucher`, `getReference`. Không có hàm tăng / trả lượt: lượt đã dùng đếm từ `bookings.voucher_id` |
+| voucher | `VoucherLookupService` | quotation (D-08: mọi version báo giá tính lại `discount_amount`) | `findRule(voucherId)` → `VoucherDiscountRule`; `discountFor(rule, amount)` hàm thuần: PERCENTAGE → min(amount × % , trần), FIXED_AMOUNT → min(số giảm, amount), làm tròn theo đồng, chưa đạt `min_order_value` → 0. Không kiểm lại hạn / is_active / lượt |
 | pricing | `PricingService` | booking, quotation | `calculatePrice` (giá tham khảo), `calculate(PricingInput)` (báo giá chính thức) |
 | identity | `StaffLookupService` | survey | `findActiveByRole`, `findSummary`, `getReference`, `isActiveStaffWithRole` |
 | identity | `UserLookupService` | booking, quotation, survey, inventory | `getUserReference` |
-| booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference` gắn đơn vào giao dịch kho) | `getSnapshot`, `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference`; quotation dùng `lockForUpdate`, `transitionStatus`, `recordAcceptedQuote`, `expire` |
+| booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference` gắn đơn vào giao dịch kho) | `getSnapshot` (có `voucherId`), `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference`; quotation dùng `lockForUpdate`, `transitionStatus`, `recordAcceptedQuote`, `expire` |
 | quotation | `QuotationDraftService` | survey | `expireOpenQuotations`, `expireDraft` (@Deprecated), `hasAcceptedQuotation`; các hàm bản nháp cũ còn giữ chữ ký, xóa khi M4 bản mới merge |
 | quotation | `QuoteService` | booking (qua `TruckOnlyBookingApprovedEvent`) | `createSystemQuoteForTruckOnly` |
 | quotation | `QuoteRevisionService` | (sắp tới) M7 phát sinh / quyết toán, M8 vật tư thực dùng | `revise(bookingId, QuoteChanges, actor, note[, settlement])` |

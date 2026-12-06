@@ -27,6 +27,7 @@ import com.example.house_moving_service.modules.quotation.repository.QuotationRe
 import com.example.house_moving_service.modules.quotation.service.QuoteService;
 import com.example.house_moving_service.modules.quotation.service.SurveyCompletionChecker;
 import com.example.house_moving_service.modules.quotation.util.QuotationAuditAction;
+import com.example.house_moving_service.modules.voucher.dto.VoucherDiscountRule;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -69,6 +70,7 @@ public class QuoteServiceImpl implements QuoteService {
     private final TruckOnlyEstimateService truckOnlyEstimateService;
     private final PricingSettingsProvider pricingSettingsProvider;
     private final SurveyCompletionChecker surveyCompletionChecker;
+    private final QuoteVoucherDiscount quoteVoucherDiscount;
     private final Clock clock;
 
     @Override
@@ -83,9 +85,14 @@ public class QuoteServiceImpl implements QuoteService {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
-        // 2. Quyền: role đã chặn ở controller; giảm giá chỉ Điều phối / Admin
+        // 2. Quyền: role đã chặn ở controller; giảm giá chỉ Điều phối / Admin.
+        //    Đơn có voucher: số giảm tính theo voucher, không giảm tay thêm
         // TODO(M5-M4): khi có SurveyLookupService, STAFF chỉ được gửi nếu là người khảo sát của lần mới nhất
+        VoucherDiscountRule voucher = quoteVoucherDiscount.ruleOf(snapshot).orElse(null);
         BigDecimal discount = request.getDiscountAmount() != null ? request.getDiscountAmount() : BigDecimal.ZERO;
+        if (voucher != null && discount.signum() > 0) {
+            throw new AppException(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, "đơn đã áp voucher, không giảm tay thêm");
+        }
         if (discount.signum() > 0 && !DISCOUNT_ROLES.contains(bookingAuditLogger.resolveActorRole(actorUserId))) {
             throw new AppException(ErrorCode.ERR_FORBIDDEN);
         }
@@ -95,18 +102,23 @@ public class QuoteServiceImpl implements QuoteService {
             throw new AppException(ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE, "lần khảo sát mới nhất chưa hoàn tất");
         }
 
-        // 4. Tính giá: km từ lộ trình, còn lại từ người lập
+        // 4. Tính giá: km từ lộ trình, còn lại từ người lập; có voucher thì số giảm tính từ tổng trước giảm
+        //    (kiểm lại min_order_value), cọc vẫn do engine tính trên tổng sau giảm
         BookingRouteResponse route = bookingWorkflowService.getRoute(bookingId);
-        PricingResult result = quotePricingService.price(toPricingInput(request, route, discount));
+        PricingInput input = toPricingInput(request, route, discount);
+        PricingResult result = voucher == null
+                ? quotePricingService.price(input)
+                : quotePricingService.price(input, quoteVoucherDiscount.discountOf(voucher));
 
         // 5. Lưu version mới (bản SENT / REJECTED cũ → SUPERSEDED)
         // TODO(M5-M4): ghi survey_id = lần khảo sát mới nhất và gọi SurveySubmissionService.markSubmitted(surveyId, actor)
         //  trong transaction này (chốt khảo sát, khóa danh sách đồ và ảnh)
         Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, actorUserId,
-                validUntil(), trimToNull(request.getNote()));
+                validUntil(), QuoteVoucherDiscount.noteWithReason(trimToNull(request.getNote()), voucher, result));
 
         // 6. Báo giá đầu: đơn sang chờ khách chốt và cọc; báo giá lại: giữ trạng thái, chỉ ghi nhật ký
-        String detail = "Báo giá phiên bản " + quotation.getVersion() + ": " + NoteFormat.money(quotation.getFinalAmount()) + " đ";
+        String detail = "Báo giá phiên bản " + quotation.getVersion() + ": " + NoteFormat.money(quotation.getFinalAmount())
+                + " đ" + QuoteVoucherDiscount.auditSuffix(voucher, result);
         if (snapshot.status() == BookingStatus.NEW_PENDING_SURVEY) {
             bookingWorkflowService.transitionStatus(bookingId, BookingStatus.SURVEYED_PENDING_CONFIRM, actorUserId,
                     QuotationAuditAction.QUOTE_SENT, detail);
@@ -121,6 +133,7 @@ public class QuoteServiceImpl implements QuoteService {
     @Transactional(rollbackFor = Exception.class)
     public QuotationResponse createSystemQuoteForTruckOnly(Integer bookingId, TruckOnlyOrder order, RouteDistances route) {
         // Đơn đã được khóa trong transaction duyệt; cùng hàm tính với lúc khách đặt nên giá khớp giá khách đã xem
+        // TODO(Q-09): áp voucher của đơn (trừ ngay vào báo giá hệ thống), tính như createQuote qua QuoteVoucherDiscount
         PricingResult result = truckOnlyEstimateService.price(order, route);
         Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, null, validUntil(), null);
 

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * Lập bản sửa tại điểm đi và bản quyết toán từ bản báo giá trước. Hàm thuần: không đọc DB.
@@ -30,7 +31,8 @@ import java.util.Set;
  *       làm tròn lên theo block, cộng vào giờ thêm của mỗi người.</li>
  *   <li>Số người mới: tính lại dòng nhân công và giờ thêm, giữ đơn giá cũ; không vượt sức chở các xe trên bản trước.</li>
  *   <li>Món thêm tính bằng engine theo bảng giá hiện tại, nối vào cuối.</li>
- *   <li>Giảm giá giữ như bản trước; cọc giữ nguyên số của bản trước.</li>
+ *   <li>Giảm giá giữ như bản trước, trừ khi bên gọi truyền cách tính lại theo tổng mới (đơn có voucher);
+ *       cọc giữ nguyên số của bản trước.</li>
  * </ul>
  * Không đổi xe (xe đã ở hiện trường): cần thêm chuyến, thêm xe thì nhập khoản ngoài bảng giá có ghi chú.
  * Phí chờ không nằm trong báo giá (xem {@link WaitFeeCalculator}).
@@ -45,6 +47,14 @@ public final class QuoteRepricer {
     }
 
     public static PricingResult reprice(PricingResult previous, QuoteChanges changes, PriceBook book) {
+        return reprice(previous, changes, book, null);
+    }
+
+    /**
+     * @param discountOf số giảm tính lại theo tổng mới (đơn có voucher, bên gọi tính); null = giữ số giảm bản trước
+     */
+    public static PricingResult reprice(PricingResult previous, QuoteChanges changes, PriceBook book,
+                                        UnaryOperator<BigDecimal> discountOf) {
         Basis basis = previous.basis();
         // Dòng bị bỏ để null cho tới cuối, để vị trí các dòng cũ không đổi khi áp nhiều thay đổi
         List<Line> lines = new ArrayList<>(previous.lines());
@@ -66,7 +76,11 @@ public final class QuoteRepricer {
         lines.removeIf(Objects::isNull);
 
         BigDecimal amount = lines.stream().map(Line::lineAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal discount = previous.discountAmount();
+        BigDecimal discount = discountOf == null ? previous.discountAmount()
+                : discountOf.apply(amount).setScale(0, RoundingMode.HALF_UP);
+        if (discount.signum() < 0) {
+            throw new AppException(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, "số tiền giảm không được âm");
+        }
         if (discount.compareTo(amount) > 0) {
             throw new AppException(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, "giảm " + NoteFormat.money(discount)
                     + " lớn hơn tổng báo giá " + NoteFormat.money(amount));

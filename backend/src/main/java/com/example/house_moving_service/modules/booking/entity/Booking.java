@@ -78,6 +78,10 @@ public class Booking {
     @Column(name = "final_amount", precision = 12, scale = 2)
     private BigDecimal finalAmount;
 
+    // Voucher khách nhập lúc đặt (Q-09 ghi); null = không dùng. Phần báo giá tính discount_amount theo voucher này
+    @Column(name = "voucher_id")
+    private Integer voucherId;
+
     // Cách xử lý cọc khi hủy; trống khi hủy lúc chưa cọc
     @Enumerated(EnumType.STRING)
     @Column(name = "cancel_mode", length = 50)

@@ -21,9 +21,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -42,21 +40,20 @@ class VoucherServiceTest {
         voucherService = new VoucherServiceImpl(voucherRepository);
     }
 
-    private Voucher voucher(String code, boolean active, LocalDateTime start, LocalDateTime end, Integer usedCount) {
+    private Voucher voucher(String code, boolean active, LocalDateTime start, LocalDateTime end) {
         return Voucher.builder()
                 .id(10)
                 .code(code)
                 .discountType(DiscountType.FIXED_AMOUNT)
                 .discountValue(new BigDecimal("50000"))
                 .isActive(active)
-                .startDate(start)
-                .endDate(end)
-                .usedCount(usedCount)
+                .startsAt(start)
+                .endsAt(end)
                 .build();
     }
 
     private Voucher validVoucher(String code) {
-        return voucher(code, true, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1), 0);
+        return voucher(code, true, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1));
     }
 
     @Nested
@@ -76,7 +73,7 @@ class VoucherServiceTest {
         @Test
         @DisplayName("Voucher bị tắt -> ERR_VOUCHER_EXPIRED")
         void getValidVoucher_inactive_throws() {
-            Voucher v = voucher("BITHUY", false, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1), 0);
+            Voucher v = voucher("BITHUY", false, LocalDateTime.now().minusDays(1), LocalDateTime.now().plusDays(1));
             when(voucherRepository.findByCode("BITHUY")).thenReturn(Optional.of(v));
 
             assertThatThrownBy(() -> voucherService.getValidVoucher("BITHUY"))
@@ -87,7 +84,7 @@ class VoucherServiceTest {
         @Test
         @DisplayName("Chưa tới ngày bắt đầu -> ERR_VOUCHER_EXPIRED")
         void getValidVoucher_notStarted_throws() {
-            Voucher v = voucher("CHUAMOBAN", true, LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(5), 0);
+            Voucher v = voucher("CHUAMOBAN", true, LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(5));
             when(voucherRepository.findByCode("CHUAMOBAN")).thenReturn(Optional.of(v));
 
             assertThatThrownBy(() -> voucherService.getValidVoucher("CHUAMOBAN"))
@@ -98,7 +95,7 @@ class VoucherServiceTest {
         @Test
         @DisplayName("Đã qua ngày kết thúc -> ERR_VOUCHER_EXPIRED")
         void getValidVoucher_ended_throws() {
-            Voucher v = voucher("HETHAN", true, LocalDateTime.now().minusDays(5), LocalDateTime.now().minusDays(1), 0);
+            Voucher v = voucher("HETHAN", true, LocalDateTime.now().minusDays(5), LocalDateTime.now().minusDays(1));
             when(voucherRepository.findByCode("HETHAN")).thenReturn(Optional.of(v));
 
             assertThatThrownBy(() -> voucherService.getValidVoucher("HETHAN"))
@@ -152,7 +149,7 @@ class VoucherServiceTest {
         @Test
         @DisplayName("Voucher hết hạn -> ERR_VOUCHER_EXPIRED")
         void lockValidVoucher_expired_throws() {
-            Voucher v = voucher("HETHAN", true, LocalDateTime.now().minusDays(5), LocalDateTime.now().minusDays(1), 0);
+            Voucher v = voucher("HETHAN", true, LocalDateTime.now().minusDays(5), LocalDateTime.now().minusDays(1));
             when(voucherRepository.findByCodeWithLock("HETHAN")).thenReturn(Optional.of(v));
 
             assertThatThrownBy(() -> voucherService.lockValidVoucher("HETHAN"))
@@ -173,8 +170,8 @@ class VoucherServiceTest {
     }
 
     @Nested
-    @DisplayName("getReference / increaseUsage / releaseUsage")
-    class UsageTests {
+    @DisplayName("getReference")
+    class ReferenceTests {
 
         @Test
         @DisplayName("getReference ủy quyền cho getReferenceById")
@@ -183,78 +180,6 @@ class VoucherServiceTest {
             when(voucherRepository.getReferenceById(10)).thenReturn(ref);
 
             assertThat(voucherService.getReference(10)).isSameAs(ref);
-        }
-
-        @Test
-        @DisplayName("increaseUsage: usedCount null -> 1 và lưu")
-        void increaseUsage_nullCount_becomesOne() {
-            Voucher v = validVoucher("SALE50");
-            v.setUsedCount(null);
-
-            voucherService.increaseUsage(v);
-
-            assertThat(v.getUsedCount()).isEqualTo(1);
-            verify(voucherRepository).save(v);
-        }
-
-        @Test
-        @DisplayName("increaseUsage: 5 -> 6 và lưu")
-        void increaseUsage_incrementsByOne() {
-            Voucher v = validVoucher("SALE50");
-            v.setUsedCount(5);
-
-            voucherService.increaseUsage(v);
-
-            assertThat(v.getUsedCount()).isEqualTo(6);
-            verify(voucherRepository).save(v);
-        }
-
-        @Test
-        @DisplayName("releaseUsage: 3 -> 2 và lưu")
-        void releaseUsage_decrementsByOne() {
-            Voucher v = validVoucher("SALE50");
-            v.setUsedCount(3);
-            when(voucherRepository.findById(10)).thenReturn(Optional.of(v));
-
-            voucherService.releaseUsage(10);
-
-            assertThat(v.getUsedCount()).isEqualTo(2);
-            verify(voucherRepository).save(v);
-        }
-
-        @Test
-        @DisplayName("releaseUsage: usedCount = 0 -> giữ 0, không lưu (không để âm)")
-        void releaseUsage_zero_doesNotGoNegative() {
-            Voucher v = validVoucher("SALE50");
-            v.setUsedCount(0);
-            when(voucherRepository.findById(10)).thenReturn(Optional.of(v));
-
-            voucherService.releaseUsage(10);
-
-            assertThat(v.getUsedCount()).isZero();
-            verify(voucherRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("releaseUsage: usedCount null -> không làm gì")
-        void releaseUsage_nullCount_noop() {
-            Voucher v = validVoucher("SALE50");
-            v.setUsedCount(null);
-            when(voucherRepository.findById(10)).thenReturn(Optional.of(v));
-
-            voucherService.releaseUsage(10);
-
-            assertThat(v.getUsedCount()).isNull();
-            verify(voucherRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("releaseUsage: voucher không tồn tại -> bỏ qua, không lỗi")
-        void releaseUsage_missingVoucher_noop() {
-            when(voucherRepository.findById(99)).thenReturn(Optional.empty());
-
-            assertThatCode(() -> voucherService.releaseUsage(99)).doesNotThrowAnyException();
-            verify(voucherRepository, never()).save(any());
         }
     }
 }

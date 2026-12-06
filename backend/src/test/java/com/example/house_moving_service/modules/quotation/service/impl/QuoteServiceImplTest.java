@@ -30,6 +30,9 @@ import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper
 import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
 import com.example.house_moving_service.modules.quotation.service.SurveyCompletionChecker;
 import com.example.house_moving_service.modules.quotation.util.QuotationAuditAction;
+import com.example.house_moving_service.modules.voucher.dto.VoucherDiscountRule;
+import com.example.house_moving_service.modules.voucher.enums.DiscountType;
+import com.example.house_moving_service.modules.voucher.service.VoucherLookupService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -79,6 +83,7 @@ class QuoteServiceImplTest {
     @Mock private TruckOnlyEstimateService truckOnlyEstimateService;
     @Mock private PricingSettingsProvider pricingSettingsProvider;
     @Mock private SurveyCompletionChecker surveyCompletionChecker;
+    @Mock private VoucherLookupService voucherLookupService;
 
     private QuoteServiceImpl service;
     private Booking booking;
@@ -93,7 +98,8 @@ class QuoteServiceImplTest {
         QuotationResponseAssembler assembler = new QuotationResponseAssembler(quotationRepository, mapper);
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new QuoteServiceImpl(quotationRepository, writer, assembler, bookingWorkflowService, bookingAuditLogger,
-                quotePricingService, truckOnlyEstimateService, pricingSettingsProvider, surveyCompletionChecker, clock);
+                quotePricingService, truckOnlyEstimateService, pricingSettingsProvider, surveyCompletionChecker,
+                new QuoteVoucherDiscount(voucherLookupService), clock);
 
         booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-2030-0001").serviceMode(ServiceMode.FULL_PACKAGE).build();
         when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(booking);
@@ -304,6 +310,109 @@ class QuoteServiceImplTest {
         ArgumentCaptor<PricingInput> input = ArgumentCaptor.forClass(PricingInput.class);
         verify(quotePricingService).price(input.capture());
         assertThat(input.getValue().discountAmount()).isEqualByComparingTo("50000");
+    }
+
+    // ---------- Voucher (D-08) ----------
+
+    private static final Integer VOUCHER_ID = 3;
+
+    /** Đơn giữ voucher; số giảm tính bằng hàm thuần thật của voucher. */
+    private void bookingWithVoucher(BookingStatus status, VoucherDiscountRule rule) {
+        BookingSnapshot snapshot = BookingSnapshot.builder().id(BOOKING_ID).status(status)
+                .customerUserId(CUSTOMER_ID).voucherId(VOUCHER_ID).build();
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(snapshot);
+        when(voucherLookupService.findRule(VOUCHER_ID)).thenReturn(Optional.of(rule));
+        when(voucherLookupService.discountFor(any(), any()))
+                .thenAnswer(inv -> ((VoucherDiscountRule) inv.getArgument(0)).discountFor(inv.getArgument(1)));
+    }
+
+    /** Engine giả: tổng trước giảm cố định, số giảm = discountOf(tổng), cọc 30% tổng sau giảm. */
+    @SuppressWarnings("unchecked")
+    private void engineWithAmount(String amount) {
+        when(quotePricingService.price(any(), any())).thenAnswer(inv -> {
+            PricingResult base = result(amount);
+            BigDecimal discount = ((UnaryOperator<BigDecimal>) inv.getArgument(1)).apply(base.amount());
+            BigDecimal finalAmount = base.amount().subtract(discount);
+            return PricingResult.builder().lines(base.lines()).amount(base.amount()).discountAmount(discount)
+                    .finalAmount(finalAmount).depositRequired(finalAmount.multiply(new BigDecimal("0.3")))
+                    .basis(base.basis()).build();
+        });
+    }
+
+    private static VoucherDiscountRule percent(String value, String max, String minOrder) {
+        return VoucherDiscountRule.builder().code("TET2027").discountType(DiscountType.PERCENTAGE)
+                .discountValue(new BigDecimal(value)).maxDiscountAmount(max == null ? null : new BigDecimal(max))
+                .minOrderValue(new BigDecimal(minOrder)).build();
+    }
+
+    @Test
+    @DisplayName("Đơn có voucher 10% trần 150.000: giảm theo voucher, cọc trên tổng sau giảm; nhân viên khảo sát gửi được; nhật ký ghi mã và số giảm")
+    void createQuote_WithVoucher_DiscountFromVoucher() {
+        bookingWithVoucher(BookingStatus.NEW_PENDING_SURVEY, percent("10", "150000", "1000000"));
+        engineWithAmount("1950000");
+
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        Quotation saved = stored.get(0);
+        assertThat(saved.getAmount()).isEqualByComparingTo("1950000");
+        assertThat(saved.getDiscountAmount()).isEqualByComparingTo("150000");
+        assertThat(saved.getFinalAmount()).isEqualByComparingTo("1800000");
+        assertThat(saved.getDepositRequired()).isEqualByComparingTo("540000");
+        assertThat(saved.getNote()).isEqualTo("Ghi chú cho khách");
+        verify(quotePricingService, never()).price(any());
+        ArgumentCaptor<PricingInput> input = ArgumentCaptor.forClass(PricingInput.class);
+        verify(quotePricingService).price(input.capture(), any());
+        assertThat(input.getValue().discountAmount()).isZero();
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.SURVEYED_PENDING_CONFIRM),
+                eq(STAFF_ID), eq(QuotationAuditAction.QUOTE_SENT), detail.capture());
+        assertThat(detail.getValue()).contains("voucher TET2027: giảm 150.000 đ");
+    }
+
+    @Test
+    @DisplayName("Báo giá lại có voucher, tổng chưa đạt giá trị tối thiểu → giảm 0, không lỗi, ghi lý do vào ghi chú và nhật ký")
+    void createQuote_WithVoucher_BelowMinOrder_ZeroDiscount() {
+        bookingWithVoucher(BookingStatus.SURVEYED_PENDING_CONFIRM, percent("10", null, "2000000"));
+        engineWithAmount("1950000");
+
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        Quotation saved = stored.get(0);
+        assertThat(saved.getDiscountAmount()).isZero();
+        assertThat(saved.getFinalAmount()).isEqualByComparingTo("1950000");
+        assertThat(saved.getNote()).startsWith("Ghi chú cho khách\n")
+                .contains("Voucher TET2027 không được áp", "2.000.000 đ");
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(STAFF_ID), eq(QuotationAuditAction.QUOTE_SENT), detail.capture());
+        assertThat(detail.getValue()).contains("báo giá lại", "chưa đạt giá trị tối thiểu");
+    }
+
+    @Test
+    @DisplayName("Đơn có voucher mà người lập nhập giảm tay (kể cả Điều phối) → 3014, không tính giá, không lưu")
+    void createQuote_WithVoucherAndManualDiscount_Throws() {
+        bookingWithVoucher(BookingStatus.NEW_PENDING_SURVEY, percent("10", null, "0"));
+        when(bookingAuditLogger.resolveActorRole(STAFF_ID)).thenReturn(ActorRole.COORDINATOR);
+        CreateQuoteRequest withDiscount = request();
+        withDiscount.setDiscountAmount(new BigDecimal("50000"));
+
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, withDiscount, STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_PRICE_DISCOUNT_INVALID);
+        verify(quotePricingService, never()).price(any(), any());
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Đơn không có voucher → tính như cũ (không tra voucher, không truyền cách tính số giảm)")
+    void createQuote_NoVoucher_Unchanged() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        verify(quotePricingService, never()).price(any(), any());
+        verify(voucherLookupService, never()).findRule(any());
+        assertThat(stored.get(0).getDiscountAmount()).isZero();
     }
 
     // ---------- Báo giá hệ thống thuê xe ----------

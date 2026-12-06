@@ -1,13 +1,6 @@
 package com.example.house_moving_service.modules.voucher.enums;
 
-/**
- * Kiểu giảm giá của voucher.
- *
- * @deprecated Cần-làm giao phần đặt đơn xóa module voucher: schema mới không còn bảng vouchers, booking_vouchers
- * (giảm giá nằm trên báo giá). Phần đặt đơn đã thôi dùng. Còn giữ vì luồng voucher của báo giá (QuoteServiceImpl)
- * và engine giá cũ (PricingEngine) đang gọi; xóa cùng lúc phần báo giá chuyển sang QuotePricingService.
- */
-@Deprecated(forRemoval = true)
+/** Kiểu giảm giá của voucher. */
 public enum DiscountType {
     PERCENTAGE,
     FIXED_AMOUNT;

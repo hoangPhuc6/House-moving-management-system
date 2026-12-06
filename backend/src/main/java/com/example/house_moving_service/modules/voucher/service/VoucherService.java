@@ -3,16 +3,9 @@ package com.example.house_moving_service.modules.voucher.service;
 import com.example.house_moving_service.modules.voucher.entity.Voucher;
 
 /**
- * API công khai của module voucher — module khác (pricing, booking) chỉ thao tác voucher qua interface này.
+ * Kiểm mã voucher khi đặt đơn (Q-09). Không có hàm tăng / trả lượt: lượt đã dùng đếm từ bookings.voucher_id.
+ * Phần báo giá tính số giảm qua {@link VoucherLookupService}.
  */
-/**
- * Nghiệp vụ voucher.
- *
- * @deprecated Cần-làm giao phần đặt đơn xóa module voucher: schema mới không còn bảng vouchers, booking_vouchers
- * (giảm giá nằm trên báo giá). Phần đặt đơn đã thôi dùng. Còn giữ vì luồng voucher của báo giá (QuoteServiceImpl)
- * và engine giá cũ (PricingEngine) đang gọi; xóa cùng lúc phần báo giá chuyển sang QuotePricingService.
- */
-@Deprecated(forRemoval = true)
 public interface VoucherService {
 
     /**
@@ -30,10 +23,4 @@ public interface VoucherService {
     Voucher lockValidVoucher(String code);
 
     Voucher getReference(Integer id);
-
-    /** Tăng used_count thêm 1 (null coi như 0). */
-    void increaseUsage(Voucher voucher);
-
-    /** Hoàn lại 1 lượt dùng khi hủy đơn; không làm used_count âm, bỏ qua nếu voucher không tồn tại. */
-    void releaseUsage(Integer voucherId);
 }

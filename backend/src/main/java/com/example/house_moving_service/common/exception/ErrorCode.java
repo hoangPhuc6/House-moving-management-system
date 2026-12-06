@@ -126,6 +126,12 @@ public enum ErrorCode {
     ERR_INVENTORY_ADJUST_NO_CHANGE(9011, HttpStatus.BAD_REQUEST, "Số kiểm kê khớp tồn hiện tại, không có chênh lệch để điều chỉnh"),
     ERR_INVENTORY_SERVICE_INVALID(9012, HttpStatus.BAD_REQUEST, "Dịch vụ gắn với hàng kho không hợp lệ: %s"),
     ERR_INVENTORY_SERVICE_DUPLICATE(9013, HttpStatus.CONFLICT, "Dịch vụ đã được gắn với hàng kho khác: %s"),
+    ERR_SLIP_NOT_FOUND(9014, HttpStatus.NOT_FOUND, "Không tìm thấy phiếu vật tư: %s"),
+    ERR_SLIP_ALREADY_EXISTS(9015, HttpStatus.CONFLICT, "Đơn hàng đã có phiếu vật tư: %s"),
+    ERR_SLIP_INVALID_STATUS(9016, HttpStatus.BAD_REQUEST, "Trạng thái phiếu vật tư không cho phép thao tác này: %s"),
+    ERR_SLIP_BOOKING_NOT_ELIGIBLE(9017, HttpStatus.BAD_REQUEST, "Đơn hàng chưa đủ điều kiện lập phiếu vật tư: %s"),
+    ERR_SLIP_RETURN_MISMATCH(9018, HttpStatus.BAD_REQUEST, "Số liệu trả vật tư không hợp lệ: %s"),
+    ERR_SLIP_NOT_LEADER(9019, HttpStatus.FORBIDDEN, "Chỉ Leader của chuyến được thao tác phiếu vật tư này"),
     ERR_INTERNAL_SERVER(9999, HttpStatus.INTERNAL_SERVER_ERROR, "Lỗi hệ thống ngoài dự tính");
 
     private final int code;

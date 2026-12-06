@@ -19,8 +19,8 @@ public final class SystemServiceCode {
     /**
      * Phụ phí mỗi km vượt số km đã gồm trong giá xe, theo mô hình giá cũ.
      *
-     * @deprecated Schema mới tính xe theo bậc km (vehicle_price_tiers), không có dịch vụ này. Còn giữ vì engine giá cũ
-     * và phụ phí hiện trường EXTRA_DISTANCE đang dùng; xóa khi các chỗ đó chuyển xong.
+     * @deprecated Schema mới tính xe theo bậc km (vehicle_price_tiers), không có dịch vụ này. Còn giữ vì phụ phí
+     * hiện trường EXTRA_DISTANCE đang dùng; xóa khi chỗ đó chuyển xong.
      */
     @Deprecated(forRemoval = true)
     public static final String SURCHARGE_EXTRA_KM = "SURCHARGE_EXTRA_KM";

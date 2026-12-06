@@ -210,7 +210,7 @@ class SurveyManagementServiceCancelFailTest {
         assertThat(copies.getValue().get(1).getDisassemblyRequired()).isTrue();
         verify(bookingAuditLogger).log(BOOKING_ID, ACTOR_ID, SurveyAuditAction.SURVEY_FAILED,
                 "Lịch #40 (lịch mới #41, chép 2 món đồ): Khách vắng nhà");
-        verify(quotationDraftService).expireDraft(BOOKING_ID, "Khảo sát thất bại: Khách vắng nhà");
+        verify(quotationDraftService).expireOpenQuotations(BOOKING_ID, "Khảo sát thất bại: Khách vắng nhà");
         // Đơn không đổi trạng thái khi khảo sát thất bại
         verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }

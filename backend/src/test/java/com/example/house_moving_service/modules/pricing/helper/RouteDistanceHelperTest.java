@@ -6,8 +6,6 @@ import com.example.house_moving_service.modules.pricing.config.PricingProperties
 import com.example.house_moving_service.modules.pricing.dto.GeoPoint;
 import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
 import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
-import com.example.house_moving_service.modules.pricing.dto.request.LocationDto;
-import com.example.house_moving_service.modules.pricing.dto.request.RouteDto;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -149,49 +147,5 @@ class RouteDistanceHelperTest {
 
         when(goong.distances(List.of(DEPOT), List.of(THU_DAU_MOT))).thenReturn(null);
         assertThat(helper.distanceFromDepot(THU_DAU_MOT)).isGreaterThan(new BigDecimal("20"));
-    }
-
-    // ---------- Hàm cũ cho API tính giá hiện tại ----------
-
-    private static RouteDto route(BigDecimal manualKm) {
-        return RouteDto.builder()
-                .pickup(LocationDto.builder().address("Chợ Bến Thành").lat(PICKUP.lat()).lng(PICKUP.lng()).build())
-                .dropoff(LocationDto.builder().address("Sân bay Tân Sơn Nhất").lat(DROPOFF.lat()).lng(DROPOFF.lng()).build())
-                .manualDistanceKm(manualKm)
-                .build();
-    }
-
-    @Test
-    @DisplayName("Cũ - tầng 1: có km nhập tay thì dùng luôn, không gọi Goong")
-    @SuppressWarnings("deprecation")
-    void legacy_manualDistance() {
-        assertThat(helper.resolveDistance(route(new BigDecimal("15.50")))).isEqualByComparingTo("15.50");
-        verify(goong, never()).distances(any(), any());
-    }
-
-    @Test
-    @DisplayName("Cũ - tầng 2: lấy km từ Goong")
-    @SuppressWarnings("deprecation")
-    void legacy_goong() {
-        when(goong.distances(anyList(), anyList())).thenReturn(new BigDecimal[][] {{new BigDecimal("7.32")}});
-        assertThat(helper.resolveDistance(route(null))).isEqualByComparingTo("7.32");
-    }
-
-    @Test
-    @DisplayName("Cũ - tầng 3: Goong không dùng được thì Haversine × 1,3 = 8,67 km")
-    @SuppressWarnings("deprecation")
-    void legacy_haversine() {
-        when(goong.distances(anyList(), anyList())).thenReturn(null);
-        assertThat(helper.resolveDistance(route(null))).isEqualByComparingTo("8.67");
-    }
-
-    @Test
-    @DisplayName("Cũ: không có tuyến hoặc thiếu tọa độ → 0")
-    @SuppressWarnings("deprecation")
-    void legacy_missing() {
-        assertThat(helper.resolveDistance(null)).isEqualByComparingTo("0");
-        RouteDto noCoords = RouteDto.builder().pickup(LocationDto.builder().address("A").build())
-                .dropoff(LocationDto.builder().address("B").build()).build();
-        assertThat(helper.resolveDistance(noCoords)).isEqualByComparingTo("0");
     }
 }

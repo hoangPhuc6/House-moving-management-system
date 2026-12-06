@@ -61,9 +61,10 @@ public class ServiceType {
 
     /**
      * Nhóm phí theo mô hình giá cũ, suy ra từ code (bảng không còn cột fee_category).
-     * Chỉ để engine giá cũ và SurchargePricingResolver chạy tạm; xóa cùng FeeCategory.
+     * Chỉ để SurchargePricingResolver chạy tạm; xóa cùng FeeCategory.
      */
     @Deprecated(forRemoval = true)
+    @SuppressWarnings("removal")
     @Transient
     public FeeCategory getFeeCategory() {
         if (code == null) {

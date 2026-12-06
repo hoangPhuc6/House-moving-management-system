@@ -249,8 +249,8 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         bookingAuditLogger.log(bookingId, actorId, SurveyAuditAction.SURVEY_FAILED,
                 "Lịch #" + id + " (lịch mới #" + next.getId() + ", chép " + copied + " món đồ): " + reason);
 
-        // Đồ đạc ghi dở không dùng để báo giá được; lần khảo sát sau mở bản nháp mới
-        quotationDraftService.expireDraft(bookingId, "Khảo sát thất bại: " + reason);
+        // Đồ đạc ghi dở không dùng để báo giá được: hết hạn các báo giá đang mở của đơn
+        quotationDraftService.expireOpenQuotations(bookingId, "Khảo sát thất bại: " + reason);
         // Đơn giữ nguyên trạng thái: lần khảo sát mới ở booking_surveys.status
 
         log.info("Survey id: {} failed, new survey id: {} for booking id: {} by user id: {}", id, next.getId(), bookingId, actorId);

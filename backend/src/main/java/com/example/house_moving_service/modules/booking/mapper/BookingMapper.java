@@ -11,7 +11,6 @@ import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingVehicle;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
-import com.example.house_moving_service.modules.booking.util.RouteAccessNoteCodec;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -136,8 +135,6 @@ public class BookingMapper {
                 .depotToPickupKm(route.getDepotToPickupKm())
                 .depotToDropoffKm(route.getDepotToDropoffKm())
                 .outOfServiceArea(route.isOutOfServiceArea())
-                .pickupAccess(RouteAccessNoteCodec.parse(route.getPickupNote()))
-                .dropoffAccess(RouteAccessNoteCodec.parse(route.getDropoffNote()))
                 .build();
     }
 

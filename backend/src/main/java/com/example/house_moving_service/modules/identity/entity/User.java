@@ -1,6 +1,5 @@
 package com.example.house_moving_service.modules.identity.entity;
 
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -43,8 +42,16 @@ public class User {
     @Column(name = "password", nullable = false, length = 255)
     private String password;
 
+    // Schema v4: họ tên, số điện thoại của khách nằm ở users (customers không còn hai cột này)
+    @Column(name = "full_name", nullable = false, length = 255)
+    private String fullName;
+
     @Column(name = "phone_number", length = 20)
     private String phoneNumber;
+
+    @Builder.Default
+    @Column(name = "email_verified", nullable = false)
+    private Boolean emailVerified = false;
 
     @Builder.Default
     @Column(name = "is_active", nullable = false)
@@ -64,12 +71,12 @@ public class User {
     @Builder.Default
     private Set<Role> roles = new HashSet<>();
 
-    // Quan hệ 1-1 với Customer (Shared Primary Key)
-    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    // Hồ sơ khách (customers.user_id), chỉ đọc; tạo bằng CustomerRepository
+    @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
     private Customer customer;
 
-    // Quan hệ 1-1 với Staff (Shared Primary Key)
-    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    // Hồ sơ nhân viên (staff.user_id), chỉ đọc
+    @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
     private Staff staff;
 
     public void addRole(Role role) {

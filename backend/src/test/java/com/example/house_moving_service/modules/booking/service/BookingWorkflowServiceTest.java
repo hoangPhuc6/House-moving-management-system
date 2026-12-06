@@ -81,7 +81,7 @@ class BookingWorkflowServiceTest {
                 bookingMapper,
                 bookingPeopleLookup);
 
-        Customer customer = Customer.builder().id(7L).fullName("Võ Minh Khách").build();
+        Customer customer = Customer.builder().id(7L).userId(7L).build();
         booking = Booking.builder()
                 .id(100)
                 .bookingCode("BKG001")
@@ -133,7 +133,7 @@ class BookingWorkflowServiceTest {
     @DisplayName("getSnapshot: chủ đơn lấy theo users.id, không theo khóa của entity Customer")
     void testGetSnapshot_CustomerFromAccountQuery() {
         // Entity Customer mang id khác (customers.id); snapshot phải dùng users.id đọc bằng SQL
-        booking.setCustomer(Customer.builder().id(55L).build());
+        booking.setCustomer(Customer.builder().id(55L).userId(55L).build());
         when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
         when(bookingRepository.findCustomerAccount(100)).thenReturn(Optional.of(customerAccount(7L, "Võ Minh Khách")));
 

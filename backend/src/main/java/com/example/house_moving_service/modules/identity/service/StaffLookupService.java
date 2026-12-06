@@ -16,8 +16,15 @@ public interface StaffLookupService {
     // Kiểm tra xem nhân viên có trạng thái hoạt động và có role cần kiểm tra.
     boolean isActiveStaffWithRole(Long userId, RoleCode role);
 
-    // Reference (proxy) tới nhân viên để gắn quan hệ JPA, không truy vấn database ngay. 
+    /**
+     * Reference (proxy) tới hồ sơ nhân viên của tài khoản userId để gắn quan hệ JPA.
+     * staff.id khác users.id nên phải tra staff.id trước; tài khoản không có hồ sơ staff thì ném IllegalArgumentException
+     * (module gọi phải kiểm isActiveStaffWithRole trước).
+     */
     Staff getReference(Long userId);
+
+    // staff.id của tài khoản userId (schema v4: staff có id riêng)
+    Optional<Long> findStaffId(Long userId);
 
     Optional<StaffSummary> findSummary(Long userId);
 

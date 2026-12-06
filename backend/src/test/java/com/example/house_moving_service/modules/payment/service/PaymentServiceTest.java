@@ -61,10 +61,10 @@ class PaymentServiceTest {
     @BeforeEach
     void setUp() {
         customerUserId = 10L;
+        // customers.id (500) khác users.id: quyền sở hữu so bằng userId
         customer = Customer.builder()
-                .id(customerUserId)
-                .fullName("Nguyen Van A")
-                .phoneNumber("0901234567")
+                .id(500L)
+                .userId(customerUserId)
                 .build();
 
         booking = Booking.builder()

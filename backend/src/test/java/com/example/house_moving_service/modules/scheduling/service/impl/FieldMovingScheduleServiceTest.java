@@ -104,7 +104,7 @@ class FieldMovingScheduleServiceTest {
 
     private static ScheduleStaffAssignment assignment(long staffId, StaffAssignmentRole role, AssignmentStatus status) {
         return ScheduleStaffAssignment.builder()
-                .id((int) staffId).staff(Staff.builder().id(staffId).fullName("NV " + staffId).build())
+                .id((int) staffId).staff(Staff.builder().id(staffId).userId(staffId).fullName("NV " + staffId).build())
                 .role(role).status(status).build();
     }
 
@@ -125,7 +125,7 @@ class FieldMovingScheduleServiceTest {
     }
 
     private void givenAssignment(long userId, ScheduleStaffAssignment assignment) {
-        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffId(SCHEDULE_ID, userId))
+        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(SCHEDULE_ID, userId))
                 .thenReturn(Optional.ofNullable(assignment));
     }
 
@@ -361,7 +361,7 @@ class FieldMovingScheduleServiceTest {
 
         assertThat(schedule.getStatus()).isEqualTo(MovingScheduleStatus.COMPLETED);
         verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), anyLong(), anyString());
-        verify(staffAssignmentRepository, never()).findByMovingScheduleIdAndStaffId(eq(SCHEDULE_ID), eq(OTHER_ID));
+        verify(staffAssignmentRepository, never()).findByMovingScheduleIdAndStaffUserId(eq(SCHEDULE_ID), eq(OTHER_ID));
     }
 
     @Test

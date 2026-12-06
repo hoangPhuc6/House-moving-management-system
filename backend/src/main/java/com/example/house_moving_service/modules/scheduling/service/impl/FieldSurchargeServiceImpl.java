@@ -143,7 +143,7 @@ public class FieldSurchargeServiceImpl implements FieldSurchargeService {
 
     // Có dòng phân công chưa hủy trên chuyến (mọi role)
     private ScheduleStaffAssignment requireAssigned(Integer scheduleId, Long userId) {
-        return staffAssignmentRepository.findByMovingScheduleIdAndStaffId(scheduleId, userId)
+        return staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(scheduleId, userId)
                 .filter(a -> a.getStatus() != AssignmentStatus.CANCELLED)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_MOVING_FORBIDDEN));
     }

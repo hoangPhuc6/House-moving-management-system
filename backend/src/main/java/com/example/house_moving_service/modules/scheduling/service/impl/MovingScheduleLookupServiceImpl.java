@@ -53,8 +53,8 @@ public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupServ
         if (scheduleId == null || userId == null) {
             return false;
         }
-        // staff.id = users.id; dòng phân công unique theo chuyến + nhân viên
-        return staffAssignmentRepository.findByMovingScheduleIdAndStaffId(scheduleId, userId)
+        // Tra theo staff.user_id (users.id); dòng phân công unique theo chuyến + nhân viên
+        return staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(scheduleId, userId)
                 .map(a -> a.getStatus() != AssignmentStatus.CANCELLED)
                 .orElse(false);
     }

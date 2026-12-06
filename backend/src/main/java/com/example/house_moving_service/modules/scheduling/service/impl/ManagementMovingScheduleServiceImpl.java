@@ -212,11 +212,11 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
     private void applyStaffAssignments(MovingSchedule schedule, Map<Long, StaffAssignmentRole> wanted) {
         AssignmentStatus activeStatus = activeAssignmentStatus(schedule);
         Map<Long, ScheduleStaffAssignment> existing = staffAssignmentRepository.findAllByMovingScheduleId(schedule.getId()).stream()
-                .collect(Collectors.toMap(a -> a.getStaff().getId(), Function.identity()));
+                .collect(Collectors.toMap(a -> a.getStaff().getUserId(), Function.identity()));
 
         List<ScheduleStaffAssignment> firstPass = new ArrayList<>();
         for (ScheduleStaffAssignment row : existing.values()) {
-            StaffAssignmentRole newRole = wanted.get(row.getStaff().getId());
+            StaffAssignmentRole newRole = wanted.get(row.getStaff().getUserId());
             if (newRole == null && row.getStatus() != AssignmentStatus.CANCELLED) {
                 row.setStatus(AssignmentStatus.CANCELLED);
                 firstPass.add(row);
@@ -304,7 +304,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
                 .toList();
         List<Long> staffIds = staffAssignmentRepository.findAllByMovingScheduleId(scheduleId).stream()
                 .filter(a -> a.getStatus() != AssignmentStatus.CANCELLED)
-                .map(a -> a.getStaff().getId())
+                .map(a -> a.getStaff().getUserId())
                 .toList();
         if (!vehicleIds.isEmpty()) {
             lockAndCheckVehicles(vehicleIds, start, end, scheduleId);

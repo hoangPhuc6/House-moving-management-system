@@ -161,7 +161,7 @@ public class PaymentServiceImpl implements PaymentService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
 
-        if (booking.getCustomer() == null || !booking.getCustomer().getId().equals(currentUserId)) {
+        if (booking.getCustomer() == null || !booking.getCustomer().getUserId().equals(currentUserId)) {
             log.warn("IDOR check failed: User {} does not own booking {}", currentUserId, bookingId);
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }
@@ -174,7 +174,7 @@ public class PaymentServiceImpl implements PaymentService {
      */
     private void validatePaymentOwnership(Payment payment, Long currentUserId) {
         if (payment.getBooking() == null || payment.getBooking().getCustomer() == null
-                || !payment.getBooking().getCustomer().getId().equals(currentUserId)) {
+                || !payment.getBooking().getCustomer().getUserId().equals(currentUserId)) {
             log.warn("IDOR check failed: User {} does not own payment {}", currentUserId, payment.getId());
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }

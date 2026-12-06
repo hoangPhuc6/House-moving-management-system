@@ -176,7 +176,7 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
 
     // Có dòng phân công chưa hủy trên chuyến
     private ScheduleStaffAssignment requireAssigned(Integer scheduleId, Long userId) {
-        return staffAssignmentRepository.findByMovingScheduleIdAndStaffId(scheduleId, userId)
+        return staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(scheduleId, userId)
                 .filter(a -> a.getStatus() != AssignmentStatus.CANCELLED)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_MOVING_FORBIDDEN));
     }

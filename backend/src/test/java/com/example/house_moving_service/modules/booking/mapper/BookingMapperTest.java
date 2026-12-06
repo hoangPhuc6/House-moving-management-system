@@ -139,6 +139,7 @@ class BookingMapperTest {
         assertThat(detail.getCustomerId()).isEqualTo(5L);
         assertThat(detail.getCustomerName()).isNull();
         assertThat(detail.getContactName()).isEqualTo("Bình");
-        org.mockito.Mockito.verify(customer, org.mockito.Mockito.never()).getFullName();
+        // Schema v4: họ tên nằm ở users, mapper không đọc qua quan hệ Customer.user
+        org.mockito.Mockito.verify(customer, org.mockito.Mockito.never()).getUser();
     }
 }

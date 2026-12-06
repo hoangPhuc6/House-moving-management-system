@@ -162,7 +162,8 @@ class BookingServiceTest {
 
         userId = 1L;
         user = User.builder().id(userId).email("customer@example.com").isActive(true).build();
-        customer = Customer.builder().id(userId).user(user).fullName("Nguyen Van A").phoneNumber("0912345678").build();
+        // customers.id (500) khác users.id: tìm hồ sơ khách theo user_id, so quyền sở hữu bằng userId
+        customer = Customer.builder().id(500L).userId(userId).user(user).build();
 
         request = CreateBookingRequest.builder()
                 .serviceMode(ServiceMode.FULL_PACKAGE)
@@ -202,7 +203,7 @@ class BookingServiceTest {
 
     private void stubCustomer() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(customerRepository.findById(userId)).thenReturn(Optional.of(customer));
+        when(customerRepository.findByUserId(userId)).thenReturn(Optional.of(customer));
     }
 
     private void stubSelectableServices() {
@@ -458,7 +459,7 @@ class BookingServiceTest {
     @DisplayName("Tài khoản chưa có hồ sơ khách hàng → ERR_CUSTOMER_NOT_FOUND")
     void testCreateBooking_CustomerNotFound() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(customerRepository.findById(userId)).thenReturn(Optional.empty());
+        when(customerRepository.findByUserId(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> bookingService.createBooking(request, userId))
                 .isInstanceOf(AppException.class)
@@ -739,7 +740,7 @@ class BookingServiceTest {
     @Test
     @DisplayName("getBookingById: Should throw ERR_BOOKING_FORBIDDEN on IDOR attack")
     void testGetBookingById_IdorAttack_ThrowsForbidden() {
-        Customer otherCustomer = Customer.builder().id(99L).build();
+        Customer otherCustomer = Customer.builder().id(99L).userId(99L).build();
         Booking otherBooking = Booking.builder()
                 .id(100)
                 .customer(otherCustomer)
@@ -763,7 +764,7 @@ class BookingServiceTest {
 
         BookingSummaryResponse summary = BookingSummaryResponse.builder().id(100).bookingCode("BKG001").build();
 
-        when(bookingRepository.findAllByCustomerId(userId, pageable)).thenReturn(page);
+        when(bookingRepository.findAllByCustomerUserId(userId, pageable)).thenReturn(page);
         when(bookingMapper.toSummaryResponse(booking)).thenReturn(summary);
 
         PageResponse<BookingSummaryResponse> response = bookingService.getCustomerBookings(userId, pageable);
@@ -784,7 +785,7 @@ class BookingServiceTest {
 
         BookingSummaryResponse summary = BookingSummaryResponse.builder().id(100).status(BookingStatus.QUOTED_PENDING_SCHEDULE).build();
 
-        when(bookingRepository.findAllByCustomerIdAndStatus(userId, BookingStatus.QUOTED_PENDING_SCHEDULE, pageable)).thenReturn(page);
+        when(bookingRepository.findAllByCustomerUserIdAndStatus(userId, BookingStatus.QUOTED_PENDING_SCHEDULE, pageable)).thenReturn(page);
         when(bookingMapper.toSummaryResponse(booking)).thenReturn(summary);
 
         PageResponse<BookingSummaryResponse> response = bookingService.getCustomerBookings(userId, BookingStatus.QUOTED_PENDING_SCHEDULE, pageable);
@@ -900,7 +901,7 @@ class BookingServiceTest {
     @Test
     @DisplayName("Hủy đơn của khách khác (IDOR) → ERR_BOOKING_FORBIDDEN, không đổi gì")
     void testCancelBooking_IdorAttack_ThrowsForbidden() {
-        Booking otherBooking = Booking.builder().id(100).customer(Customer.builder().id(99L).build())
+        Booking otherBooking = Booking.builder().id(100).customer(Customer.builder().id(99L).userId(99L).build())
                 .status(BookingStatus.NEW_PENDING_SURVEY).build();
         when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(otherBooking));
 

@@ -82,9 +82,9 @@ class FieldIncidentServiceTest {
     }
 
     private void givenAssigned(StaffAssignmentRole role, AssignmentStatus status) {
-        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffId(SCHEDULE_ID, MOVER_ID))
+        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(SCHEDULE_ID, MOVER_ID))
                 .thenReturn(Optional.of(ScheduleStaffAssignment.builder()
-                        .staff(Staff.builder().id(MOVER_ID).build()).role(role).status(status).build()));
+                        .staff(Staff.builder().id(MOVER_ID).userId(MOVER_ID).build()).role(role).status(status).build()));
     }
 
     private static ReportIncidentRequest request(BigDecimal estimated) {
@@ -158,7 +158,7 @@ class FieldIncidentServiceTest {
     @DisplayName("report: không được phân công / phân công đã hủy → 8003; chuyến không tồn tại → 8001")
     void testReport_NotAssigned() {
         givenSchedule(schedule(MovingScheduleStatus.IN_PROGRESS));
-        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffId(SCHEDULE_ID, MOVER_ID)).thenReturn(Optional.empty());
+        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(SCHEDULE_ID, MOVER_ID)).thenReturn(Optional.empty());
         assertError(() -> service.report(SCHEDULE_ID, request(null), MOVER_ID), ErrorCode.ERR_MOVING_FORBIDDEN);
 
         givenAssigned(StaffAssignmentRole.MOVER, AssignmentStatus.CANCELLED);
@@ -180,7 +180,7 @@ class FieldIncidentServiceTest {
         Incident onSchedule = Incident.builder().id(2).booking(Booking.builder().id(BOOKING_ID).build())
                 .schedule(schedule(MovingScheduleStatus.IN_PROGRESS)).build();
         when(incidentRepository.findById(2)).thenReturn(Optional.of(onSchedule));
-        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffId(SCHEDULE_ID, MOVER_ID)).thenReturn(Optional.empty());
+        when(staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(SCHEDULE_ID, MOVER_ID)).thenReturn(Optional.empty());
         assertError(() -> service.getDetail(2, MOVER_ID), ErrorCode.ERR_INCIDENT_FORBIDDEN);
 
         when(incidentRepository.findById(3)).thenReturn(Optional.empty());

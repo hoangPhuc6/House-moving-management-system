@@ -43,7 +43,7 @@ public class ScheduleStaffAssignment {
     @JoinColumn(name = "moving_schedule_id", nullable = false)
     private MovingSchedule movingSchedule;
 
-    // Join theo @Id của Staff (= user_id)
+    // staff_id → staff.id (schema v4: khác users.id)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "staff_id", nullable = false)
     private Staff staff;

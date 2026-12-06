@@ -30,7 +30,7 @@ public class MovingScheduleMapper {
         Staff staff = assignment.getStaff();
         return MovingStaffResponse.builder()
                 .assignmentId(assignment.getId())
-                .userId(staff.getId())
+                .userId(staff.getUserId())
                 .staffCode(staff.getStaffCode())
                 .fullName(staff.getFullName())
                 .phoneNumber(staff.getUser() != null ? staff.getUser().getPhoneNumber() : null)

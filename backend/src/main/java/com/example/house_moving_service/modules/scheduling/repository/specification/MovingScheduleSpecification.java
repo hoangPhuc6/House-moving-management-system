@@ -58,7 +58,7 @@ public final class MovingScheduleSpecification {
                 Root<ScheduleStaffAssignment> a = sub.from(ScheduleStaffAssignment.class);
                 sub.select(a.get("id")).where(
                         cb.equal(a.get("movingSchedule"), root),
-                        cb.equal(a.get("staff").get("id"), filter.getStaffId()),
+                        cb.equal(a.get("staff").get("userId"), filter.getStaffId()),
                         cb.notEqual(a.get("status"), AssignmentStatus.CANCELLED));
                 predicates.add(cb.exists(sub));
             }

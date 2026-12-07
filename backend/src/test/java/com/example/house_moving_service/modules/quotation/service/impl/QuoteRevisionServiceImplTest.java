@@ -20,6 +20,9 @@ import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
 import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper;
 import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
 import com.example.house_moving_service.modules.quotation.util.QuotationAuditAction;
+import com.example.house_moving_service.modules.voucher.dto.VoucherDiscountRule;
+import com.example.house_moving_service.modules.voucher.enums.DiscountType;
+import com.example.house_moving_service.modules.voucher.service.VoucherLookupService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,6 +66,7 @@ class QuoteRevisionServiceImplTest {
     @Mock private BookingAuditLogger bookingAuditLogger;
     @Mock private UserLookupService userLookupService;
     @Mock private QuotePricingService quotePricingService;
+    @Mock private VoucherLookupService voucherLookupService;
 
     private QuoteRevisionServiceImpl service;
     private final List<Quotation> stored = new ArrayList<>();
@@ -73,7 +79,7 @@ class QuoteRevisionServiceImplTest {
                 userLookupService, mapper);
         service = new QuoteRevisionServiceImpl(quotationRepository, writer,
                 new QuotationResponseAssembler(quotationRepository, mapper), mapper, quotePricingService,
-                bookingWorkflowService, bookingAuditLogger);
+                bookingWorkflowService, bookingAuditLogger, new QuoteVoucherDiscount(voucherLookupService));
 
         Booking booking = Booking.builder().id(BOOKING_ID).build();
         when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(booking);
@@ -267,6 +273,140 @@ class QuoteRevisionServiceImplTest {
         assertThatThrownBy(() -> service.revise(BOOKING_ID, QuoteChanges.builder().build(), LEADER_ID, null, true))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
+
+    // ---------- Voucher (D-08): mỗi version tính lại số giảm theo tổng mới ----------
+
+    private static final Integer VOUCHER_ID = 4;
+
+    private void bookingWithVoucher(BookingStatus status, VoucherDiscountRule rule) {
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(BookingSnapshot.builder()
+                .id(BOOKING_ID).status(status).voucherId(VOUCHER_ID).build());
+        when(voucherLookupService.findRule(VOUCHER_ID)).thenReturn(Optional.of(rule));
+        when(voucherLookupService.discountFor(any(), any()))
+                .thenAnswer(inv -> ((VoucherDiscountRule) inv.getArgument(0)).discountFor(inv.getArgument(1)));
+    }
+
+    /** Reprice giả như QuoteRepricer: đổi tổng thêm {@code delta}, số giảm = discountOf(tổng mới), giữ cọc. */
+    @SuppressWarnings("unchecked")
+    private void repriceWithDelta(String delta) {
+        when(quotePricingService.reprice(any(), any(), any())).thenAnswer(inv -> {
+            PricingResult previous = inv.getArgument(0);
+            BigDecimal amount = previous.amount().add(new BigDecimal(delta));
+            BigDecimal discount = ((UnaryOperator<BigDecimal>) inv.getArgument(2)).apply(amount);
+            return PricingResult.builder().lines(previous.lines()).amount(amount).discountAmount(discount)
+                    .finalAmount(amount.subtract(discount)).depositRequired(previous.depositRequired())
+                    .basis(previous.basis()).build();
+        });
+    }
+
+    private static VoucherDiscountRule rule(DiscountType type, String value, String max, String minOrder) {
+        return VoucherDiscountRule.builder().code("GIAM5").discountType(type).discountValue(new BigDecimal(value))
+                .maxDiscountAmount(max == null ? null : new BigDecimal(max)).minOrderValue(new BigDecimal(minOrder))
+                .build();
+    }
+
+    @Test
+    @DisplayName("Voucher 5%: tổng 2.000.000 → 2.400.000 thì giảm 100.000 → 120.000; cọc giữ 600.000; nhật ký ghi số giảm")
+    void revise_PercentVoucher_DiscountGrowsWithAmount() {
+        bookingWithVoucher(BookingStatus.ASSIGNED, rule(DiscountType.PERCENTAGE, "5", null, "0"));
+        repriceWithDelta("400000");
+
+        service.revise(BOOKING_ID, surchargeChange(), LEADER_ID, null);
+
+        Quotation revision = stored.get(1);
+        assertThat(revision.getAmount()).isEqualByComparingTo("2400000");
+        assertThat(revision.getDiscountAmount()).isEqualByComparingTo("120000");
+        assertThat(revision.getFinalAmount()).isEqualByComparingTo("2280000");
+        assertThat(revision.getDepositRequired()).isEqualByComparingTo("600000");
+        assertThat(revision.getNote()).isNull();
+        verify(quotePricingService, never()).reprice(any(), any());
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(LEADER_ID), eq(QuotationAuditAction.QUOTE_REVISED), detail.capture());
+        assertThat(detail.getValue()).contains("voucher GIAM5: giảm 120.000 đ");
+        // Bản đã gửi khách giữ nguyên số cũ
+        assertThat(accepted.getDiscountAmount()).isEqualByComparingTo("100000");
+    }
+
+    @Test
+    @DisplayName("Voucher 5% trần 110.000: tổng tăng lên 2.400.000 thì giảm dừng ở trần 110.000")
+    void revise_PercentVoucher_CappedAtMax() {
+        bookingWithVoucher(BookingStatus.ASSIGNED, rule(DiscountType.PERCENTAGE, "5", "110000", "0"));
+        repriceWithDelta("400000");
+
+        service.revise(BOOKING_ID, surchargeChange(), LEADER_ID, null);
+
+        assertThat(stored.get(1).getDiscountAmount()).isEqualByComparingTo("110000");
+        assertThat(stored.get(1).getFinalAmount()).isEqualByComparingTo("2290000");
+    }
+
+    @Test
+    @DisplayName("Quyết toán bớt vật tư, tổng xuống 1.700.000 dưới mức tối thiểu 1.800.000 → giảm 0, ghi lý do, cọc giữ")
+    void settle_BelowMinOrder_ZeroDiscount() {
+        bookingWithVoucher(BookingStatus.PENDING_PAYMENT_OR_CLAIM, rule(DiscountType.PERCENTAGE, "5", null, "1800000"));
+        repriceWithDelta("-300000");
+
+        service.revise(BOOKING_ID, QuoteChanges.builder()
+                .quantityChanges(List.of(new QuoteChanges.QuantityChange(2, BigDecimal.ZERO))).build(),
+                LEADER_ID, "Quyết toán", true);
+
+        Quotation settlement = stored.get(1);
+        assertThat(settlement.getDiscountAmount()).isZero();
+        assertThat(settlement.getFinalAmount()).isEqualByComparingTo("1700000");
+        assertThat(settlement.getDepositRequired()).isEqualByComparingTo("600000");
+        assertThat(settlement.getNote()).startsWith("Quyết toán\n").contains("GIAM5 không được áp", "1.800.000 đ");
+    }
+
+    @Test
+    @DisplayName("Voucher FIXED_AMOUNT 100.000: tổng đổi thì số giảm vẫn 100.000")
+    void revise_FixedVoucher_DiscountUnchanged() {
+        bookingWithVoucher(BookingStatus.IN_TRANSIT, rule(DiscountType.FIXED_AMOUNT, "100000", null, "0"));
+        repriceWithDelta("200000");
+
+        service.revise(BOOKING_ID, surchargeChange(), LEADER_ID, null);
+
+        assertThat(stored.get(1).getDiscountAmount()).isEqualByComparingTo("100000");
+        assertThat(stored.get(1).getFinalAmount()).isEqualByComparingTo("2100000");
+        assertThat(stored.get(1).getDepositRequired()).isEqualByComparingTo("600000");
+    }
+
+    @Test
+    @DisplayName("Quyết toán tổng không đổi nhưng số giảm theo voucher khác bản trước → vẫn lập version mới (so sau khi tính lại)")
+    void settle_SameAmountButDiscountRecomputed_SavesVersion() {
+        // Bản trước giảm 100.000; voucher 10% trên 2.000.000 = 200.000
+        bookingWithVoucher(BookingStatus.PENDING_PAYMENT_OR_CLAIM, rule(DiscountType.PERCENTAGE, "10", null, "0"));
+        repriceWithDelta("0");
+
+        service.revise(BOOKING_ID, QuoteChanges.builder().build(), LEADER_ID, null, true);
+
+        assertThat(stored).hasSize(2);
+        assertThat(stored.get(1).getDiscountAmount()).isEqualByComparingTo("200000");
+        assertThat(stored.get(1).getFinalAmount()).isEqualByComparingTo("1800000");
+    }
+
+    @Test
+    @DisplayName("Quyết toán có voucher, tổng và số giảm không đổi → giữ bản đang hiệu lực")
+    void settle_WithVoucher_NoMoneyChange_KeepsEffective() {
+        bookingWithVoucher(BookingStatus.PENDING_PAYMENT_OR_CLAIM, rule(DiscountType.PERCENTAGE, "5", null, "0"));
+        repriceWithDelta("0");
+
+        QuotationResponse response = service.revise(BOOKING_ID, QuoteChanges.builder().build(), LEADER_ID, null, true);
+
+        assertThat(response.getVersion()).isEqualTo(1);
+        assertThat(stored).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Đơn không có voucher → reprice giữ số giảm cũ như trước (không truyền cách tính, không tra voucher)")
+    void revise_NoVoucher_KeepsPreviousDiscount() {
+        bookingIn(BookingStatus.ASSIGNED);
+        when(quotePricingService.reprice(any(), any())).thenAnswer(inv -> withSurcharge(inv.getArgument(0)));
+
+        service.revise(BOOKING_ID, surchargeChange(), LEADER_ID, null);
+
+        assertThat(stored.get(1).getDiscountAmount()).isEqualByComparingTo("100000");
+        verify(quotePricingService, never()).reprice(any(), any(), any());
+        verify(voucherLookupService, never()).findRule(any());
     }
 
     @Test

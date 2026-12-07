@@ -101,7 +101,7 @@ class ManagementMovingScheduleServiceImplTest {
     }
 
     private static BookingSnapshot snapshot(BookingStatus status) {
-        return new BookingSnapshot(1, "BK-001", status, 100L, "Lan", "Lan", "0900000000", START, null);
+        return new BookingSnapshot(1, "BK-001", status, 100L, "Lan", "Lan", "0900000000", START, null, null);
     }
 
     private static MovingSchedule schedule(MovingScheduleStatus status) {

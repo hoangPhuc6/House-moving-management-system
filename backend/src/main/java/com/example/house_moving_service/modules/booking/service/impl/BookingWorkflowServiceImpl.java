@@ -94,6 +94,7 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
                 .contactPhone(booking.getContactPhone())
                 .desiredStartAt(booking.getDesiredStartAt())
                 .note(booking.getNote())
+                .voucherId(booking.getVoucherId())
                 .build();
     }
 

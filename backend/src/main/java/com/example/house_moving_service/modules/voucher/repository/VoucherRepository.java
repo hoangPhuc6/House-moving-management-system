@@ -5,14 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 
-/**
- * Truy cập bảng vouchers.
- *
- * @deprecated Cần-làm giao phần đặt đơn xóa module voucher: schema mới không còn bảng vouchers, booking_vouchers
- * (giảm giá nằm trên báo giá). Phần đặt đơn đã thôi dùng. Còn giữ vì luồng voucher của báo giá (QuoteServiceImpl)
- * và engine giá cũ (PricingEngine) đang gọi; xóa cùng lúc phần báo giá chuyển sang QuotePricingService.
- */
-@Deprecated(forRemoval = true)
+/** Truy cập bảng vouchers. */
 public interface VoucherRepository extends JpaRepository<Voucher, Integer> {
 
     Optional<Voucher> findByCode(String code);

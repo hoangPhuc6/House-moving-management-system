@@ -19,7 +19,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -88,6 +90,93 @@ class QuoteRepricerTest {
         assertEquals(V1.lines(), r.lines());
         assertNumber("2188000", r.amount());
         assertNumber("437600", r.depositRequired());
+    }
+
+    /**
+     * Đơn có voucher: bên gọi (quotation) truyền cách tính số giảm theo tổng mới. Ở đây dùng hàm giả để pricing
+     * không phụ thuộc module voucher. V1 tổng 2.188.000; thêm tủ lạnh +120.000; bỏ carton −250.000.
+     */
+    @Nested
+    @DisplayName("Số giảm tính lại theo tổng mới (đơn có voucher)")
+    class DiscountRecalculated {
+
+        /** 10% tổng, trần {@code max} (null = không trần), tổng dưới {@code minOrder} thì 0. */
+        private UnaryOperator<BigDecimal> percent10(String max, String minOrder) {
+            return amount -> {
+                if (amount.compareTo(new BigDecimal(minOrder)) < 0) {
+                    return BigDecimal.ZERO;
+                }
+                BigDecimal d = amount.multiply(new BigDecimal("0.1")).setScale(0, RoundingMode.HALF_UP);
+                return max == null ? d : d.min(new BigDecimal(max));
+            };
+        }
+
+        private final PricingResult v1Discounted = QuotePricingEngine.price(SampleOrder.v1Input(), BOOK, percent10(null, "0"));
+        private final QuoteChanges addFridge =
+                QuoteChanges.builder().offCatalog(List.of(SampleOrder.v2Input().offCatalog().get(0))).build();
+        private final QuoteChanges dropCarton =
+                QuoteChanges.builder().quantityChanges(List.of(new QuantityChange(4, BigDecimal.ZERO))).build();
+
+        @Test
+        @DisplayName("Báo giá đầu có voucher 10%: giảm 218.800, cọc 20% trên tổng sau giảm = 393.840")
+        void engineUsesDiscountOf() {
+            assertNumber("2188000", v1Discounted.amount());
+            assertNumber("218800", v1Discounted.discountAmount());
+            assertNumber("1969200", v1Discounted.finalAmount());
+            assertNumber("393840", v1Discounted.depositRequired());
+        }
+
+        @Test
+        @DisplayName("10%: tổng tăng 2.188.000 → 2.308.000 thì giảm 218.800 → 230.800; cọc giữ 393.840")
+        void percentGrowsWithAmount() {
+            PricingResult r = QuoteRepricer.reprice(v1Discounted, addFridge, BOOK, percent10(null, "0"));
+            assertNumber("2308000", r.amount());
+            assertNumber("230800", r.discountAmount());
+            assertNumber("2077200", r.finalAmount());
+            assertNumber("393840", r.depositRequired());
+        }
+
+        @Test
+        @DisplayName("10% trần 225.000: tổng tăng thì giảm dừng ở trần")
+        void percentCapped() {
+            PricingResult r = QuoteRepricer.reprice(v1Discounted, addFridge, BOOK, percent10("225000", "0"));
+            assertNumber("225000", r.discountAmount());
+            assertNumber("2083000", r.finalAmount());
+        }
+
+        @Test
+        @DisplayName("Bỏ carton, tổng 1.938.000 dưới mức tối thiểu 2.000.000 → giảm 0; cọc giữ")
+        void belowMinOrder() {
+            PricingResult r = QuoteRepricer.reprice(v1Discounted, dropCarton, BOOK, percent10(null, "2000000"));
+            assertNumber("1938000", r.amount());
+            assertNumber("0", r.discountAmount());
+            assertNumber("1938000", r.finalAmount());
+            assertNumber("393840", r.depositRequired());
+        }
+
+        @Test
+        @DisplayName("Giảm cố định 100.000: tổng đổi thì số giảm giữ 100.000")
+        void fixedUnchanged() {
+            PricingResult r = QuoteRepricer.reprice(v1Discounted, addFridge, BOOK, amount -> new BigDecimal("100000"));
+            assertNumber("100000", r.discountAmount());
+            assertNumber("2208000", r.finalAmount());
+        }
+
+        @Test
+        @DisplayName("Không truyền cách tính (đơn không voucher) → giữ số giảm bản trước 218.800")
+        void nullKeepsPreviousDiscount() {
+            PricingResult r = QuoteRepricer.reprice(v1Discounted, addFridge, BOOK, null);
+            assertNumber("218800", r.discountAmount());
+            assertNumber("2089200", r.finalAmount());
+        }
+
+        @Test
+        @DisplayName("Cách tính trả số âm → 3014")
+        void negativeDiscount() {
+            AppException e = assertThrows(AppException.class, () ->
+                    QuoteRepricer.reprice(v1Discounted, addFridge, BOOK, amount -> new BigDecimal("-1")));
+            assertEquals(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, e.getErrorCode());
+        }
     }
 
     @Nested

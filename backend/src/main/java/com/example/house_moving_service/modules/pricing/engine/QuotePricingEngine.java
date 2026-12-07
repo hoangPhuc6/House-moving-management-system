@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /**
  * Engine tính giá báo giá: điểm vào duy nhất bên gọi cần biết. Hàm thuần: không đọc DB, không gọi bản đồ.
@@ -32,6 +33,14 @@ public final class QuotePricingEngine {
     }
 
     public static PricingResult price(PricingInput input, PriceBook book) {
+        return price(input, book, null);
+    }
+
+    /**
+     * Như {@link #price(PricingInput, PriceBook)}, nhưng số giảm tính từ tổng trước giảm (ví dụ voucher do bên gọi
+     * tính); {@code input.discountAmount()} khi đó bỏ qua. {@code discountOf} null = dùng {@code input.discountAmount()}.
+     */
+    public static PricingResult price(PricingInput input, PriceBook book, UnaryOperator<BigDecimal> discountOf) {
         PricingInputValidator.validate(input, book);
 
         List<Line> lines = new ArrayList<>();
@@ -42,7 +51,10 @@ public final class QuotePricingEngine {
         lines.replaceAll(QuotePricingEngine::roundAmount);
 
         BigDecimal amount = lines.stream().map(Line::lineAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal discount = money(input.discountAmount());
+        BigDecimal discount = money(discountOf == null ? input.discountAmount() : discountOf.apply(amount));
+        if (discount.signum() < 0) {
+            throw new AppException(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, "số tiền giảm không được âm");
+        }
         if (discount.compareTo(amount) > 0) {
             throw new AppException(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, "giảm " + NoteFormat.money(discount)
                     + " lớn hơn tổng báo giá " + NoteFormat.money(amount));

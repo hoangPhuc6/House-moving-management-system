@@ -1,4 +1,5 @@
 import { Camera, MapPinned, Package, Truck, Video, type LucideIcon } from 'lucide-react';
+import type { SurveyMethod } from '@/services/api/types';
 import type { AddressDetail, HouseType, ServiceMode, SurveyPreference } from '@/types';
 
 export const WIZARD_STEPS: { title: string; subtitle: string }[] = [
@@ -123,9 +124,6 @@ export const SERVICE_MODES: Record<ServiceMode, { title: string; badge: string; 
   },
 };
 
-/** Tên dịch vụ nhân công được tự thêm khi chọn gói trọn gói. */
-export const LABOR_SERVICE_KEYWORD = 'bốc xếp';
-
 /** Quy mô nhà (gói trọn gói) → xe & số nhân viên bốc xếp ước lượng cho giá tham khảo; chốt lại sau khảo sát. */
 export const HOME_SCALES: { label: string; hint: string; vehicleTons: number; labor: number }[] = [
   { label: 'Phòng trọ / Studio', hint: '≈ 20 – 30 m²', vehicleTons: 1.25, labor: 2 },
@@ -163,11 +161,47 @@ export const needsSurveyAppointment = (p: SurveyPreference): boolean => p !== 'P
 
 export const SURVEY_TIME_SLOTS = ['08:30 - 11:30 (Sáng)', '13:30 - 16:30 (Chiều)', '17:30 - 19:30 (Tối)'];
 
-/** v3: địa chỉ 2 cấp (bỏ quận / huyện) — nháp v2 có phường cũ nên không khôi phục. */
-export const DRAFT_STORAGE_KEY = 'moveflow.booking-draft.v3';
+/**
+ * Hình thức khảo sát theo API (survey_method). Tận nơi chỉ chọn được khi điểm đi nằm trong bán kính khảo sát
+ * tận nơi (route-check trả onSiteSurveyAllowed); khảo sát luôn miễn phí.
+ */
+export const SURVEY_METHODS: Record<SurveyMethod, { title: string; badge?: string; desc: string; meta: string[]; icon: LucideIcon }> = {
+  VIDEO_CALL: {
+    title: 'Video Call',
+    badge: 'Nhanh',
+    desc: 'Khoảng 10 phút qua Zalo / Messenger, chuyên viên xem trực tiếp đồ đạc và lối đi để đánh giá khối lượng.',
+    meta: ['~10 phút', 'Zalo / Messenger'],
+    icon: Video,
+  },
+  ON_SITE: {
+    title: 'Trực tiếp tận nơi',
+    badge: 'Chính xác nhất',
+    desc: 'Chuyên viên đến đo đạc, kiểm tra lối vào, hẻm xe và tư vấn phương án cho đồ lớn / phức tạp trong khoảng 30 phút.',
+    meta: ['~30 phút', 'Tại nhà bạn'],
+    icon: MapPinned,
+  },
+  PHOTO: {
+    title: 'Gửi ảnh / video',
+    desc: 'Không cần hẹn lịch. Sau khi tạo đơn, bạn tải ảnh / video đồ đạc và lối đi ở trang chi tiết đơn để chuyên viên lập báo giá.',
+    meta: ['Không cần hẹn', 'Tải lên sau khi tạo đơn'],
+    icon: Camera,
+  },
+};
+
+/** VIDEO_CALL / ON_SITE có ngày + khung giờ hẹn; PHOTO thì khách tải ảnh sau khi tạo đơn. */
+export const methodHasAppointment = (m: SurveyMethod): boolean => m !== 'PHOTO';
+
+/** Giờ thuê xe: bước 0,5 giờ, tối đa 24 giờ (backend kiểm thêm mức tối thiểu theo cấu hình giá). */
+export const RENTAL_HOURS = { min: 1, max: 24, step: 0.5, default: 2 };
+
+/** v4: nháp theo API thật (id dịch vụ / loại xe / khung giờ khảo sát) — nháp v3 khác cấu trúc nên không khôi phục. */
+export const DRAFT_STORAGE_KEY = 'moveflow.booking-draft.v4';
 
 export const HOTLINE = { display: '1900 6868', tel: 'tel:19006868' };
 
-export const PHONE_REGEX = /^(0|\+84)[\s.]?\d{2,3}([\s.]?\d{3}){2}$/;
+/** Cùng quy tắc với CreateBookingRequest.contactPhone ở backend (so sau khi bỏ khoảng trắng, dấu chấm). */
+export const PHONE_REGEX = /^(0|\+84)[35789][0-9]{8}$/;
+
+export const normalizePhone = (v: string): string => v.replace(/[\s.]/g, '');
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

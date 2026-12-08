@@ -10,8 +10,9 @@ import { StepServices } from '@/features/customer/booking/StepServices';
 import { useBookingWizard, validateStep } from '@/features/customer/booking/useBookingWizard';
 import { WizardSidebar } from '@/features/customer/booking/WizardSidebar';
 import { StickyActionBar } from '@/layouts/MobileShell';
-import type { OrdersPageNavState } from '@/pages/customer/CustomerOrdersPage';
 import { ROUTES } from '@/routes/paths';
+import { customerApi } from '@/services/api/customer';
+import { ApiError, errorMessage } from '@/services/api/http';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 
@@ -32,19 +33,47 @@ export const CreateRequest = () => {
   const [maxReached, setMaxReached] = useState(0);
   const [attempted, setAttempted] = useState<Set<number>>(() => new Set());
   const [showRestored, setShowRestored] = useState(wizard.restored);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const errorsFor = (s: number) => validateStep(wizard.draft, s);
+  const errorsFor = (s: number) => validateStep(wizard.draft, s, wizard.routeInfo);
   const errors = attempted.has(step) ? errorsFor(step) : {};
   const last = step === WIZARD_STEPS.length - 1;
   const heading = STEP_HEADINGS[step]!;
-  const showEstimate = step >= 1 && wizard.estimateReady;
+  const truckOnly = wizard.draft.serviceMode === 'TRUCK_ONLY';
+  const mobileEstimate = step >= 1 && truckOnly && wizard.estimateFresh ? wizard.estimate.data : null;
 
   const goTo = (s: number) => {
     setStep(s);
     scrollTop();
   };
 
+  const submit = async () => {
+    const request = wizard.buildRequest();
+    if (!request) {
+      setAttempted((a) => new Set(a).add(0));
+      goTo(0);
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const booking = await customerApi.createBooking(request);
+      wizard.clearDraft();
+      dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã gửi yêu cầu ${booking.bookingCode}` });
+      navigate(ROUTES.customer.order(String(booking.id)));
+    } catch (e) {
+      // Lỗi từng trường (vd SĐT sai định dạng) gộp vào thông điệp để khách biết sửa ô nào
+      const fields = e instanceof ApiError ? Object.values(e.fieldErrors) : [];
+      setSubmitError([errorMessage(e), ...fields].join(' • '));
+      if (e instanceof ApiError && e.unauthorized) dispatch({ type: 'PUSH_TOAST', tone: 'warning', message: 'Vui lòng đăng nhập lại rồi gửi yêu cầu.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const next = () => {
+    if (submitting) return;
     setAttempted((a) => new Set(a).add(step));
     if (Object.keys(errorsFor(step)).length > 0) {
       dispatch({ type: 'PUSH_TOAST', tone: 'warning', message: 'Vui lòng hoàn thiện các trường bắt buộc được đánh dấu.' });
@@ -62,10 +91,7 @@ export const CreateRequest = () => {
       goTo(broken);
       return;
     }
-    dispatch({ type: 'CREATE_ORDER', input: wizard.buildOrderInput() });
-    wizard.clearDraft();
-    // Id đơn do store gán (activeOrderId) — trang Đơn hàng sẽ mở thẳng chi tiết đơn vừa tạo.
-    navigate(ROUTES.customer.orders, { state: { focusActive: true } satisfies OrdersPageNavState });
+    void submit();
   };
 
   const back = () => step > 0 && goTo(step - 1);
@@ -77,7 +103,7 @@ export const CreateRequest = () => {
         : { type: 'PUSH_TOAST', tone: 'warning', message: 'Trình duyệt không cho phép lưu nháp.' },
     );
 
-  const nav = { step, onNext: next, onBack: back };
+  const nav = { step, onNext: next, onBack: back, submitting };
 
   return (
     <div className="pb-24 md:pb-4">
@@ -114,7 +140,13 @@ export const CreateRequest = () => {
             </Button>
           }
         >
-          Thông tin bạn nhập lần trước đã được điền sẵn. Ảnh đồ đạc cần tải lên lại.
+          Thông tin bạn nhập lần trước đã được điền sẵn.
+        </Alert>
+      )}
+
+      {submitError && (
+        <Alert tone="danger" title="Chưa gửi được yêu cầu" className="mb-4">
+          {submitError}
         </Alert>
       )}
 
@@ -146,8 +178,8 @@ export const CreateRequest = () => {
                   Quay lại Bước {step}
                 </Button>
               )}
-              <Button type="submit" variant={last ? 'primary' : 'dark'} icon={last ? Send : undefined}>
-                {last ? 'Gửi yêu cầu chuyển nhà' : 'Tiếp tục'}
+              <Button type="submit" variant={last ? 'primary' : 'dark'} icon={last ? Send : undefined} disabled={submitting}>
+                {last ? (submitting ? 'Đang gửi…' : 'Gửi yêu cầu chuyển nhà') : 'Tiếp tục'}
                 {!last && <ArrowRight className="size-4" />}
               </Button>
             </div>
@@ -165,9 +197,9 @@ export const CreateRequest = () => {
               Bước {step + 1}/{WIZARD_STEPS.length}
               <span className="font-medium text-slate-500"> · {WIZARD_STEPS[step]!.title}</span>
             </span>
-            {showEstimate ? (
+            {mobileEstimate ? (
               <span className="shrink-0 text-slate-500">
-                Tạm tính <b className="text-sm text-brand tabular-nums">{formatVND(wizard.referenceQuote.financialSummary.totalEstimated)}</b>
+                Giá thuê xe <b className="text-sm text-brand tabular-nums">{formatVND(mobileEstimate.finalAmount)}</b>
               </span>
             ) : (
               <span className="flex gap-1" aria-hidden>
@@ -183,8 +215,8 @@ export const CreateRequest = () => {
                 Quay lại
               </Button>
             )}
-            <Button type="submit" block variant={last ? 'primary' : 'dark'} icon={last ? Send : undefined} className="h-12 min-w-0 flex-1">
-              <span className="truncate">{last ? 'Gửi yêu cầu' : 'Tiếp tục'}</span>
+            <Button type="submit" block variant={last ? 'primary' : 'dark'} icon={last ? Send : undefined} disabled={submitting} className="h-12 min-w-0 flex-1">
+              <span className="truncate">{last ? (submitting ? 'Đang gửi…' : 'Gửi yêu cầu') : 'Tiếp tục'}</span>
               {!last && <ArrowRight className="size-4 shrink-0" />}
             </Button>
           </div>

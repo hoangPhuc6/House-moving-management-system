@@ -1,0 +1,339 @@
+/**
+ * Kiểu dữ liệu theo DTO backend (develop-v3). Số tiền / km là BigDecimal nên JSON trả về number.
+ * Ngày giờ là LocalDateTime / LocalDate dạng chuỗi ISO không múi giờ.
+ */
+
+export interface PageResponse<T> {
+  pageNo: number;
+  pageSize: number;
+  totalPages: number;
+  totalElements: number;
+  last: boolean;
+  items: T[];
+}
+
+export interface UserProfile {
+  id: number;
+  email: string;
+  fullName: string | null;
+  phoneNumber: string | null;
+  roles: string[];
+  customerCode: string | null;
+}
+
+// ---------- Đơn hàng ----------
+
+export type ServiceMode = 'FULL_PACKAGE' | 'TRUCK_ONLY';
+
+export type BookingStatus =
+  | 'NEW_PENDING_SURVEY'
+  | 'PENDING_REVIEW'
+  | 'SURVEYED_PENDING_CONFIRM'
+  | 'QUOTED_PENDING_SCHEDULE'
+  | 'ASSIGNED'
+  | 'IN_TRANSIT'
+  | 'PENDING_PAYMENT_OR_CLAIM'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export type HouseType = 'GROUND_FLOOR' | 'APARTMENT' | 'DEEP_ALLEY';
+
+export type CancelMode = 'REFUND_FULL' | 'REFUND_PARTIAL' | 'FORFEIT';
+
+export type ActorRole = 'CUSTOMER' | 'STAFF' | 'COORDINATOR' | 'ADMIN' | 'SYSTEM';
+
+export type SurveyMethod = 'PHOTO' | 'VIDEO_CALL' | 'ON_SITE';
+
+export interface Coordinate {
+  lat: number;
+  lng: number;
+}
+
+export interface RouteCheckRequest {
+  pickup: Coordinate;
+  dropoff: Coordinate;
+}
+
+export interface RouteCheckResponse {
+  distanceKm: number;
+  depotToPickupKm: number;
+  depotToDropoffKm: number;
+  outOfServiceArea: boolean;
+  serviceRadiusKm: number;
+  onSiteSurveyAllowed: boolean;
+  freeSurveyRadiusKm: number;
+}
+
+export interface BookingLocationRequest {
+  province: string;
+  ward: string;
+  street: string;
+  address: string;
+  lat: number;
+  lng: number;
+  houseType: HouseType;
+  floor: number;
+  note?: string;
+}
+
+export interface RequestedServiceRequest {
+  serviceId: number;
+  quantity: number;
+  note?: string;
+}
+
+export interface SurveyPreferenceRequest {
+  method: SurveyMethod;
+  /** yyyy-MM-dd; bỏ trống với PHOTO. */
+  date?: string;
+  timeSlotId?: number;
+}
+
+export interface BookingVehicleRequest {
+  vehicleTypeId: number;
+  quantity: number;
+}
+
+export interface CreateBookingRequest {
+  serviceMode: ServiceMode;
+  /** yyyy-MM-ddTHH:mm:ss */
+  desiredStartAt: string;
+  contactName: string;
+  contactPhone: string;
+  note?: string;
+  pickup: BookingLocationRequest;
+  dropoff: BookingLocationRequest;
+  services: RequestedServiceRequest[];
+  survey?: SurveyPreferenceRequest;
+  vehicles: BookingVehicleRequest[];
+  workers?: number;
+  rentalHours?: number;
+}
+
+export interface BookingRouteResponse {
+  id: number;
+  pickupProvince: string;
+  pickupWard: string;
+  pickupStreet: string;
+  pickupAddress: string;
+  pickupLat: number;
+  pickupLng: number;
+  pickupHouseType: HouseType;
+  pickupFloor: number;
+  pickupNote: string | null;
+  dropoffProvince: string;
+  dropoffWard: string;
+  dropoffStreet: string;
+  dropoffAddress: string;
+  dropoffLat: number;
+  dropoffLng: number;
+  dropoffHouseType: HouseType;
+  dropoffFloor: number;
+  dropoffNote: string | null;
+  estimatedDistanceKm: number | null;
+  depotToPickupKm: number | null;
+  depotToDropoffKm: number | null;
+  outOfServiceArea: boolean | null;
+}
+
+export interface BookingServiceResponse {
+  id: number;
+  serviceId: number;
+  serviceName: string;
+  unit: string;
+  quantity: number;
+  note: string | null;
+}
+
+export interface BookingVehicleResponse {
+  id: number;
+  vehicleTypeId: number;
+  vehicleTypeName: string;
+  quantity: number;
+}
+
+export interface BookingAuditLogResponse {
+  id: number;
+  actorUserId: number | null;
+  actorName: string | null;
+  actorRole: ActorRole | null;
+  action: string;
+  detail: string | null;
+  oldStatus: BookingStatus | null;
+  newStatus: BookingStatus | null;
+  createdAt: string;
+}
+
+export interface BookingDetailResponse {
+  id: number;
+  bookingCode: string;
+  customerId: number;
+  customerName: string;
+  contactName: string;
+  contactPhone: string;
+  serviceMode: ServiceMode;
+  status: BookingStatus;
+  finalAmount: number | null;
+  rentalHours: number | null;
+  cancelMode: CancelMode | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  note: string | null;
+  desiredStartAt: string;
+  createdAt: string;
+  updatedAt: string;
+  route: BookingRouteResponse | null;
+  services: BookingServiceResponse[];
+  vehicles: BookingVehicleResponse[];
+  /** Chỉ đơn thuê xe: giá tính theo bảng giá hiện tại. */
+  priceEstimate: PricingResult | null;
+  auditLogs: BookingAuditLogResponse[];
+}
+
+export interface BookingSummaryResponse {
+  id: number;
+  bookingCode: string;
+  serviceMode: ServiceMode;
+  status: BookingStatus;
+  finalAmount: number | null;
+  rentalHours: number | null;
+  contactName: string;
+  contactPhone: string;
+  pickupAddress: string;
+  dropoffAddress: string;
+  desiredStartAt: string;
+  createdAt: string;
+}
+
+// ---------- Giá ----------
+
+export type QuoteItemCategory = 'VEHICLE' | 'OUT_OF_AREA' | 'LABOR' | 'MATERIAL' | 'SERVICE' | 'SURCHARGE';
+
+export interface PricingLine {
+  category: QuoteItemCategory;
+  vehicleTypeId: number | null;
+  serviceId: number | null;
+  itemName: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  lineAmount: number;
+  isOffCatalog: boolean;
+  note: string | null;
+}
+
+export interface PricingResult {
+  lines: PricingLine[];
+  amount: number;
+  discountAmount: number;
+  finalAmount: number;
+  depositRequired: number;
+  basis: {
+    distanceKm: number;
+    depotToPickupKm: number;
+    depotToDropoffKm: number;
+    serviceRadiusKm: number;
+    workers: number;
+    estimatedHours: number;
+    floorsFrom: number;
+    floorsTo: number;
+  } | null;
+}
+
+export interface TruckOnlyEstimateRequest {
+  pickup: Coordinate;
+  dropoff: Coordinate;
+  vehicles: BookingVehicleRequest[];
+  workers: number;
+  rentalHours: number;
+  floorsFrom: number;
+  floorsTo: number;
+  materials: { serviceId: number; quantity: number }[];
+}
+
+// ---------- Danh mục ----------
+
+export type ServiceTypeCode = 'LABOR' | 'PACKING' | 'ASSEMBLY' | 'SURCHARGE';
+
+export interface CatalogService {
+  id: number;
+  serviceTypeId: number;
+  serviceTypeName: string;
+  name: string;
+  description: string | null;
+  unit: string;
+  basePrice: number;
+  isActive: boolean;
+  code: string | null;
+}
+
+export interface CatalogServiceType {
+  id: number;
+  code: ServiceTypeCode;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  services: CatalogService[];
+}
+
+export interface VehiclePriceTier {
+  fromKm: number;
+  toKm: number | null;
+  pricePerKm: number;
+}
+
+export interface VehicleTypeCatalog {
+  id: number;
+  name: string;
+  description: string | null;
+  capacityTons: number;
+  minFare: number;
+  outOfAreaPricePerKm: number;
+  maxWorkers: number;
+  priceTiers: VehiclePriceTier[];
+}
+
+// ---------- Khảo sát ----------
+
+export type SurveyStatus = 'PENDING' | 'ASSIGNED' | 'SUBMITTED' | 'CANCELLED';
+
+export type PhotoCategory = 'ROOMS' | 'BIG' | 'ACCESS' | 'PARKING' | 'OTHER';
+
+export interface SurveyTimeSlot {
+  id: number;
+  label: string;
+  /** HH:mm:ss */
+  startTime: string;
+  endTime: string;
+  isActive: boolean;
+}
+
+export interface CustomerSurvey {
+  id: number;
+  surveyMethod: SurveyMethod;
+  status: SurveyStatus;
+  surveyDate: string | null;
+  timeSlotLabel: string | null;
+  staffName: string | null;
+  attachmentCount: number;
+  canReschedule: boolean;
+  canUploadPhotos: boolean;
+  createdAt: string;
+}
+
+export interface SurveyAttachment {
+  id: number;
+  fileType: 'IMAGE' | 'VIDEO';
+  contentType: string | null;
+  category: PhotoCategory | null;
+  stage: 'SURVEY' | 'PICKUP' | 'DROPOFF';
+  subject: string | null;
+  source: 'CUSTOMER' | 'SURVEYOR' | 'CREW';
+  surveyItemId: number | null;
+  /** Có hạn 15 phút; null khi backend chưa cấu hình nơi lưu tệp. */
+  accessUrl: string | null;
+  uploadedById: number | null;
+  uploadedByName: string | null;
+  createdAt: string;
+}

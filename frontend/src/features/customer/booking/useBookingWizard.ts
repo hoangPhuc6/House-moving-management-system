@@ -1,24 +1,29 @@
-import { useCallback, useMemo, useState } from 'react';
-import { CUSTOMER } from '@/features/customer/constants';
-import { VEHICLE_PRICING } from '@/constants/pricing';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TIME_SLOTS } from '@/constants/resources';
-import { parseCapacityTons } from '@/services/dispatch';
-import { buildReferenceQuote, estimateDistanceKm } from '@/services/referenceQuote';
-import { useCatalog } from '@/services/store/CatalogStore';
-import type { AddressDetail, BookingDetails, BookingItem, HouseType, NewOrderInput, ServiceMode, SurveyPreference } from '@/types';
+import type {
+  CatalogService,
+  CreateBookingRequest,
+  ServiceMode,
+  ServiceTypeCode,
+  SurveyMethod,
+  TruckOnlyEstimateRequest,
+} from '@/features/customer/services/types';
+import { useApiQuery, useDebounced } from '@/hooks/useApiQuery';
+import type { AddressDetail } from '@/types';
 import {
   DRAFT_STORAGE_KEY,
-  EMAIL_REGEX,
-  HOME_SCALES,
-  LABOR_SERVICE_KEYWORD,
   PHONE_REGEX,
-  SURVEY_TIME_SLOTS,
+  RENTAL_HOURS,
   emptyAddress,
   formatAddress,
-  houseTypeOf,
   isAddressComplete,
-  needsSurveyAppointment,
+  methodHasAppointment,
+  normalizePhone,
 } from './constants';
+import { toLocationRequest, wardCenter } from './geo';
+import { authApi } from '@/features/auth/services/authApi';
+import { catalogApi } from '@/features/customer/services/catalogApi';
+import { bookingApi } from '@/features/customer/services/bookingApi';
 
 export interface WizardDraft {
   from: AddressDetail;
@@ -28,25 +33,32 @@ export interface WizardDraft {
   flexibleTime: boolean;
   scheduleNote: string;
   serviceMode: ServiceMode;
-  /** Gói chỉ thuê xe: tên dịch vụ xe tải khách chọn (bắt buộc). Gói trọn gói do chuyên viên đề xuất sau khảo sát. */
-  vehicleService: string;
-  /** Gói chỉ thuê xe: số nhân viên bốc vác thuê thêm (0 = tự khiêng vác). */
-  laborCount: number;
-  addOns: string[];
-  /** Gói trọn gói: quy mô nhà — preset của quy mô được dùng làm danh mục ước lượng cho giá tham khảo. */
-  homeScale: string;
-  surveyPreference: SurveyPreference;
-  /** Ngày hẹn khảo sát (Video Call / tận nơi). */
+  /** Số lượng theo id dịch vụ: trọn gói là tiện ích mong muốn (PACKING, ASSEMBLY), thuê xe là vật tư mua kèm (PACKING). */
+  serviceQty: Record<number, number>;
+  // ---------- Trọn gói ----------
+  surveyMethod: SurveyMethod;
   surveyDate: string;
-  surveyContactSlot: string;
+  surveyTimeSlotId: number | null;
+  // ---------- Chỉ thuê xe ----------
+  /** Số xe theo id loại xe. */
+  vehicleQty: Record<number, number>;
+  /** Số người bốc vác, đã gồm tài xế; 0 = chỉ thuê xe. */
+  workers: number;
+  rentalHours: number;
+  // ---------- Liên hệ ----------
   customerName: string;
   phone: string;
-  email: string;
   customerNote: string;
   agreed: boolean;
 }
 
 export type StepErrors = Partial<Record<string, string>>;
+
+/** Nhóm dịch vụ khách được chọn lúc đặt, giống quy tắc ở BookingServiceImpl. */
+export const SELECTABLE_GROUPS: Record<ServiceMode, ServiceTypeCode[]> = {
+  FULL_PACKAGE: ['PACKING', 'ASSEMBLY'],
+  TRUCK_ONLY: ['PACKING'],
+};
 
 const toISODate = (d: Date): string => {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -72,16 +84,15 @@ const defaultDraft = (): WizardDraft => {
     flexibleTime: false,
     scheduleNote: '',
     serviceMode: 'FULL_PACKAGE',
-    vehicleService: '',
-    laborCount: 0,
-    addOns: [],
-    homeScale: '',
-    surveyPreference: 'VIDEO_CALL',
+    serviceQty: {},
+    surveyMethod: 'VIDEO_CALL',
     surveyDate: minMoveDate(),
-    surveyContactSlot: SURVEY_TIME_SLOTS[1]!,
-    customerName: CUSTOMER.name,
-    phone: CUSTOMER.phone,
-    email: '',
+    surveyTimeSlotId: null,
+    vehicleQty: {},
+    workers: 0,
+    rentalHours: RENTAL_HOURS.default,
+    customerName: '',
+    phone: '',
     customerNote: '',
     agreed: false,
   };
@@ -97,15 +108,26 @@ const readDraft = (): WizardDraft | null => {
   }
 };
 
-/** Phụ phí tính theo đầu khó khăn hơn trong hai đầu bốc / dỡ. */
-const HOUSE_SEVERITY: HouseType[] = ['GROUND_FLOOR', 'APARTMENT', 'DEEP_ALLEY'];
+/** "07:00 - 09:00" → "07:00:00": giờ bắt đầu khung giờ chuyển nhà, ghép với ngày thành desiredStartAt. */
+const slotStart = (label: string): string => `${label.split(' - ')[0] ?? '08:00'}:00`;
 
-export const validateStep = (draft: WizardDraft, step: number): StepErrors => {
+const positiveEntries = (m: Record<number, number>) =>
+  Object.entries(m)
+    .map(([id, q]) => ({ id: Number(id), quantity: q }))
+    .filter((x) => x.quantity > 0);
+
+/** Kết quả kiểm lộ trình mà bước 2 cần để khóa ô khảo sát tận nơi. */
+export interface RouteInfo {
+  onSiteSurveyAllowed: boolean;
+}
+
+export const validateStep = (draft: WizardDraft, step: number, route: RouteInfo | null = null): StepErrors => {
   const e: StepErrors = {};
   if (step === 0) {
     (['from', 'to'] as const).forEach((side) => {
       const a = draft[side];
       if (!a.ward) e[`${side}.ward`] = 'Chọn phường / xã';
+      else if (!wardCenter(a.province, a.ward)) e[`${side}.ward`] = 'Phường / xã này chưa hỗ trợ định vị, vui lòng chọn phường khác';
       if (!a.street.trim()) e[`${side}.street`] = 'Nhập số nhà & tên đường';
     });
     if (isAddressComplete(draft.from) && isAddressComplete(draft.to) && formatAddress(draft.from) === formatAddress(draft.to)) {
@@ -114,27 +136,33 @@ export const validateStep = (draft: WizardDraft, step: number): StepErrors => {
     if (!draft.scheduledDate) e.scheduledDate = 'Chọn ngày chuyển nhà';
     else if (draft.scheduledDate < minMoveDate()) e.scheduledDate = 'Ngày chuyển phải từ ngày mai trở đi';
   }
-  if (step === 1 && draft.serviceMode === 'TRUCK_ONLY' && !draft.vehicleService) e.vehicleService = 'Chọn loại xe cần thuê';
+  if (step === 1 && draft.serviceMode === 'TRUCK_ONLY') {
+    if (positiveEntries(draft.vehicleQty).length === 0) e.vehicles = 'Chọn ít nhất 1 xe';
+    const h = draft.rentalHours;
+    if (!(h >= RENTAL_HOURS.min && h <= RENTAL_HOURS.max) || (h * 2) % 1 !== 0) {
+      e.rentalHours = `Số giờ thuê từ ${RENTAL_HOURS.min} đến ${RENTAL_HOURS.max} giờ, bước 0,5 giờ`;
+    }
+  }
   if (step === 1 && draft.serviceMode === 'FULL_PACKAGE') {
-    if (!HOME_SCALES.some((s) => s.label === draft.homeScale)) e.homeScale = 'Chọn quy mô nhà để ước lượng khối lượng';
-    if (needsSurveyAppointment(draft.surveyPreference)) {
+    if (draft.surveyMethod === 'ON_SITE' && route && !route.onSiteSurveyAllowed) {
+      e.surveyMethod = 'Điểm đi ngoài bán kính khảo sát tận nơi, vui lòng chọn Video Call hoặc Gửi ảnh';
+    }
+    if (methodHasAppointment(draft.surveyMethod)) {
       if (!draft.surveyDate) e.surveyDate = 'Chọn ngày khảo sát';
       else if (draft.surveyDate < todayISO()) e.surveyDate = 'Ngày khảo sát không được ở quá khứ';
       else if (draft.scheduledDate && draft.surveyDate >= draft.scheduledDate) e.surveyDate = 'Ngày khảo sát phải trước ngày chuyển nhà';
-      if (!SURVEY_TIME_SLOTS.includes(draft.surveyContactSlot)) e.surveyContactSlot = 'Chọn khung giờ khảo sát';
+      if (draft.surveyTimeSlotId === null) e.surveyTimeSlotId = 'Chọn khung giờ khảo sát';
     }
   }
   if (step === 2) {
     if (!draft.customerName.trim()) e.customerName = 'Vui lòng nhập họ tên';
-    if (!PHONE_REGEX.test(draft.phone.trim())) e.phone = 'Số điện thoại không hợp lệ';
-    if (draft.email.trim() && !EMAIL_REGEX.test(draft.email.trim())) e.email = 'Email không hợp lệ';
+    if (!PHONE_REGEX.test(normalizePhone(draft.phone))) e.phone = 'Số điện thoại không hợp lệ (VD: 0912 345 678)';
     if (!draft.agreed) e.agreed = 'Bạn cần xác nhận thông tin & đồng ý điều khoản';
   }
   return e;
 };
 
 export const useBookingWizard = () => {
-  const { catalog } = useCatalog();
   const [draft, setDraft] = useState<WizardDraft>(() => readDraft() ?? defaultDraft());
   const [restored] = useState(() => readDraft() !== null);
 
@@ -143,71 +171,111 @@ export const useBookingWizard = () => {
     (side: 'from' | 'to', patch: Partial<AddressDetail>) => setDraft((d) => ({ ...d, [side]: { ...d[side], ...patch } })),
     [],
   );
-
-  const activeServices = useMemo(() => catalog.services.filter((s) => s.active), [catalog.services]);
-
-  /** Danh mục đồ không thu thập trong wizard — chuyên viên chốt khi khảo sát. */
-  const items = useMemo<BookingItem[]>(() => [], []);
-  /** Gói trọn gói: xe & số bốc xếp ước lượng theo quy mô nhà. */
-  const homeScale = draft.serviceMode === 'FULL_PACKAGE' ? (HOME_SCALES.find((s) => s.label === draft.homeScale) ?? null) : null;
-
-  const houseType = useMemo<HouseType>(() => {
-    const a = HOUSE_SEVERITY.indexOf(houseTypeOf(draft.from.propertyType));
-    const b = HOUSE_SEVERITY.indexOf(houseTypeOf(draft.to.propertyType));
-    return HOUSE_SEVERITY[Math.max(a, b)]!;
-  }, [draft.from.propertyType, draft.to.propertyType]);
-
-  const laborService = useMemo(
-    () => activeServices.find((s) => s.group === 'LABOR' && s.name.toLowerCase().includes(LABOR_SERVICE_KEYWORD)) ?? null,
-    [activeServices],
+  const setServiceQty = useCallback(
+    (serviceId: number, qty: number) => setDraft((d) => ({ ...d, serviceQty: { ...d.serviceQty, [serviceId]: Math.max(0, qty) } })),
+    [],
+  );
+  const setVehicleQty = useCallback(
+    (vehicleTypeId: number, qty: number) => setDraft((d) => ({ ...d, vehicleQty: { ...d.vehicleQty, [vehicleTypeId]: Math.max(0, qty) } })),
+    [],
   );
 
-  const requestedServices = useMemo(() => {
-    const names: string[] = [];
-    const truckOnly = draft.serviceMode === 'TRUCK_ONLY';
-    if (truckOnly && draft.vehicleService) names.push(draft.vehicleService);
-    if (laborService && (!truckOnly || draft.laborCount > 0)) names.push(laborService.name);
-    draft.addOns.filter((n) => activeServices.some((s) => s.name === n)).forEach((n) => names.push(n));
-    return names;
-  }, [draft.vehicleService, draft.serviceMode, draft.laborCount, draft.addOns, activeServices, laborService]);
+  // ---------- Danh mục từ backend ----------
+  const profile = useApiQuery((s) => authApi.me(s), []);
+  const catalog = useApiQuery((s) => catalogApi.services(s), []);
+  const vehicleTypes = useApiQuery((s) => catalogApi.vehicleTypes(s), []);
+  const surveySlots = useApiQuery((s) => catalogApi.surveyTimeSlots(s), []);
 
-  /** Bảng giá của xe khách chọn (gói chỉ thuê xe) — quyết định đơn giá & số bốc vác tối đa. */
-  const vehiclePricing = useMemo(() => {
-    if (draft.serviceMode !== 'TRUCK_ONLY' || !draft.vehicleService) return null;
-    const cap = parseCapacityTons(draft.vehicleService);
-    return cap !== null ? (VEHICLE_PRICING[cap] ?? null) : null;
-  }, [draft.serviceMode, draft.vehicleService]);
+  // Điền sẵn người liên hệ từ hồ sơ khi khách chưa nhập
+  useEffect(() => {
+    const p = profile.data;
+    if (!p) return;
+    setDraft((d) => ({
+      ...d,
+      customerName: d.customerName || p.fullName || '',
+      phone: d.phone || p.phoneNumber || '',
+    }));
+  }, [profile.data]);
 
-  const selectVehicle = (name: string) => {
-    const cap = parseCapacityTons(name);
-    const max = cap !== null ? (VEHICLE_PRICING[cap]?.maxLabor ?? 0) : 0;
-    setDraft((d) => ({ ...d, vehicleService: name, laborCount: Math.min(d.laborCount, max) }));
-  };
+  // Khung giờ khảo sát mặc định: khung đầu tiên đang bật
+  useEffect(() => {
+    const slots = surveySlots.data;
+    if (!slots?.length) return;
+    setDraft((d) => (d.surveyTimeSlotId !== null && slots.some((s) => s.id === d.surveyTimeSlotId) ? d : { ...d, surveyTimeSlotId: slots[0]!.id }));
+  }, [surveySlots.data]);
+
+  /** Dịch vụ khách được chọn theo gói đang chọn, nhóm theo loại. */
+  const selectableGroups = useMemo(
+    () => (catalog.data ?? []).filter((g) => g.isActive && SELECTABLE_GROUPS[draft.serviceMode].includes(g.code)),
+    [catalog.data, draft.serviceMode],
+  );
+  const serviceById = useMemo(() => {
+    const m = new Map<number, CatalogService>();
+    (catalog.data ?? []).forEach((g) => g.services.forEach((s) => m.set(s.id, s)));
+    return m;
+  }, [catalog.data]);
+
+  const selectedServices = useMemo(() => {
+    const allowed = new Set(selectableGroups.flatMap((g) => g.services.map((s) => s.id)));
+    return positiveEntries(draft.serviceQty)
+      .filter((x) => allowed.has(x.id))
+      .map((x) => ({ service: serviceById.get(x.id)!, quantity: x.quantity }));
+  }, [draft.serviceQty, selectableGroups, serviceById]);
+
+  const selectedVehicles = useMemo(() => {
+    const types = vehicleTypes.data ?? [];
+    return positiveEntries(draft.vehicleQty)
+      .map((x) => ({ type: types.find((t) => t.id === x.id), quantity: x.quantity }))
+      .filter((x): x is { type: NonNullable<typeof x.type>; quantity: number } => Boolean(x.type));
+  }, [draft.vehicleQty, vehicleTypes.data]);
+
+  /** Mỗi xe tối đa maxWorkers người (gồm tài xế). */
+  const maxWorkers = selectedVehicles.reduce((sum, v) => sum + v.type.maxWorkers * v.quantity, 0);
+
+  // Giảm số người khi khách bớt xe
+  useEffect(() => {
+    if (draft.serviceMode === 'TRUCK_ONLY' && draft.workers > maxWorkers) update('workers', maxWorkers);
+  }, [draft.serviceMode, draft.workers, maxWorkers, update]);
+
+  // ---------- Kiểm lộ trình ----------
+  const pickup = toLocationRequest(draft.from);
+  const dropoff = toLocationRequest(draft.to);
+  const coordsKey = pickup && dropoff ? `${pickup.lat},${pickup.lng}|${dropoff.lat},${dropoff.lng}` : '';
+  const route = useApiQuery(
+    (s) => bookingApi.checkRoute({ pickup: { lat: pickup!.lat, lng: pickup!.lng }, dropoff: { lat: dropoff!.lat, lng: dropoff!.lng } }, s),
+    [coordsKey],
+    Boolean(coordsKey),
+  );
+  const routeInfo = coordsKey && route.data && !route.loading ? route.data : null;
+
+  // Điểm đi ra ngoài bán kính khảo sát tận nơi thì đổi sang Video Call
+  useEffect(() => {
+    if (routeInfo && !routeInfo.onSiteSurveyAllowed && draft.surveyMethod === 'ON_SITE') update('surveyMethod', 'VIDEO_CALL');
+  }, [routeInfo, draft.surveyMethod, update]);
+
+  // ---------- Giá thuê xe (xem ngay, không lưu) ----------
+  const estimateRequest = useMemo<TruckOnlyEstimateRequest | null>(() => {
+    if (draft.serviceMode !== 'TRUCK_ONLY' || !pickup || !dropoff || selectedVehicles.length === 0) return null;
+    return {
+      pickup: { lat: pickup.lat, lng: pickup.lng },
+      dropoff: { lat: dropoff.lat, lng: dropoff.lng },
+      vehicles: selectedVehicles.map((v) => ({ vehicleTypeId: v.type.id, quantity: v.quantity })),
+      workers: draft.workers,
+      rentalHours: draft.rentalHours,
+      floorsFrom: pickup.floor,
+      floorsTo: dropoff.floor,
+      materials: selectedServices.map((s) => ({ serviceId: s.service.id, quantity: s.quantity })),
+    };
+    // pickup / dropoff đổi theo coordsKey và tầng
+  }, [draft.serviceMode, coordsKey, pickup?.floor, dropoff?.floor, selectedVehicles, draft.workers, draft.rentalHours, selectedServices]); // eslint-disable-line react-hooks/exhaustive-deps
+  const estimateKey = useDebounced(estimateRequest ? JSON.stringify(estimateRequest) : '', 400);
+  const estimate = useApiQuery((s) => bookingApi.estimateTruckOnly(JSON.parse(estimateKey) as TruckOnlyEstimateRequest, s), [estimateKey], Boolean(estimateKey));
+  const estimateFresh = estimateKey !== '' && estimateKey === (estimateRequest ? JSON.stringify(estimateRequest) : '');
 
   const fromAddress = formatAddress(draft.from);
   const toAddress = formatAddress(draft.to);
-  const routeReady = isAddressComplete(draft.from) && isAddressComplete(draft.to);
-  const distanceKm = routeReady ? estimateDistanceKm(fromAddress, toAddress) : null;
-  /** Đủ dữ liệu để hiện giá tạm tính: có lộ trình + (trọn gói: quy mô nhà | chỉ thuê xe: loại xe). */
-  const estimateReady = routeReady && (draft.serviceMode === 'FULL_PACKAGE' ? Boolean(homeScale) : Boolean(draft.vehicleService));
 
-  const referenceQuote = useMemo(
-    () =>
-      buildReferenceQuote(
-        {
-          fromAddress,
-          toAddress,
-          houseType,
-          items,
-          requestedServices,
-          laborQuantity: draft.serviceMode === 'TRUCK_ONLY' ? draft.laborCount : homeScale?.labor,
-          vehicleTons: homeScale?.vehicleTons,
-        },
-        catalog.services,
-      ),
-    [fromAddress, toAddress, houseType, items, requestedServices, draft.serviceMode, draft.laborCount, homeScale, catalog.services],
-  );
-
+  // ---------- Nháp ----------
   const saveDraft = (): boolean => {
     try {
       window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ ...draft, agreed: false }));
@@ -230,36 +298,39 @@ export const useBookingWizard = () => {
     setDraft(defaultDraft());
   };
 
-  const buildOrderInput = (): NewOrderInput => {
+  /** Dựng body POST /api/v1/bookings; null khi địa chỉ chưa định vị được (đã chặn ở bước 1). */
+  const buildRequest = (): CreateBookingRequest | null => {
+    if (!pickup || !dropoff) return null;
     const fullPackage = draft.serviceMode === 'FULL_PACKAGE';
-    const appointment = fullPackage && needsSurveyAppointment(draft.surveyPreference);
-    const details: BookingDetails = {
-      from: draft.from,
-      to: draft.to,
-      serviceMode: draft.serviceMode,
-      homeScale: fullPackage ? draft.homeScale : '',
-      surveyPreference: fullPackage ? draft.surveyPreference : null,
-      laborCount: fullPackage ? 0 : draft.laborCount,
-      surveyDate: appointment ? draft.surveyDate : '',
-      surveyContactSlot: appointment ? draft.surveyContactSlot : '',
-      flexibleTime: draft.flexibleTime,
-      scheduleNote: draft.scheduleNote.trim(),
-      email: draft.email.trim(),
-      customerNote: draft.customerNote.trim(),
-    };
+    const appointment = fullPackage && methodHasAppointment(draft.surveyMethod);
+    // Backend chỉ lưu giờ bắt đầu; khung giờ, giờ linh hoạt và ghi chú lịch ghi vào ghi chú đơn
+    const note = [
+      `Khung giờ mong muốn: ${draft.timeSlot}${draft.flexibleTime ? ' (chưa cố định giờ, cần tư vấn thêm)' : ''}`,
+      draft.scheduleNote.trim(),
+      draft.customerNote.trim(),
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 1000);
     return {
-      customerName: draft.customerName.trim(),
-      phone: draft.phone.trim(),
-      fromAddress,
-      toAddress,
-      houseType,
-      scheduledDate: draft.scheduledDate,
-      timeSlot: draft.timeSlot,
-      photoNames: [],
-      items,
-      requestedServices,
-      referenceQuote,
-      details,
+      serviceMode: draft.serviceMode,
+      desiredStartAt: `${draft.scheduledDate}T${slotStart(draft.timeSlot)}`,
+      contactName: draft.customerName.trim(),
+      contactPhone: normalizePhone(draft.phone),
+      note,
+      pickup,
+      dropoff,
+      services: selectedServices.map((s) => ({ serviceId: s.service.id, quantity: s.quantity })),
+      survey: fullPackage
+        ? {
+            method: draft.surveyMethod,
+            date: appointment ? draft.surveyDate : undefined,
+            timeSlotId: appointment ? (draft.surveyTimeSlotId ?? undefined) : undefined,
+          }
+        : undefined,
+      vehicles: fullPackage ? [] : selectedVehicles.map((v) => ({ vehicleTypeId: v.type.id, quantity: v.quantity })),
+      workers: fullPackage ? undefined : draft.workers,
+      rentalHours: fullPackage ? undefined : draft.rentalHours,
     };
   };
 
@@ -267,26 +338,27 @@ export const useBookingWizard = () => {
     draft,
     update,
     updateAddress,
-    setDraft,
+    setServiceQty,
+    setVehicleQty,
     restored,
-    activeServices,
-    laborService,
-    vehiclePricing,
-    selectVehicle,
-    items,
-    homeScale,
-    houseType,
-    requestedServices,
+    profile,
+    catalog,
+    vehicleTypes,
+    surveySlots,
+    selectableGroups,
+    selectedServices,
+    selectedVehicles,
+    maxWorkers,
+    route,
+    routeInfo,
+    estimate,
+    estimateFresh,
     fromAddress,
     toAddress,
-    routeReady,
-    distanceKm,
-    estimateReady,
-    referenceQuote,
     saveDraft,
     clearDraft,
     resetDraft,
-    buildOrderInput,
+    buildRequest,
   };
 };
 

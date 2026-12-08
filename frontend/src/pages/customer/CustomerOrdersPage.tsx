@@ -1,44 +1,33 @@
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { History, Package, Plus } from 'lucide-react';
 import { Button, Card, EmptyState } from '@/components/ui';
-import { OrdersList } from '@/features/customer/components/OrdersList';
-import { isOpenOrder, selectMyOrders, sortOpenOrders } from '@/features/customer/utils';
+import { BookingGrid, QueryState } from '@/features/customer/bookings/BookingList';
+import { isOpenBooking } from '@/features/customer/bookings/status';
 import { ROUTES } from '@/routes/paths';
-import { useApp } from '@/services/store/AppStore';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { bookingApi } from '@/features/customer/services/bookingApi';
 
-/** State điều hướng: vừa tạo đơn xong → mở thẳng chi tiết đơn mới (id do store gán vào activeOrderId). */
-export interface OrdersPageNavState {
-  focusActive?: boolean;
-}
-
-/**
- * /customer/orders — điểm vào khu vực đơn hàng.
- * 0 đơn mở → trang trống; 1 đơn → chuyển thẳng tới chi tiết; từ 2 đơn → danh sách thẻ.
- */
+/** /customer/orders — các đơn đang mở của khách (GET /api/v1/bookings). */
 export const CustomerOrdersPage = () => {
-  const { state } = useApp();
   const navigate = useNavigate();
-  const navState = useLocation().state as OrdersPageNavState | null;
-  const mine = selectMyOrders(state.orders, state.activeOrderId);
-  const open = sortOpenOrders(mine.filter(isOpenOrder));
+  const bookings = useApiQuery((s) => bookingApi.list({ size: 100 }, s), []);
 
-  if (navState?.focusActive && open.some((o) => o.id === state.activeOrderId)) {
-    return <Navigate to={ROUTES.customer.order(state.activeOrderId)} replace />;
-  }
+  if (!bookings.data) return <QueryState query={bookings} label="đơn hàng" />;
 
-  if (open.length === 1) return <Navigate to={ROUTES.customer.order(open[0]!.id)} replace />;
+  const all = bookings.data.items;
+  const open = all.filter((b) => isOpenBooking(b.status));
 
   if (open.length === 0) {
     return (
       <Card className="mx-auto max-w-xl">
         <EmptyState icon={Package} title="Bạn chưa có đơn hàng nào đang thực hiện">
-          Đặt lịch chuyển nhà để nhận báo giá tham khảo ngay và báo giá chi tiết sau khảo sát.
+          Đặt lịch chuyển nhà: thuê xe thấy giá ngay, trọn gói nhận báo giá chi tiết sau khảo sát miễn phí.
         </EmptyState>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Button size="lg" icon={Plus} onClick={() => navigate(ROUTES.customer.create)}>
             Đặt lịch chuyển nhà
           </Button>
-          {mine.length > 0 && (
+          {all.length > 0 && (
             <Button size="lg" variant="secondary" icon={History} onClick={() => navigate(ROUTES.customer.history)}>
               Xem lịch sử
             </Button>
@@ -48,5 +37,20 @@ export const CustomerOrdersPage = () => {
     );
   }
 
-  return <OrdersList variant="page" orders={open} closedCount={mine.length - open.length} />;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3 px-1">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Đơn hàng</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            <span className="tabular-nums">{open.length}</span> đơn đang mở
+          </p>
+        </div>
+        <Button icon={Plus} onClick={() => navigate(ROUTES.customer.create)}>
+          Đặt mới
+        </Button>
+      </div>
+      <BookingGrid bookings={open} hrefOf={(id) => ROUTES.customer.order(String(id))} />
+    </div>
+  );
 };

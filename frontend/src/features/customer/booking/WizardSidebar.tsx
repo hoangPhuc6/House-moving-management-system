@@ -1,20 +1,23 @@
 import { ArrowLeft, ArrowRight, BadgeCheck, Clock, Phone, Route, Send, ShieldCheck, Wallet } from 'lucide-react';
-import { Button, Card, KeyValue, cx } from '@/components/ui';
-import { formatDateVN, formatVND } from '@/services/format';
+import { Button, Card, cx } from '@/components/ui';
+import { formatDateVN } from '@/services/format';
 import { HOTLINE, WIZARD_STEPS } from './constants';
 import { EditLink } from './parts';
+import { TruckOnlyEstimateCard } from './StepServices';
 import type { BookingWizard } from './useBookingWizard';
 
 export interface WizardNavProps {
   step: number;
   onNext: () => void;
   onBack: () => void;
+  /** Đang gửi đơn: khóa nút để không tạo trùng. */
+  submitting?: boolean;
 }
 
 const isLast = (step: number) => step === WIZARD_STEPS.length - 1;
 
 /** Các nút điều hướng wizard — chỉ dùng cho sidebar desktop (lưu nháp nằm ở đầu trang). */
-const NavButtons = ({ step, onNext, onBack }: WizardNavProps) => {
+const NavButtons = ({ step, onNext, onBack, submitting = false }: WizardNavProps) => {
   const last = isLast(step);
   const NextIcon = last ? Send : ArrowRight;
   return (
@@ -22,13 +25,14 @@ const NavButtons = ({ step, onNext, onBack }: WizardNavProps) => {
       <button
         type="button"
         onClick={onNext}
+        disabled={submitting}
         className={cx(
           'group flex h-11 w-full items-center gap-3 rounded-xl pr-2 pl-4 text-left text-white transition-all duration-150 active:scale-[0.98]',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2',
           last ? 'bg-brand shadow-sm shadow-brand/20 hover:bg-brand-hover' : 'bg-slate-900 hover:bg-slate-800',
         )}
       >
-        <span className="min-w-0 flex-1 text-[15px] font-semibold">{last ? 'Gửi yêu cầu chuyển nhà' : 'Tiếp tục'}</span>
+        <span className="min-w-0 flex-1 text-[15px] font-semibold">{last ? (submitting ? 'Đang gửi yêu cầu…' : 'Gửi yêu cầu chuyển nhà') : 'Tiếp tục'}</span>
         <span className={cx('grid size-7 shrink-0 place-items-center rounded-lg transition-transform group-hover:translate-x-0.5', last ? 'bg-white/20' : 'bg-white/10')}>
           <NextIcon className="size-4" strokeWidth={2.25} />
         </span>
@@ -46,11 +50,14 @@ const NavButtons = ({ step, onNext, onBack }: WizardNavProps) => {
 };
 
 export const WizardSidebar = ({ wizard, nav, onEdit }: { wizard: BookingWizard; nav: WizardNavProps; onEdit: (s: number) => void }) => {
-  const { draft, fromAddress, toAddress, distanceKm, estimateReady, referenceQuote, requestedServices } = wizard;
+  const { draft, fromAddress, toAddress, routeInfo, selectedServices, selectedVehicles } = wizard;
   const { step } = nav;
   const hasRoute = Boolean(draft.from.street.trim() || draft.to.street.trim());
-  const showEstimate = step >= 1 && estimateReady;
   const truckOnly = draft.serviceMode === 'TRUCK_ONLY';
+  const chosen = [
+    ...(truckOnly ? selectedVehicles.map((v) => `${v.type.name} ×${v.quantity}`) : []),
+    ...selectedServices.map((s) => `${s.service.name} ×${s.quantity}`),
+  ];
 
   return (
     <div className="space-y-4">
@@ -91,7 +98,7 @@ export const WizardSidebar = ({ wizard, nav, onEdit }: { wizard: BookingWizard; 
           <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs">
             <div>
               <p className="text-slate-500">Khoảng cách</p>
-              <p className="font-semibold text-slate-900 tabular-nums">{distanceKm !== null ? `${distanceKm} km` : '—'}</p>
+              <p className="font-semibold text-slate-900 tabular-nums">{routeInfo ? `${routeInfo.distanceKm} km` : '—'}</p>
             </div>
             <div>
               <p className="text-slate-500">Thời gian hẹn</p>
@@ -100,11 +107,11 @@ export const WizardSidebar = ({ wizard, nav, onEdit }: { wizard: BookingWizard; 
               </p>
             </div>
           </div>
-          {step >= 2 && requestedServices.length > 0 && (
+          {step >= 2 && chosen.length > 0 && (
             <div className="border-t border-slate-100 pt-3">
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Dịch vụ đã chọn ({requestedServices.length})</p>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Dịch vụ đã chọn ({chosen.length})</p>
               <ul className="space-y-1 text-xs text-slate-700">
-                {requestedServices.map((s) => (
+                {chosen.map((s) => (
                   <li key={s} className="flex items-center gap-1.5">
                     <BadgeCheck className="size-3.5 shrink-0 text-brand" /> {s}
                   </li>
@@ -115,18 +122,19 @@ export const WizardSidebar = ({ wizard, nav, onEdit }: { wizard: BookingWizard; 
         </Card>
       )}
 
-      {showEstimate && (
-        <Card className="space-y-2">
+      {step >= 1 && truckOnly && (
+        <div className="hidden lg:block">
+          <TruckOnlyEstimateCard wizard={wizard} compact={step >= 2} />
+        </div>
+      )}
+      {step >= 1 && !truckOnly && (
+        <Card className="space-y-1.5">
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Wallet className="size-4 text-brand" /> Ước lượng tham khảo
+            <Wallet className="size-4 text-brand" /> Chi phí
           </p>
-          <KeyValue label="Vận chuyển" value={formatVND(referenceQuote.categoryFees.transportFee)} />
-          <KeyValue label="Dịch vụ" value={formatVND(referenceQuote.categoryFees.serviceFee)} />
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-orange-50 px-3 py-2.5">
-            <span className="text-sm font-semibold text-slate-900">Tạm tính</span>
-            <span className="text-lg font-bold text-brand tabular-nums">{formatVND(referenceQuote.financialSummary.totalEstimated)}</span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-slate-500">{referenceQuote.disclaimer}</p>
+          <p className="text-[13px] leading-relaxed text-slate-500">
+            Gói trọn gói chưa có giá lúc đặt. Báo giá chi tiết gửi bạn sau khảo sát; khảo sát miễn phí.
+          </p>
         </Card>
       )}
 

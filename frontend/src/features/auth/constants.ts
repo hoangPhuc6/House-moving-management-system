@@ -3,7 +3,8 @@ import type { AppRole, RegisterForm } from '@/features/auth/types';
 
 export const MIN_PASSWORD = 6;
 
-export const DEMO_PASSWORD = "moveflow123";
+/** Trùng mật khẩu tài khoản mẫu trong seed backend (V2__seed.sql). */
+export const DEMO_PASSWORD = "Password@123";
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

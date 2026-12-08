@@ -233,7 +233,8 @@ class PaymentManagementServiceTest {
             assertThat(result.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
             assertThat(pendingPayment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
             assertThat(pendingPayment.getTransactionCode()).isEqualTo("VNPAY-CONFIRMED-12345");
-            assertThat(pendingPayment.getPaymentTime()).isNotNull();
+            assertThat(pendingPayment.getConfirmedAt()).isNotNull();
+            assertThat(pendingPayment.getConfirmedBy()).isEqualTo(Math.toIntExact(staffUserId));
 
             // Xác minh BookingWorkflowService được gọi để đổi trạng thái đơn sang CONFIRMED
             verify(bookingWorkflowService).changeStatus(

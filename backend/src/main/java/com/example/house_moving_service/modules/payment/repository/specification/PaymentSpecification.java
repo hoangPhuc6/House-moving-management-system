@@ -47,7 +47,7 @@ public class PaymentSpecification {
                 predicates.add(cb.equal(root.get("paymentMethod"), filter.getPaymentMethod()));
             }
 
-            // 5. Lọc theo loại đợt thanh toán (DEPOSIT, PARTIAL, FINAL, REFUND)
+            // 5. Lọc theo loại đợt thanh toán (DEPOSIT, FINAL, REFUND)
             if (filter.getPaymentType() != null) {
                 predicates.add(cb.equal(root.get("paymentType"), filter.getPaymentType()));
             }

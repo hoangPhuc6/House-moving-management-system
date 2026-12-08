@@ -39,8 +39,10 @@ public class PaymentResponse {
 
     private String transactionCode;
 
+    private Integer confirmedBy;
+
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
-    private LocalDateTime paymentTime;
+    private LocalDateTime confirmedAt;
 
     private String note;
 

@@ -56,6 +56,11 @@ import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimat
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
 import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
+import com.example.house_moving_service.modules.voucher.dto.VoucherDiscountRule;
+import com.example.house_moving_service.modules.voucher.entity.Voucher;
+import com.example.house_moving_service.modules.voucher.enums.DiscountType;
+import com.example.house_moving_service.modules.voucher.service.VoucherLookupService;
+import com.example.house_moving_service.modules.voucher.service.VoucherService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -83,12 +88,15 @@ import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -138,6 +146,10 @@ class BookingServiceTest {
     private BookingPeopleLookup bookingPeopleLookup;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private VoucherService voucherService;
+    @Mock
+    private VoucherLookupService voucherLookupService;
 
     @InjectMocks
     private BookingServiceImpl bookingService;
@@ -514,7 +526,8 @@ class BookingServiceTest {
     private void stubTruckFlow() {
         stubCustomer();
         when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
-        when(truckOnlyEstimateService.price(any(), any())).thenReturn(truckPrice);
+        // Đơn có voucher gọi bản 3 tham số, nên bản 2 tham số có thể không được dùng
+        lenient().when(truckOnlyEstimateService.price(any(), any())).thenReturn(truckPrice);
         when(bookingCodeGenerator.generateUniqueBookingCode()).thenReturn("BK-002");
         when(bookingRepository.save(any(Booking.class))).thenReturn(Booking.builder().id(2).bookingCode("BK-002")
                 .customer(customer).serviceMode(ServiceMode.TRUCK_ONLY).status(BookingStatus.PENDING_REVIEW).build());
@@ -910,5 +923,127 @@ class BookingServiceTest {
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_FORBIDDEN);
         assertThat(otherBooking.getStatus()).isEqualTo(BookingStatus.NEW_PENDING_SURVEY);
         verify(bookingRepository, never()).save(any());
+    }
+
+    // ==================== createBooking: voucher ====================
+
+    private static final Voucher VOUCHER = Voucher.builder().id(70).code("TET2027").build();
+
+    // Giảm 10%, trần 200.000, đơn tối thiểu như tham số
+    private static VoucherDiscountRule rule(String minOrder) {
+        return VoucherDiscountRule.builder()
+                .code("TET2027")
+                .discountType(DiscountType.PERCENTAGE)
+                .discountValue(new BigDecimal("10"))
+                .maxDiscountAmount(new BigDecimal("200000"))
+                .minOrderValue(new BigDecimal(minOrder))
+                .build();
+    }
+
+    @Test
+    @DisplayName("Không nhập mã (hoặc chỉ khoảng trắng): không đụng tới voucher, voucher_id null")
+    void createBooking_BlankVoucher_Ignored() {
+        request.setVoucherCode("   ");
+        stubCustomer();
+        stubSelectableServices();
+        stubSaveFlow();
+
+        bookingService.createBooking(request, userId);
+
+        verifyNoInteractions(voucherService, voucherLookupService);
+        ArgumentCaptor<Booking> bookingCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(bookingCaptor.capture());
+        assertThat(bookingCaptor.getValue().getVoucherId()).isNull();
+    }
+
+    @Test
+    @DisplayName("Trọn gói có mã: khóa voucher theo gói và khách, lưu voucher_id, nhật ký ghi mã; chưa tính giảm")
+    void createBooking_FullPackage_HoldsVoucher() {
+        request.setVoucherCode("tet2027");
+        stubCustomer();
+        stubSelectableServices();
+        stubSaveFlow();
+        when(voucherService.lockForBooking("tet2027", ServiceMode.FULL_PACKAGE, userId)).thenReturn(VOUCHER);
+
+        bookingService.createBooking(request, userId);
+
+        ArgumentCaptor<Booking> bookingCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(bookingCaptor.capture());
+        assertThat(bookingCaptor.getValue().getVoucherId()).isEqualTo(70);
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(bookingAuditLogger).logStatusChange(eq(1), eq(userId), eq(BookingAuditAction.CREATE), detail.capture(),
+                eq(null), eq(BookingStatus.NEW_PENDING_SURVEY));
+        assertThat(detail.getValue()).contains("voucher TET2027");
+        verifyNoInteractions(voucherLookupService);
+    }
+
+    @Test
+    @DisplayName("Mã không dùng được: lỗi của phần voucher trả nguyên cho khách, không tạo đơn")
+    void createBooking_VoucherRejected_NoBooking() {
+        request.setVoucherCode("HETLUOT");
+        stubCustomer();
+        stubSelectableServices();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(voucherService.lockForBooking(anyString(), any(), any()))
+                .thenThrow(new AppException(ErrorCode.ERR_VOUCHER_CUSTOMER_LIMIT_REACHED, "HETLUOT"));
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_VOUCHER_CUSTOMER_LIMIT_REACHED);
+        verify(bookingRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("Thuê xe có mã: giá tính kèm số giảm theo voucher, lưu voucher_id, trả giá đã giảm")
+    void createTruckOnly_WithVoucher_DiscountsEstimate() {
+        truckRequest();
+        request.setVoucherCode("TET2027");
+        stubTruckFlow();
+        when(serviceLookupService.findAllByIds(any()))
+                .thenReturn(List.of(service(201, "Thùng carton", ServiceTypeCode.PACKING, true)));
+        when(serviceLookupService.findByCode("LABOR"))
+                .thenReturn(Optional.of(service(1, "Nhân công bốc xếp", ServiceTypeCode.LABOR, true)));
+        VoucherDiscountRule rule = rule("1000000");
+        when(voucherService.lockForBooking("TET2027", ServiceMode.TRUCK_ONLY, userId)).thenReturn(VOUCHER);
+        when(voucherLookupService.findRule(70)).thenReturn(Optional.of(rule));
+        when(voucherLookupService.discountFor(rule, new BigDecimal("3500000"))).thenReturn(new BigDecimal("200000"));
+        PricingResult discounted = PricingResult.builder().lines(List.of())
+                .amount(new BigDecimal("3500000")).discountAmount(new BigDecimal("200000"))
+                .finalAmount(new BigDecimal("3300000")).depositRequired(new BigDecimal("660000"))
+                .build();
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<UnaryOperator<BigDecimal>> discountOf = ArgumentCaptor.forClass(UnaryOperator.class);
+        when(truckOnlyEstimateService.price(any(), eq(distances), discountOf.capture())).thenReturn(discounted);
+
+        BookingDetailResponse response = bookingService.createBooking(request, userId);
+
+        // Cách tính giảm đưa cho phần giá là theo voucher của đơn
+        assertThat(discountOf.getValue().apply(new BigDecimal("3500000"))).isEqualByComparingTo("200000");
+        assertThat(response.getPriceEstimate()).isSameAs(discounted);
+        verify(truckOnlyEstimateService, never()).price(any(), any());
+        ArgumentCaptor<Booking> bookingCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(bookingCaptor.capture());
+        assertThat(bookingCaptor.getValue().getVoucherId()).isEqualTo(70);
+    }
+
+    @Test
+    @DisplayName("Thuê xe có mã mà tổng chưa đạt giá trị tối thiểu: lỗi 3005, không tạo đơn")
+    void createTruckOnly_VoucherMinOrderNotMet_Rejected() {
+        truckRequest();
+        request.setVoucherCode("TET2027");
+        stubCustomer();
+        when(routeDistanceHelper.resolveRouteDistances(any(), any())).thenReturn(distances);
+        when(serviceLookupService.findAllByIds(any()))
+                .thenReturn(List.of(service(201, "Thùng carton", ServiceTypeCode.PACKING, true)));
+        when(voucherService.lockForBooking("TET2027", ServiceMode.TRUCK_ONLY, userId)).thenReturn(VOUCHER);
+        when(voucherLookupService.findRule(70)).thenReturn(Optional.of(rule("5000000")));
+        when(truckOnlyEstimateService.price(any(), eq(distances), any())).thenReturn(truckPrice);
+
+        assertThatThrownBy(() -> bookingService.createBooking(request, userId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_VOUCHER_MIN_VALUE);
+        verify(bookingRepository, never()).save(any());
+        verifyNoInteractions(bookingVehicleRepository, eventPublisher);
     }
 }

@@ -27,6 +27,8 @@ import java.util.List;
  *   <li>Chỉ thuê xe (TRUCK_ONLY): bắt buộc {@code vehicles}, {@code rentalHours}; {@code workers} gồm tài xế (0 = chỉ
  *       thuê xe); {@code services} là vật tư đóng gói mua kèm (bán đứt, chỉ PACKING); không có khảo sát; giá tính ngay.</li>
  * </ul>
+ * {@code voucherCode} không bắt buộc: mã phải còn dùng được cho gói đã chọn, không thì không tạo đơn. Thuê xe trừ ngay
+ * vào giá; trọn gói chỉ giữ mã, trừ khi lập báo giá.
  */
 @Getter
 @Setter
@@ -87,4 +89,8 @@ public class CreateBookingRequest {
 
     // Số giờ thuê (tối thiểu, bước, tối đa kiểm theo cấu hình giá)
     private BigDecimal rentalHours;
+
+    // Mã voucher khách nhập; trống = không dùng
+    @Size(max = 30, message = "Mã voucher không được vượt quá 30 ký tự")
+    private String voucherCode;
 }

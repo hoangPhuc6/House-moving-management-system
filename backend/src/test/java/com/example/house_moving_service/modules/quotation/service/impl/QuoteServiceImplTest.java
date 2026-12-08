@@ -420,6 +420,7 @@ class QuoteServiceImplTest {
     @Test
     @DisplayName("Thuê xe: tính bằng TruckOnlyEstimateService (cùng hàm lúc đặt), created_by = null, survey_id = null, không đổi trạng thái đơn")
     void createSystemQuoteForTruckOnly_SavesSystemQuote() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
         TruckOnlyOrder order = TruckOnlyOrder.builder().rentalHours(new BigDecimal("4")).build();
         RouteDistances route = RouteDistances.builder().distanceKm(new BigDecimal("10")).build();
         when(truckOnlyEstimateService.price(order, route)).thenReturn(result("1200000"));
@@ -434,11 +435,44 @@ class QuoteServiceImplTest {
         assertThat(response.getCreatedById()).isNull();
         verify(bookingAuditLogger).log(eq(BOOKING_ID), isNull(), eq(QuotationAuditAction.QUOTE_SENT), anyString());
         verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+        verify(voucherLookupService, never()).findRule(any());
+    }
+
+    @Test
+    @DisplayName("Thuê xe có voucher: trừ ngay vào báo giá hệ thống theo voucher khách giữ lúc đặt, nhật ký ghi mã và số giảm")
+    @SuppressWarnings("unchecked")
+    void createSystemQuoteForTruckOnly_WithVoucher_Discounts() {
+        bookingWithVoucher(BookingStatus.SURVEYED_PENDING_CONFIRM, percent("10", "100000", "500000"));
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder().id(BOOKING_ID)
+                .status(BookingStatus.SURVEYED_PENDING_CONFIRM).customerUserId(CUSTOMER_ID).voucherId(VOUCHER_ID).build());
+        TruckOnlyOrder order = TruckOnlyOrder.builder().rentalHours(new BigDecimal("4")).build();
+        RouteDistances route = RouteDistances.builder().distanceKm(new BigDecimal("10")).build();
+        when(truckOnlyEstimateService.price(eq(order), eq(route), any())).thenAnswer(inv -> {
+            PricingResult base = result("1200000");
+            BigDecimal discount = ((UnaryOperator<BigDecimal>) inv.getArgument(2)).apply(base.amount());
+            BigDecimal finalAmount = base.amount().subtract(discount);
+            return PricingResult.builder().lines(base.lines()).amount(base.amount()).discountAmount(discount)
+                    .finalAmount(finalAmount).depositRequired(finalAmount.multiply(new BigDecimal("0.3")))
+                    .basis(base.basis()).build();
+        });
+
+        service.createSystemQuoteForTruckOnly(BOOKING_ID, order, route);
+
+        Quotation saved = stored.get(0);
+        assertThat(saved.getAmount()).isEqualByComparingTo("1200000");
+        assertThat(saved.getDiscountAmount()).isEqualByComparingTo("100000");
+        assertThat(saved.getFinalAmount()).isEqualByComparingTo("1100000");
+        assertThat(saved.getNote()).isNull();
+        verify(truckOnlyEstimateService, never()).price(any(), any());
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), isNull(), eq(QuotationAuditAction.QUOTE_SENT), detail.capture());
+        assertThat(detail.getValue()).contains("voucher TET2027: giảm 100.000 đ");
     }
 
     @Test
     @DisplayName("Thuê xe: lỗi tính giá ném ra nguyên vẹn (để thao tác duyệt rollback), không lưu gì")
     void createSystemQuoteForTruckOnly_PricingError_Propagates() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
         when(truckOnlyEstimateService.price(any(), any()))
                 .thenThrow(new AppException(ErrorCode.ERR_PRICE_RENTAL_HOURS_INVALID, "thuê tối thiểu 2 giờ"));
 

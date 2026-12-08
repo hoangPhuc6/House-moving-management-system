@@ -133,13 +133,19 @@ public class QuoteServiceImpl implements QuoteService {
     @Transactional(rollbackFor = Exception.class)
     public QuotationResponse createSystemQuoteForTruckOnly(Integer bookingId, TruckOnlyOrder order, RouteDistances route) {
         // Đơn đã được khóa trong transaction duyệt; cùng hàm tính với lúc khách đặt nên giá khớp giá khách đã xem
-        // TODO(Q-09): áp voucher của đơn (trừ ngay vào báo giá hệ thống), tính như createQuote qua QuoteVoucherDiscount
-        PricingResult result = truckOnlyEstimateService.price(order, route);
-        Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, null, validUntil(), null);
+        // Voucher khách giữ lúc đặt đơn trừ ngay vào báo giá hệ thống, tính như createQuote
+        VoucherDiscountRule voucher = quoteVoucherDiscount.ruleOf(bookingWorkflowService.getSnapshot(bookingId))
+                .orElse(null);
+        PricingResult result = voucher == null
+                ? truckOnlyEstimateService.price(order, route)
+                : truckOnlyEstimateService.price(order, route, quoteVoucherDiscount.discountOf(voucher));
+        Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, null, validUntil(),
+                QuoteVoucherDiscount.noteWithReason(null, voucher, result));
 
         bookingAuditLogger.log(bookingId, null, QuotationAuditAction.QUOTE_SENT,
                 "Báo giá hệ thống phiên bản " + quotation.getVersion() + ": "
-                        + NoteFormat.money(quotation.getFinalAmount()) + " đ");
+                        + NoteFormat.money(quotation.getFinalAmount()) + " đ"
+                        + QuoteVoucherDiscount.auditSuffix(voucher, result));
         log.info("Created system quote for truck-only booking id: {}, version {}", bookingId, quotation.getVersion());
         return responseAssembler.toResponse(quotation);
     }

@@ -14,6 +14,9 @@ import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimat
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.util.function.UnaryOperator;
+
 /**
  * Nạp bảng giá, kiểm số giờ thuê, tính km từ tọa độ, dựng đầu vào rồi gọi engine. Chỉ đọc DB, không ghi.
  * Kiểm số giờ thuê trước khi gọi bản đồ để dữ liệu sai không tốn lượt gọi Goong.
@@ -31,16 +34,22 @@ public class TruckOnlyEstimateServiceImpl implements TruckOnlyEstimateService {
         TruckOnlyPricingInputBuilder.validateRentalHours(request.rentalHours(), book.settings());
 
         RouteDistances route = routeDistanceHelper.resolveRouteDistances(request.pickup(), request.dropoff());
-        return price(request.toOrder(), route, book);
+        return price(request.toOrder(), route, book, null);
     }
 
     @Override
     public PricingResult price(TruckOnlyOrder order, RouteDistances route) {
-        return price(order, route, priceBookLoader.load());
+        return price(order, route, priceBookLoader.load(), null);
     }
 
-    private static PricingResult price(TruckOnlyOrder order, RouteDistances route, PriceBook book) {
+    @Override
+    public PricingResult price(TruckOnlyOrder order, RouteDistances route, UnaryOperator<BigDecimal> discountOf) {
+        return price(order, route, priceBookLoader.load(), discountOf);
+    }
+
+    private static PricingResult price(TruckOnlyOrder order, RouteDistances route, PriceBook book,
+                                       UnaryOperator<BigDecimal> discountOf) {
         PricingInput input = TruckOnlyPricingInputBuilder.build(order, route, book.settings());
-        return QuotePricingEngine.price(input, book);
+        return QuotePricingEngine.price(input, book, discountOf);
     }
 }

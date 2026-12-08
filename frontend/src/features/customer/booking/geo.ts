@@ -1,4 +1,4 @@
-import type { Coordinate, HouseType } from '@/services/api/types';
+import type { Coordinate, HouseType } from '@/features/customer/services/types';
 import type { AddressDetail } from '@/types';
 import { FLOOR_OPTIONS, formatAddress, houseTypeOf } from './constants';
 

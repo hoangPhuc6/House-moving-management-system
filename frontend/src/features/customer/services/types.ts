@@ -1,25 +1,8 @@
 /**
  * Kiểu dữ liệu theo DTO backend (develop-v3). Số tiền / km là BigDecimal nên JSON trả về number.
  * Ngày giờ là LocalDateTime / LocalDate dạng chuỗi ISO không múi giờ.
+ * PageResponse dùng chung nằm ở @/services/httpClient.
  */
-
-export interface PageResponse<T> {
-  pageNo: number;
-  pageSize: number;
-  totalPages: number;
-  totalElements: number;
-  last: boolean;
-  items: T[];
-}
-
-export interface UserProfile {
-  id: number;
-  email: string;
-  fullName: string | null;
-  phoneNumber: string | null;
-  roles: string[];
-  customerCode: string | null;
-}
 
 // ---------- Đơn hàng ----------
 

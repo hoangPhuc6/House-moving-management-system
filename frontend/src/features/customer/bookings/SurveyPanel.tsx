@@ -2,12 +2,13 @@ import { useRef, useState } from 'react';
 import { CalendarClock, Camera, ImageOff, Loader2, Trash2, Upload, Video } from 'lucide-react';
 import { Alert, Badge, Button, Card, Field, Input, Modal, Select, cx } from '@/components/ui';
 import { slotText } from '@/features/customer/booking/StepSurvey';
-import { customerApi } from '@/services/api/customer';
-import { errorMessage } from '@/services/api/http';
-import type { CustomerSurvey, PhotoCategory, SurveyAttachment } from '@/services/api/types';
-import { useApiQuery } from '@/services/api/useApiQuery';
+import { errorMessage } from '@/services/httpClient';
+import type { CustomerSurvey, PhotoCategory, SurveyAttachment } from '@/features/customer/services/types';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { useApp } from '@/services/store/AppStore';
 import { SURVEY_METHOD_LABEL, SURVEY_STATUS, formatDate } from './status';
+import { catalogApi } from '@/features/customer/services/catalogApi';
+import { surveyApi } from '@/features/customer/services/surveyApi';
 
 const PHOTO_CATEGORIES: { value: PhotoCategory; label: string }[] = [
   { value: 'ROOMS', label: 'Toàn cảnh phòng' },
@@ -60,7 +61,7 @@ const AttachmentTile = ({ a, onDelete, deleting }: { a: SurveyAttachment; onDele
 /** Khách gửi ảnh / video khảo sát (PHOTO, VIDEO_CALL khi còn mở) và xem tệp của lần khảo sát. */
 const Attachments = ({ bookingId, survey, onChanged }: { bookingId: number; survey: CustomerSurvey; onChanged: () => void }) => {
   const { dispatch } = useApp();
-  const files = useApiQuery((s) => customerApi.listAttachments(bookingId, survey.id, s), [bookingId, survey.id]);
+  const files = useApiQuery((s) => surveyApi.listAttachments(bookingId, survey.id, s), [bookingId, survey.id]);
   const inputRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<PhotoCategory>('ROOMS');
   const [subject, setSubject] = useState('');
@@ -76,7 +77,7 @@ const Attachments = ({ bookingId, survey, onChanged }: { bookingId: number; surv
     const failed: string[] = [];
     for (const [i, f] of picked.entries()) {
       try {
-        await customerApi.uploadAttachment(bookingId, survey.id, f, { category, subject });
+        await surveyApi.uploadAttachment(bookingId, survey.id, f, { category, subject });
       } catch (e) {
         failed.push(`${f.name}: ${errorMessage(e)}`);
       }
@@ -97,7 +98,7 @@ const Attachments = ({ bookingId, survey, onChanged }: { bookingId: number; surv
     setDeletingId(id);
     setError(null);
     try {
-      await customerApi.deleteAttachment(bookingId, survey.id, id);
+      await surveyApi.deleteAttachment(bookingId, survey.id, id);
       files.reload();
       onChanged();
     } catch (e) {
@@ -169,7 +170,7 @@ const Attachments = ({ bookingId, survey, onChanged }: { bookingId: number; surv
 
 /** Khách tự đổi ngày + khung giờ khi khảo sát chưa phân người (canReschedule). */
 const RescheduleModal = ({ bookingId, survey, maxDate, open, onClose, onDone }: { bookingId: number; survey: CustomerSurvey; maxDate: string; open: boolean; onClose: () => void; onDone: () => void }) => {
-  const slots = useApiQuery((s) => customerApi.surveyTimeSlots(s), [], open);
+  const slots = useApiQuery((s) => catalogApi.surveyTimeSlots(s), [], open);
   const [date, setDate] = useState(survey.surveyDate ?? '');
   const [slotId, setSlotId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -184,7 +185,7 @@ const RescheduleModal = ({ bookingId, survey, maxDate, open, onClose, onDone }: 
     setSaving(true);
     setError(null);
     try {
-      await customerApi.rescheduleSurvey(bookingId, survey.id, { surveyDate: date, timeSlotId: slotId });
+      await surveyApi.reschedule(bookingId, survey.id, { surveyDate: date, timeSlotId: slotId });
       onDone();
       onClose();
     } catch (e) {
@@ -238,7 +239,7 @@ const RescheduleModal = ({ bookingId, survey, maxDate, open, onClose, onDone }: 
 
 /** Thẻ khảo sát ở chi tiết đơn trọn gói: lần khảo sát mới nhất, đổi lịch, gửi / xem ảnh. */
 export const SurveyPanel = ({ bookingId, desiredStartAt }: { bookingId: number; desiredStartAt: string }) => {
-  const surveys = useApiQuery((s) => customerApi.listSurveys(bookingId, s), [bookingId]);
+  const surveys = useApiQuery((s) => surveyApi.list(bookingId, s), [bookingId]);
   const [rescheduling, setRescheduling] = useState(false);
   const latest = surveys.data?.[0];
 

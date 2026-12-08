@@ -11,10 +11,10 @@ import { useBookingWizard, validateStep } from '@/features/customer/booking/useB
 import { WizardSidebar } from '@/features/customer/booking/WizardSidebar';
 import { StickyActionBar } from '@/layouts/MobileShell';
 import { ROUTES } from '@/routes/paths';
-import { customerApi } from '@/services/api/customer';
-import { ApiError, errorMessage } from '@/services/api/http';
+import { ApiError, errorMessage } from '@/services/httpClient';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
+import { bookingApi } from '@/features/customer/services/bookingApi';
 
 const STEP_HEADINGS = [
   { eyebrow: 'Bước 1 • Lộ trình & lịch chuyển', title: 'Tạo yêu cầu chuyển nhà', subtitle: 'Cho chúng tôi biết bạn chuyển từ đâu, đến đâu và vào ngày nào. Bước sau bạn chọn gói dịch vụ và cách khảo sát phù hợp.' },
@@ -58,7 +58,7 @@ export const CreateRequest = () => {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const booking = await customerApi.createBooking(request);
+      const booking = await bookingApi.create(request);
       wizard.clearDraft();
       dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã gửi yêu cầu ${booking.bookingCode}` });
       navigate(ROUTES.customer.order(String(booking.id)));

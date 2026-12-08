@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import { cx } from '@/components/ui';
 import { CUSTOMER_PROCESS_STEPS as PROCESS_STEPS } from '@/constants/order';
-import { customerStepIndexOf as stepIndexOf } from '@/services/order';
+import { customerStepIndexOf as stepIndexOf } from '@/features/order/utils';
 import type { OrderStatus } from '@/types';
 
 /** Tiêu đề thay thế & nhãn phụ cho từng bước (tùy chọn). */

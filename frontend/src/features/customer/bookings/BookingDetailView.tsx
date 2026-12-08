@@ -2,13 +2,13 @@ import { type ReactNode, useState } from 'react';
 import { CalendarDays, History, Layers, type LucideIcon, Phone, Route, Truck, User, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, Field, KeyValue, Modal, cx } from '@/components/ui';
 import { PriceBreakdown } from '@/features/customer/booking/PriceBreakdown';
-import { customerApi } from '@/services/api/customer';
-import { errorMessage } from '@/services/api/http';
-import type { BookingDetailResponse } from '@/services/api/types';
+import { errorMessage } from '@/services/httpClient';
+import type { BookingDetailResponse } from '@/features/customer/services/types';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import { SurveyPanel } from './SurveyPanel';
 import { BOOKING_STATUS, CANCEL_MODE_LABEL, CUSTOMER_CANCELLABLE, DEPOSITED_STATUSES, formatDateTime } from './status';
+import { bookingApi } from '@/features/customer/services/bookingApi';
 
 const HOUSE_TYPE_LABEL = { GROUND_FLOOR: 'Nhà mặt đất', APARTMENT: 'Chung cư', DEEP_ALLEY: 'Hẻm sâu' } as const;
 
@@ -38,7 +38,7 @@ const CancelModal = ({ booking, open, onClose, onCancelled }: { booking: Booking
     setSaving(true);
     setError(null);
     try {
-      onCancelled(await customerApi.cancelBooking(booking.id, reason.trim()));
+      onCancelled(await bookingApi.cancel(booking.id, reason.trim()));
       onClose();
     } catch (e) {
       setError(errorMessage(e));

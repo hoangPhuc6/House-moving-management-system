@@ -1,5 +1,5 @@
 import { Camera, MapPinned, Package, Truck, Video, type LucideIcon } from 'lucide-react';
-import type { SurveyMethod } from '@/services/api/types';
+import type { SurveyMethod } from '@/features/customer/services/types';
 import type { AddressDetail, HouseType, ServiceMode, SurveyPreference } from '@/types';
 
 export const WIZARD_STEPS: { title: string; subtitle: string }[] = [

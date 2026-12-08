@@ -4,15 +4,15 @@ import { QueryState } from '@/features/customer/bookings/BookingList';
 import { BookingDetailView } from '@/features/customer/bookings/BookingDetailView';
 import { isOpenBooking } from '@/features/customer/bookings/status';
 import { ROUTES } from '@/routes/paths';
-import { customerApi } from '@/services/api/customer';
-import { useApiQuery } from '@/services/api/useApiQuery';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { bookingApi } from '@/features/customer/services/bookingApi';
 
 /** /customer/orders/:orderId và /customer/history/:orderId — chi tiết một đơn (GET /api/v1/bookings/{id}). */
 export const CustomerOrderDetailPage = () => {
   const { orderId = '' } = useParams();
   const id = Number(orderId);
   const valid = Number.isInteger(id) && id > 0;
-  const booking = useApiQuery((s) => customerApi.getBooking(id, s), [id], valid);
+  const booking = useApiQuery((s) => bookingApi.get(id, s), [id], valid);
 
   if (!valid) return <Navigate to={ROUTES.customer.orders} replace />;
 

@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { ArrowDown, Bookmark, CalendarDays, CheckCircle2, CircleDot, Home, Loader2, LocateFixed, MapPin, Plus, Route } from 'lucide-react';
 import { Alert, Badge, Field, Input, Select, cx } from '@/components/ui';
 import { TIME_SLOTS } from '@/constants/resources';
-import { errorMessage } from '@/services/api/http';
+import { errorMessage } from '@/services/httpClient';
 import { formatDateVN } from '@/services/format';
 import type { AddressDetail } from '@/types';
 import { ADMIN_AREAS, FLOOR_OPTIONS, PROPERTY_TYPES, SAVED_ADDRESSES } from './constants';

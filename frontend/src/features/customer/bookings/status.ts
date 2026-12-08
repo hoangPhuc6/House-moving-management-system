@@ -1,5 +1,5 @@
 import type { Tone } from '@/components/ui';
-import type { BookingStatus, CancelMode, SurveyMethod, SurveyStatus } from '@/services/api/types';
+import type { BookingStatus, CancelMode, SurveyMethod, SurveyStatus } from '@/features/customer/services/types';
 
 /** Nhãn trạng thái đơn theo góc nhìn khách (bookings.status của schema v4). */
 export const BOOKING_STATUS: Record<BookingStatus, { label: string; tone: Tone; hint: string }> = {

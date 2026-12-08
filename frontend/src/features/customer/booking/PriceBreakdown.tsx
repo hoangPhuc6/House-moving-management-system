@@ -1,5 +1,5 @@
 import { KeyValue } from '@/components/ui';
-import type { PricingResult } from '@/services/api/types';
+import type { PricingResult } from '@/features/customer/services/types';
 import { formatVND } from '@/services/format';
 
 const qtyText = (q: number) => String(q).replace('.', ',');

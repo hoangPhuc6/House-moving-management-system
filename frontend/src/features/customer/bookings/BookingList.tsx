@@ -2,9 +2,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Loader2, Package, Truck } from 'lucide-react';
 import { Alert, Badge, Button, Card, cx } from '@/components/ui';
 import { ROUTES } from '@/routes/paths';
-import { ApiError, errorMessage } from '@/services/api/http';
-import type { BookingSummaryResponse } from '@/services/api/types';
-import type { ApiQuery } from '@/services/api/useApiQuery';
+import { ApiError, errorMessage } from '@/services/httpClient';
+import type { BookingSummaryResponse } from '@/features/customer/services/types';
+import type { ApiQuery } from '@/hooks/useApiQuery';
 import { formatVND } from '@/services/format';
 import { BOOKING_STATUS, formatDateTime } from './status';
 

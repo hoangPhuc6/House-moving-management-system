@@ -1,7 +1,7 @@
 import { CheckCircle2, Clock, Info, Layers, Loader2, ShieldCheck, Sparkles, Truck, Users } from 'lucide-react';
 import { Alert, Badge, Card, cx } from '@/components/ui';
-import { errorMessage } from '@/services/api/http';
-import type { ServiceMode } from '@/services/api/types';
+import { errorMessage } from '@/services/httpClient';
+import type { ServiceMode } from '@/features/customer/services/types';
 import { formatVND } from '@/services/format';
 import { RENTAL_HOURS, SERVICE_MODES } from './constants';
 import { CompactStepper, FieldError, SectionCard, choiceClass } from './parts';

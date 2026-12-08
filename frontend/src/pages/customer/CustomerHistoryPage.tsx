@@ -3,12 +3,12 @@ import { Card, EmptyState } from '@/components/ui';
 import { BookingGrid, QueryState } from '@/features/customer/bookings/BookingList';
 import { isOpenBooking } from '@/features/customer/bookings/status';
 import { ROUTES } from '@/routes/paths';
-import { customerApi } from '@/services/api/customer';
-import { useApiQuery } from '@/services/api/useApiQuery';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { bookingApi } from '@/features/customer/services/bookingApi';
 
 /** /customer/history — các đơn đã đóng (hoàn tất / đã hủy / hết hạn). */
 export const CustomerHistoryPage = () => {
-  const bookings = useApiQuery((s) => customerApi.listBookings({ size: 100 }, s), []);
+  const bookings = useApiQuery((s) => bookingApi.list({ size: 100 }, s), []);
 
   if (!bookings.data) return <QueryState query={bookings} label="lịch sử đơn" />;
 

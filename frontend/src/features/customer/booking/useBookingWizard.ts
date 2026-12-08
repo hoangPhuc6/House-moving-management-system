@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TIME_SLOTS } from '@/constants/resources';
-import { customerApi } from '@/services/api/customer';
 import type {
   CatalogService,
   CreateBookingRequest,
@@ -8,8 +7,8 @@ import type {
   ServiceTypeCode,
   SurveyMethod,
   TruckOnlyEstimateRequest,
-} from '@/services/api/types';
-import { useApiQuery, useDebounced } from '@/services/api/useApiQuery';
+} from '@/features/customer/services/types';
+import { useApiQuery, useDebounced } from '@/hooks/useApiQuery';
 import type { AddressDetail } from '@/types';
 import {
   DRAFT_STORAGE_KEY,
@@ -22,6 +21,9 @@ import {
   normalizePhone,
 } from './constants';
 import { toLocationRequest, wardCenter } from './geo';
+import { authApi } from '@/features/auth/services/authApi';
+import { catalogApi } from '@/features/customer/services/catalogApi';
+import { bookingApi } from '@/features/customer/services/bookingApi';
 
 export interface WizardDraft {
   from: AddressDetail;
@@ -179,10 +181,10 @@ export const useBookingWizard = () => {
   );
 
   // ---------- Danh mục từ backend ----------
-  const profile = useApiQuery((s) => customerApi.me(s), []);
-  const catalog = useApiQuery((s) => customerApi.serviceCatalog(s), []);
-  const vehicleTypes = useApiQuery((s) => customerApi.vehicleTypes(s), []);
-  const surveySlots = useApiQuery((s) => customerApi.surveyTimeSlots(s), []);
+  const profile = useApiQuery((s) => authApi.me(s), []);
+  const catalog = useApiQuery((s) => catalogApi.services(s), []);
+  const vehicleTypes = useApiQuery((s) => catalogApi.vehicleTypes(s), []);
+  const surveySlots = useApiQuery((s) => catalogApi.surveyTimeSlots(s), []);
 
   // Điền sẵn người liên hệ từ hồ sơ khi khách chưa nhập
   useEffect(() => {
@@ -240,7 +242,7 @@ export const useBookingWizard = () => {
   const dropoff = toLocationRequest(draft.to);
   const coordsKey = pickup && dropoff ? `${pickup.lat},${pickup.lng}|${dropoff.lat},${dropoff.lng}` : '';
   const route = useApiQuery(
-    (s) => customerApi.checkRoute({ pickup: { lat: pickup!.lat, lng: pickup!.lng }, dropoff: { lat: dropoff!.lat, lng: dropoff!.lng } }, s),
+    (s) => bookingApi.checkRoute({ pickup: { lat: pickup!.lat, lng: pickup!.lng }, dropoff: { lat: dropoff!.lat, lng: dropoff!.lng } }, s),
     [coordsKey],
     Boolean(coordsKey),
   );
@@ -267,7 +269,7 @@ export const useBookingWizard = () => {
     // pickup / dropoff đổi theo coordsKey và tầng
   }, [draft.serviceMode, coordsKey, pickup?.floor, dropoff?.floor, selectedVehicles, draft.workers, draft.rentalHours, selectedServices]); // eslint-disable-line react-hooks/exhaustive-deps
   const estimateKey = useDebounced(estimateRequest ? JSON.stringify(estimateRequest) : '', 400);
-  const estimate = useApiQuery((s) => customerApi.estimateTruckOnly(JSON.parse(estimateKey) as TruckOnlyEstimateRequest, s), [estimateKey], Boolean(estimateKey));
+  const estimate = useApiQuery((s) => bookingApi.estimateTruckOnly(JSON.parse(estimateKey) as TruckOnlyEstimateRequest, s), [estimateKey], Boolean(estimateKey));
   const estimateFresh = estimateKey !== '' && estimateKey === (estimateRequest ? JSON.stringify(estimateRequest) : '');
 
   const fromAddress = formatAddress(draft.from);

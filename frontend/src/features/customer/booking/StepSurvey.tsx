@@ -1,7 +1,7 @@
 import { CalendarDays, CloudUpload, Headset, Info, Loader2, MapPinOff } from 'lucide-react';
 import { Alert, Badge, Field, Input, cx } from '@/components/ui';
-import { errorMessage } from '@/services/api/http';
-import type { SurveyMethod, SurveyTimeSlot } from '@/services/api/types';
+import { errorMessage } from '@/services/httpClient';
+import type { SurveyMethod, SurveyTimeSlot } from '@/features/customer/services/types';
 import { SURVEY_METHODS, methodHasAppointment } from './constants';
 import { FieldError, SectionCard, choiceClass } from './parts';
 import { type BookingWizard, type StepErrors, todayISO } from './useBookingWizard';

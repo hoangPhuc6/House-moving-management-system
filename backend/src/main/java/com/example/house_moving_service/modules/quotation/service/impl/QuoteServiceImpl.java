@@ -26,6 +26,7 @@ import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
 import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
 import com.example.house_moving_service.modules.quotation.service.QuoteService;
 import com.example.house_moving_service.modules.quotation.service.SurveyCompletionChecker;
+import com.example.house_moving_service.modules.quotation.service.SurveyQuoteGateway;
 import com.example.house_moving_service.modules.quotation.util.QuotationAuditAction;
 import com.example.house_moving_service.modules.voucher.dto.VoucherDiscountRule;
 import lombok.RequiredArgsConstructor;
@@ -70,6 +71,7 @@ public class QuoteServiceImpl implements QuoteService {
     private final TruckOnlyEstimateService truckOnlyEstimateService;
     private final PricingSettingsProvider pricingSettingsProvider;
     private final SurveyCompletionChecker surveyCompletionChecker;
+    private final SurveyQuoteGateway surveyQuoteGateway;
     private final QuoteVoucherDiscount quoteVoucherDiscount;
     private final Clock clock;
 
@@ -85,15 +87,18 @@ public class QuoteServiceImpl implements QuoteService {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
-        // 2. Quyền: role đã chặn ở controller; giảm giá chỉ Điều phối / Admin.
-        //    Đơn có voucher: số giảm tính theo voucher, không giảm tay thêm
-        // TODO(M5-M4): khi có SurveyLookupService, STAFF chỉ được gửi nếu là người khảo sát của lần mới nhất
+        // 2. Quyền: role đã chặn ở controller; nhân viên chỉ gửi cho đơn mình khảo sát (lần mới nhất);
+        //    giảm giá chỉ Điều phối / Admin. Đơn có voucher: số giảm tính theo voucher, không giảm tay thêm
+        ActorRole actorRole = bookingAuditLogger.resolveActorRole(actorUserId);
+        if (actorRole == ActorRole.STAFF && !surveyQuoteGateway.isLatestSurveyor(bookingId, actorUserId)) {
+            throw new AppException(ErrorCode.ERR_FORBIDDEN);
+        }
         VoucherDiscountRule voucher = quoteVoucherDiscount.ruleOf(snapshot).orElse(null);
         BigDecimal discount = request.getDiscountAmount() != null ? request.getDiscountAmount() : BigDecimal.ZERO;
         if (voucher != null && discount.signum() > 0) {
             throw new AppException(ErrorCode.ERR_PRICE_DISCOUNT_INVALID, "đơn đã áp voucher, không giảm tay thêm");
         }
-        if (discount.signum() > 0 && !DISCOUNT_ROLES.contains(bookingAuditLogger.resolveActorRole(actorUserId))) {
+        if (discount.signum() > 0 && !DISCOUNT_ROLES.contains(actorRole)) {
             throw new AppException(ErrorCode.ERR_FORBIDDEN);
         }
 
@@ -110,10 +115,10 @@ public class QuoteServiceImpl implements QuoteService {
                 ? quotePricingService.price(input)
                 : quotePricingService.price(input, quoteVoucherDiscount.discountOf(voucher));
 
-        // 5. Lưu version mới (bản SENT / REJECTED cũ → SUPERSEDED)
-        // TODO(M5-M4): ghi survey_id = lần khảo sát mới nhất và gọi SurveySubmissionService.markSubmitted(surveyId, actor)
-        //  trong transaction này (chốt khảo sát, khóa danh sách đồ và ảnh)
-        Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, actorUserId,
+        // 5. Chốt lần khảo sát mới nhất (SUBMITTED, khóa danh sách đồ và ảnh) trong transaction này, rồi lưu version
+        //    mới ghi survey_id của lần đó (bản SENT / REJECTED cũ → SUPERSEDED)
+        Integer surveyId = surveyQuoteGateway.submitLatestSurvey(bookingId, actorUserId);
+        Quotation quotation = versionWriter.saveNewVersion(bookingId, result, surveyId, actorUserId,
                 validUntil(), QuoteVoucherDiscount.noteWithReason(trimToNull(request.getNote()), voucher, result));
 
         // 6. Báo giá đầu: đơn sang chờ khách chốt và cọc; báo giá lại: giữ trạng thái, chỉ ghi nhật ký

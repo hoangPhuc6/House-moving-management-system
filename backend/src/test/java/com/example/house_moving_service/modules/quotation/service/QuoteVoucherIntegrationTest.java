@@ -44,6 +44,7 @@ import static org.mockito.Mockito.when;
 class QuoteVoucherIntegrationTest {
 
     @MockitoBean private SurveyCompletionChecker surveyCompletionChecker;
+    @MockitoBean private SurveyQuoteGateway surveyQuoteGateway;
 
     @Autowired private QuoteService quoteService;
     @Autowired private QuoteRevisionService quoteRevisionService;
@@ -57,6 +58,9 @@ class QuoteVoucherIntegrationTest {
     @BeforeEach
     void setUp() {
         when(surveyCompletionChecker.isLatestSurveyCompleted(any())).thenReturn(true);
+        when(surveyQuoteGateway.isLatestSurveyor(any(), any())).thenReturn(true);
+        // Không có lần khảo sát thật: báo giá không gắn survey_id
+        when(surveyQuoteGateway.submitLatestSurvey(any(), any())).thenReturn(null);
         Long customerUserId = jdbc.queryForObject("SELECT id FROM users WHERE email = 'lan.nguyen@gmail.com'", Long.class);
         ownerId = jdbc.queryForObject("SELECT id FROM customers WHERE user_id = ?", Long.class, customerUserId);
         staffUserId = jdbc.queryForObject("""

@@ -29,6 +29,7 @@ import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
 import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper;
 import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
 import com.example.house_moving_service.modules.quotation.service.SurveyCompletionChecker;
+import com.example.house_moving_service.modules.quotation.service.SurveyQuoteGateway;
 import com.example.house_moving_service.modules.quotation.util.QuotationAuditAction;
 import com.example.house_moving_service.modules.voucher.dto.VoucherDiscountRule;
 import com.example.house_moving_service.modules.voucher.enums.DiscountType;
@@ -73,6 +74,7 @@ class QuoteServiceImplTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2030, 3, 1, 9, 0);
     private static final Integer BOOKING_ID = 10;
     private static final Long STAFF_ID = 5L;
+    private static final Integer SURVEY_ID = 900;
     private static final Long CUSTOMER_ID = 7L;
 
     @Mock private QuotationRepository quotationRepository;
@@ -84,6 +86,7 @@ class QuoteServiceImplTest {
     @Mock private PricingSettingsProvider pricingSettingsProvider;
     @Mock private SurveyCompletionChecker surveyCompletionChecker;
     @Mock private VoucherLookupService voucherLookupService;
+    @Mock private SurveyQuoteGateway surveyQuoteGateway;
 
     private QuoteServiceImpl service;
     private Booking booking;
@@ -99,7 +102,7 @@ class QuoteServiceImplTest {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new QuoteServiceImpl(quotationRepository, writer, assembler, bookingWorkflowService, bookingAuditLogger,
                 quotePricingService, truckOnlyEstimateService, pricingSettingsProvider, surveyCompletionChecker,
-                new QuoteVoucherDiscount(voucherLookupService), clock);
+                surveyQuoteGateway, new QuoteVoucherDiscount(voucherLookupService), clock);
 
         booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-2030-0001").serviceMode(ServiceMode.FULL_PACKAGE).build();
         when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(booking);
@@ -111,6 +114,8 @@ class QuoteServiceImplTest {
         when(pricingSettingsProvider.get()).thenReturn(PricingSettingsSnapshot.builder().quoteValidHours(24).build());
         when(surveyCompletionChecker.isLatestSurveyCompleted(BOOKING_ID)).thenReturn(true);
         when(bookingAuditLogger.resolveActorRole(STAFF_ID)).thenReturn(ActorRole.STAFF);
+        when(surveyQuoteGateway.isLatestSurveyor(BOOKING_ID, STAFF_ID)).thenReturn(true);
+        when(surveyQuoteGateway.submitLatestSurvey(eq(BOOKING_ID), any())).thenReturn(SURVEY_ID);
         when(userLookupService.getUserReference(any())).thenAnswer(inv -> User.builder().id(inv.getArgument(0)).build());
         when(quotationRepository.findUserNames(anyCollection())).thenReturn(List.of());
 
@@ -413,6 +418,61 @@ class QuoteServiceImplTest {
         verify(quotePricingService, never()).price(any(), any());
         verify(voucherLookupService, never()).findRule(any());
         assertThat(stored.get(0).getDiscountAmount()).isZero();
+    }
+
+    // ---------- Chốt khảo sát, người khảo sát ----------
+
+    @Test
+    @DisplayName("Gửi báo giá: chốt lần khảo sát mới nhất (người gửi là actor), ghi quotations.survey_id theo lần đó")
+    void createQuote_SubmitsLatestSurveyAndStoresSurveyId() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        verify(surveyQuoteGateway).submitLatestSurvey(BOOKING_ID, STAFF_ID);
+        assertThat(stored.get(0).getSurveyId()).isEqualTo(SURVEY_ID);
+    }
+
+    @Test
+    @DisplayName("Nhân viên không phải người khảo sát của lần mới nhất → 1006, không chốt khảo sát, không lưu")
+    void createQuote_StaffNotSurveyor_Forbidden() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(surveyQuoteGateway.isLatestSurveyor(BOOKING_ID, STAFF_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, request(), STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_FORBIDDEN);
+        verify(surveyQuoteGateway, never()).submitLatestSurvey(any(), any());
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Điều phối gửi được cho mọi đơn, không kiểm người khảo sát")
+    void createQuote_Coordinator_NoSurveyorCheck() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(bookingAuditLogger.resolveActorRole(STAFF_ID)).thenReturn(ActorRole.COORDINATOR);
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+
+        verify(surveyQuoteGateway, never()).isLatestSurveyor(any(), any());
+        assertThat(stored).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Chốt khảo sát lỗi (vd chưa có đồ) → lỗi trả nguyên vẹn, không lưu báo giá, đơn không đổi trạng thái")
+    void createQuote_SubmitFails_NothingSaved() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+        when(surveyQuoteGateway.submitLatestSurvey(BOOKING_ID, STAFF_ID))
+                .thenThrow(new AppException(ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE, "chưa có đồ đạc"));
+
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, request(), STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE);
+        assertThat(stored).isEmpty();
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 
     // ---------- Báo giá hệ thống thuê xe ----------

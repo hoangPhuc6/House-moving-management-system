@@ -12,6 +12,8 @@ import com.example.house_moving_service.modules.survey.dto.response.SurveySummar
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.service.FieldSurveyService;
 import com.example.house_moving_service.modules.survey.service.SurveyAttachmentService;
+import com.example.house_moving_service.modules.survey.service.SurveyResourceAvailabilityService;
+import com.example.house_moving_service.modules.survey.dto.response.ResourceAvailabilityResponse;
 import com.example.house_moving_service.security.access.MoverOnly;
 import com.example.house_moving_service.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 @RestController
@@ -50,6 +53,7 @@ public class FieldSurveyController {
 
     private final FieldSurveyService fieldSurveyService;
     private final SurveyAttachmentService surveyAttachmentService;
+    private final SurveyResourceAvailabilityService surveyResourceAvailabilityService;
 
     @GetMapping
     @Operation(
@@ -87,6 +91,25 @@ public class FieldSurveyController {
             @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.ok(fieldSurveyService.getMySurvey(id, userDetails.getId())));
+    }
+
+    @GetMapping("/{id}/resource-availability")
+    @Operation(
+            summary = "Xem ngày còn xe và người",
+            description = "Để thương lượng ngày chuyển với khách trước khi gửi báo giá. Mỗi ngày trong [from, to] xét khung "
+                    + "[startTime, endTime) (vd 07:00, 17:00); không truyền giờ thì xét cả ngày. Trả số nhân viên hiện trường "
+                    + "rảnh / tổng và số xe rảnh theo loại xe. from để trống = hôm nay, to để trống = from + 6 ngày, "
+                    + "tối đa 14 ngày (sai → 400 mã 5010). Lịch không phải của mình → 403."
+    )
+    public ResponseEntity<ApiResponse<ResourceAvailabilityResponse>> getResourceAvailability(
+            @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime startTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime endTime,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.ok(surveyResourceAvailabilityService.getAvailability(
+                id, userDetails.getId(), from, to, startTime, endTime)));
     }
 
     @PatchMapping("/{id}/fail")

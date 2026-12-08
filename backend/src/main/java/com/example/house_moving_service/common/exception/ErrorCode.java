@@ -41,6 +41,8 @@ public enum ErrorCode {
     ERR_VOUCHER_CODE_DUPLICATE(3021, HttpStatus.CONFLICT, "Mã voucher đã tồn tại: %s"),
     ERR_VOUCHER_INVALID(3022, HttpStatus.BAD_REQUEST, "Dữ liệu voucher không hợp lệ: %s"),
     ERR_VOUCHER_FIELDS_LOCKED(3023, HttpStatus.CONFLICT, "Voucher đã có %s lượt dùng, không sửa được: %s. Muốn đổi mức giảm hãy tạo voucher mới"),
+    ERR_VOUCHER_WRONG_SERVICE_MODE(3024, HttpStatus.BAD_REQUEST, "Voucher '%s' không áp dụng cho gói dịch vụ này"),
+    ERR_VOUCHER_CUSTOMER_LIMIT_REACHED(3025, HttpStatus.BAD_REQUEST, "Bạn đã dùng hết số lượt của voucher '%s'"),
     ERR_BOOKING_NOT_FOUND(4001, HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng với ID: %s"),
     ERR_BOOKING_INVALID_STATUS(4002, HttpStatus.BAD_REQUEST, "Trạng thái đơn hàng hiện tại không cho phép thực hiện thao tác này"),
     ERR_VOUCHER_LIMIT_REACHED(4003, HttpStatus.BAD_REQUEST, "Voucher đã đạt giới hạn sử dụng tối đa"),

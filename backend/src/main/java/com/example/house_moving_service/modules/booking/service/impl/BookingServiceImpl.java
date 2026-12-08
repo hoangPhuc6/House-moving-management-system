@@ -51,6 +51,10 @@ import com.example.house_moving_service.modules.pricing.engine.model.SystemServi
 import com.example.house_moving_service.modules.pricing.helper.RouteDistanceHelper;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
+import com.example.house_moving_service.modules.voucher.dto.VoucherDiscountRule;
+import com.example.house_moving_service.modules.voucher.entity.Voucher;
+import com.example.house_moving_service.modules.voucher.service.VoucherLookupService;
+import com.example.house_moving_service.modules.voucher.service.VoucherService;
 import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
@@ -93,6 +97,8 @@ public class BookingServiceImpl implements BookingService {
     private final RouteDistanceHelper routeDistanceHelper;
     private final SurveyRadiusPolicy surveyRadiusPolicy;
     private final TruckOnlyEstimateService truckOnlyEstimateService;
+    private final VoucherService voucherService;
+    private final VoucherLookupService voucherLookupService;
     private final PricingSettingsProvider pricingSettingsProvider;
     private final BookingCodeGenerator bookingCodeGenerator;
     private final BookingMapper bookingMapper;
@@ -177,8 +183,11 @@ public class BookingServiceImpl implements BookingService {
                     distances.depotToPickupKm(), surveyRadiusPolicy.freeSurveyRadiusKm());
         }
 
+        // Voucher: chỉ giữ mã (khóa dòng, kiểm lượt), số giảm tính khi lập báo giá
+        Voucher voucher = holdVoucher(request, ServiceMode.FULL_PACKAGE, currentUserId);
+
         Booking savedBooking = saveBooking(request, customer, ServiceMode.FULL_PACKAGE,
-                BookingStatus.NEW_PENDING_SURVEY, null);
+                BookingStatus.NEW_PENDING_SURVEY, null, voucher);
         BookingRoute savedRoute = saveRoute(savedBooking, request, distances);
 
         // Dịch vụ khách yêu cầu (nguyện vọng, không giá); danh sách và giá chính thức ở báo giá
@@ -187,7 +196,8 @@ public class BookingServiceImpl implements BookingService {
         List<com.example.house_moving_service.modules.booking.entity.BookingService> savedServices = saveServices(toSave);
 
         List<BookingAuditLog> savedHistories = logCreated(savedBooking, currentUserId,
-                "Khách hàng tạo đơn, khảo sát " + survey.getMethod(), BookingStatus.NEW_PENDING_SURVEY);
+                "Khách hàng tạo đơn, khảo sát " + survey.getMethod() + voucherSuffix(voucher),
+                BookingStatus.NEW_PENDING_SURVEY);
 
         // Báo phần khảo sát tạo hồ sơ khảo sát, chạy cùng transaction này
         eventPublisher.publishEvent(BookingCreatedEvent.builder()
@@ -214,7 +224,12 @@ public class BookingServiceImpl implements BookingService {
         Map<Integer, Integer> vehicles = mergeVehicles(request.getVehicles());
         int workers = request.getWorkers() != null ? request.getWorkers() : 0;
 
-        PricingResult price = truckOnlyEstimateService.price(TruckOnlyOrder.builder()
+        // Voucher: khóa dòng, kiểm lượt rồi trừ ngay vào giá; chưa đạt giá trị tối thiểu thì không tạo đơn
+        Voucher voucher = holdVoucher(request, ServiceMode.TRUCK_ONLY, currentUserId);
+        VoucherDiscountRule voucherRule = voucher == null ? null : voucherLookupService.findRule(voucher.getId())
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_VOUCHER_NOT_FOUND, voucher.getCode()));
+
+        TruckOnlyOrder order = TruckOnlyOrder.builder()
                 .vehicles(vehicles.entrySet().stream().map(e -> new VehicleItem(e.getKey(), e.getValue())).toList())
                 .workers(workers)
                 .rentalHours(request.getRentalHours())
@@ -223,10 +238,17 @@ public class BookingServiceImpl implements BookingService {
                 .materials(requested.values().stream()
                         .map(item -> new ServiceItem(item.getServiceId(), BigDecimal.valueOf(item.getQuantity()), item.getNote()))
                         .toList())
-                .build(), distances);
+                .build();
+        PricingResult price = voucherRule == null
+                ? truckOnlyEstimateService.price(order, distances)
+                : truckOnlyEstimateService.price(order, distances,
+                        amount -> voucherLookupService.discountFor(voucherRule, amount));
+        if (voucherRule != null && !voucherRule.meetsMinOrder(price.amount())) {
+            throw new AppException(ErrorCode.ERR_VOUCHER_MIN_VALUE, voucherRule.minOrderValue());
+        }
 
         Booking savedBooking = saveBooking(request, customer, ServiceMode.TRUCK_ONLY,
-                BookingStatus.PENDING_REVIEW, request.getRentalHours());
+                BookingStatus.PENDING_REVIEW, request.getRentalHours(), voucher);
         BookingRoute savedRoute = saveRoute(savedBooking, request, distances);
 
         // Xe khách chọn
@@ -254,7 +276,7 @@ public class BookingServiceImpl implements BookingService {
         List<com.example.house_moving_service.modules.booking.entity.BookingService> savedServices = saveServices(toSave);
 
         List<BookingAuditLog> savedHistories = logCreated(savedBooking, currentUserId,
-                "Khách hàng đặt đơn thuê xe, chờ Điều phối duyệt", BookingStatus.PENDING_REVIEW);
+                "Khách hàng đặt đơn thuê xe, chờ Điều phối duyệt" + voucherSuffix(voucher), BookingStatus.PENDING_REVIEW);
 
         // Thuê xe không khảo sát: phát event không có hình thức khảo sát để phần khảo sát bỏ qua
         eventPublisher.publishEvent(BookingCreatedEvent.builder()
@@ -273,8 +295,21 @@ public class BookingServiceImpl implements BookingService {
         return response;
     }
 
+    /** Khách có nhập mã: khóa dòng voucher và kiểm còn dùng được cho gói này; không nhập thì null. */
+    private Voucher holdVoucher(CreateBookingRequest request, ServiceMode mode, Long currentUserId) {
+        String code = request.getVoucherCode();
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        return voucherService.lockForBooking(code, mode, currentUserId);
+    }
+
+    private static String voucherSuffix(Voucher voucher) {
+        return voucher == null ? "" : ", voucher " + voucher.getCode();
+    }
+
     private Booking saveBooking(CreateBookingRequest request, Customer customer, ServiceMode mode,
-            BookingStatus status, BigDecimal rentalHours) {
+            BookingStatus status, BigDecimal rentalHours, Voucher voucher) {
         Booking saved = bookingRepository.save(Booking.builder()
                 .bookingCode(bookingCodeGenerator.generateUniqueBookingCode())
                 .customer(customer)
@@ -285,6 +320,7 @@ public class BookingServiceImpl implements BookingService {
                 .contactName(request.getContactName())
                 .contactPhone(request.getContactPhone())
                 .note(request.getNote())
+                .voucherId(voucher == null ? null : voucher.getId())
                 .build());
         log.debug("Saved booking header with id: {}, code: {}", saved.getId(), saved.getBookingCode());
         return saved;

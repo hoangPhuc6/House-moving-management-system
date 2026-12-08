@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.voucher.enums.DiscountType;
 import com.example.house_moving_service.modules.voucher.enums.VoucherCheckResult;
 import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
 import com.example.house_moving_service.modules.voucher.service.impl.VoucherCheckServiceImpl;
+import com.example.house_moving_service.modules.voucher.service.impl.VoucherEligibility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class VoucherCheckServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
-        service = new VoucherCheckServiceImpl(voucherRepository, clock);
+        service = new VoucherCheckServiceImpl(voucherRepository, new VoucherEligibility(voucherRepository, clock));
         voucher = Voucher.builder()
                 .id(7)
                 .code("TET2027")

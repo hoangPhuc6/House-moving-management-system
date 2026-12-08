@@ -45,7 +45,7 @@ public class PaymentServiceImpl implements PaymentService {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
-        // 2. Ràng buộc theo loại thanh toán (DEPOSIT, FINAL, PARTIAL)
+        // 2. Ràng buộc theo loại thanh toán (DEPOSIT, FINAL)
         List<Payment> existingPayments = paymentRepository.findAllByBookingId(booking.getId());
 
         if (request.getPaymentType() == PaymentType.DEPOSIT) {

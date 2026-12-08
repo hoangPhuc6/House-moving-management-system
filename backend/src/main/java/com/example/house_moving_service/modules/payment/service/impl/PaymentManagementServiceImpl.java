@@ -100,7 +100,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         }
 
         payment.setStatus(PaymentStatus.SUCCESS);
-        payment.setPaymentTime(LocalDateTime.now());
+        markConfirmed(payment, staffId);
 
         if (request != null) {
             if (request.getTransactionCode() != null && !request.getTransactionCode().trim().isEmpty()) {
@@ -152,6 +152,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         }
 
         payment.setStatus(PaymentStatus.FAILED);
+        markConfirmed(payment, staffId);
         if (reason != null && !reason.trim().isEmpty()) {
             String updatedNote = (payment.getNote() != null && !payment.getNote().isEmpty())
                     ? payment.getNote() + " | Lý do từ chối: " + reason.trim()
@@ -177,9 +178,9 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
                 .paymentType(request.getPaymentType())
                 .amount(request.getAmount())
                 .status(PaymentStatus.SUCCESS)
-                .paymentTime(LocalDateTime.now())
                 .note(request.getNote())
                 .build();
+        markConfirmed(payment, staffId);
 
         Payment savedPayment = paymentRepository.save(payment);
 
@@ -215,12 +216,18 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
                 .paymentType(PaymentType.REFUND)
                 .amount(request.getAmount())
                 .status(PaymentStatus.SUCCESS)
-                .paymentTime(LocalDateTime.now())
                 .note(request.getNote() != null ? request.getNote() : "Hoàn tiền cho khách hàng")
                 .build();
+        markConfirmed(refundPayment, staffId);
 
         Payment savedPayment = paymentRepository.save(refundPayment);
         return paymentMapper.toResponse(savedPayment);
+    }
+
+    /** Ghi người xử lý và thời điểm xử lý (cột confirmed_by / confirmed_at của payments). */
+    private void markConfirmed(Payment payment, Long staffId) {
+        payment.setConfirmedBy(staffId != null ? Math.toIntExact(staffId) : null);
+        payment.setConfirmedAt(LocalDateTime.now());
     }
 }
 

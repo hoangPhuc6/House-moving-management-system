@@ -59,11 +59,19 @@ public class Payment {
     @Column(name = "status", nullable = false, length = 50)
     private PaymentStatus status = PaymentStatus.PENDING;
 
+    // Id giao dịch SePay (webhook) hoặc mã Admin nhập; dùng để chống ghi trùng khi SePay gửi lại webhook
     @Column(name = "transaction_code", length = 255)
     private String transactionCode;
 
-    @Column(name = "payment_time")
-    private LocalDateTime paymentTime;
+    // Người xác nhận: id người dùng (Admin xác nhận tay, duyệt hoàn tiền, thu tiền mặt).
+    // null = SePay tự xác nhận qua webhook, hoặc phiếu chưa xác nhận (xem status).
+    // Không nối entity User để không phụ thuộc vào module tài khoản
+    @Column(name = "confirmed_by")
+    private Integer confirmedBy;
+
+    // Lúc tiền vào tài khoản (transactionDate của SePay) hoặc lúc Admin xác nhận
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
 
     @Column(name = "note", columnDefinition = "text")
     private String note;

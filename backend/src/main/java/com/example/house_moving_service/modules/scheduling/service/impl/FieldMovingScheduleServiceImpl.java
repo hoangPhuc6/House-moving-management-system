@@ -5,6 +5,7 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
 import com.example.house_moving_service.modules.scheduling.config.MovingProperties;
 import com.example.house_moving_service.modules.scheduling.dto.request.MovingNoteRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.MovingProgressRequest;
@@ -17,12 +18,9 @@ import com.example.house_moving_service.modules.scheduling.enums.AssignmentStatu
 import com.example.house_moving_service.modules.scheduling.enums.MovingScheduleStatus;
 import com.example.house_moving_service.modules.scheduling.enums.ProgressMilestone;
 import com.example.house_moving_service.modules.scheduling.enums.StaffAssignmentRole;
-import com.example.house_moving_service.modules.scheduling.enums.SurchargeStatus;
 import com.example.house_moving_service.modules.scheduling.enums.VehicleStatus;
 import com.example.house_moving_service.modules.scheduling.helper.MovingLogParser;
 import com.example.house_moving_service.modules.scheduling.mapper.MovingScheduleMapper;
-import com.example.house_moving_service.modules.scheduling.mapper.SurchargeMapper;
-import com.example.house_moving_service.modules.scheduling.repository.BookingSurchargeRepository;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleStaffAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleVehicleAssignmentRepository;
@@ -36,7 +34,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -56,7 +53,7 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
     private final ScheduleStaffAssignmentRepository staffAssignmentRepository;
     private final ScheduleVehicleAssignmentRepository vehicleAssignmentRepository;
     private final BookingWorkflowService bookingWorkflowService;
-    private final BookingSurchargeRepository surchargeRepository;
+    private final QuotationLookupService quotationLookupService;
     private final MovingScheduleMapper movingScheduleMapper;
     private final MovingProperties movingProperties;
     private final Clock clock;
@@ -198,11 +195,11 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
         }
     }
 
-    // Khóa luồng: còn báo giá điều chỉnh chưa được khách xác nhận thì chưa được bắt đầu; trả kèm id các khoản đang chặn
+    // Khóa luồng: còn bản phát sinh (SENT) chưa được khách xác nhận thì chưa được bắt đầu
     private void ensureNoPendingAdjustment(Integer bookingId) {
-        List<Integer> blockingIds = surchargeRepository.findIdsByBookingIdAndStatusIn(bookingId, SurchargeStatus.BLOCKING_START);
-        if (!blockingIds.isEmpty()) {
-            throw AppException.withDetails(ErrorCode.ERR_MOVING_PENDING_ADJUSTMENT, Map.of("blockingSurchargeIds", blockingIds));
+        if (quotationLookupService.hasPendingRevision(bookingId)) {
+            log.warn("Start blocked for booking id: {}, revision waiting for customer", bookingId);
+            throw new AppException(ErrorCode.ERR_MOVING_PENDING_ADJUSTMENT);
         }
     }
 
@@ -225,8 +222,7 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
                 bookingWorkflowService.getRoute(bookingId),
                 myRole,
                 activeStaffAssignments(schedule.getId()),
-                activeVehicleAssignments(schedule.getId()),
-                SurchargeMapper.uncollectedTotal(surchargeRepository.findAllByBookingIdOrderByRequestedAtAscIdAsc(bookingId)));
+                activeVehicleAssignments(schedule.getId()));
     }
 
     private static String noteOrDefault(MovingNoteRequest request, String defaultContent) {

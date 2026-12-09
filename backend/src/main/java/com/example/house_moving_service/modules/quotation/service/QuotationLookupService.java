@@ -11,4 +11,10 @@ public interface QuotationLookupService {
 
     /** Báo giá đang có hiệu lực = bản ACCEPTED mới nhất của đơn, kèm các dòng theo thứ tự; chưa có → empty. */
     Optional<EffectiveQuotation> findEffective(Integer bookingId);
+
+    /**
+     * Đơn còn bản phát sinh chờ khách (SENT, lập sau cọc nên valid_until = null) không. Vận chuyển chặn bắt đầu chuyến
+     * khi true.
+     */
+    boolean hasPendingRevision(Integer bookingId);
 }

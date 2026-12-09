@@ -2,7 +2,6 @@ package com.example.house_moving_service.modules.catalog.entity;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
-import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
 import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,7 +12,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -58,23 +56,4 @@ public class ServiceType {
     @OneToMany(mappedBy = "serviceType", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @Builder.Default
     private List<Service> services = new ArrayList<>();
-
-    /**
-     * Nhóm phí theo mô hình giá cũ, suy ra từ code (bảng không còn cột fee_category).
-     * Chỉ để SurchargePricingResolver chạy tạm; xóa cùng FeeCategory.
-     */
-    @Deprecated(forRemoval = true)
-    @SuppressWarnings("removal")
-    @Transient
-    public FeeCategory getFeeCategory() {
-        if (code == null) {
-            return FeeCategory.TRANSPORT;
-        }
-        return switch (code) {
-            case LABOR -> FeeCategory.LABOR;
-            case PACKING -> FeeCategory.MATERIAL;
-            case ASSEMBLY -> FeeCategory.TECHNICAL;
-            case SURCHARGE -> FeeCategory.TERRAIN;
-        };
-    }
 }

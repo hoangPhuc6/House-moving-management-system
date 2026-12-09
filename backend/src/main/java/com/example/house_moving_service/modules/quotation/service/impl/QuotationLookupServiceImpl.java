@@ -24,4 +24,10 @@ public class QuotationLookupServiceImpl implements QuotationLookupService {
         return quotationRepository.findTopByBookingIdAndStatusOrderByVersionDesc(bookingId, QuotationStatus.ACCEPTED)
                 .map(quotationMapper::toEffective);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasPendingRevision(Integer bookingId) {
+        return quotationRepository.existsByBookingIdAndStatusAndValidUntilIsNull(bookingId, QuotationStatus.SENT);
+    }
 }

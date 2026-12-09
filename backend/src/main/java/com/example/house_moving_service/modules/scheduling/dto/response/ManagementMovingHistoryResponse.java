@@ -6,8 +6,7 @@ import lombok.Builder;
 import java.util.List;
 
 /**
- * Lịch sử vận chuyển của đơn, phía điều phối (mọi trạng thái): các chuyến, sự cố, và phụ phí
- * (tổng theo trạng thái, acceptedTotal, uncollectedTotal, khoản đang chặn bắt đầu chuyến).
+ * Lịch sử vận chuyển của đơn, phía điều phối (mọi trạng thái): các chuyến và sự cố. Bản phát sinh xem ở API báo giá.
  */
 @Builder
 public record ManagementMovingHistoryResponse(
@@ -15,7 +14,6 @@ public record ManagementMovingHistoryResponse(
         String bookingCode,
         BookingStatus bookingStatus,
         List<ManagementMovingTripResponse> trips,
-        List<IncidentResponse> incidents,
-        BookingSurchargeSummaryResponse surcharges
+        List<IncidentResponse> incidents
 ) {
 }

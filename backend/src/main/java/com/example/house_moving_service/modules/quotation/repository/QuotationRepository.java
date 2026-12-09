@@ -65,4 +65,7 @@ public interface QuotationRepository extends JpaRepository<Quotation, Integer> {
     List<Quotation> findOverdue(@Param("bookingId") Integer bookingId,
                                 @Param("statuses") Collection<QuotationStatus> statuses,
                                 @Param("now") LocalDateTime now);
+
+    // Còn bản phát sinh chờ khách: SENT và không hạn (bản lập sau cọc)
+    boolean existsByBookingIdAndStatusAndValidUntilIsNull(Integer bookingId, QuotationStatus status);
 }

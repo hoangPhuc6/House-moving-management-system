@@ -13,6 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Đơn bị hủy thì hủy luôn các chuyến chưa bắt đầu và phân công của chúng, để xe / nhân viên không còn bị tính là bận
  * khi kiểm tra trùng lịch. Chuyến IN_PROGRESS giữ nguyên (đang chạy dở, điều phối xử lý tay).
+ *
+ * <p>TODO(T-02): thứ tự khóa ngược luồng mới. Hủy đơn khóa dòng đơn trước rồi listener này mới khóa dòng chuyến
+ * (findByIdForUpdate), trong khi bắt đầu chuyến và Leader lập bản phát sinh (FieldRevisionServiceImpl) khóa chuyến
+ * trước rồi mới tới đơn: hai luồng chạy cùng lúc có thể deadlock. Khi viết lại hủy đơn theo schema v4, khóa chuyến
+ * trước đơn (hoặc chỉ khóa đơn và để luồng vận chuyển kiểm lại trạng thái đơn sau khi khóa).
  */
 @Slf4j
 @Component

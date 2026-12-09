@@ -7,7 +7,6 @@ import com.example.house_moving_service.modules.booking.event.BookingCancelledEv
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.inventory.service.impl.BookingCancelledInventoryListener;
-import com.example.house_moving_service.modules.scheduling.service.impl.BookingCancelledMovingListener;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
@@ -31,7 +30,7 @@ import static org.mockito.Mockito.verify;
 
 /**
  * Đơn bị hủy trên PostgreSQL thật: phát BookingCancelledEvent như phần đặt đơn làm, phần khảo sát hủy lần khảo sát đang mở
- * và giữ nguyên lần đã nộp. Phần báo giá giả lập (chỉ kiểm có được gọi); bên nghe của kho, xếp lịch giả lập.
+ * và giữ nguyên lần đã nộp. Phần báo giá giả lập (chỉ kiểm có được gọi); bên nghe của kho giả lập, bên nghe của xếp lịch chạy thật.
  * Khách lấy từ V2__seed.sql (lan.nguyen).
  */
 @SpringBootTest
@@ -51,11 +50,9 @@ class BookingCancelledSurveyIntegrationTest {
 
     @MockitoBean
     private QuotationDraftService quotationDraftService;
-    // Bên nghe của phần kho và xếp lịch còn theo schema cũ: giả lập để chỉ kiểm phần khảo sát
+    // Bên nghe của phần kho giả lập để chỉ kiểm phần khảo sát; bên nghe của xếp lịch chạy thật (native SQL, schema v4)
     @MockitoBean
     private BookingCancelledInventoryListener bookingCancelledInventoryListener;
-    @MockitoBean
-    private BookingCancelledMovingListener bookingCancelledMovingListener;
 
     private Booking booking;
 

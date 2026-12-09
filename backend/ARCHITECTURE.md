@@ -121,6 +121,7 @@ Các controller hiện có:
 | `scheduling/admin/AdminVehicleTypeController` | `/api/v1/admin/vehicle-types` | `@AdminOnly` |
 | `scheduling/admin/AdminVehicleController` | `/api/v1/admin/vehicles` | `@AdminOnly` |
 | `scheduling/field/FieldRevisionController` | `/api/v1/field/moving-schedules/{scheduleId}` (GET `/items`, PATCH `/items/{itemId}/condition`, POST `/revisions`) | `@MoverOnly` + chỉ Leader của chuyến (kiểm ở service bằng native SQL `is_leader`) |
+| `scheduling/field/FieldWaitController` | `/api/v1/field/moving-schedules/{scheduleId}/wait` (GET, POST `/start`, POST `/stop`) | `@MoverOnly` + chỉ Leader của chuyến (`FieldLeaderGuard`, dùng chung với `FieldRevisionServiceImpl`) |
 | `scheduling/management/ManagementMovingScheduleController` | `/api/v1/management/bookings/{id}/moving-schedules`, `/api/v1/management/moving-schedules` (danh sách, `available-vehicles`, `available-staff`, `{id}/...`) | `@StaffOnly` |
 | `inventory/admin/AdminMaterialController` | `/api/v1/admin/materials` | `@AdminOnly` |
 | `inventory/management/ManagementInventoryController` | `/api/v1/management/materials` (+ `/{id}/transactions`), `/api/v1/management/inventory/{imports,damages,adjustments,low-stock,transactions}` | `@StaffOnly` |
@@ -184,7 +185,7 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | survey | `SurveyCrewService` | scheduling (API Leader) | `getItemsForMoving`, `recordCondition`, `addExtraItem` (đồ phát sinh kèm `pickup_condition`), `uploadPhoto` |
 | survey | `SurveyStaffScheduleService` | (sau này) điều phối vận chuyển | `hasSurveyBetween`: MOVER có lịch khảo sát trong khoảng giờ không |
 | survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` |
-| scheduling | `MovingScheduleLookupService` | (chưa ai dùng) | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED) |
+| scheduling | `MovingScheduleLookupService` | (sắp tới) P-07 thanh toán cuối, D-07 quyết toán | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED); `findWaitFee(bookingId)` cho P-07 / D-07 (phí chờ `moving_schedules.wait_fee`, chưa có chuyến → 0) |
 | booking | sự kiện `BookingCancelledEvent` | survey, inventory | Phát khi đơn bị hủy (khách hoặc nhân viên) |
 | inventory | `MaterialSlipLookupService` | (sắp tới) P-07 xét đơn COMPLETED | `isSlipReturned(bookingId)`, `hasSlip(bookingId)` |
 | inventory | sự kiện `MaterialSlipReturnedEvent` | (sắp tới) P-07 | Phát khi Admin kiểm nhận phiếu (RETURN_PENDING → RETURNED), trong cùng transaction |

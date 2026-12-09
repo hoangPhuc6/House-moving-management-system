@@ -9,7 +9,6 @@ import com.example.house_moving_service.modules.quotation.service.QuoteRevisionS
 import com.example.house_moving_service.modules.scheduling.dto.request.CreateRevisionRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.RecordItemConditionRequest;
 import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
-import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
 import com.example.house_moving_service.modules.scheduling.service.FieldRevisionService;
 import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
@@ -27,33 +26,31 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class FieldRevisionServiceImpl implements FieldRevisionService {
 
-    private final MovingScheduleRepository movingScheduleRepository;
+    private final FieldLeaderGuard leaderGuard;
     private final SurveyCrewService surveyCrewService;
     private final QuoteRevisionService quoteRevisionService;
 
     @Override
     @Transactional(readOnly = true)
     public List<SurveyItemResponse> getItems(Integer scheduleId, Long userId) {
-        return surveyCrewService.getItemsForMoving(requireLeaderBooking(scheduleId, userId));
+        return surveyCrewService.getItemsForMoving(leaderGuard.requireLeaderBooking(scheduleId, userId));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SurveyItemResponse recordCondition(Integer scheduleId, Integer itemId, RecordItemConditionRequest request,
                                               Long userId) {
-        Integer bookingId = requireLeaderBooking(scheduleId, userId);
+        Integer bookingId = leaderGuard.requireLeaderBooking(scheduleId, userId);
         return surveyCrewService.recordCondition(bookingId, itemId, request.getStage(), request.getCondition(), userId);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public QuotationResponse createRevision(Integer scheduleId, CreateRevisionRequest request, Long userId) {
-        Integer bookingId = requireLeaderBooking(scheduleId, userId);
+        Integer bookingId = leaderGuard.requireLeaderBooking(scheduleId, userId);
         // Khóa dòng chuyến trước khi xét giai đoạn: bắt đầu chuyến / chuyển field_stage chờ tới khi bản phát sinh lưu
         // xong. Thứ tự khóa chuyến → đơn (revise khóa đơn), giống bắt đầu chuyến
-        FieldStage stage = movingScheduleRepository.lockFieldStageById(scheduleId)
-                .map(FieldStage::valueOf)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_MOVING_SCHEDULE_NOT_FOUND, scheduleId));
+        FieldStage stage = leaderGuard.lockFieldStage(scheduleId);
         if (!FieldStage.AT_PICKUP_BEFORE_WORK.contains(stage)) {
             log.warn("Reject revision for booking id: {}, field stage is {}", bookingId, stage);
             throw new AppException(ErrorCode.ERR_MOVING_INVALID_STATUS);
@@ -78,16 +75,6 @@ public class FieldRevisionServiceImpl implements FieldRevisionService {
         log.info("Leader id: {} created revision version {} for booking id: {} (schedule id: {}, {} new items)",
                 userId, revision.getVersion(), bookingId, scheduleId, newItems.size());
         return revision;
-    }
-
-    // Chuyến tồn tại và người gọi là Leader của chuyến; trả đơn của chuyến
-    private Integer requireLeaderBooking(Integer scheduleId, Long userId) {
-        Integer bookingId = movingScheduleRepository.findBookingIdById(scheduleId)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_MOVING_SCHEDULE_NOT_FOUND, scheduleId));
-        if (userId == null || !movingScheduleRepository.isLeaderOfBooking(bookingId, userId)) {
-            throw new AppException(ErrorCode.ERR_MOVING_NOT_SUPERVISOR);
-        }
-        return bookingId;
     }
 
     private static QuoteChanges toChanges(CreateRevisionRequest request) {

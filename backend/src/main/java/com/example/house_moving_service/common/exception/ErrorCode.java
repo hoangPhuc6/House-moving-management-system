@@ -97,6 +97,8 @@ public enum ErrorCode {
     ERR_MOVING_STAFF_CONFLICT(8013, HttpStatus.CONFLICT, "Nhân viên đã có chuyến vận chuyển khác trùng khung giờ: %s"),
     ERR_MOVING_STAFF_SURVEY_CONFLICT(8014, HttpStatus.CONFLICT, "Nhân viên đã có lịch khảo sát trùng khung giờ: %s"),
     ERR_MOVING_PENDING_ADJUSTMENT(8015, HttpStatus.CONFLICT, "Đơn còn bản phát sinh chưa được khách xác nhận, chưa thể bắt đầu vận chuyển"),
+    ERR_MOVING_WAIT_RUNNING(8016, HttpStatus.CONFLICT, "Đồng hồ chờ khách đang chạy"),
+    ERR_MOVING_WAIT_NOT_RUNNING(8017, HttpStatus.BAD_REQUEST, "Đồng hồ chờ khách chưa bắt đầu"),
     ERR_INCIDENT_NOT_FOUND(8101, HttpStatus.NOT_FOUND, "Không tìm thấy sự cố với ID: %s"),
     ERR_INCIDENT_INVALID_STATUS(8102, HttpStatus.BAD_REQUEST, "Trạng thái sự cố hiện tại không cho phép thực hiện thao tác này"),
     ERR_INCIDENT_FORBIDDEN(8103, HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập sự cố này"),

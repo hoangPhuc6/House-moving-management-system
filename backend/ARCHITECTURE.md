@@ -145,7 +145,8 @@ inventory ─► catalog (ServiceLookupService), booking (BookingWorkflowService
 quotation ─► booking (BookingWorkflowService, BookingAuditLogger, TruckOnlyBookingApprovedEvent), pricing (QuotePricingService, TruckOnlyEstimateService, PricingSettingsProvider), voucher (VoucherLookupService), identity
 booking ──► pricing ──► catalog
    ├──────────────────► catalog
-   └──────────────────► identity
+   ├──────────────────► identity
+   └──────────────────► survey (chỉ đọc: SurveyRadiusPolicy lúc đặt đơn, SurveyLookupService khi Điều phối hủy CUSTOMER_FAULT)
 voucher ──► booking (enum ServiceMode), identity     (pricing không phụ thuộc voucher)
 
 mọi module ──► common, security
@@ -154,7 +155,8 @@ security ◄──► identity        (ngoại lệ được chấp nhận)
 
 - **Đảo phụ thuộc quotation / survey:** quotation cần biết "khảo sát mới nhất đã hoàn tất chưa" nhưng không được phụ thuộc survey (survey đã phụ thuộc quotation). Interface `SurveyCompletionChecker` đặt ở `quotation/service`, survey cài đặt (`SurveyCompletionCheckerImpl`).
 - **Duyệt đơn thuê xe → báo giá hệ thống:** booking không gọi quotation. Điều phối duyệt đơn thuê xe thì booking phát `TruckOnlyBookingApprovedEvent` (kèm xe, số người, giờ thuê, lầu, vật tư, km đã lưu); `TruckOnlyApprovedQuotationListener` (quotation) lập báo giá hệ thống **trong cùng transaction**, lỗi tính giá làm thao tác duyệt rollback.
-- **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) xử lý phiếu vật tư của đơn: phiếu PREPARED thì hoàn kho toàn bộ `issued` (RETURN) và chuyển CANCELLED; RECEIVED / RETURN_PENDING thì giữ phiếu (hàng đang ở chỗ Leader, `log.warn`), **trong cùng transaction**.
+- **booking đọc survey, không ghi:** booking chỉ gọi hàm đọc của survey (`SurveyRadiusPolicy`, `SurveyLookupService`), các bean đó không phụ thuộc bean nào của booking nên không tạo vòng bean. Hủy CUSTOMER_FAULT (khách khai sai) chỉ được khi lần khảo sát đã chốt là PHOTO / VIDEO_CALL; ON_SITE (công ty đo sai) hoặc đơn không có khảo sát đã chốt (thuê xe) → 4009.
+- **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey để dọn dữ liệu. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) xử lý phiếu vật tư của đơn: phiếu PREPARED thì hoàn kho toàn bộ `issued` (RETURN) và chuyển CANCELLED; RECEIVED / RETURN_PENDING thì giữ phiếu (hàng đang ở chỗ Leader, `log.warn`), `BookingCancelledMovingListener` (scheduling) trả xe và người: mọi phân công chưa CANCELLED → CANCELLED, ghi dòng `[CANCEL]` vào note chuyến, bằng native SQL (entity `MovingSchedule` còn map cột `status` của schema cũ; không khóa dòng chuyến), **trong cùng transaction**.
 
 ### Quy tắc
 
@@ -186,7 +188,7 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | survey | `SurveyStaffScheduleService` | (sau này) điều phối vận chuyển | `hasSurveyBetween`: MOVER có lịch khảo sát trong khoảng giờ không |
 | survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` |
 | scheduling | `MovingScheduleLookupService` | (sắp tới) P-07 thanh toán cuối, D-07 quyết toán | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED); `findWaitFee(bookingId)` cho P-07 / D-07 (phí chờ `moving_schedules.wait_fee`, chưa có chuyến → 0) |
-| booking | sự kiện `BookingCancelledEvent` | survey, inventory | Phát khi đơn bị hủy (khách hoặc nhân viên) |
+| booking | sự kiện `BookingCancelledEvent` | survey, inventory, scheduling, (sắp tới) P-08 hoàn tiền theo `cancelMode` | Phát khi đơn bị hủy (khách hoặc nhân viên) |
 | inventory | `MaterialSlipLookupService` | (sắp tới) P-07 xét đơn COMPLETED | `isSlipReturned(bookingId)`, `hasSlip(bookingId)` |
 | inventory | sự kiện `MaterialSlipReturnedEvent` | (sắp tới) P-07 | Phát khi Admin kiểm nhận phiếu (RETURN_PENDING → RETURNED), trong cùng transaction |
 | inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Cài đặt: `scheduling/MovingTripAccessImpl` (native SQL trên `field_stage`, `is_leader` vì entity `MovingSchedule` chưa map 2 cột này). Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |

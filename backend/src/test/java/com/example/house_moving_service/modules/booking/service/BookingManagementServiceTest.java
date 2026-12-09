@@ -51,6 +51,9 @@ import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
 import com.example.house_moving_service.modules.pricing.engine.model.SystemServiceCode;
+import com.example.house_moving_service.modules.survey.dto.response.SurveySnapshot;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
+import com.example.house_moving_service.modules.survey.service.SurveyLookupService;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -71,6 +74,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -100,6 +104,8 @@ class BookingManagementServiceTest {
     private BookingPeopleLookup bookingPeopleLookup;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private SurveyLookupService surveyLookupService;
 
     @InjectMocks
     private BookingManagementServiceImpl bookingManagementService;
@@ -214,6 +220,12 @@ class BookingManagementServiceTest {
         when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(100)).thenReturn(Collections.emptyList());
         when(bookingMapper.toDetailResponse(any(), any(), any(), any()))
                 .thenReturn(BookingDetailResponse.builder().id(100).status(BookingStatus.CANCELLED).build());
+        // Mặc định khách tự khai qua ảnh: CUSTOMER_FAULT hợp lệ (chỉ nguyên nhân đó mới tra khảo sát)
+        lenient().when(surveyLookupService.findLatestSubmittedSurvey(100)).thenReturn(Optional.of(survey(SurveyMethod.PHOTO)));
+    }
+
+    private static SurveySnapshot survey(SurveyMethod method) {
+        return SurveySnapshot.builder().id(7).bookingId(100).surveyMethod(method).build();
     }
 
     private static ManagementCancelBookingRequest cancel(CancelCause cause, String reason) {
@@ -269,6 +281,73 @@ class BookingManagementServiceTest {
             assertThat(target.getCancelMode()).as("nguyên nhân %s", cause).isNull();
             verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, adminUserId, "Hủy tay"));
         }
+    }
+
+    @ParameterizedTest(name = "khảo sát {0} → hủy được, REFUND_PARTIAL")
+    @EnumSource(value = SurveyMethod.class, names = {"PHOTO", "VIDEO_CALL"})
+    @DisplayName("CUSTOMER_FAULT khi khách tự khai (PHOTO / VIDEO_CALL), đơn ASSIGNED đã cọc → CANCELLED, REFUND_PARTIAL")
+    void customerFault_SelfDeclaredSurvey(SurveyMethod method) {
+        booking.setStatus(BookingStatus.ASSIGNED);
+        booking.setDesiredStartAt(NOW.plusHours(48));
+        stubManagementCancel(booking);
+        when(surveyLookupService.findLatestSubmittedSurvey(100)).thenReturn(Optional.of(survey(method)));
+
+        bookingManagementService.cancelBookingByManagement(100, cancel(CancelCause.CUSTOMER_FAULT, "Khai thiếu đồ"),
+                adminUserId);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelMode()).isEqualTo(CancelMode.REFUND_PARTIAL);
+        verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, adminUserId, "Khai thiếu đồ",
+                CancelMode.REFUND_PARTIAL));
+    }
+
+    @Test
+    @DisplayName("CUSTOMER_FAULT khi khảo sát ON_SITE → 4009, đơn không đổi, không phát event")
+    void customerFault_OnSiteSurvey_Rejected() {
+        booking.setStatus(BookingStatus.ASSIGNED);
+        booking.setDesiredStartAt(NOW.plusHours(48));
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+        when(surveyLookupService.findLatestSubmittedSurvey(100)).thenReturn(Optional.of(survey(SurveyMethod.ON_SITE)));
+
+        assertThatThrownBy(() -> bookingManagementService.cancelBookingByManagement(100,
+                cancel(CancelCause.CUSTOMER_FAULT, "Khai thiếu đồ"), adminUserId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_CUSTOMER_FAULT_NOT_ALLOWED);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.ASSIGNED);
+        assertThat(booking.getCancelMode()).isNull();
+        verify(bookingRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("CUSTOMER_FAULT khi đơn không có khảo sát đã chốt (thuê xe) → 4009, không hủy")
+    void customerFault_NoSubmittedSurvey_Rejected() {
+        booking.setStatus(BookingStatus.ASSIGNED);
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+        when(surveyLookupService.findLatestSubmittedSurvey(100)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookingManagementService.cancelBookingByManagement(100,
+                cancel(CancelCause.CUSTOMER_FAULT, "Khai sai"), adminUserId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_CUSTOMER_FAULT_NOT_ALLOWED);
+        verify(bookingRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("COMPANY khi khảo sát ON_SITE → vẫn hủy được, REFUND_FULL (không tra khảo sát)")
+    void company_OnSiteSurvey_Allowed() {
+        booking.setStatus(BookingStatus.ASSIGNED);
+        booking.setDesiredStartAt(NOW.plusHours(48));
+        stubManagementCancel(booking);
+        lenient().when(surveyLookupService.findLatestSubmittedSurvey(100))
+                .thenReturn(Optional.of(survey(SurveyMethod.ON_SITE)));
+
+        bookingManagementService.cancelBookingByManagement(100, cancel(CancelCause.COMPANY, "Đo sai, công ty hủy"),
+                adminUserId);
+
+        assertThat(booking.getCancelMode()).isEqualTo(CancelMode.REFUND_FULL);
+        verify(surveyLookupService, never()).findLatestSubmittedSurvey(any());
     }
 
     @Test

@@ -30,6 +30,10 @@ import com.example.house_moving_service.modules.booking.util.CancelModePolicy;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.booking.repository.specification.BookingSpecification;
 import com.example.house_moving_service.modules.booking.service.BookingManagementService;
+import com.example.house_moving_service.modules.booking.enums.CancelCause;
+import com.example.house_moving_service.modules.survey.dto.response.SurveySnapshot;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
+import com.example.house_moving_service.modules.survey.service.SurveyLookupService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -65,6 +69,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
     private final BookingAuditLogger bookingAuditLogger;
     private final BookingPeopleLookup bookingPeopleLookup;
     private final PricingSettingsProvider pricingSettingsProvider;
+    private final SurveyLookupService surveyLookupService;
     private final Clock clock;
     private final BookingMapper bookingMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -123,6 +128,9 @@ public class BookingManagementServiceImpl implements BookingManagementService {
                 || !BookingStatusTransitions.isAllowed(oldStatus, BookingStatus.CANCELLED)) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
+        if (request.getCause() == CancelCause.CUSTOMER_FAULT) {
+            ensureCustomerFaultAllowed(bookingId);
+        }
 
         // Loại hủy suy từ nguyên nhân và việc đã cọc (Điều phối không chọn thẳng loại hủy)
         // TODO(M6): giờ đi lấy giờ chạy theo lịch khi phần xếp lịch có hàm tra cứu; hiện dùng desired_start_at
@@ -154,6 +162,22 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         log.info("Successfully cancelled booking code: {} by management", updatedBooking.getBookingCode());
 
         return toManagementDetail(updatedBooking, route, services, histories);
+    }
+
+    /**
+     * Khách khai sai chỉ áp dụng khi khách tự khai (khảo sát qua ảnh / gọi video). Khảo sát tại nhà đo sai thì công ty
+     * chịu; đơn thuê xe hoặc chưa có khảo sát đã chốt thì không có căn cứ nói khách khai sai.
+     */
+    private void ensureCustomerFaultAllowed(Integer bookingId) {
+        SurveyMethod method = surveyLookupService.findLatestSubmittedSurvey(bookingId)
+                .map(SurveySnapshot::surveyMethod)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_CUSTOMER_FAULT_NOT_ALLOWED,
+                        "đơn không có khảo sát đã chốt"));
+        if (method == SurveyMethod.ON_SITE) {
+            log.warn("Reject CUSTOMER_FAULT cancel of booking id: {}, survey was ON_SITE", bookingId);
+            throw new AppException(ErrorCode.ERR_BOOKING_CUSTOMER_FAULT_NOT_ALLOWED,
+                    "khảo sát tại nhà đo sai thì công ty chịu; giữ giá cũ hoặc hủy với nguyên nhân COMPANY");
+        }
     }
 
     @Override

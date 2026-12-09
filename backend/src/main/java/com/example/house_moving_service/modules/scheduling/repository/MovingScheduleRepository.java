@@ -128,6 +128,38 @@ public interface MovingScheduleRepository extends JpaRepository<MovingSchedule, 
             FROM moving_schedules WHERE id = :scheduleId""", nativeQuery = true)
     Optional<WaitState> findWaitState(@Param("scheduleId") Integer scheduleId, @Param("now") LocalDateTime now);
 
+    // ---------- Hủy đơn (schema v4: chuyến không còn trạng thái riêng, chỉ trả xe và người) ----------
+    // Không clearAutomatically: chạy trong transaction hủy đơn, xóa persistence context sẽ tách entity Booking đang dùng;
+    // ba câu này không đụng entity nào đang nạp
+
+    /** Phân công người chưa CANCELLED của chuyến thuộc đơn → CANCELLED; trả số dòng đổi. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE schedule_staff_assignments SET status = 'CANCELLED', updated_at = CAST(:now AS timestamp)
+            WHERE status <> 'CANCELLED'
+              AND moving_schedule_id IN (SELECT id FROM moving_schedules WHERE booking_id = :bookingId)""",
+            nativeQuery = true)
+    int cancelStaffAssignmentsOfBooking(@Param("bookingId") Integer bookingId, @Param("now") LocalDateTime now);
+
+    /** Phân công xe chưa CANCELLED của chuyến thuộc đơn → CANCELLED; trả số dòng đổi. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE schedule_vehicle_assignments SET status = 'CANCELLED', updated_at = CAST(:now AS timestamp)
+            WHERE status <> 'CANCELLED'
+              AND moving_schedule_id IN (SELECT id FROM moving_schedules WHERE booking_id = :bookingId)""",
+            nativeQuery = true)
+    int cancelVehicleAssignmentsOfBooking(@Param("bookingId") Integer bookingId, @Param("now") LocalDateTime now);
+
+    /** Thêm một dòng vào note của chuyến thuộc đơn (xuống dòng nếu đã có note); trả số dòng đổi. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE moving_schedules
+            SET note = CASE WHEN note IS NULL OR note = '' THEN :line ELSE note || chr(10) || :line END,
+                updated_at = CAST(:now AS timestamp)
+            WHERE booking_id = :bookingId""", nativeQuery = true)
+    int appendNoteByBookingId(@Param("bookingId") Integer bookingId, @Param("line") String line,
+                              @Param("now") LocalDateTime now);
+
     /** Phí chờ của chuyến thuộc đơn (mỗi đơn 1 chuyến); đơn chưa có chuyến thì rỗng. */
     @Query(value = "SELECT wait_fee FROM moving_schedules WHERE booking_id = :bookingId", nativeQuery = true)
     Optional<BigDecimal> findWaitFeeByBookingId(@Param("bookingId") Integer bookingId);

@@ -61,7 +61,7 @@ public class ManagementBookingController {
         }
 
         @PatchMapping("/{id}/cancel")
-        @Operation(summary = "Điều phối / Admin hủy đơn", description = "Hủy được tới hết IN_TRANSIT (đã giao xong hoặc đã kết thúc → 400 mã 4002). Body: reason (bắt buộc), cause = CUSTOMER_REQUEST (mặc định, tính như khách tự hủy: đã cọc còn ≥ reschedule_lock_hours trước giờ đi → REFUND_FULL, dưới mốc → FORFEIT) | CUSTOMER_FAULT (khách khai sai không đồng ý giá mới → REFUND_PARTIAL) | COMPANY (công ty hủy → REFUND_FULL). Đơn chưa cọc thì cancel_mode trống. Tiền hoàn do phần thanh toán xử lý.")
+        @Operation(summary = "Điều phối / Admin hủy đơn", description = "Hủy được tới hết IN_TRANSIT (đã giao xong hoặc đã kết thúc → 400 mã 4002). Body: reason (bắt buộc), cause = CUSTOMER_REQUEST (mặc định, tính như khách tự hủy: đã cọc còn ≥ reschedule_lock_hours trước giờ đi → REFUND_FULL, dưới mốc → FORFEIT) | CUSTOMER_FAULT (khách khai sai không đồng ý giá mới → REFUND_PARTIAL; chỉ khi lần khảo sát đã chốt là PHOTO / VIDEO_CALL, khảo sát ON_SITE (công ty đo sai) hoặc đơn thuê xe / chưa có khảo sát đã chốt → 400 mã 4009) | COMPANY (công ty hủy → REFUND_FULL). Đơn chưa cọc thì cancel_mode trống. Tiền hoàn do phần thanh toán xử lý.")
         public ResponseEntity<ApiResponse<BookingDetailResponse>> cancelBooking(
                         @Parameter(description = "Mã định danh ID của đơn hàng cần hủy", required = true) @PathVariable Integer id,
                         @Valid @RequestBody ManagementCancelBookingRequest request,

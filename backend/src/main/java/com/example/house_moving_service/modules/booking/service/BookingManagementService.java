@@ -23,6 +23,8 @@ public interface BookingManagementService {
     /**
      * Điều phối / Admin hủy đơn, được hủy tới hết IN_TRANSIT. Loại hủy (cancel_mode) suy từ nguyên nhân và việc đã cọc:
      * chưa cọc → trống; theo yêu cầu khách → như khách tự hủy; khách khai sai → REFUND_PARTIAL; công ty hủy → REFUND_FULL.
+     * Khách khai sai (CUSTOMER_FAULT) chỉ khi lần khảo sát đã chốt là PHOTO / VIDEO_CALL (khách tự khai); khảo sát
+     * ON_SITE hoặc đơn không có khảo sát đã chốt (thuê xe) → ERR_BOOKING_CUSTOMER_FAULT_NOT_ALLOWED.
      */
     BookingDetailResponse cancelBookingByManagement(Integer bookingId, ManagementCancelBookingRequest request, Long staffUserId);
 

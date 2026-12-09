@@ -20,8 +20,9 @@ public interface FieldWaitService {
     WaitStatusResponse start(Integer scheduleId, Long userId);
 
     /**
-     * Dừng chờ ở bước nào cũng được, cộng số phút vào tổng rồi tính lại phí chờ. Đơn phải ASSIGNED / IN_TRANSIT;
-     * đồng hồ không chạy → ERR_MOVING_WAIT_NOT_RUNNING.
+     * Dừng chờ ở bước nào cũng được, cộng số phút vào tổng rồi tính lại phí chờ. Đơn phải ASSIGNED / IN_TRANSIT /
+     * PENDING_PAYMENT_OR_CLAIM (đã bàn giao mà quên dừng vẫn dừng được); đồng hồ không chạy →
+     * ERR_MOVING_WAIT_NOT_RUNNING. WAIT_FEE đang tắt thì vẫn dừng, phí chờ 0.
      */
     WaitStatusResponse stop(Integer scheduleId, Long userId);
 }

@@ -6,10 +6,10 @@ import com.example.house_moving_service.modules.booking.dto.response.BookingSnap
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
 import com.example.house_moving_service.modules.pricing.engine.SampleOrder;
+import com.example.house_moving_service.modules.pricing.engine.model.PriceBook;
+import com.example.house_moving_service.modules.pricing.engine.model.PriceBook.ServicePrice;
 import com.example.house_moving_service.modules.pricing.service.PriceBookLoader;
-import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.scheduling.dto.response.WaitStatusResponse;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
 import com.example.house_moving_service.modules.scheduling.util.MovingAuditAction;
@@ -28,6 +28,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,7 +55,6 @@ class FieldWaitServiceImplTest {
     @Mock private BookingWorkflowService bookingWorkflowService;
     @Mock private BookingAuditLogger bookingAuditLogger;
     @Mock private PriceBookLoader priceBookLoader;
-    @Mock private PricingSettingsProvider pricingSettingsProvider;
 
     private FieldWaitServiceImpl service;
 
@@ -62,14 +62,13 @@ class FieldWaitServiceImplTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new FieldWaitServiceImpl(movingScheduleRepository, new FieldLeaderGuard(movingScheduleRepository),
-                bookingWorkflowService, bookingAuditLogger, priceBookLoader, pricingSettingsProvider, clock);
+                bookingWorkflowService, bookingAuditLogger, priceBookLoader, clock);
         when(movingScheduleRepository.findBookingIdById(SCHEDULE_ID)).thenReturn(Optional.of(BOOKING_ID));
         when(movingScheduleRepository.isLeaderOfBooking(BOOKING_ID, LEADER_ID)).thenReturn(true);
         when(bookingWorkflowService.getSnapshot(BOOKING_ID))
                 .thenReturn(BookingSnapshot.builder().id(BOOKING_ID).status(BookingStatus.ASSIGNED).build());
         // Bảng giá mẫu: 30 phút miễn phí, WAIT_FEE 150.000 / giờ
         when(priceBookLoader.load()).thenReturn(SampleOrder.priceBook());
-        when(pricingSettingsProvider.get()).thenReturn(PricingSettingsSnapshot.builder().waitFreeMinutes(30).build());
         givenStage("NOT_STARTED");
         givenState(false, 0, 0, BigDecimal.ZERO);
     }
@@ -91,6 +90,18 @@ class FieldWaitServiceImplTest {
             @Override public Integer getWaitingMinutes() { return waitingMinutes; }
             @Override public BigDecimal getWaitFee() { return fee; }
         };
+    }
+
+    /** Bảng giá mẫu nhưng dịch vụ WAIT_FEE đã bị Admin tắt. */
+    private static PriceBook bookWithWaitFeeInactive() {
+        PriceBook book = SampleOrder.priceBook();
+        List<ServicePrice> services = book.servicesById().values().stream()
+                .map(s -> "WAIT_FEE".equals(s.code())
+                        ? ServicePrice.builder().id(s.id()).code(s.code()).name(s.name()).unit(s.unit())
+                                .price(s.price()).typeCode(s.typeCode()).active(false).build()
+                        : s)
+                .toList();
+        return PriceBook.of(book.settings(), services, book.vehicleTypesById().values());
     }
 
     private static void assertError(Runnable call, ErrorCode expected) {
@@ -143,13 +154,43 @@ class FieldWaitServiceImplTest {
     }
 
     @Test
-    @DisplayName("Đơn không còn vận chuyển (COMPLETED) → 8006")
+    @DisplayName("Đơn đã xong (COMPLETED) → 8006 cho cả bắt đầu lẫn dừng")
     void start_BookingNotActive() {
         when(bookingWorkflowService.getSnapshot(BOOKING_ID))
                 .thenReturn(BookingSnapshot.builder().id(BOOKING_ID).status(BookingStatus.COMPLETED).build());
 
         assertError(() -> service.start(SCHEDULE_ID, LEADER_ID), ErrorCode.ERR_MOVING_BOOKING_INVALID_STATUS);
         assertError(() -> service.stop(SCHEDULE_ID, LEADER_ID), ErrorCode.ERR_MOVING_BOOKING_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("Đã bàn giao (PENDING_PAYMENT_OR_CLAIM): không bắt đầu chờ được (8006) nhưng dừng được, phí vẫn được tính")
+    void handedOver_StopStillAllowed() {
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(
+                BookingSnapshot.builder().id(BOOKING_ID).status(BookingStatus.PENDING_PAYMENT_OR_CLAIM).build());
+        givenStage("HANDED_OVER");
+        when(movingScheduleRepository.stopWait(SCHEDULE_ID, NOW)).thenReturn(1);
+        givenState(false, 0, 50, new BigDecimal("50000"));
+
+        assertError(() -> service.start(SCHEDULE_ID, LEADER_ID), ErrorCode.ERR_MOVING_BOOKING_INVALID_STATUS);
+        service.stop(SCHEDULE_ID, LEADER_ID);
+
+        verify(movingScheduleRepository).updateWaitFee(eq(SCHEDULE_ID),
+                argThat(fee -> fee.compareTo(new BigDecimal("50000")) == 0));
+    }
+
+    @Test
+    @DisplayName("WAIT_FEE bị tắt, tổng vượt phần miễn phí → vẫn dừng được, ghi phí 0 (không thu)")
+    void stop_WaitFeeInactive() {
+        when(priceBookLoader.load()).thenReturn(bookWithWaitFeeInactive());
+        when(movingScheduleRepository.stopWait(SCHEDULE_ID, NOW)).thenReturn(1);
+        givenState(false, 0, 50, BigDecimal.ZERO);
+
+        WaitStatusResponse result = service.stop(SCHEDULE_ID, LEADER_ID);
+
+        verify(movingScheduleRepository).updateWaitFee(eq(SCHEDULE_ID), argThat(fee -> fee.signum() == 0));
+        assertThat(result.running()).isFalse();
+        assertThat(result.estimatedFee()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -192,13 +233,15 @@ class FieldWaitServiceImplTest {
     }
 
     @Test
-    @DisplayName("Xem: trả đồng hồ đang chạy, số phút lần đang chạy, tổng đã chờ, phí")
+    @DisplayName("Xem: đồng hồ đang chạy, số phút lần đang chạy, tổng đã chờ, phí đã ghi và phí tạm tính gồm lần đang chạy")
     void get_ReturnsState() {
         givenState(true, 12, 40, new BigDecimal("25000"));
 
         WaitStatusResponse result = service.get(SCHEDULE_ID, LEADER_ID);
 
-        assertThat(result).isEqualTo(new WaitStatusResponse(true, 12, 40, new BigDecimal("25000"), 30));
+        // Tạm tính trên 40 + 12 = 52 phút: (52 − 30) × 150.000 / 60 = 55.000
+        assertThat(result).isEqualTo(new WaitStatusResponse(true, 12, 40, new BigDecimal("25000"),
+                new BigDecimal("55000"), 30));
     }
 
     @Test

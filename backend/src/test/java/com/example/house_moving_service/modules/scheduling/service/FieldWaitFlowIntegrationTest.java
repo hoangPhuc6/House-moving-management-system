@@ -94,7 +94,11 @@ class FieldWaitFlowIntegrationTest {
 
         jdbc.update("UPDATE moving_schedules SET wait_started_at = ? WHERE id = ?",
                 LocalDateTime.now(clock).minusMinutes(50), scheduleId);
-        assertThat(fieldWaitService.get(scheduleId, leaderUserId).runningMinutes()).isEqualTo(50);
+        WaitStatusResponse running = fieldWaitService.get(scheduleId, leaderUserId);
+        assertThat(running.runningMinutes()).isEqualTo(50);
+        // Phí đã ghi chưa gồm lần đang chạy; phí tạm tính thì có
+        assertThat(running.waitFee()).isEqualByComparingTo("0");
+        assertThat(running.estimatedFee()).isEqualByComparingTo("50000");
 
         WaitStatusResponse stopped = fieldWaitService.stop(scheduleId, leaderUserId);
 

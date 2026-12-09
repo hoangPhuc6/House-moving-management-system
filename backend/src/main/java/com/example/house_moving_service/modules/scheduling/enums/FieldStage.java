@@ -17,4 +17,7 @@ public enum FieldStage {
 
     /** Đội còn ở điểm đi, chưa bắt đầu làm: Leader lập được bản phát sinh tại điểm đi. */
     public static final Set<FieldStage> AT_PICKUP_BEFORE_WORK = EnumSet.of(NOT_STARTED, MATERIALS_PICKED);
+
+    /** Bấm bắt đầu chờ khách được: chờ ở điểm đi (chưa bắt đầu làm) hoặc ở điểm đến (đã tới, chưa bàn giao). */
+    public static final Set<FieldStage> WAITABLE = EnumSet.of(NOT_STARTED, MATERIALS_PICKED, ARRIVED);
 }

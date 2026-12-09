@@ -12,6 +12,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+
 @Service
 @RequiredArgsConstructor
 public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupService {
@@ -57,6 +59,15 @@ public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupServ
         return staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(scheduleId, userId)
                 .map(a -> a.getStatus() != AssignmentStatus.CANCELLED)
                 .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BigDecimal findWaitFee(Integer bookingId) {
+        if (bookingId == null) {
+            return BigDecimal.ZERO;
+        }
+        return movingScheduleRepository.findWaitFeeByBookingId(bookingId).orElse(BigDecimal.ZERO);
     }
 
     private static MovingScheduleSnapshot toSnapshot(MovingSchedule schedule) {

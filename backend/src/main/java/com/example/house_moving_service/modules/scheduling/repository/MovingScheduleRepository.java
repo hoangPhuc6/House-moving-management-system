@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -80,4 +81,54 @@ public interface MovingScheduleRepository extends JpaRepository<MovingSchedule, 
             """, nativeQuery = true)
     int updateFieldStage(@Param("bookingId") Integer bookingId, @Param("fromStage") String fromStage,
                          @Param("toStage") String toStage, @Param("now") LocalDateTime now);
+
+    // ---------- Schema v4: đồng hồ chờ khách (wait_started_at, waiting_minutes, wait_fee; entity chưa map) ----------
+    // Số phút tính trong SQL (làm tròn xuống), :now ép kiểu timestamp để phép trừ không phụ thuộc kiểu tham số
+
+    /** Bắt đầu chờ: chỉ khi đồng hồ đang dừng. Trả 0 nếu đang chạy sẵn hoặc chuyến không tồn tại. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE moving_schedules SET wait_started_at = CAST(:now AS timestamp), updated_at = CAST(:now AS timestamp)
+            WHERE id = :scheduleId AND wait_started_at IS NULL""", nativeQuery = true)
+    int startWait(@Param("scheduleId") Integer scheduleId, @Param("now") LocalDateTime now);
+
+    /** Dừng chờ: cộng số phút (làm tròn xuống, không âm) vào waiting_minutes. Trả 0 nếu đồng hồ không chạy. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE moving_schedules
+            SET waiting_minutes = waiting_minutes
+                  + GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CAST(:now AS timestamp) - wait_started_at)) / 60))::int,
+                wait_started_at = NULL, updated_at = CAST(:now AS timestamp)
+            WHERE id = :scheduleId AND wait_started_at IS NOT NULL""", nativeQuery = true)
+    int stopWait(@Param("scheduleId") Integer scheduleId, @Param("now") LocalDateTime now);
+
+    /** Ghi phí chờ đã tính (WaitFeeCalculator) theo tổng waiting_minutes. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE moving_schedules SET wait_fee = :fee WHERE id = :scheduleId", nativeQuery = true)
+    int updateWaitFee(@Param("scheduleId") Integer scheduleId, @Param("fee") BigDecimal fee);
+
+    /** Trạng thái đồng hồ chờ của chuyến tại thời điểm now. */
+    interface WaitState {
+        Boolean getRunning();
+
+        /** Số phút của lần chờ đang chạy (làm tròn xuống); đồng hồ dừng thì 0. */
+        Integer getRunningMinutes();
+
+        /** Tổng số phút các lần chờ đã dừng. */
+        Integer getWaitingMinutes();
+
+        BigDecimal getWaitFee();
+    }
+
+    @Query(value = """
+            SELECT wait_started_at IS NOT NULL AS "running",
+                   COALESCE(GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CAST(:now AS timestamp) - wait_started_at)) / 60)), 0)::int
+                       AS "runningMinutes",
+                   waiting_minutes AS "waitingMinutes", wait_fee AS "waitFee"
+            FROM moving_schedules WHERE id = :scheduleId""", nativeQuery = true)
+    Optional<WaitState> findWaitState(@Param("scheduleId") Integer scheduleId, @Param("now") LocalDateTime now);
+
+    /** Phí chờ của chuyến thuộc đơn (mỗi đơn 1 chuyến); đơn chưa có chuyến thì rỗng. */
+    @Query(value = "SELECT wait_fee FROM moving_schedules WHERE booking_id = :bookingId", nativeQuery = true)
+    Optional<BigDecimal> findWaitFeeByBookingId(@Param("bookingId") Integer bookingId);
 }

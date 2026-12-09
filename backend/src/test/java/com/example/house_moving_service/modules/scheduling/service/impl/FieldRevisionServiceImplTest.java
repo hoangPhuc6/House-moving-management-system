@@ -54,7 +54,7 @@ class FieldRevisionServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new FieldRevisionServiceImpl(movingScheduleRepository, surveyCrewService, quoteRevisionService);
+        service = new FieldRevisionServiceImpl(new FieldLeaderGuard(movingScheduleRepository), surveyCrewService, quoteRevisionService);
     }
 
     private void givenLeader() {

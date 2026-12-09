@@ -4,6 +4,7 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
+import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
@@ -137,5 +138,47 @@ class SurveyCrewServiceImplTest {
         when(surveyAttachmentService.uploadForCrew(BOOKING_ID, file, AttachmentStage.PICKUP, info, LEADER_ID)).thenReturn(response);
 
         assertThat(service.uploadPhoto(BOOKING_ID, file, AttachmentStage.PICKUP, info, LEADER_ID)).isSameAs(response);
+    }
+
+    @Test
+    @DisplayName("addExtraItem: thêm vào lần đã nộp gần nhất, có pickup_condition (trim), cờ null → false")
+    void testAddExtraItem() {
+        givenSubmitted();
+        when(surveyItemRepository.saveAndFlush(any(SurveyItem.class))).thenAnswer(inv -> {
+            SurveyItem item = inv.getArgument(0);
+            item.setId(99);
+            return item;
+        });
+
+        SurveyItemResponse added = service.addExtraItem(BOOKING_ID,
+                SurveyItemRequest.builder().itemName(" Máy giặt ").quantity(1).note("Khách khai thiếu").build(),
+                "  Móp góc phải ", LEADER_ID);
+
+        assertThat(added.getId()).isEqualTo(99);
+        assertThat(added.getItemName()).isEqualTo("Máy giặt");
+        assertThat(added.getPickupCondition()).isEqualTo("Móp góc phải");
+        verify(surveyItemRepository).saveAndFlush(org.mockito.ArgumentMatchers.argThat(item ->
+                item.getSurvey() == submitted && Boolean.FALSE.equals(item.getIsFragile())
+                        && Boolean.FALSE.equals(item.getDisassemblyRequired())));
+    }
+
+    @Test
+    @DisplayName("addExtraItem: thiếu tình trạng lúc bốc → ERR_INVALID_INPUT, không ghi")
+    void testAddExtraItem_NoCondition() {
+        assertError(() -> service.addExtraItem(BOOKING_ID,
+                SurveyItemRequest.builder().itemName("Máy giặt").quantity(1).build(), "  ", LEADER_ID),
+                ErrorCode.ERR_INVALID_INPUT);
+        verify(surveyItemRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("addExtraItem: đơn chưa có lần đã nộp → ERR_SURVEY_INVALID_STATUS")
+    void testAddExtraItem_NoSubmitted() {
+        when(bookingSurveyRepository.findFirstByBookingIdAndStatusOrderByCreatedAtDesc(BOOKING_ID, SurveyStatus.SUBMITTED))
+                .thenReturn(Optional.empty());
+
+        assertError(() -> service.addExtraItem(BOOKING_ID,
+                SurveyItemRequest.builder().itemName("Máy giặt").quantity(1).build(), "Mới", LEADER_ID),
+                ErrorCode.ERR_SURVEY_INVALID_STATUS);
     }
 }

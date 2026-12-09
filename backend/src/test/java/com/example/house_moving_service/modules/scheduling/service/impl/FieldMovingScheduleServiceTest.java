@@ -19,10 +19,9 @@ import com.example.house_moving_service.modules.scheduling.enums.AssignmentStatu
 import com.example.house_moving_service.modules.scheduling.enums.MovingScheduleStatus;
 import com.example.house_moving_service.modules.scheduling.enums.ProgressMilestone;
 import com.example.house_moving_service.modules.scheduling.enums.StaffAssignmentRole;
-import com.example.house_moving_service.modules.scheduling.enums.SurchargeStatus;
 import com.example.house_moving_service.modules.scheduling.enums.VehicleStatus;
 import com.example.house_moving_service.modules.scheduling.mapper.MovingScheduleMapper;
-import com.example.house_moving_service.modules.scheduling.repository.BookingSurchargeRepository;
+import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleStaffAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleVehicleAssignmentRepository;
@@ -40,7 +39,6 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -76,14 +74,14 @@ class FieldMovingScheduleServiceTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
-    private BookingSurchargeRepository surchargeRepository;
+    private QuotationLookupService quotationLookupService;
 
     private FieldMovingScheduleServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new FieldMovingScheduleServiceImpl(movingScheduleRepository, staffAssignmentRepository,
-                vehicleAssignmentRepository, bookingWorkflowService, surchargeRepository, new MovingScheduleMapper(),
+                vehicleAssignmentRepository, bookingWorkflowService, quotationLookupService, new MovingScheduleMapper(),
                 new MovingProperties(), CLOCK);
     }
 
@@ -206,19 +204,18 @@ class FieldMovingScheduleServiceTest {
     }
 
     @Test
-    @DisplayName("start: đơn còn phụ phí PROPOSED / WAITING_CUSTOMER / REJECTED_BY_CUSTOMER → 8007 kèm id khoản đang chặn; không đổi gì")
+    @DisplayName("start: đơn còn bản phát sinh chờ khách (SENT) → 8015; không đổi gì")
     void testStart_PendingAdjustment() {
         MovingSchedule schedule = schedule(MovingScheduleStatus.CONFIRMED);
         givenLocked(schedule);
         givenSupervisor();
         when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(booking(BookingStatus.QUOTED_PENDING_SCHEDULE));
-        when(surchargeRepository.findIdsByBookingIdAndStatusIn(BOOKING_ID, SurchargeStatus.BLOCKING_START))
-                .thenReturn(List.of(3, 5));
+        when(quotationLookupService.hasPendingRevision(BOOKING_ID)).thenReturn(true);
 
         assertThatThrownBy(() -> service.start(SCHEDULE_ID, null, SUPERVISOR_ID))
                 .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_MOVING_PENDING_ADJUSTMENT)
-                .hasFieldOrPropertyWithValue("details", Map.of("blockingSurchargeIds", List.of(3, 5)));
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_MOVING_PENDING_ADJUSTMENT);
+        assertThat(ErrorCode.ERR_MOVING_PENDING_ADJUSTMENT.getCode()).isEqualTo(8015);
         assertThat(schedule.getStatus()).isEqualTo(MovingScheduleStatus.CONFIRMED);
         assertThat(schedule.getActualStartAt()).isNull();
         verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());

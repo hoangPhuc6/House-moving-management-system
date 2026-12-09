@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.survey.service.impl;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
+import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
@@ -62,6 +63,34 @@ public class SurveyCrewServiceImpl implements SurveyCrewService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SurveyItemResponse addExtraItem(Integer bookingId, SurveyItemRequest item, String pickupCondition,
+                                           Long actorUserId) {
+        if (item == null || item.getItemName() == null || item.getItemName().isBlank()
+                || item.getQuantity() == null || item.getQuantity() < 1) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "món đồ phát sinh phải có tên và số lượng từ 1");
+        }
+        String condition = trimToNull(pickupCondition);
+        if (condition == null) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "món đồ phát sinh phải ghi tình trạng lúc bốc");
+        }
+        BookingSurvey survey = latestSubmitted(bookingId);
+
+        SurveyItem saved = surveyItemRepository.saveAndFlush(SurveyItem.builder()
+                .survey(survey)
+                .itemName(item.getItemName().trim())
+                .quantity(item.getQuantity())
+                .isFragile(Boolean.TRUE.equals(item.getIsFragile()))
+                .disassemblyRequired(Boolean.TRUE.equals(item.getDisassemblyRequired()))
+                .note(trimToNull(item.getNote()))
+                .pickupCondition(condition)
+                .build());
+        log.info("User id: {} added extra item id: {} to survey id: {} (booking id: {})",
+                actorUserId, saved.getId(), survey.getId(), bookingId);
+        return surveyMapper.toItemResponse(saved);
+    }
+
+    @Override
     public SurveyAttachmentResponse uploadPhoto(Integer bookingId, MultipartFile file, AttachmentStage stage,
                                                 AttachmentUploadInfo info, Long actorUserId) {
         return surveyAttachmentService.uploadForCrew(bookingId, file, stage, info, actorUserId);
@@ -70,5 +99,9 @@ public class SurveyCrewServiceImpl implements SurveyCrewService {
     private BookingSurvey latestSubmitted(Integer bookingId) {
         return bookingSurveyRepository.findFirstByBookingIdAndStatusOrderByCreatedAtDesc(bookingId, SurveyStatus.SUBMITTED)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS));
+    }
+
+    private static String trimToNull(String value) {
+        return value != null && !value.isBlank() ? value.trim() : null;
     }
 }

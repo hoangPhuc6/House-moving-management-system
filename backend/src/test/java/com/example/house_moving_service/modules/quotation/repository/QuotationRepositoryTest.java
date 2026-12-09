@@ -209,4 +209,17 @@ class QuotationRepositoryTest {
     private Integer serviceId(String code) {
         return jdbc.queryForObject("SELECT id FROM services WHERE code = ?", Integer.class, code);
     }
+
+    @Test
+    @DisplayName("Còn bản phát sinh chờ khách: chỉ bản SENT không hạn; bản SENT có hạn (báo giá trước cọc) không tính")
+    void existsPendingRevision() {
+        Booking booking = booking(BookingStatus.ASSIGNED);
+        quotationRepository.save(quotation(booking, 1, QuotationStatus.SENT, NOW.plusHours(24)));
+        assertThat(quotationRepository.existsByBookingIdAndStatusAndValidUntilIsNull(booking.getId(), QuotationStatus.SENT))
+                .isFalse();
+
+        quotationRepository.save(quotation(booking, 2, QuotationStatus.SENT, null));
+        assertThat(quotationRepository.existsByBookingIdAndStatusAndValidUntilIsNull(booking.getId(), QuotationStatus.SENT))
+                .isTrue();
+    }
 }

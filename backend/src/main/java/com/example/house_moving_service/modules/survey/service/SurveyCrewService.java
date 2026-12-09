@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.survey.service;
 
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
+import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
 import com.example.house_moving_service.modules.survey.enums.AttachmentStage;
@@ -26,6 +27,13 @@ public interface SurveyCrewService {
      */
     SurveyItemResponse recordCondition(Integer bookingId, Integer surveyItemId, AttachmentStage stage, String condition,
                                        Long actorUserId);
+
+    /**
+     * Thêm món đồ phát sinh (khách khai thiếu, đội phát hiện tại điểm đi) vào lần đã nộp gần nhất, ghi luôn tình trạng
+     * lúc bốc (pickup_condition, bắt buộc: món mới đã được đội kiểm). Thuộc bản phát sinh của phần vận chuyển, nên được
+     * thêm dù danh sách đồ của lần khảo sát đã khóa. Thiếu pickupCondition → ERR_INVALID_INPUT.
+     */
+    SurveyItemResponse addExtraItem(Integer bookingId, SurveyItemRequest item, String pickupCondition, Long actorUserId);
 
     /** Lưu ảnh của đội vận chuyển (xem SurveyAttachmentService#uploadForCrew). */
     SurveyAttachmentResponse uploadPhoto(Integer bookingId, MultipartFile file, AttachmentStage stage,

@@ -120,6 +120,7 @@ Các controller hiện có:
 | `survey/client/CustomerSurveyController` | `/api/v1/bookings/{bookingId}/surveys` | `@CustomerOnly` |
 | `scheduling/admin/AdminVehicleTypeController` | `/api/v1/admin/vehicle-types` | `@AdminOnly` |
 | `scheduling/admin/AdminVehicleController` | `/api/v1/admin/vehicles` | `@AdminOnly` |
+| `scheduling/field/FieldRevisionController` | `/api/v1/field/moving-schedules/{scheduleId}` (GET `/items`, PATCH `/items/{itemId}/condition`, POST `/revisions`) | `@MoverOnly` + chỉ Leader của chuyến (kiểm ở service bằng native SQL `is_leader`) |
 | `scheduling/management/ManagementMovingScheduleController` | `/api/v1/management/bookings/{id}/moving-schedules`, `/api/v1/management/moving-schedules` (danh sách, `available-vehicles`, `available-staff`, `{id}/...`) | `@StaffOnly` |
 | `inventory/admin/AdminMaterialController` | `/api/v1/admin/materials` | `@AdminOnly` |
 | `inventory/management/ManagementInventoryController` | `/api/v1/management/materials` (+ `/{id}/transactions`), `/api/v1/management/inventory/{imports,damages,adjustments,low-stock,transactions}` | `@StaffOnly` |
@@ -138,7 +139,7 @@ Annotation chỉ trả lời câu hỏi *"role này có được gọi API khôn
 
 ```
 survey ────► booking, quotation, identity, common.storage
-scheduling ► booking, identity, survey (SurveyStaffScheduleService; cài đặt StaffExternalScheduleChecker)
+scheduling ► booking, identity, survey (SurveyStaffScheduleService, SurveyCrewService; cài đặt StaffExternalScheduleChecker), quotation (QuoteRevisionService, QuotationLookupService), inventory (cài đặt MovingTripAccess)
 inventory ─► catalog (ServiceLookupService), booking (BookingWorkflowService, BookingCancelledEvent), quotation (QuotationLookupService), pricing (enum QuoteItemCategory), identity
 quotation ─► booking (BookingWorkflowService, BookingAuditLogger, TruckOnlyBookingApprovedEvent), pricing (QuotePricingService, TruckOnlyEstimateService, PricingSettingsProvider), voucher (VoucherLookupService), identity
 booking ──► pricing ──► catalog
@@ -176,16 +177,18 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference` gắn đơn vào giao dịch kho) | `getSnapshot` (có `voucherId`), `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference`; quotation dùng `lockForUpdate`, `transitionStatus`, `recordAcceptedQuote`, `expire` |
 | quotation | `QuotationDraftService` | survey | `expireOpenQuotations`, `expireDraft` (@Deprecated), `hasAcceptedQuotation`; các hàm bản nháp cũ còn giữ chữ ký, xóa khi M4 bản mới merge |
 | quotation | `QuoteService` | booking (qua `TruckOnlyBookingApprovedEvent`) | `createSystemQuoteForTruckOnly` |
-| quotation | `QuoteRevisionService` | (sắp tới) M7 phát sinh / quyết toán, M8 vật tư thực dùng | `revise(bookingId, QuoteChanges, actor, note[, settlement])` |
-| quotation | `QuotationLookupService` | (sắp tới) M6, M8, M9, M11 | `findEffective(bookingId)`: bản ACCEPTED mới nhất kèm dòng |
+| quotation | `QuoteRevisionService` | scheduling (`FieldRevisionServiceImpl`: Leader lập bản phát sinh), (sắp tới) quyết toán, M8 vật tư thực dùng | `revise(bookingId, QuoteChanges, actor, note[, settlement])` |
+| quotation | `QuotationLookupService` | inventory, scheduling (chặn bắt đầu chuyến), (sắp tới) M6, M9, M11 | `findEffective(bookingId)`: bản ACCEPTED mới nhất kèm dòng; `hasPendingRevision(bookingId)`: còn bản phát sinh SENT (không hạn) chờ khách |
 | quotation (survey cài đặt) | `SurveyCompletionChecker` | quotation | `isLatestSurveyCompleted` |
+| quotation (survey cài đặt) | `SurveyQuoteGateway` | quotation | `isLatestSurveyor` (STAFF chỉ gửi báo giá đơn mình khảo sát); `submitLatestSurvey` (gửi báo giá: chốt khảo sát SUBMITTED, trả id ghi `quotations.survey_id`) |
+| survey | `SurveyCrewService` | scheduling (API Leader) | `getItemsForMoving`, `recordCondition`, `addExtraItem` (đồ phát sinh kèm `pickup_condition`), `uploadPhoto` |
 | survey | `SurveyStaffScheduleService` | (sau này) điều phối vận chuyển | `hasSurveyBetween`: MOVER có lịch khảo sát trong khoảng giờ không |
 | survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` |
 | scheduling | `MovingScheduleLookupService` | (chưa ai dùng) | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (MOVER có phân công chưa CANCELLED) |
 | booking | sự kiện `BookingCancelledEvent` | survey, inventory | Phát khi đơn bị hủy (khách hoặc nhân viên) |
 | inventory | `MaterialSlipLookupService` | (sắp tới) P-07 xét đơn COMPLETED | `isSlipReturned(bookingId)`, `hasSlip(bookingId)` |
 | inventory | sự kiện `MaterialSlipReturnedEvent` | (sắp tới) P-07 | Phát khi Admin kiểm nhận phiếu (RETURN_PENDING → RETURNED), trong cùng transaction |
-| inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Inject không bắt buộc; **chưa có bean cài đặt (chờ T-02, T-03) thì mọi API Leader trả `ERR_SLIP_NOT_LEADER`**. Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |
+| inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Cài đặt: `scheduling/MovingTripAccessImpl` (native SQL trên `field_stage`, `is_leader` vì entity `MovingSchedule` chưa map 2 cột này). Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |
 | booking | sự kiện `TruckOnlyBookingApprovedEvent` | quotation | Phát khi Điều phối duyệt đơn thuê xe |
 
 `ServiceLookupService` tách riêng khỏi `ServiceCatalogService` (API cho controller), nên module khác chỉ phụ thuộc đúng phần cần dùng. Interface này do một bean riêng (`ServiceLookupServiceImpl`) cài đặt, không dùng chung bean với `ServiceCatalogServiceImpl`: mock hay thay đổi một bên không ảnh hưởng bên kia.

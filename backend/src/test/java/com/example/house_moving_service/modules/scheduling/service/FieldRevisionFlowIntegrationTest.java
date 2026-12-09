@@ -65,7 +65,7 @@ class FieldRevisionFlowIntegrationTest {
     private Integer scheduleId;
     private Long ownerId;
     private Long leaderUserId;
-    private Long moverUserId;
+    private Long loaderUserId;
     private QuotationResponse v1;
 
     @BeforeEach
@@ -99,7 +99,7 @@ class FieldRevisionFlowIntegrationTest {
                 VALUES (?, ?, ?, now()) RETURNING id""", Integer.class,
                 bookingId, LocalDateTime.of(2030, 3, 1, 8, 0), LocalDateTime.of(2030, 3, 1, 13, 0));
         leaderUserId = assign("NV-015", "DRIVER", true);
-        moverUserId = assign("NV-016", "MOVER", false);
+        loaderUserId = assign("NV-016", "LOADER", false);
         entityManager.flush();
         entityManager.clear();
     }
@@ -203,7 +203,7 @@ class FieldRevisionFlowIntegrationTest {
     @Test
     @DisplayName("Người trong chuyến không phải Leader → không phải Leader, không có bản mới")
     void notLeader_Forbidden() {
-        assertThatThrownBy(() -> fieldRevisionService.createRevision(scheduleId, revisionRequest(), moverUserId))
+        assertThatThrownBy(() -> fieldRevisionService.createRevision(scheduleId, revisionRequest(), loaderUserId))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode()).isEqualTo(ErrorCode.ERR_MOVING_NOT_SUPERVISOR);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM quotations WHERE booking_id = ?", Integer.class, bookingId))

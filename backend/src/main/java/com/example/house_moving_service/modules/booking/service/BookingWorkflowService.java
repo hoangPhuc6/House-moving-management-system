@@ -63,18 +63,7 @@ public interface BookingWorkflowService {
 
     /**
      * Khóa dòng đơn (SELECT ... FOR UPDATE) đến hết transaction của người gọi rồi trả snapshot, để người gọi kiểm tra
-     * trạng thái trước khi ghi (ví dụ addToTotalAmount). Phải gọi trong một transaction đang mở.
+     * trạng thái trước khi ghi. Phải gọi trong một transaction đang mở.
      */
     BookingSnapshot lockForUpdate(Integer bookingId);
-
-    /**
-     * Trước đây cộng amount vào bookings.total_amount. Bảng không còn cột này: giá đơn chỉ là final_amount của báo giá
-     * ACCEPTED cuối cùng, phụ phí và tiền vật tư phải đi qua báo giá version mới. Giờ không làm gì, chỉ ghi log cảnh báo
-     * và trả final_amount hiện tại (null nếu chưa chốt).
-     *
-     * @deprecated Dùng báo giá version mới (QuotePricingService.reprice) cho phụ phí, tiền vật tư. Còn giữ vì phần vận
-     * chuyển (phụ phí) và phần kho (vật tư) đang gọi; xóa khi hai chỗ đó chuyển xong.
-     */
-    @Deprecated(forRemoval = true)
-    BigDecimal addToTotalAmount(Integer bookingId, BigDecimal amount);
 }

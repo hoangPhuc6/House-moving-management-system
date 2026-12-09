@@ -16,14 +16,6 @@ public final class SystemServiceCode {
     public static final String SURCHARGE_STAIRS = "SURCHARGE_STAIRS";
     /** Phụ phí hẻm: đã tắt, báo giá không tính (nhân công tính theo giờ); giữ mã cho dữ liệu cũ. */
     public static final String SURCHARGE_DEEP_ALLEY = "SURCHARGE_DEEP_ALLEY";
-    /**
-     * Phụ phí mỗi km vượt số km đã gồm trong giá xe, theo mô hình giá cũ.
-     *
-     * @deprecated Schema mới tính xe theo bậc km (vehicle_price_tiers), không có dịch vụ này. Còn giữ vì phụ phí
-     * hiện trường EXTRA_DISTANCE đang dùng; xóa khi chỗ đó chuyển xong.
-     */
-    @Deprecated(forRemoval = true)
-    public static final String SURCHARGE_EXTRA_KM = "SURCHARGE_EXTRA_KM";
 
     private SystemServiceCode() {
     }

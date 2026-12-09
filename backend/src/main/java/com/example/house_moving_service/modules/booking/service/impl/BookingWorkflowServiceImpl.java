@@ -67,17 +67,6 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
         return toSnapshot(findBookingForUpdate(bookingId));
     }
 
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    @Deprecated(forRemoval = true)
-    @SuppressWarnings("removal")
-    public BigDecimal addToTotalAmount(Integer bookingId, BigDecimal amount) {
-        Booking booking = findBookingForUpdate(bookingId);
-        log.warn("addToTotalAmount is no longer applied (no total_amount column): booking id {} amount {} ignored, "
-                + "final amount stays {}", bookingId, amount, booking.getFinalAmount());
-        return booking.getFinalAmount();
-    }
-
     // Chủ đơn đọc bằng SQL: entity Customer (phần tài khoản) còn theo schema cũ, và khóa của nó không phải users.id
     private BookingSnapshot toSnapshot(Booking booking) {
         Optional<BookingRepository.CustomerAccountView> account = bookingRepository.findCustomerAccount(booking.getId());

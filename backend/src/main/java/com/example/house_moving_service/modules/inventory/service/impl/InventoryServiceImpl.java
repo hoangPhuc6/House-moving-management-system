@@ -206,7 +206,7 @@ public class InventoryServiceImpl implements InventoryService {
         return actorId != null ? names.get(actorId) : null;
     }
 
-    // Tên hiển thị người thao tác theo id, một truy vấn cho cả trang. Tạm thời là email (TODO(P-03): họ tên)
+    // Họ tên người thao tác theo id, một truy vấn cho cả trang
     private Map<Long, String> actorNames(List<InventoryTransaction> transactions) {
         Set<Long> ids = transactions.stream()
                 .map(InventoryTransactionMapper::actorId)
@@ -216,8 +216,8 @@ public class InventoryServiceImpl implements InventoryService {
             return Map.of();
         }
         Map<Long, String> names = new HashMap<>();
-        for (InventoryTransactionRepository.ActorEmail row : transactionRepository.findActorEmails(ids)) {
-            names.put(row.getId(), row.getEmail());
+        for (InventoryTransactionRepository.ActorName row : transactionRepository.findActorNames(ids)) {
+            names.put(row.getId(), row.getFullName());
         }
         return names;
     }

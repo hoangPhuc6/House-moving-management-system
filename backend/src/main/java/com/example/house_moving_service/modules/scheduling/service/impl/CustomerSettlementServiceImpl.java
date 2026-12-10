@@ -60,6 +60,10 @@ public class CustomerSettlementServiceImpl implements CustomerSettlementService 
         if (!movingScheduleRepository.isSettlementSent(bookingId)) {
             throw new AppException(ErrorCode.ERR_SETTLEMENT_NOT_SENT);
         }
+        // Từ chối quyết toán = chưa đồng ý số tiền (khác bản phát sinh D-04): không bàn giao theo giá cũ
+        if (quotationLookupService.isLatestRejected(bookingId)) {
+            throw new AppException(ErrorCode.ERR_SETTLEMENT_REJECTED);
+        }
         if (movingScheduleRepository.isWaitRunning(scheduleId)) {
             throw new AppException(ErrorCode.ERR_MOVING_WAIT_RUNNING);
         }
@@ -111,6 +115,7 @@ public class CustomerSettlementServiceImpl implements CustomerSettlementService 
                 .fieldStage(movingScheduleRepository.findFieldStageByBookingId(bookingId)
                         .map(FieldStage::valueOf).orElse(null))
                 .sent(movingScheduleRepository.isSettlementSent(bookingId))
+                .rejected(quotationLookupService.isLatestRejected(bookingId))
                 .waitRunning(movingScheduleRepository.isWaitRunning(scheduleId))
                 .confirmed(confirmedAt.isPresent())
                 .handoverConfirmedAt(confirmedAt.orElse(null))

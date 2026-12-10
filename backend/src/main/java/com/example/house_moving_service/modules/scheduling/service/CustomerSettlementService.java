@@ -13,8 +13,9 @@ public interface CustomerSettlementService {
     SettlementResponse get(Integer bookingId, Long customerUserId);
 
     /**
-     * Chuyến chưa ở ARRIVED → ERR_MOVING_INVALID_STATUS; Leader chưa gửi quyết toán → ERR_SETTLEMENT_NOT_SENT; đồng hồ
-     * chờ còn chạy → ERR_MOVING_WAIT_RUNNING.
+     * Chuyến chưa ở ARRIVED → ERR_MOVING_INVALID_STATUS; Leader chưa gửi quyết toán → ERR_SETTLEMENT_NOT_SENT; khách
+     * đã từ chối bản quyết toán mới nhất (chưa gửi lại) → ERR_SETTLEMENT_REJECTED; đồng hồ chờ còn chạy →
+     * ERR_MOVING_WAIT_RUNNING.
      */
     SettlementResponse confirm(Integer bookingId, Long customerUserId);
 }

@@ -32,6 +32,8 @@ public class SettlementResponse {
     private FieldStage fieldStage;
     /** Leader đã gửi quyết toán chưa; chưa gửi thì chưa xác nhận được. */
     private boolean sent;
+    /** Khách đã từ chối bản quyết toán mới nhất; chờ Leader gửi lại mới xác nhận được. */
+    private boolean rejected;
     /** Đồng hồ chờ còn chạy thì chưa xác nhận được (phí chờ chưa chốt). */
     private boolean waitRunning;
     /** Khách đã xác nhận quyết toán chưa. */

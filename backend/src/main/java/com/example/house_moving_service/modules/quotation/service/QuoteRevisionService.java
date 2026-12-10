@@ -21,7 +21,7 @@ public interface QuoteRevisionService {
      * Như {@link #revise(Integer, QuoteChanges, Long, String)}; settlement = true là bản quyết toán sau khi giao
      * (đơn IN_TRANSIT / PENDING_PAYMENT_OR_CLAIM): giờ thực tế (hours, recordedHours, hoursReason), vật tư thực dùng
      * qua quantityChanges. Thay đổi không làm đổi tiền thì không lập version mới mà trả bản ACCEPTED hiện tại
-     * (đó là số quyết toán).
+     * (đó là số quyết toán); các bản SENT / REJECTED lập sau bản đó → SUPERSEDED.
      */
     QuotationResponse revise(Integer bookingId, QuoteChanges changes, Long actorUserId, String note, boolean settlement);
 }

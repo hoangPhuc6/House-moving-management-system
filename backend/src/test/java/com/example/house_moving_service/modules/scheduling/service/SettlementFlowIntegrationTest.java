@@ -6,6 +6,7 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.quotation.dto.request.CreateQuoteRequest;
+import com.example.house_moving_service.modules.quotation.dto.request.RejectQuotationRequest;
 import com.example.house_moving_service.modules.quotation.dto.response.QuotationResponse;
 import com.example.house_moving_service.modules.quotation.service.QuoteService;
 import com.example.house_moving_service.modules.scheduling.dto.request.CreateRevisionRequest;
@@ -255,6 +256,64 @@ class SettlementFlowIntegrationTest {
         entityManager.flush();
         assertThat(jdbc.queryForObject("SELECT status FROM quotations WHERE id = ?", String.class, v1.getId()))
                 .isEqualTo("ACCEPTED");
+        assertThat(bookingStatus()).isEqualTo("PENDING_PAYMENT_OR_CLAIM");
+    }
+
+    private QuotationResponse sendWithCartons(int cartons) {
+        Integer cartonId = jdbc.queryForObject("SELECT id FROM services WHERE name = 'Thùng carton 60x40x40 (vừa)'",
+                Integer.class);
+        return fieldSettlementService.send(scheduleId, CreateSettlementRequest.builder()
+                .materials(List.of(CreateRevisionRequest.ServiceLine.builder()
+                        .serviceId(cartonId).quantity(BigDecimal.valueOf(cartons)).build()))
+                .build(), leaderUserId);
+    }
+
+    private String quotationStatus(Integer quotationId) {
+        entityManager.flush();
+        return jdbc.queryForObject("SELECT status FROM quotations WHERE id = ?", String.class, quotationId);
+    }
+
+    @Test
+    @DisplayName("Khách từ chối v2 rồi xác nhận → 8020, không bàn giao theo giá v1; Leader gửi lại v3 → khách xác nhận được, v3 ACCEPTED")
+    void rejectThenConfirm_BlockedUntilResent() {
+        driveToArrived();
+        QuotationResponse v2 = sendWithCartons(10);
+        quoteService.rejectQuotation(bookingId, v2.getId(), new RejectQuotationRequest(), ownerId);
+
+        assertThat(customerSettlementService.get(bookingId, ownerId).isRejected()).isTrue();
+        assertError(() -> customerSettlementService.confirm(bookingId, ownerId), ErrorCode.ERR_SETTLEMENT_REJECTED);
+
+        assertThat(scheduleRow()).containsEntry("field_stage", "ARRIVED").containsEntry("handover_confirmed_at", null);
+        assertThat(bookingStatus()).isEqualTo("IN_TRANSIT");
+        assertThat(quotationStatus(v1.getId())).isEqualTo("ACCEPTED");
+        assertThat(auditCount("SETTLEMENT_CONFIRMED")).isZero();
+
+        QuotationResponse v3 = sendWithCartons(8);
+        assertThat(v3.getVersion()).isEqualTo(3);
+        assertThat(customerSettlementService.get(bookingId, ownerId).isRejected()).isFalse();
+
+        customerSettlementService.confirm(bookingId, ownerId);
+
+        assertThat(quotationStatus(v3.getId())).isEqualTo("ACCEPTED");
+        // Lập v3 thì bản REJECTED trước → SUPERSEDED (QuotationVersionWriter)
+        assertThat(quotationStatus(v2.getId())).isEqualTo("SUPERSEDED");
+        assertThat(jdbc.queryForObject("SELECT final_amount FROM bookings WHERE id = ?", BigDecimal.class, bookingId))
+                .isEqualByComparingTo(v3.getFinalAmount());
+        assertThat(bookingStatus()).isEqualTo("PENDING_PAYMENT_OR_CLAIM");
+    }
+
+    @Test
+    @DisplayName("Khách từ chối v2, Leader gửi lại không đổi tiền → v2 SUPERSEDED, khách xác nhận theo v1")
+    void rejectThenResendWithoutChange_ConfirmKeepsV1() {
+        driveToArrived();
+        QuotationResponse v2 = sendWithCartons(10);
+        quoteService.rejectQuotation(bookingId, v2.getId(), new RejectQuotationRequest(), ownerId);
+
+        fieldSettlementService.send(scheduleId, new CreateSettlementRequest(), leaderUserId);
+
+        assertThat(quotationStatus(v2.getId())).isEqualTo("SUPERSEDED");
+        customerSettlementService.confirm(bookingId, ownerId);
+        assertThat(quotationStatus(v1.getId())).isEqualTo("ACCEPTED");
         assertThat(bookingStatus()).isEqualTo("PENDING_PAYMENT_OR_CLAIM");
     }
 

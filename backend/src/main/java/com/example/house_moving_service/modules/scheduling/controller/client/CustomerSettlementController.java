@@ -46,8 +46,8 @@ public class CustomerSettlementController {
             summary = "Xác nhận quyết toán",
             description = "Một lần: có bản quyết toán chờ khách thì chấp nhận luôn bản đó; ghi mốc xác nhận bàn giao, đơn "
                     + "→ PENDING_PAYMENT_OR_CLAIM, bắt đầu tính hạn khiếu nại. Chuyến chưa tới nơi → 8002; Leader chưa "
-                    + "gửi quyết toán → 8019; đồng hồ chờ còn chạy → 8016. Không đồng ý thì từ chối bản quyết toán qua "
-                    + "API báo giá, Leader gửi lại."
+                    + "gửi quyết toán → 8019; đã từ chối bản quyết toán mới nhất → 8020 (chờ Leader gửi lại); đồng hồ chờ "
+                    + "còn chạy → 8016. Không đồng ý thì từ chối bản quyết toán qua API báo giá, Leader gửi lại."
     )
     public ResponseEntity<ApiResponse<SettlementResponse>> confirm(
             @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId,

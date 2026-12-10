@@ -39,4 +39,12 @@ public class QuotationLookupServiceImpl implements QuotationLookupService {
                 .findTopByBookingIdAndStatusAndValidUntilIsNullOrderByVersionDesc(bookingId, QuotationStatus.SENT)
                 .map(Quotation::getId);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isLatestRejected(Integer bookingId) {
+        return quotationRepository.findTopByBookingIdOrderByVersionDesc(bookingId)
+                .map(q -> q.getStatus() == QuotationStatus.REJECTED)
+                .orElse(false);
+    }
 }

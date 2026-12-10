@@ -92,6 +92,8 @@ export interface CreateBookingRequest {
   vehicles: BookingVehicleRequest[];
   workers?: number;
   rentalHours?: number;
+  /** Mã voucher khách nhập; bỏ trống = không dùng. */
+  voucherCode?: string;
 }
 
 export interface BookingRouteResponse {
@@ -319,4 +321,38 @@ export interface SurveyAttachment {
   uploadedById: number | null;
   uploadedByName: string | null;
   createdAt: string;
+}
+
+// ---------- Voucher ----------
+
+export type DiscountType = 'PERCENTAGE' | 'FIXED_AMOUNT';
+
+export type VoucherCheckResult =
+  | 'VALID'
+  | 'NOT_FOUND'
+  | 'INACTIVE'
+  | 'NOT_STARTED'
+  | 'ENDED'
+  | 'WRONG_SERVICE_MODE'
+  | 'TOTAL_LIMIT_REACHED'
+  | 'CUSTOMER_LIMIT_REACHED';
+
+/** GET /api/v1/vouchers/check (voucher/dto/response/VoucherCheckResponse). */
+export interface VoucherCheckResponse {
+  code: string;
+  valid: boolean;
+  result: VoucherCheckResult;
+  message: string;
+  name: string | null;
+  description: string | null;
+  discountType: DiscountType | null;
+  discountValue: number | null;
+  maxDiscountAmount: number | null;
+  minOrderValue: number | null;
+  /** null = áp cả hai gói. */
+  serviceMode: ServiceMode | null;
+  endsAt: string | null;
+  remainingForCustomer: number | null;
+  /** null = không giới hạn tổng lượt. */
+  remainingTotal: number | null;
 }

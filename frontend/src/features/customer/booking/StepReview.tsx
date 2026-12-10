@@ -1,11 +1,12 @@
-import { CalendarDays, ClipboardCheck, Layers, MessageSquareText, Phone, Route, ShieldCheck, User } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, Layers, MessageSquareText, Phone, Route, ShieldCheck, Ticket, User } from 'lucide-react';
 import { Badge, Card, Field, Input, cx } from '@/components/ui';
-import { formatDateVN } from '@/services/format';
+import { formatDateVN, formatVND } from '@/services/format';
 import type { AddressDetail } from '@/types';
 import { SERVICE_MODES, SURVEY_METHODS, methodHasAppointment } from './constants';
 import { EditLink, FieldError, SectionCard } from './parts';
 import { slotText } from './StepSurvey';
 import type { BookingWizard, StepErrors } from './useBookingWizard';
+import { discountText } from './voucher';
 
 const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
@@ -33,7 +34,7 @@ const AddressRow = ({ marker, label, value, address }: { marker: string; label: 
 );
 
 export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; errors: StepErrors; onEdit: (step: number) => void }) => {
-  const { draft, update, selectedServices, selectedVehicles, fromAddress, toAddress, routeInfo, surveySlots } = wizard;
+  const { draft, update, selectedServices, selectedVehicles, fromAddress, toAddress, routeInfo, surveySlots, voucher } = wizard;
   const truckOnly = draft.serviceMode === 'TRUCK_ONLY';
   const mode = SERVICE_MODES[draft.serviceMode];
   const survey = SURVEY_METHODS[draft.surveyMethod];
@@ -104,6 +105,17 @@ export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; 
               </Badge>
             ))}
           </div>
+        )}
+        {voucher.status === 'valid' && (
+          <p className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            <Ticket className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+            <span>
+              Voucher <b className="font-mono">{voucher.code}</b> — {discountText(voucher.check)}
+              {truckOnly
+                ? voucher.discount ? `, tạm giảm ${formatVND(voucher.discount)}` : ''
+                : '. Số tiền giảm tính khi lập báo giá'}
+            </span>
+          </p>
         )}
       </SectionCard>
 

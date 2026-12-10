@@ -13,6 +13,7 @@ import { AdminServicesPage } from '@/pages/admin/AdminServicesPage';
 import { AdminSettlementPage } from '@/pages/admin/AdminSettlementPage';
 import { AdminUsersPage } from '@/pages/admin/AdminUsersPage';
 import { AdminVehiclesPage } from '@/pages/admin/AdminVehiclesPage';
+import { AdminVouchersPage } from '@/pages/admin/AdminVouchersPage';
 import { AuthPage } from '@/pages/AuthPage';
 import { CoordinatorDispatchPage } from '@/pages/coordinator/CoordinatorDispatchPage';
 import { CoordinatorEditorPage } from '@/pages/coordinator/CoordinatorEditorPage';
@@ -68,6 +69,7 @@ export const AppRoutes = () => (
         <Route path="inventory" element={<AdminInventoryPage />} />
         <Route path="vehicles" element={<AdminVehiclesPage />} />
         <Route path="services" element={<AdminServicesPage />} />
+        <Route path="vouchers" element={<AdminVouchersPage />} />
         <Route path="users" element={<AdminUsersPage />} />
       </Route>
 

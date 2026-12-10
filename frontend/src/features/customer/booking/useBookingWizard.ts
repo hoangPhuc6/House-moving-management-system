@@ -7,8 +7,10 @@ import type {
   ServiceTypeCode,
   SurveyMethod,
   TruckOnlyEstimateRequest,
+  VoucherCheckResponse,
 } from '@/features/customer/services/types';
 import { useApiQuery, useDebounced } from '@/hooks/useApiQuery';
+import { errorMessage } from '@/services/httpClient';
 import type { AddressDetail } from '@/types';
 import {
   DRAFT_STORAGE_KEY,
@@ -24,6 +26,8 @@ import { toLocationRequest, wardCenter } from './geo';
 import { authApi } from '@/features/auth/services/authApi';
 import { catalogApi } from '@/features/customer/services/catalogApi';
 import { bookingApi } from '@/features/customer/services/bookingApi';
+import { voucherApi } from '@/features/customer/services/voucherApi';
+import { meetsMinOrder, voucherDiscount } from './voucher';
 
 export interface WizardDraft {
   from: AddressDetail;
@@ -49,6 +53,8 @@ export interface WizardDraft {
   customerName: string;
   phone: string;
   customerNote: string;
+  /** Mã voucher khách đã bấm áp dụng; '' = không dùng. */
+  voucherCode: string;
   agreed: boolean;
 }
 
@@ -94,6 +100,7 @@ const defaultDraft = (): WizardDraft => {
     customerName: '',
     phone: '',
     customerNote: '',
+    voucherCode: '',
     agreed: false,
   };
 };
@@ -121,7 +128,43 @@ export interface RouteInfo {
   onSiteSurveyAllowed: boolean;
 }
 
-export const validateStep = (draft: WizardDraft, step: number, route: RouteInfo | null = null): StepErrors => {
+/** Trạng thái mã voucher khách đã áp dụng. */
+export type VoucherState =
+  | { status: 'none' }
+  | { status: 'checking'; code: string }
+  | { status: 'error'; code: string; message: string }
+  | { status: 'invalid'; code: string; check: VoucherCheckResponse }
+  | {
+      status: 'valid';
+      code: string;
+      check: VoucherCheckResponse;
+      /** Chỉ thuê xe: số giảm tạm tính trên giá đang hiện; null khi chưa có giá. */
+      discount: number | null;
+      /** Chỉ thuê xe: giá trước giảm chưa đạt giá trị đơn tối thiểu (backend sẽ không tạo đơn). */
+      belowMinOrder: boolean;
+    };
+
+const voucherError = (v: VoucherState): string | undefined => {
+  switch (v.status) {
+    case 'checking':
+      return 'Đang kiểm tra mã voucher, vui lòng chờ giây lát';
+    case 'error':
+      return `Chưa kiểm tra được mã voucher: ${v.message}`;
+    case 'invalid':
+      return `${v.check.message}. Bỏ mã hoặc nhập mã khác để tiếp tục`;
+    case 'valid':
+      return v.belowMinOrder ? 'Giá thuê chưa đạt giá trị đơn tối thiểu của mã voucher. Bỏ mã hoặc thêm dịch vụ để tiếp tục' : undefined;
+    default:
+      return undefined;
+  }
+};
+
+export const validateStep = (
+  draft: WizardDraft,
+  step: number,
+  route: RouteInfo | null = null,
+  voucher: VoucherState = { status: 'none' },
+): StepErrors => {
   const e: StepErrors = {};
   if (step === 0) {
     (['from', 'to'] as const).forEach((side) => {
@@ -142,6 +185,10 @@ export const validateStep = (draft: WizardDraft, step: number, route: RouteInfo 
     if (!(h >= RENTAL_HOURS.min && h <= RENTAL_HOURS.max) || (h * 2) % 1 !== 0) {
       e.rentalHours = `Số giờ thuê từ ${RENTAL_HOURS.min} đến ${RENTAL_HOURS.max} giờ, bước 0,5 giờ`;
     }
+  }
+  if (step === 1) {
+    const ve = voucherError(voucher);
+    if (ve) e.voucher = ve;
   }
   if (step === 1 && draft.serviceMode === 'FULL_PACKAGE') {
     if (draft.surveyMethod === 'ON_SITE' && route && !route.onSiteSurveyAllowed) {
@@ -272,6 +319,30 @@ export const useBookingWizard = () => {
   const estimate = useApiQuery((s) => bookingApi.estimateTruckOnly(JSON.parse(estimateKey) as TruckOnlyEstimateRequest, s), [estimateKey], Boolean(estimateKey));
   const estimateFresh = estimateKey !== '' && estimateKey === (estimateRequest ? JSON.stringify(estimateRequest) : '');
 
+  // ---------- Voucher ----------
+  const voucherCheck = useApiQuery(
+    (s) => voucherApi.check(draft.voucherCode, draft.serviceMode, s),
+    [draft.voucherCode, draft.serviceMode],
+    Boolean(draft.voucherCode),
+  );
+  const voucher = useMemo<VoucherState>(() => {
+    const code = draft.voucherCode;
+    if (!code) return { status: 'none' };
+    if (voucherCheck.loading) return { status: 'checking', code };
+    if (voucherCheck.error) return { status: 'error', code, message: errorMessage(voucherCheck.error) };
+    const check = voucherCheck.data;
+    if (!check) return { status: 'checking', code };
+    if (!check.valid) return { status: 'invalid', code, check };
+    const amount = draft.serviceMode === 'TRUCK_ONLY' && estimateFresh && estimate.data ? estimate.data.amount : null;
+    return {
+      status: 'valid',
+      code,
+      check,
+      discount: amount === null ? null : voucherDiscount(check, amount),
+      belowMinOrder: amount !== null && !meetsMinOrder(check, amount),
+    };
+  }, [draft.voucherCode, draft.serviceMode, voucherCheck.loading, voucherCheck.error, voucherCheck.data, estimateFresh, estimate.data]);
+
   const fromAddress = formatAddress(draft.from);
   const toAddress = formatAddress(draft.to);
 
@@ -331,6 +402,7 @@ export const useBookingWizard = () => {
       vehicles: fullPackage ? [] : selectedVehicles.map((v) => ({ vehicleTypeId: v.type.id, quantity: v.quantity })),
       workers: fullPackage ? undefined : draft.workers,
       rentalHours: fullPackage ? undefined : draft.rentalHours,
+      voucherCode: draft.voucherCode || undefined,
     };
   };
 
@@ -353,6 +425,8 @@ export const useBookingWizard = () => {
     routeInfo,
     estimate,
     estimateFresh,
+    voucher,
+    reloadVoucher: voucherCheck.reload,
     fromAddress,
     toAddress,
     saveDraft,

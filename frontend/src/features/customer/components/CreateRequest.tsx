@@ -36,12 +36,13 @@ export const CreateRequest = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const errorsFor = (s: number) => validateStep(wizard.draft, s, wizard.routeInfo);
+  const errorsFor = (s: number) => validateStep(wizard.draft, s, wizard.routeInfo, wizard.voucher);
   const errors = attempted.has(step) ? errorsFor(step) : {};
   const last = step === WIZARD_STEPS.length - 1;
   const heading = STEP_HEADINGS[step]!;
   const truckOnly = wizard.draft.serviceMode === 'TRUCK_ONLY';
   const mobileEstimate = step >= 1 && truckOnly && wizard.estimateFresh ? wizard.estimate.data : null;
+  const mobileDiscount = wizard.voucher.status === 'valid' ? (wizard.voucher.discount ?? 0) : 0;
 
   const goTo = (s: number) => {
     setStep(s);
@@ -66,6 +67,8 @@ export const CreateRequest = () => {
       // Lỗi từng trường (vd SĐT sai định dạng) gộp vào thông điệp để khách biết sửa ô nào
       const fields = e instanceof ApiError ? Object.values(e.fieldErrors) : [];
       setSubmitError([errorMessage(e), ...fields].join(' • '));
+      // Mã voucher hết lượt / hết hạn trong lúc khách điền form: kiểm lại để ô voucher hiện lý do
+      if (wizard.draft.voucherCode) wizard.reloadVoucher();
       if (e instanceof ApiError && e.unauthorized) dispatch({ type: 'PUSH_TOAST', tone: 'warning', message: 'Vui lòng đăng nhập lại rồi gửi yêu cầu.' });
     } finally {
       setSubmitting(false);
@@ -199,7 +202,7 @@ export const CreateRequest = () => {
             </span>
             {mobileEstimate ? (
               <span className="shrink-0 text-slate-500">
-                Giá thuê xe <b className="text-sm text-brand tabular-nums">{formatVND(mobileEstimate.finalAmount)}</b>
+                Giá thuê xe <b className="text-sm text-brand tabular-nums">{formatVND(mobileEstimate.finalAmount - mobileDiscount)}</b>
               </span>
             ) : (
               <span className="flex gap-1" aria-hidden>

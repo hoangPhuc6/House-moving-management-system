@@ -7,6 +7,7 @@ import { RENTAL_HOURS, SERVICE_MODES } from './constants';
 import { CompactStepper, FieldError, SectionCard, choiceClass } from './parts';
 import { PriceBreakdown } from './PriceBreakdown';
 import { SurveySection } from './StepSurvey';
+import { VoucherSection } from './VoucherSection';
 import type { BookingWizard, StepErrors } from './useBookingWizard';
 
 const LoadingRow = ({ label }: { label: string }) => (
@@ -113,7 +114,8 @@ const VehicleSection = ({ wizard, errors }: { wizard: BookingWizard; errors: Ste
 
 /** Giá thuê xe tính ngay theo bảng giá hiện tại (POST /pricing/truck-only/estimate). */
 export const TruckOnlyEstimateCard = ({ wizard, compact = false }: { wizard: BookingWizard; compact?: boolean }) => {
-  const { estimate, estimateFresh, selectedVehicles, routeInfo } = wizard;
+  const { estimate, estimateFresh, selectedVehicles, routeInfo, voucher } = wizard;
+  const voucherPreview = voucher.status === 'valid' && voucher.discount !== null ? { code: voucher.code, discount: voucher.discount } : null;
   if (!routeInfo || selectedVehicles.length === 0) {
     return compact ? null : (
       <Card className="text-sm text-slate-500">Chọn xe để xem giá ngay.</Card>
@@ -133,7 +135,7 @@ export const TruckOnlyEstimateCard = ({ wizard, compact = false }: { wizard: Boo
         Giá thuê xe
         {(!estimateFresh || estimate.loading) && <Loader2 className="size-4 animate-spin text-slate-400" />}
       </p>
-      <PriceBreakdown result={estimate.data} compact={compact} />
+      <PriceBreakdown result={estimate.data} compact={compact} voucher={voucherPreview} />
     </Card>
   );
 };
@@ -227,6 +229,8 @@ export const StepServices = ({ wizard, errors }: { wizard: BookingWizard; errors
           </p>
         )}
       </SectionCard>
+
+      <VoucherSection wizard={wizard} errors={errors} />
 
       {truckOnly ? <div className="lg:hidden"><TruckOnlyEstimateCard wizard={wizard} /></div> : <SurveySection wizard={wizard} errors={errors} />}
 

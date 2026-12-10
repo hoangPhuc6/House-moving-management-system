@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { Banknote, BarChart3, Boxes, FileWarning, Tags, Truck, Users, Wallet, Warehouse } from 'lucide-react';
+import { Banknote, BarChart3, Boxes, FileWarning, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
 import type { AdminOutletContext } from '@/features/admin/types';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
@@ -36,6 +36,7 @@ export const AdminLayout = () => {
     { to: ROUTES.admin.inventory, label: 'Kho & dụng cụ', icon: Boxes },
     { to: ROUTES.admin.vehicles, label: 'Quản lý xe', icon: Truck },
     { to: ROUTES.admin.services, label: 'Dịch vụ & bảng giá', icon: Tags },
+    { to: ROUTES.admin.vouchers, label: 'Voucher khuyến mãi', icon: Ticket },
     { to: ROUTES.admin.users, label: 'Tài khoản & phân quyền', icon: Users },
   ];
   const context: AdminOutletContext = { query };

@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 @Service
@@ -84,6 +85,11 @@ public class QuoteRevisionServiceImpl implements QuoteRevisionService {
         if (settlement && sameMoney(previous, result)) {
             log.info("Settlement of booking id: {} changes no amount, keep quotation version {}",
                     bookingId, effective.getVersion());
+            // Bản quyết toán gửi trước còn chờ khách thì bị thay: khách xác nhận sẽ không chấp nhận nhầm bản cũ
+            List<Quotation> pending = quotationRepository.findAllByBookingIdAndStatusIn(bookingId,
+                    EnumSet.of(QuotationStatus.SENT));
+            pending.forEach(q -> q.setStatus(QuotationStatus.SUPERSEDED));
+            quotationRepository.saveAll(pending);
             return responseAssembler.toResponse(effective);
         }
 

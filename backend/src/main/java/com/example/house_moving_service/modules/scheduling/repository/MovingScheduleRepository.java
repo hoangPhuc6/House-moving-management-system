@@ -163,4 +163,64 @@ public interface MovingScheduleRepository extends JpaRepository<MovingSchedule, 
     /** Phí chờ của chuyến thuộc đơn (mỗi đơn 1 chuyến); đơn chưa có chuyến thì rỗng. */
     @Query(value = "SELECT wait_fee FROM moving_schedules WHERE booking_id = :bookingId", nativeQuery = true)
     Optional<BigDecimal> findWaitFeeByBookingId(@Param("bookingId") Integer bookingId);
+
+    // ---------- D-07: chuyển bước, quyết toán, xác nhận bàn giao (actual_*, handover_confirmed_at; entity chưa map) ----------
+
+    /** Chuyến của đơn (mỗi đơn 1 chuyến); đơn chưa có chuyến thì rỗng. */
+    @Query(value = "SELECT id FROM moving_schedules WHERE booking_id = :bookingId", nativeQuery = true)
+    Optional<Integer> findScheduleIdByBookingId(@Param("bookingId") Integer bookingId);
+
+    /** Ghi giờ bắt đầu làm thực tế (lần đầu sang WORKING); đã có thì giữ. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE moving_schedules SET actual_start_at = COALESCE(actual_start_at, CAST(:now AS timestamp))
+            WHERE id = :scheduleId""", nativeQuery = true)
+    int markActualStart(@Param("scheduleId") Integer scheduleId, @Param("now") LocalDateTime now);
+
+    /** Đồng hồ chờ đang chạy không; chuyến không tồn tại thì false. */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM moving_schedules WHERE id = :scheduleId AND wait_started_at IS NOT NULL)",
+            nativeQuery = true)
+    boolean isWaitRunning(@Param("scheduleId") Integer scheduleId);
+
+    /** Số giờ hệ thống ghi từ lúc bắt đầu làm tới now, làm tròn 2 số lẻ; chưa bắt đầu làm thì rỗng. */
+    @Query(value = """
+            SELECT ROUND(CAST(EXTRACT(EPOCH FROM (CAST(:now AS timestamp) - actual_start_at)) / 3600 AS numeric), 2)
+            FROM moving_schedules WHERE id = :scheduleId AND actual_start_at IS NOT NULL""", nativeQuery = true)
+    Optional<BigDecimal> findRecordedHours(@Param("scheduleId") Integer scheduleId, @Param("now") LocalDateTime now);
+
+    /**
+     * Khách xác nhận quyết toán: ARRIVED → HANDED_OVER, ghi handover_confirmed_at, actual_end_at (đã có thì giữ).
+     * Trả 0 nếu chuyến không ở ARRIVED.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE moving_schedules SET field_stage = 'HANDED_OVER',
+                   handover_confirmed_at = CAST(:now AS timestamp),
+                   actual_end_at = COALESCE(actual_end_at, CAST(:now AS timestamp)), updated_at = CAST(:now AS timestamp)
+            WHERE id = :scheduleId AND field_stage = 'ARRIVED'""", nativeQuery = true)
+    int confirmHandover(@Param("scheduleId") Integer scheduleId, @Param("now") LocalDateTime now);
+
+    /** Leader đã gửi quyết toán chưa (dấu vết là nhật ký SETTLEMENT_SENT của đơn). */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM booking_audit_logs WHERE booking_id = :bookingId
+                           AND action = 'SETTLEMENT_SENT')""", nativeQuery = true)
+    boolean isSettlementSent(@Param("bookingId") Integer bookingId);
+
+    /** Thời điểm khách xác nhận quyết toán; chưa xác nhận hoặc đơn chưa có chuyến thì rỗng. */
+    @Query(value = "SELECT handover_confirmed_at FROM moving_schedules WHERE booking_id = :bookingId "
+            + "AND handover_confirmed_at IS NOT NULL", nativeQuery = true)
+    Optional<LocalDateTime> findHandoverConfirmedAt(@Param("bookingId") Integer bookingId);
+
+    /** Khách đã xác nhận quyết toán chưa; đơn chưa có chuyến thì rỗng. */
+    @Query(value = "SELECT handover_confirmed_at IS NOT NULL FROM moving_schedules WHERE booking_id = :bookingId",
+            nativeQuery = true)
+    Optional<Boolean> isHandoverConfirmed(@Param("bookingId") Integer bookingId);
+
+    /** Đã xác nhận quyết toán và now chưa quá handover_confirmed_at + hours; đơn chưa có chuyến thì rỗng. */
+    @Query(value = """
+            SELECT handover_confirmed_at IS NOT NULL
+                   AND CAST(:now AS timestamp) <= handover_confirmed_at + make_interval(hours => :hours)
+            FROM moving_schedules WHERE booking_id = :bookingId""", nativeQuery = true)
+    Optional<Boolean> isWithinClaimWindow(@Param("bookingId") Integer bookingId, @Param("now") LocalDateTime now,
+                                          @Param("hours") int hours);
 }

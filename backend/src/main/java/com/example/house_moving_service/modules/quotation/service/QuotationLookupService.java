@@ -17,4 +17,10 @@ public interface QuotationLookupService {
      * khi true.
      */
     boolean hasPendingRevision(Integer bookingId);
+
+    /**
+     * ID bản phát sinh / quyết toán đang chờ khách (SENT, valid_until = null); không có → empty. Khách xác nhận quyết
+     * toán thì chấp nhận luôn bản này.
+     */
+    Optional<Integer> findPendingRevisionId(Integer bookingId);
 }

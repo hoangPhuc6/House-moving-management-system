@@ -28,8 +28,20 @@ public interface MovingScheduleLookupService {
 
     /**
      * Phí chờ khách của chuyến thuộc đơn (moving_schedules.wait_fee, tính theo các lần chờ đã dừng); đơn chưa có chuyến
-     * → 0. Thanh toán cuối (P-07) dùng cho công thức final_amount + wait_fee − cọc.
-     * TODO(D-07): quyết toán phải từ chối khi đồng hồ chờ còn chạy (lần đang chạy chưa được cộng vào số này).
+     * → 0. Thanh toán cuối (P-07) dùng cho công thức final_amount + wait_fee − cọc. Quyết toán và khách xác nhận đều
+     * từ chối khi đồng hồ chờ còn chạy, nên sau khi khách xác nhận số này đã đủ.
      */
     BigDecimal findWaitFee(Integer bookingId);
+
+    /**
+     * Khách đã xác nhận quyết toán chưa (moving_schedules.handover_confirmed_at); đơn chưa có chuyến → false.
+     * P-07 chỉ mở thanh toán FINAL khi true.
+     */
+    boolean isHandoverConfirmed(Integer bookingId);
+
+    /**
+     * Còn trong hạn khiếu nại không: đã xác nhận quyết toán và bây giờ chưa quá handover_confirmed_at +
+     * pricing_settings.claim_window_hours. Chưa xác nhận / chưa có chuyến → false. Cho T-05.
+     */
+    boolean isWithinClaimWindow(Integer bookingId);
 }

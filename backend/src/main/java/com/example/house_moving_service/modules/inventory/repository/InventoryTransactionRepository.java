@@ -25,17 +25,16 @@ public interface InventoryTransactionRepository extends JpaRepository<InventoryT
         Long getTotal();
     }
 
-    /** Email người thao tác (chỉ lấy cột, không tải entity User). */
-    interface ActorEmail {
+    /** Họ tên người thao tác (chỉ lấy cột, không tải entity User). */
+    interface ActorName {
         Long getId();
 
-        String getEmail();
+        String getFullName();
     }
 
-    // Tạm thời đọc email từ users bằng truy vấn vô hướng: tải entity User sẽ kéo theo Staff / Customer đang lệch
-    // schema v4. TODO(P-03): bỏ khi identity có fullName và entity khớp schema
-    @Query("SELECT u.id AS id, u.email AS email FROM User u WHERE u.id IN :ids")
-    List<ActorEmail> findActorEmails(@Param("ids") Collection<Long> ids);
+    // Truy vấn vô hướng: một câu cho cả trang lịch sử, không tải entity User
+    @Query("SELECT u.id AS id, u.fullName AS fullName FROM User u WHERE u.id IN :ids")
+    List<ActorName> findActorNames(@Param("ids") Collection<Long> ids);
 
     // Tổng delta theo loại giao dịch của một hàng kho, created_at trong [from, toExclusive)
     @Query("SELECT t.txnType AS type, SUM(t.delta) AS total FROM InventoryTransaction t "

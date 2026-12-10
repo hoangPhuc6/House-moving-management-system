@@ -126,17 +126,17 @@ class InventoryServiceTest {
                 .item(InventoryItem.builder().id(3).name("Hàng 3").build()).txnType(InventoryTxnType.IN).delta(1)
                 .createdBy(com.example.house_moving_service.modules.identity.entity.User.builder().id(ACTOR_ID).build())
                 .build()).when(ledger).post(any());
-        InventoryTransactionRepository.ActorEmail row = mock(InventoryTransactionRepository.ActorEmail.class);
+        InventoryTransactionRepository.ActorName row = mock(InventoryTransactionRepository.ActorName.class);
         when(row.getId()).thenReturn(ACTOR_ID);
-        when(row.getEmail()).thenReturn("hung.tv@moveflow.vn");
-        when(transactionRepository.findActorEmails(java.util.Set.of(ACTOR_ID))).thenReturn(List.of(row));
+        when(row.getFullName()).thenReturn("Trần Văn Hùng");
+        when(transactionRepository.findActorNames(java.util.Set.of(ACTOR_ID))).thenReturn(List.of(row));
 
         List<InventoryTransactionResponse> res = service.importStock(ImportInventoryRequest.builder()
                 .items(List.of(ImportInventoryItemRequest.builder().inventoryItemId(3).quantity(1).build()))
                 .build(), ACTOR_ID);
 
         assertThat(res).singleElement().extracting(InventoryTransactionResponse::createdBy)
-                .isEqualTo("hung.tv@moveflow.vn");
+                .isEqualTo("Trần Văn Hùng");
     }
 
     @Test

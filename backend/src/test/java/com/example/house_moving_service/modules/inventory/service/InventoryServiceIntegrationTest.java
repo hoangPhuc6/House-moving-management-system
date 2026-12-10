@@ -46,6 +46,7 @@ class InventoryServiceIntegrationTest {
 
     private Long staffUserId;
     private String staffEmail;
+    private String staffName;
     private Integer trolleyId;
     private int initialStock;
 
@@ -53,6 +54,7 @@ class InventoryServiceIntegrationTest {
     void setUp() {
         staffEmail = "hung.tv@moveflow.vn";
         staffUserId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, staffEmail);
+        staffName = jdbc.queryForObject("SELECT full_name FROM users WHERE id = ?", String.class, staffUserId);
         trolleyId = jdbc.queryForObject("SELECT id FROM inventory_items WHERE name = 'Xe đẩy hàng'", Integer.class);
         initialStock = jdbc.queryForObject("SELECT stock FROM inventory_items WHERE id = ?", Integer.class, trolleyId);
     }
@@ -72,7 +74,7 @@ class InventoryServiceIntegrationTest {
             assertThat(tx.txnType()).isEqualTo(InventoryTxnType.IN);
             assertThat(tx.delta()).isEqualTo(5);
             assertThat(tx.stockAfter()).isEqualTo(initialStock + 5);
-            assertThat(tx.createdBy()).isEqualTo(staffEmail);
+            assertThat(tx.createdBy()).isEqualTo(staffName);
         });
         assertThat(stockInDb()).isEqualTo(initialStock + 5);
 
@@ -126,10 +128,10 @@ class InventoryServiceIntegrationTest {
                 InventoryTransactionFilterRequest.builder().itemId(trolleyId).txnType(InventoryTxnType.IN).build(),
                 PageRequest.of(0, 10));
         assertThat(page.getItems()).isNotEmpty();
-        assertThat(page.getItems().get(0).createdBy()).isEqualTo(staffEmail);
+        assertThat(page.getItems().get(0).createdBy()).isEqualTo(staffName);
 
         MaterialHistoryResponse history = inventoryService.getMaterialHistory(trolleyId, null, PageRequest.of(0, 10));
         assertThat(history.material().stock()).isEqualTo(initialStock + 1);
-        assertThat(history.transactions().getItems().get(0).createdBy()).isEqualTo(staffEmail);
+        assertThat(history.transactions().getItems().get(0).createdBy()).isEqualTo(staffName);
     }
 }

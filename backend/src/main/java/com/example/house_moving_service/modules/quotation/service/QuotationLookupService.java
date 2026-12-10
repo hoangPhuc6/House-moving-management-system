@@ -17,4 +17,16 @@ public interface QuotationLookupService {
      * khi true.
      */
     boolean hasPendingRevision(Integer bookingId);
+
+    /**
+     * ID bản phát sinh / quyết toán đang chờ khách (SENT, valid_until = null); không có → empty. Khách xác nhận quyết
+     * toán thì chấp nhận luôn bản này.
+     */
+    Optional<Integer> findPendingRevisionId(Integer bookingId);
+
+    /**
+     * Version mới nhất của đơn đang REJECTED không. Quyết toán: khách đã từ chối số tiền, chưa xác nhận được tới khi
+     * Leader gửi lại (version mới, hoặc gửi lại không đổi tiền thì bản bị từ chối → SUPERSEDED).
+     */
+    boolean isLatestRejected(Integer bookingId);
 }

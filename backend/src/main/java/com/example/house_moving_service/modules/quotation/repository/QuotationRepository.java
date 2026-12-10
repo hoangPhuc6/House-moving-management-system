@@ -68,4 +68,8 @@ public interface QuotationRepository extends JpaRepository<Quotation, Integer> {
 
     // Còn bản phát sinh chờ khách: SENT và không hạn (bản lập sau cọc)
     boolean existsByBookingIdAndStatusAndValidUntilIsNull(Integer bookingId, QuotationStatus status);
+
+    // Bản phát sinh / quyết toán đang chờ khách (SENT, không hạn); mỗi đơn tối đa 1 bản SENT
+    Optional<Quotation> findTopByBookingIdAndStatusAndValidUntilIsNullOrderByVersionDesc(Integer bookingId,
+                                                                                         QuotationStatus status);
 }

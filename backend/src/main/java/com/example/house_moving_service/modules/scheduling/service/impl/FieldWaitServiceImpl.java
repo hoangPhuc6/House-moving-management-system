@@ -33,8 +33,8 @@ import java.util.Set;
  * <p>Phí chờ tính lại trên tổng số phút theo bảng giá lúc dừng: Admin đổi giá WAIT_FEE / wait_free_minutes giữa hai lần
  * chờ thì giá mới áp cho cả các lần trước (hiếm, chấp nhận). WAIT_FEE đang tắt = không thu phí chờ: vẫn dừng được, phí 0.
  *
- * <p>TODO(T-02): chuyển field_stage khi đồng hồ còn chạy phải từ chối hoặc tự dừng đồng hồ (gọi stop) để phí chờ được
- * tính; hiện chưa có luồng chuyển bước nên chưa chặn.
+ * <p>Chuyển field_stage (FieldStageService), gửi quyết toán (FieldSettlementService) và khách xác nhận quyết toán đều
+ * từ chối khi đồng hồ còn chạy (ERR_MOVING_WAIT_RUNNING), để lần chờ đang chạy luôn được cộng vào phí chờ.
  */
 @Service
 @Slf4j

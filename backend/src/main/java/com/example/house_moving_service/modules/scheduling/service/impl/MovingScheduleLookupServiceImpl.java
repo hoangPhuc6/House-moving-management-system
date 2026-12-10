@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.scheduling.service.impl;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.scheduling.dto.response.MovingScheduleSnapshot;
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
 import com.example.house_moving_service.modules.scheduling.enums.AssignmentStatus;
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -20,6 +23,8 @@ public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupServ
 
     private final MovingScheduleRepository movingScheduleRepository;
     private final ScheduleStaffAssignmentRepository staffAssignmentRepository;
+    private final PricingSettingsProvider pricingSettingsProvider;
+    private final Clock clock;
 
     @Override
     public MovingSchedule getReference(Integer scheduleId) {
@@ -68,6 +73,22 @@ public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupServ
             return BigDecimal.ZERO;
         }
         return movingScheduleRepository.findWaitFeeByBookingId(bookingId).orElse(BigDecimal.ZERO);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isHandoverConfirmed(Integer bookingId) {
+        return bookingId != null && movingScheduleRepository.isHandoverConfirmed(bookingId).orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isWithinClaimWindow(Integer bookingId) {
+        if (bookingId == null) {
+            return false;
+        }
+        int hours = pricingSettingsProvider.get().claimWindowHours();
+        return movingScheduleRepository.isWithinClaimWindow(bookingId, LocalDateTime.now(clock), hours).orElse(false);
     }
 
     private static MovingScheduleSnapshot toSnapshot(MovingSchedule schedule) {

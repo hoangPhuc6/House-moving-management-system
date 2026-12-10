@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.quotation.service.impl;
 
 import com.example.house_moving_service.modules.quotation.dto.response.EffectiveQuotation;
+import com.example.house_moving_service.modules.quotation.entity.Quotation;
 import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
 import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper;
 import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
@@ -29,5 +30,21 @@ public class QuotationLookupServiceImpl implements QuotationLookupService {
     @Transactional(readOnly = true)
     public boolean hasPendingRevision(Integer bookingId) {
         return quotationRepository.existsByBookingIdAndStatusAndValidUntilIsNull(bookingId, QuotationStatus.SENT);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Integer> findPendingRevisionId(Integer bookingId) {
+        return quotationRepository
+                .findTopByBookingIdAndStatusAndValidUntilIsNullOrderByVersionDesc(bookingId, QuotationStatus.SENT)
+                .map(Quotation::getId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isLatestRejected(Integer bookingId) {
+        return quotationRepository.findTopByBookingIdOrderByVersionDesc(bookingId)
+                .map(q -> q.getStatus() == QuotationStatus.REJECTED)
+                .orElse(false);
     }
 }

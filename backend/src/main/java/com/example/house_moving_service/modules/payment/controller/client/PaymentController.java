@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.payment.controller.client;
 
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
+import com.example.house_moving_service.modules.payment.dto.response.DepositInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.service.PaymentService;
 import com.example.house_moving_service.security.access.CustomerOnly;
@@ -59,6 +60,19 @@ public class PaymentController {
         log.info("REST request to get payments for booking id: {} by customer user: {}", bookingId, userDetails.getId());
         List<PaymentResponse> response = paymentService.getPaymentsByBookingId(bookingId, userDetails.getId());
         return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/bookings/{bookingId}/deposit-info")
+    @Operation(summary = "Thông tin chuyển cọc qua QR",
+            description = "Số tiền cọc của báo giá chờ cọc, nội dung chuyển khoản (mã đơn bỏ dấu gạch, ví dụ BK20260001) và link ảnh QR. "
+                    + "Khách chuyển cọc là chấp nhận báo giá, không cần bấm chấp nhận; SePay báo về thì đơn tự chuyển QUOTED_PENDING_SCHEDULE. "
+                    + "Đơn không còn chờ cọc → 400 mã 7004.")
+    public ResponseEntity<ApiResponse<DepositInfoResponse>> getDepositInfo(
+            @Parameter(description = "Mã định danh ID của đơn hàng", required = true)
+            @PathVariable Integer bookingId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        log.info("REST request to get deposit info for booking id: {} by customer user: {}", bookingId, userDetails.getId());
+        return ResponseEntity.ok(ApiResponse.ok(paymentService.getDepositInfo(bookingId, userDetails.getId())));
     }
 
     @GetMapping("/{id}")

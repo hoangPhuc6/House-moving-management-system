@@ -1,0 +1,226 @@
+package com.example.house_moving_service.modules.payment.service;
+
+import com.example.house_moving_service.common.exception.AppException;
+import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
+import com.example.house_moving_service.modules.booking.entity.Booking;
+import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
+import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
+import com.example.house_moving_service.modules.payment.entity.Payment;
+import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
+import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
+import com.example.house_moving_service.modules.payment.enums.PaymentType;
+import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
+import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
+import com.example.house_moving_service.modules.payment.service.impl.DepositConfirmationServiceImpl;
+import com.example.house_moving_service.modules.payment.util.PaymentAuditAction;
+import com.example.house_moving_service.modules.quotation.dto.response.DepositQuote;
+import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
+import com.example.house_moving_service.modules.quotation.service.QuoteDepositService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class DepositConfirmationServiceImplTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final Integer BOOKING_ID = 7;
+    private static final Long ADMIN_ID = 3L;
+    private static final LocalDateTime PAID_AT = LocalDateTime.of(2026, 12, 8, 21, 30, 5);
+
+    @Mock private PaymentRepository paymentRepository;
+    @Mock private PaymentMapper paymentMapper;
+    @Mock private BookingWorkflowService bookingWorkflowService;
+    @Mock private QuoteDepositService quoteDepositService;
+
+    private DepositConfirmationServiceImpl service;
+    private DepositQuote sentQuote;
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-08T15:00:00Z"), ZONE);
+        service = new DepositConfirmationServiceImpl(paymentRepository, paymentMapper, bookingWorkflowService,
+                quoteDepositService, clock);
+
+        sentQuote = new DepositQuote(55, 1, QuotationStatus.SENT, BigDecimal.valueOf(2_000_000),
+                BigDecimal.valueOf(400_000), PAID_AT.plusHours(20));
+
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(snapshot(BookingStatus.SURVEYED_PENDING_CONFIRM));
+        when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(Booking.builder().id(BOOKING_ID).build());
+        when(quoteDepositService.findDepositQuote(BOOKING_ID)).thenReturn(Optional.of(sentQuote));
+        when(paymentRepository.findByTransactionCode(anyString())).thenReturn(Optional.empty());
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> {
+            Payment p = i.getArgument(0);
+            p.setId(90);
+            return p;
+        });
+        when(paymentMapper.toResponse(any(Payment.class)))
+                .thenAnswer(i -> PaymentResponse.builder().id(((Payment) i.getArgument(0)).getId()).build());
+    }
+
+    private static BookingSnapshot snapshot(BookingStatus status) {
+        return BookingSnapshot.builder().id(BOOKING_ID).bookingCode("BK-2026-0007").status(status).build();
+    }
+
+    private static DepositReceipt webhook(long amount) {
+        return new DepositReceipt(BOOKING_ID, BigDecimal.valueOf(amount), PaymentMethod.BANK_TRANSFER,
+                "SEPAY-92704", PAID_AT, null, "SePay MBBank", false);
+    }
+
+    private Payment savedPayment() {
+        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
+        verify(paymentRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("SePay đủ tiền: phiếu DEPOSIT SUCCESS (confirmed_by null), báo giá ACCEPTED, đơn QUOTED_PENDING_SCHEDULE")
+    void webhook_enoughMoney_confirms() {
+        service.confirmDeposit(webhook(400_000));
+
+        Payment payment = savedPayment();
+        assertThat(payment.getPaymentType()).isEqualTo(PaymentType.DEPOSIT);
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(payment.getTransactionCode()).isEqualTo("SEPAY-92704");
+        assertThat(payment.getConfirmedBy()).isNull();
+        assertThat(payment.getConfirmedAt()).isEqualTo(PAID_AT);
+
+        verify(quoteDepositService).acceptOnDeposit(BOOKING_ID, 55, null);
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
+                isNull(), eq(PaymentAuditAction.DEPOSIT_CONFIRMED), anyString());
+    }
+
+    @Test
+    @DisplayName("SePay chuyển thiếu: lưu phiếu PENDING kèm lý do, không đổi báo giá và đơn")
+    void webhook_underpaid_keepsPending() {
+        service.confirmDeposit(webhook(300_000));
+
+        Payment payment = savedPayment();
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(payment.getNote()).contains("chuyển thiếu");
+        assertThat(payment.getConfirmedAt()).isNull();
+        verify(quoteDepositService, never()).acceptOnDeposit(anyInt(), anyInt(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(anyInt(), any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Tiền tới khi đơn đã EXPIRED: lưu phiếu PENDING để Admin quyết định")
+    void webhook_expiredBooking_keepsPending() {
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(snapshot(BookingStatus.EXPIRED));
+
+        service.confirmDeposit(webhook(400_000));
+
+        Payment payment = savedPayment();
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(payment.getNote()).contains("EXPIRED");
+        verify(quoteDepositService, never()).acceptOnDeposit(anyInt(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("SePay gửi lại cùng giao dịch: trả phiếu cũ, không ghi lại")
+    void webhook_duplicate_returnsExisting() {
+        Payment existing = Payment.builder().id(80).transactionCode("SEPAY-92704").status(PaymentStatus.SUCCESS).build();
+        when(paymentRepository.findByTransactionCode("SEPAY-92704")).thenReturn(Optional.of(existing));
+
+        PaymentResponse response = service.confirmDeposit(webhook(400_000));
+
+        assertThat(response.getId()).isEqualTo(80);
+        verify(paymentRepository, never()).save(any());
+        verify(quoteDepositService, never()).acceptOnDeposit(anyInt(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("Admin ghi tay (strict) khi đơn không còn chờ cọc: báo ERR_DEPOSIT_NOT_ACCEPTABLE, không lưu phiếu")
+    void manual_strict_notAcceptable_throws() {
+        when(quoteDepositService.findDepositQuote(BOOKING_ID)).thenReturn(Optional.empty());
+        DepositReceipt receipt = new DepositReceipt(BOOKING_ID, BigDecimal.valueOf(400_000), PaymentMethod.CASH,
+                null, null, ADMIN_ID, null, true);
+
+        assertThatThrownBy(() -> service.confirmDeposit(receipt))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE);
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Admin ghi tay đủ tiền: confirmed_by là Admin, nhật ký ghi theo Admin")
+    void manual_confirms_withAdmin() {
+        DepositReceipt receipt = new DepositReceipt(BOOKING_ID, BigDecimal.valueOf(400_000), PaymentMethod.CASH,
+                null, null, ADMIN_ID, "Thu tien mat", true);
+
+        service.confirmDeposit(receipt);
+
+        Payment payment = savedPayment();
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(payment.getConfirmedBy()).isEqualTo(3);
+        assertThat(payment.getConfirmedAt()).isNotNull();
+        verify(quoteDepositService).acceptOnDeposit(BOOKING_ID, 55, ADMIN_ID);
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
+                eq(ADMIN_ID), eq(PaymentAuditAction.DEPOSIT_CONFIRMED), anyString());
+    }
+
+    @Test
+    @DisplayName("Admin duyệt phiếu chờ chuyển thiếu: bỏ qua kiểm số tiền, xác nhận cọc")
+    void approvePending_underpaid_confirms() {
+        Payment pending = Payment.builder()
+                .id(91)
+                .booking(Booking.builder().id(BOOKING_ID).build())
+                .paymentType(PaymentType.DEPOSIT)
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(BigDecimal.valueOf(300_000))
+                .status(PaymentStatus.PENDING)
+                .build();
+
+        service.approvePendingDeposit(pending, ADMIN_ID);
+
+        assertThat(pending.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(pending.getConfirmedBy()).isEqualTo(3);
+        verify(quoteDepositService).acceptOnDeposit(BOOKING_ID, 55, ADMIN_ID);
+    }
+
+    @Test
+    @DisplayName("Admin duyệt phiếu chờ khi đơn đã EXPIRED: báo lỗi để Admin từ chối và hoàn tiền")
+    void approvePending_expired_throws() {
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(snapshot(BookingStatus.EXPIRED));
+        Payment pending = Payment.builder()
+                .id(91)
+                .booking(Booking.builder().id(BOOKING_ID).build())
+                .paymentType(PaymentType.DEPOSIT)
+                .amount(BigDecimal.valueOf(400_000))
+                .status(PaymentStatus.PENDING)
+                .build();
+
+        assertThatThrownBy(() -> service.approvePendingDeposit(pending, ADMIN_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE);
+        assertThat(pending.getStatus()).isEqualTo(PaymentStatus.PENDING);
+    }
+}

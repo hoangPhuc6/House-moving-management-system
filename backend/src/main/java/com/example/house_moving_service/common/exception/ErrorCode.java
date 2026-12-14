@@ -83,6 +83,8 @@ public enum ErrorCode {
     ERR_PAYMENT_NOT_FOUND(7001, HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch thanh toán với ID: %s"),
     ERR_PAYMENT_INVALID_STATUS(7002, HttpStatus.BAD_REQUEST, "Trạng thái giao dịch không cho phép thực hiện thao tác này: %s"),
     ERR_PAYMENT_ALREADY_PROCESSED(7003, HttpStatus.BAD_REQUEST, "Giao dịch thanh toán đã được xử lý trước đó"),
+    ERR_DEPOSIT_NOT_AVAILABLE(7004, HttpStatus.BAD_REQUEST, "Đơn hàng không có báo giá đang chờ cọc"),
+    ERR_DEPOSIT_NOT_ACCEPTABLE(7005, HttpStatus.BAD_REQUEST, "Không nhận cọc được: %s"),
     ERR_MOVING_SCHEDULE_NOT_FOUND(8001, HttpStatus.NOT_FOUND, "Không tìm thấy lịch vận chuyển với ID: %s"),
     ERR_MOVING_INVALID_STATUS(8002, HttpStatus.BAD_REQUEST, "Trạng thái lịch vận chuyển hiện tại không cho phép thực hiện thao tác này"),
     ERR_MOVING_FORBIDDEN(8003, HttpStatus.FORBIDDEN, "Bạn không được phân công cho lịch vận chuyển này"),

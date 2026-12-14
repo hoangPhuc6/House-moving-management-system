@@ -86,7 +86,7 @@ public class ManagementMovingScheduleController {
     @PostMapping("/bookings/{bookingId}/moving-schedules")
     @Operation(
             summary = "Tạo chuyến vận chuyển cho đơn",
-            description = "Đơn phải CONFIRMED (đã đặt cọc) hoặc SCHEDULED (thêm chuyến). Giờ bắt đầu ở tương lai, kết thúc sau bắt đầu, "
+            description = "Đơn phải QUOTED_PENDING_SCHEDULE (đã đặt cọc) hoặc ASSIGNED (thêm chuyến). Giờ bắt đầu ở tương lai, kết thúc sau bắt đầu, "
                     + "tối đa app.moving.max-schedule-hours (mặc định 24h). Chuyến mới PLANNED, đơn chuyển SCHEDULED. "
                     + "Giờ dạng ISO, vd 2026-11-20T08:00:00."
     )

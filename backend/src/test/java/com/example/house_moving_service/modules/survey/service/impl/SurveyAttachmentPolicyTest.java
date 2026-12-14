@@ -69,7 +69,12 @@ class SurveyAttachmentPolicyTest {
         assertThat(policy.resolve("image/heic", "IMG_0001.HEIC", MB, HEIC).type()).isEqualTo(AttachmentType.IMAGE);
         assertThat(policy.resolve("video/mp4", "quay_nha.mp4", 40 * MB, MP4).type()).isEqualTo(AttachmentType.VIDEO);
         assertThat(policy.resolve("video/quicktime", "a.mov", 40 * MB, MP4).type()).isEqualTo(AttachmentType.VIDEO);
-        assertThat(policy.resolve("application/pdf", "ban_ve.pdf", MB, PDF).type()).isEqualTo(AttachmentType.DOCUMENT);
+    }
+
+    @Test
+    @DisplayName("Tài liệu (PDF) không còn được đính kèm: chỉ ảnh, video → ERR_FILE_INVALID_TYPE")
+    void testPdfRejected() {
+        assertError(() -> policy.resolve("application/pdf", "ban_ve.pdf", MB, PDF), ErrorCode.ERR_FILE_INVALID_TYPE);
     }
 
     @Test
@@ -91,7 +96,6 @@ class SurveyAttachmentPolicyTest {
     @DisplayName("File .exe đổi tên thành .jpg, khai image/jpeg → byte đầu sai → ERR_FILE_INVALID_TYPE")
     void testRenamedExecutable() {
         assertError(() -> policy.resolve("image/jpeg", "anh.jpg", MB, EXE), ErrorCode.ERR_FILE_INVALID_TYPE);
-        assertError(() -> policy.resolve("application/pdf", "ban_ve.pdf", MB, PNG), ErrorCode.ERR_FILE_INVALID_TYPE);
     }
 
     @Test
@@ -102,11 +106,10 @@ class SurveyAttachmentPolicyTest {
     }
 
     @Test
-    @DisplayName("Dung lượng theo loại: ảnh / PDF đúng 10MB được, hơn thì ERR_FILE_TOO_LARGE; video tới 50MB")
+    @DisplayName("Dung lượng theo loại: ảnh đúng 10MB được, hơn thì ERR_FILE_TOO_LARGE; video tới 50MB")
     void testSizeLimits() {
         assertThat(policy.resolve("image/jpeg", "a.jpg", 10 * MB, JPEG).type()).isEqualTo(AttachmentType.IMAGE);
         assertError(() -> policy.resolve("image/jpeg", "a.jpg", 10 * MB + 1, JPEG), ErrorCode.ERR_FILE_TOO_LARGE);
-        assertError(() -> policy.resolve("application/pdf", "a.pdf", 10 * MB + 1, PDF), ErrorCode.ERR_FILE_TOO_LARGE);
         assertThat(policy.resolve("video/mp4", "a.mp4", 50 * MB, MP4).type()).isEqualTo(AttachmentType.VIDEO);
         assertError(() -> policy.resolve("video/mp4", "a.mp4", 50 * MB + 1, MP4), ErrorCode.ERR_FILE_TOO_LARGE);
     }
@@ -116,7 +119,7 @@ class SurveyAttachmentPolicyTest {
     void testContentTypeOfKey() {
         assertThat(policy.contentTypeOfKey("surveys/7/40/abc.jpg")).contains("image/jpeg");
         assertThat(policy.contentTypeOfKey("surveys/7/40/abc.mov")).contains("video/quicktime");
-        assertThat(policy.contentTypeOfKey("surveys/7/40/abc.pdf")).contains("application/pdf");
+        assertThat(policy.contentTypeOfKey("surveys/7/40/abc.pdf")).isEmpty();
         assertThat(policy.contentTypeOfKey("surveys/7/40/abc.bin")).isEmpty();
     }
 }

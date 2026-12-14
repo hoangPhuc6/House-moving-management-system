@@ -71,7 +71,7 @@ class AdminVehicleControllerTest {
                 .licensePlate("51C-123.45").vehicleTypeId(1).build();
 
         mockMvc.perform(post("/api/v1/admin/vehicles")
-                        .with(user("dispatcher@example.com").roles("DISPATCHER"))
+                        .with(user("dispatcher@example.com").roles("COORDINATOR"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isForbidden());

@@ -24,12 +24,24 @@ public class StaffLookupServiceImpl implements StaffLookupService {
         if (userId == null || role == null) {
             return false;
         }
-        return staffRepository.existsActiveByIdAndRole(userId, role);
+        return staffRepository.existsActiveByUserIdAndRole(userId, role);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Staff getReference(Long userId) {
-        return staffRepository.getReferenceById(userId);
+        Long staffId = findStaffId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Tài khoản #" + userId + " không có hồ sơ nhân viên"));
+        return staffRepository.getReferenceById(staffId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Long> findStaffId(Long userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        return staffRepository.findByUserId(userId).map(Staff::getId);
     }
 
     @Override
@@ -38,7 +50,7 @@ public class StaffLookupServiceImpl implements StaffLookupService {
         if (userId == null) {
             return Optional.empty();
         }
-        return staffRepository.findById(userId).map(this::toSummary);
+        return staffRepository.findByUserId(userId).map(this::toSummary);
     }
 
     @Override
@@ -51,11 +63,12 @@ public class StaffLookupServiceImpl implements StaffLookupService {
 
     private StaffSummary toSummary(Staff staff) {
         return StaffSummary.builder()
-                .userId(staff.getId())
+                .userId(staff.getUserId())
+                .staffId(staff.getId())
                 .staffCode(staff.getStaffCode())
                 .fullName(staff.getFullName())
                 .email(staff.getUser() != null ? staff.getUser().getEmail() : null)
-                .employmentStatus(staff.getEmploymentStatus())
+                .workStatus(staff.getWorkStatus() != null ? staff.getWorkStatus().name() : null)
                 .build();
     }
 }

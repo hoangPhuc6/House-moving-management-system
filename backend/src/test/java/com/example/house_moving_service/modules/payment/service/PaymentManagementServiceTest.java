@@ -76,16 +76,15 @@ class PaymentManagementServiceTest {
 
         Customer customer = Customer.builder()
                 .id(1L)
-                .fullName("Tran Van C")
-                .phoneNumber("0912345678")
+                .userId(1L)
                 .build();
 
         booking = Booking.builder()
                 .id(200)
                 .bookingCode("BK-20261103-200")
                 .customer(customer)
-                .status(BookingStatus.APPROVED)
-                .totalAmount(BigDecimal.valueOf(3_500_000))
+                .status(BookingStatus.SURVEYED_PENDING_CONFIRM)
+                .finalAmount(BigDecimal.valueOf(3_500_000))
                 .build();
 
         pendingPayment = Payment.builder()
@@ -234,13 +233,14 @@ class PaymentManagementServiceTest {
             assertThat(result.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
             assertThat(pendingPayment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
             assertThat(pendingPayment.getTransactionCode()).isEqualTo("VNPAY-CONFIRMED-12345");
-            assertThat(pendingPayment.getPaymentTime()).isNotNull();
+            assertThat(pendingPayment.getConfirmedAt()).isNotNull();
+            assertThat(pendingPayment.getConfirmedBy()).isEqualTo(Math.toIntExact(staffUserId));
 
             // Xác minh BookingWorkflowService được gọi để đổi trạng thái đơn sang CONFIRMED
             verify(bookingWorkflowService).changeStatus(
                     eq(200),
-                    eq(Set.of(BookingStatus.APPROVED)),
-                    eq(BookingStatus.CONFIRMED),
+                    eq(Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM)),
+                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
                     eq(staffUserId),
                     any()
             );
@@ -348,8 +348,8 @@ class PaymentManagementServiceTest {
             assertThat(response.getId()).isEqualTo(15);
             verify(bookingWorkflowService).changeStatus(
                     eq(200),
-                    eq(Set.of(BookingStatus.APPROVED)),
-                    eq(BookingStatus.CONFIRMED),
+                    eq(Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM)),
+                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
                     eq(staffUserId),
                     any()
             );

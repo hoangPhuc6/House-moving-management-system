@@ -36,11 +36,21 @@ public class VehicleType {
     @Column(name = "description", columnDefinition = "text")
     private String description;
 
-    @Column(name = "max_load_kg", precision = 10, scale = 2)
-    private BigDecimal maxLoadKg;
+    // Tải trọng (tấn), mỗi loại xe một tải trọng riêng
+    @Column(name = "capacity_tons", nullable = false, unique = true, precision = 5, scale = 2)
+    private BigDecimal capacityTons;
 
-    @Column(name = "max_volume_m3", precision = 10, scale = 2)
-    private BigDecimal maxVolumeM3;
+    // Tiền 1 xe = max(tổng tiền theo bậc km, minFare)
+    @Column(name = "min_fare", nullable = false, precision = 12, scale = 2)
+    private BigDecimal minFare;
+
+    // Giá mỗi km vượt bán kính phục vụ, tính cả hai đầu (đến điểm lấy và từ điểm giao)
+    @Column(name = "out_of_area_price_per_km", nullable = false, precision = 12, scale = 2)
+    private BigDecimal outOfAreaPricePerKm;
+
+    // Số người tối đa xe chở được
+    @Column(name = "max_workers", nullable = false)
+    private Integer maxWorkers;
 
     @Builder.Default
     @Column(name = "is_active", nullable = false)

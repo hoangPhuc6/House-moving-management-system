@@ -4,6 +4,7 @@ import com.example.house_moving_service.modules.identity.entity.Role;
 import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
+import com.example.house_moving_service.modules.identity.enums.StaffWorkStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Chạy trên DB thật với dữ liệu V2__seed.sql (schema v4: staff có id riêng, user_id là khóa ngoại). */
 @SpringBootTest
 @Transactional
 class StaffRepositoryTest {
@@ -28,85 +30,95 @@ class StaffRepositoryTest {
     @Autowired
     private RoleRepository roleRepository;
 
-    private Long mover1Id;
-    private Long mover2Id;
-    private Long dispatcherId;
+    private Long hungUserId;
+    private Long thinhUserId;
+    private Long coordinatorUserId;
 
     @BeforeEach
     void setUp() {
-        // Tài khoản seed V7
-        mover1Id = userRepository.findByEmail("mover1@housemoving.vn").orElseThrow().getId();
-        mover2Id = userRepository.findByEmail("mover2@housemoving.vn").orElseThrow().getId();
-        dispatcherId = userRepository.findByEmail("dispatcher@housemoving.vn").orElseThrow().getId();
+        hungUserId = userRepository.findByEmail("hung.tv@moveflow.vn").orElseThrow().getId();
+        thinhUserId = userRepository.findByEmail("thinh.nd@moveflow.vn").orElseThrow().getId();
+        coordinatorUserId = userRepository.findByEmail("chau.lm@moveflow.vn").orElseThrow().getId();
     }
 
     @Test
-    @DisplayName("existsActiveByIdAndRole: MOVER seed hợp lệ với role MOVER")
-    void testExistsActive_SeedMover_True() {
-        assertThat(staffRepository.existsActiveByIdAndRole(mover1Id, RoleCode.MOVER)).isTrue();
+    @DisplayName("findByUserId: hồ sơ seed có staff.id riêng, user_id đúng tài khoản")
+    void testFindByUserId_Seed() {
+        Staff hung = staffRepository.findByUserId(hungUserId).orElseThrow();
+
+        assertThat(hung.getUserId()).isEqualTo(hungUserId);
+        assertThat(hung.getStaffCode()).isEqualTo("NV-014");
+        assertThat(hung.getWorkStatus()).isEqualTo(StaffWorkStatus.ACTIVE);
     }
 
     @Test
-    @DisplayName("existsActiveByIdAndRole: DISPATCHER không hợp lệ với role MOVER")
-    void testExistsActive_DispatcherWithMoverRole_False() {
-        assertThat(staffRepository.existsActiveByIdAndRole(dispatcherId, RoleCode.MOVER)).isFalse();
-        assertThat(staffRepository.existsActiveByIdAndRole(dispatcherId, RoleCode.DISPATCHER)).isTrue();
+    @DisplayName("existsActiveByUserIdAndRole: STAFF seed hợp lệ với role STAFF")
+    void testExistsActive_SeedStaff_True() {
+        assertThat(staffRepository.existsActiveByUserIdAndRole(hungUserId, RoleCode.STAFF)).isTrue();
     }
 
     @Test
-    @DisplayName("existsActiveByIdAndRole: hồ sơ staff không ACTIVE bị loại")
-    void testExistsActive_InactiveEmployment_False() {
-        Long userId = createMover("mover-resigned@test.vn", true, "RESIGNED");
-
-        assertThat(staffRepository.existsActiveByIdAndRole(userId, RoleCode.MOVER)).isFalse();
+    @DisplayName("existsActiveByUserIdAndRole: Điều phối không có hồ sơ staff → false")
+    void testExistsActive_Coordinator_False() {
+        assertThat(staffRepository.existsActiveByUserIdAndRole(coordinatorUserId, RoleCode.STAFF)).isFalse();
+        assertThat(staffRepository.existsActiveByUserIdAndRole(coordinatorUserId, RoleCode.COORDINATOR)).isFalse();
     }
 
     @Test
-    @DisplayName("existsActiveByIdAndRole: tài khoản bị khóa (is_active = false) bị loại")
+    @DisplayName("existsActiveByUserIdAndRole: hồ sơ RESIGNED bị loại")
+    void testExistsActive_Resigned_False() {
+        Long userId = createStaff("staff-resigned@test.vn", true, StaffWorkStatus.RESIGNED);
+
+        assertThat(staffRepository.existsActiveByUserIdAndRole(userId, RoleCode.STAFF)).isFalse();
+    }
+
+    @Test
+    @DisplayName("existsActiveByUserIdAndRole: tài khoản bị khóa bị loại")
     void testExistsActive_LockedAccount_False() {
-        Long userId = createMover("mover-locked@test.vn", false, "ACTIVE");
+        Long userId = createStaff("staff-locked@test.vn", false, StaffWorkStatus.ACTIVE);
 
-        assertThat(staffRepository.existsActiveByIdAndRole(userId, RoleCode.MOVER)).isFalse();
+        assertThat(staffRepository.existsActiveByUserIdAndRole(userId, RoleCode.STAFF)).isFalse();
     }
 
     @Test
-    @DisplayName("existsActiveByIdAndRole: user không có hồ sơ staff hoặc id không tồn tại trả false")
+    @DisplayName("existsActiveByUserIdAndRole: khách hoặc id không tồn tại → false")
     void testExistsActive_NotStaff_False() {
-        Long customerId = userRepository.findByEmail("customer1@gmail.com").orElseThrow().getId();
+        Long customerUserId = userRepository.findByEmail("lan.nguyen@gmail.com").orElseThrow().getId();
 
-        assertThat(staffRepository.existsActiveByIdAndRole(customerId, RoleCode.MOVER)).isFalse();
-        assertThat(staffRepository.existsActiveByIdAndRole(-1L, RoleCode.MOVER)).isFalse();
+        assertThat(staffRepository.existsActiveByUserIdAndRole(customerUserId, RoleCode.STAFF)).isFalse();
+        assertThat(staffRepository.existsActiveByUserIdAndRole(-1L, RoleCode.STAFF)).isFalse();
     }
 
     @Test
-    @DisplayName("findAllActiveByRole: chỉ trả MOVER hợp lệ, loại người bị khóa / nghỉ việc")
-    void testFindAllActiveByRole_Mover() {
-        Long resignedId = createMover("mover-resigned@test.vn", true, "RESIGNED");
-        Long lockedId = createMover("mover-locked@test.vn", false, "ACTIVE");
+    @DisplayName("findAllActiveByRole: chỉ trả STAFF hợp lệ, loại người bị khóa / nghỉ việc")
+    void testFindAllActiveByRole_Staff() {
+        Long resignedId = createStaff("staff-resigned@test.vn", true, StaffWorkStatus.RESIGNED);
+        Long lockedId = createStaff("staff-locked@test.vn", false, StaffWorkStatus.ACTIVE);
 
-        List<Long> ids = staffRepository.findAllActiveByRole(RoleCode.MOVER).stream()
-                .map(Staff::getId)
+        List<Long> userIds = staffRepository.findAllActiveByRole(RoleCode.STAFF).stream()
+                .map(Staff::getUserId)
                 .toList();
 
-        assertThat(ids).contains(mover1Id, mover2Id);
-        assertThat(ids).doesNotContain(dispatcherId, resignedId, lockedId);
+        assertThat(userIds).contains(hungUserId, thinhUserId);
+        assertThat(userIds).doesNotContain(coordinatorUserId, resignedId, lockedId);
     }
 
-    private Long createMover(String email, boolean accountActive, String employmentStatus) {
-        Role moverRole = roleRepository.findByCode(RoleCode.MOVER).orElseThrow();
+    private Long createStaff(String email, boolean accountActive, StaffWorkStatus workStatus) {
+        Role staffRole = roleRepository.findByCode(RoleCode.STAFF).orElseThrow();
         User user = User.builder()
                 .email(email)
                 .password("not-used")
+                .fullName("Nhân viên test " + email)
                 .isActive(accountActive)
                 .build();
-        user.getRoles().add(moverRole);
+        user.getRoles().add(staffRole);
         user = userRepository.save(user);
 
         staffRepository.save(Staff.builder()
-                .user(user)
+                .userId(user.getId())
                 .staffCode("TST-" + user.getId())
                 .fullName("Nhân viên test " + email)
-                .employmentStatus(employmentStatus)
+                .workStatus(workStatus)
                 .build());
         return user.getId();
     }

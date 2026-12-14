@@ -1,10 +1,7 @@
 package com.example.house_moving_service.modules.catalog.entity;
 
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -50,16 +47,19 @@ public class Service {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    // Đơn vị tính hiển thị cùng giá, ví dụ: người, thùng, lầu, đoạn 50m
+    @Column(name = "unit", nullable = false, length = 50)
+    private String unit;
+
     @Column(name = "base_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal basePrice;
 
-    @Enumerated(EnumType.STRING)
     @Builder.Default
-    @Column(name = "status", nullable = false, length = 30)
-    private ServiceStatus status = ServiceStatus.ACTIVE;
+    @Column(name = "is_active", nullable = false)
+    private Boolean isActive = true;
 
-    // Mã cố định của dịch vụ hệ thống tự cộng (xem SystemServiceCode); null với dịch vụ khách / nhân viên tự chọn.
-    // Gán bằng migration, không cập nhật qua API
+    // Mã cố định của dịch vụ hệ thống tự cộng (xem SystemServiceCode); null với dịch vụ thường.
+    // Gán bằng migration, không tạo hay sửa qua API
     @Column(name = "code", length = 50, updatable = false, insertable = false)
     private String code;
 
@@ -70,4 +70,9 @@ public class Service {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    // Dịch vụ hệ thống: engine tìm theo code để tự cộng, nên không được tắt / xóa
+    public boolean isSystemService() {
+        return code != null;
+    }
 }

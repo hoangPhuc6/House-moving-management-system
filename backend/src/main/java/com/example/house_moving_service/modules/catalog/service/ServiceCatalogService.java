@@ -2,10 +2,9 @@ package com.example.house_moving_service.modules.catalog.service;
 
 import com.example.house_moving_service.modules.catalog.dto.request.CreateServiceRequest;
 import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceRequest;
-import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceStatusRequest;
+import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceActiveRequest;
 import com.example.house_moving_service.modules.catalog.dto.response.ServiceResponse;
 import com.example.house_moving_service.modules.catalog.dto.response.ServiceTypeResponse;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 
 import java.util.List;
 
@@ -15,7 +14,7 @@ public interface ServiceCatalogService {
 
     ServiceResponse update(Integer id, UpdateServiceRequest req);
 
-    ServiceResponse updateStatus(Integer id, UpdateServiceStatusRequest req);
+    ServiceResponse updateActive(Integer id, UpdateServiceActiveRequest req);
 
     void softDelete(Integer id);
 
@@ -23,7 +22,7 @@ public interface ServiceCatalogService {
 
     ServiceResponse getActiveServiceById(Integer id);
 
-    List<ServiceResponse> getAll(Integer typeId, ServiceStatus status);
+    List<ServiceResponse> getAll(Integer typeId, Boolean isActive);
 
     List<ServiceResponse> getActiveCatalog();
 

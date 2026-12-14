@@ -7,9 +7,9 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Chỉ MOVER — dùng cho API nhân viên hiện trường (khảo sát, sau này là vận chuyển). */
+/** Chỉ STAFF — dùng cho API nhân viên hiện trường (khảo sát, vận chuyển). */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
-@PreAuthorize("hasRole('MOVER')")
+@PreAuthorize("hasRole('STAFF')")
 public @interface MoverOnly {
 }

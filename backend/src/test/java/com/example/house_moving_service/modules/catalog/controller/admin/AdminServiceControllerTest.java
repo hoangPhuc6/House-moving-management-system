@@ -2,9 +2,8 @@ package com.example.house_moving_service.modules.catalog.controller.admin;
 
 import com.example.house_moving_service.modules.catalog.dto.request.CreateServiceRequest;
 import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceRequest;
-import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceStatusRequest;
+import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceActiveRequest;
 import com.example.house_moving_service.modules.catalog.dto.response.ServiceResponse;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import com.example.house_moving_service.modules.catalog.service.ServiceCatalogService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -51,7 +50,7 @@ class AdminServiceControllerTest {
                 .serviceTypeId(1)
                 .name("Xe tải 1.5 tấn")
                 .description("Phù hợp chuyển nhà trọ")
-                .basePrice(new BigDecimal("500000.00"))
+                .unit("lần").basePrice(new BigDecimal("500000.00"))
                 .build();
 
         ServiceResponse response = ServiceResponse.builder()
@@ -60,8 +59,9 @@ class AdminServiceControllerTest {
                 .serviceTypeName("Xe tải")
                 .name("Xe tải 1.5 tấn")
                 .description("Phù hợp chuyển nhà trọ")
+                .unit("lần")
                 .basePrice(new BigDecimal("500000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .isActive(true)
                 .build();
 
         when(serviceCatalogService.create(any(CreateServiceRequest.class))).thenReturn(response);
@@ -75,7 +75,8 @@ class AdminServiceControllerTest {
                 .andExpect(jsonPath("$.message").value("Tạo dịch vụ thành công"))
                 .andExpect(jsonPath("$.data.id").value(1))
                 .andExpect(jsonPath("$.data.basePrice").value(500000.00))
-                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.data.unit").value("lần"))
+                .andExpect(jsonPath("$.data.isActive").value(true));
     }
 
     @Test
@@ -84,7 +85,7 @@ class AdminServiceControllerTest {
         CreateServiceRequest request = CreateServiceRequest.builder()
                 .serviceTypeId(1)
                 .name("Dịch vụ lỗi giá")
-                .basePrice(BigDecimal.ZERO)
+                .unit("lần").basePrice(BigDecimal.ZERO)
                 .build();
 
         mockMvc.perform(post("/api/v1/admin/services")
@@ -102,7 +103,7 @@ class AdminServiceControllerTest {
         CreateServiceRequest request = CreateServiceRequest.builder()
                 .serviceTypeId(1)
                 .name("Dịch vụ test")
-                .basePrice(new BigDecimal("100000.00"))
+                .unit("lần").basePrice(new BigDecimal("100000.00"))
                 .build();
 
         mockMvc.perform(post("/api/v1/admin/services")
@@ -114,7 +115,7 @@ class AdminServiceControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/admin/services - Filter by typeId and status returns 200")
+    @DisplayName("GET /api/v1/admin/services - Filter by typeId and isActive returns 200")
     void getAllServices_WithFilters_Returns200() throws Exception {
         List<ServiceResponse> list = List.of(
                 ServiceResponse.builder()
@@ -122,16 +123,16 @@ class AdminServiceControllerTest {
                         .serviceTypeId(1)
                         .name("Xe 1")
                         .basePrice(new BigDecimal("300000.00"))
-                        .status(ServiceStatus.ACTIVE)
+                        .isActive(true)
                         .build()
         );
 
-        when(serviceCatalogService.getAll(1, ServiceStatus.ACTIVE)).thenReturn(list);
+        when(serviceCatalogService.getAll(1, true)).thenReturn(list);
 
         mockMvc.perform(get("/api/v1/admin/services")
                         .with(user("admin@example.com").roles("ADMIN"))
                         .param("typeId", "1")
-                        .param("status", "ACTIVE"))
+                        .param("isActive", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1000))
                 .andExpect(jsonPath("$.data.length()").value(1))
@@ -146,7 +147,7 @@ class AdminServiceControllerTest {
                 .serviceTypeId(1)
                 .name("Xe 1")
                 .basePrice(new BigDecimal("300000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .isActive(true)
                 .build();
 
         when(serviceCatalogService.getById(1)).thenReturn(response);
@@ -164,7 +165,7 @@ class AdminServiceControllerTest {
         UpdateServiceRequest request = UpdateServiceRequest.builder()
                 .serviceTypeId(1)
                 .name("Xe cập nhật")
-                .basePrice(new BigDecimal("600000.00"))
+                .unit("lần").basePrice(new BigDecimal("600000.00"))
                 .build();
 
         ServiceResponse response = ServiceResponse.builder()
@@ -172,7 +173,7 @@ class AdminServiceControllerTest {
                 .serviceTypeId(1)
                 .name("Xe cập nhật")
                 .basePrice(new BigDecimal("600000.00"))
-                .status(ServiceStatus.ACTIVE)
+                .isActive(true)
                 .build();
 
         when(serviceCatalogService.update(eq(1), any(UpdateServiceRequest.class))).thenReturn(response);
@@ -187,28 +188,58 @@ class AdminServiceControllerTest {
     }
 
     @Test
-    @DisplayName("PATCH /api/v1/admin/services/{id}/status - Success returns 200")
-    void updateServiceStatus_Success() throws Exception {
-        UpdateServiceStatusRequest request = UpdateServiceStatusRequest.builder()
-                .status("INACTIVE")
+    @DisplayName("PATCH /api/v1/admin/services/{id}/active - Success returns 200")
+    void updateServiceActive_Success() throws Exception {
+        UpdateServiceActiveRequest request = UpdateServiceActiveRequest.builder()
+                .isActive(false)
                 .build();
 
         ServiceResponse response = ServiceResponse.builder()
                 .id(1)
                 .serviceTypeId(1)
                 .name("Xe 1")
-                .status(ServiceStatus.INACTIVE)
+                .isActive(false)
                 .build();
 
-        when(serviceCatalogService.updateStatus(eq(1), any(UpdateServiceStatusRequest.class))).thenReturn(response);
+        when(serviceCatalogService.updateActive(eq(1), any(UpdateServiceActiveRequest.class))).thenReturn(response);
 
-        mockMvc.perform(patch("/api/v1/admin/services/1/status")
+        mockMvc.perform(patch("/api/v1/admin/services/1/active")
                         .with(user("admin@example.com").roles("ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1000))
-                .andExpect(jsonPath("$.data.status").value("INACTIVE"));
+                .andExpect(jsonPath("$.data.isActive").value(false));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/admin/services/{id}/active - Thiếu isActive thì trả 400")
+    void updateServiceActive_MissingIsActive_ReturnsBadRequest() throws Exception {
+        mockMvc.perform(patch("/api/v1/admin/services/1/active")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(1001))
+                .andExpect(jsonPath("$.errors.isActive").exists());
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/services - Thiếu unit thì trả 400 kèm lỗi ở trường unit")
+    void createService_MissingUnit_ReturnsBadRequest() throws Exception {
+        CreateServiceRequest request = CreateServiceRequest.builder()
+                .serviceTypeId(1)
+                .name("Dịch vụ thiếu đơn vị")
+                .basePrice(new BigDecimal("100000.00"))
+                .build();
+
+        mockMvc.perform(post("/api/v1/admin/services")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(1001))
+                .andExpect(jsonPath("$.errors.unit").exists());
     }
 
     @Test
@@ -220,7 +251,7 @@ class AdminServiceControllerTest {
                         .with(user("admin@example.com").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1000))
-                .andExpect(jsonPath("$.message").value("Xóa dịch vụ thành công (đã chuyển sang INACTIVE)"));
+                .andExpect(jsonPath("$.message").value("Xóa dịch vụ thành công (đã chuyển sang ngừng hoạt động)"));
     }
 }
 

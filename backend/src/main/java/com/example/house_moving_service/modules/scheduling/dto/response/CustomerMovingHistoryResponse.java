@@ -6,8 +6,7 @@ import lombok.Builder;
 import java.util.List;
 
 /**
- * Lịch sử vận chuyển của đơn, phía khách: các chuyến (Task 1) và sự cố chưa bị bác bỏ (Task 2);
- * phần phụ phí (Task 3) bổ sung sau.
+ * Lịch sử vận chuyển của đơn, phía khách: các chuyến và sự cố chưa bị bác bỏ. Bản phát sinh xem ở API báo giá.
  */
 @Builder
 public record CustomerMovingHistoryResponse(

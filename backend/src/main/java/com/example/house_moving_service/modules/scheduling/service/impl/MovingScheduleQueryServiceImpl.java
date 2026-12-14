@@ -103,7 +103,7 @@ public class MovingScheduleQueryServiceImpl implements MovingScheduleQueryServic
     @Transactional(readOnly = true)
     public List<MovingStaffAvailabilityResponse> findStaffAvailability(AvailabilityQuery query) {
         validate(query);
-        List<StaffSummary> movers = staffLookupService.findActiveByRole(RoleCode.MOVER);
+        List<StaffSummary> movers = staffLookupService.findActiveByRole(RoleCode.STAFF);
         if (movers.isEmpty()) {
             return List.of();
         }

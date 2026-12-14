@@ -43,7 +43,7 @@ public class SurveyTimeSlotServiceImpl implements SurveyTimeSlotService {
         validateRange(request.getStartTime(), request.getEndTime());
         boolean active = !Boolean.FALSE.equals(request.getIsActive());
 
-        // Trùng y hệt (kể cả khung giờ đã tắt) sẽ vi phạm uq_survey_time_slots_range: báo lỗi rõ ràng thay vì 500
+        // Trùng y hệt giờ với khung giờ khác (kể cả đã tắt) thì báo lỗi
         if (surveyTimeSlotRepository.existsByStartTimeAndEndTime(request.getStartTime(), request.getEndTime())) {
             throw new AppException(ErrorCode.ERR_SURVEY_TIME_SLOT_OVERLAP);
         }
@@ -52,12 +52,13 @@ public class SurveyTimeSlotServiceImpl implements SurveyTimeSlotService {
         }
 
         SurveyTimeSlot slot = surveyTimeSlotRepository.save(SurveyTimeSlot.builder()
+                .label(request.getLabel().trim())
                 .startTime(request.getStartTime())
                 .endTime(request.getEndTime())
                 .isActive(active)
                 .build());
 
-        log.info("Created survey time slot id: {} ({} - {})", slot.getId(), slot.getStartTime(), slot.getEndTime());
+        log.info("Created survey time slot id: {} {} ({} - {})", slot.getId(), slot.getLabel(), slot.getStartTime(), slot.getEndTime());
         return surveyMapper.toTimeSlotResponse(slot);
     }
 
@@ -83,6 +84,7 @@ public class SurveyTimeSlotServiceImpl implements SurveyTimeSlotService {
             ensureNoOverlap(request.getStartTime(), request.getEndTime(), id);
         }
 
+        slot.setLabel(request.getLabel().trim());
         slot.setStartTime(request.getStartTime());
         slot.setEndTime(request.getEndTime());
         slot.setIsActive(active);

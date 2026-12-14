@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
 public class ManagementMovingScheduleServiceImpl implements ManagementMovingScheduleService {
 
     // CONFIRMED = đã đặt cọc, lập chuyến đầu tiên; SCHEDULED = đã có chuyến, thêm chuyến (chuyển nhà nhiều ngày)
-    static final Set<BookingStatus> SCHEDULABLE_BOOKING_STATUSES = EnumSet.of(BookingStatus.CONFIRMED, BookingStatus.SCHEDULED);
+    static final Set<BookingStatus> SCHEDULABLE_BOOKING_STATUSES = EnumSet.of(BookingStatus.QUOTED_PENDING_SCHEDULE, BookingStatus.ASSIGNED);
     // Chỉ sửa phân công khi chuyến chưa chạy
     static final Set<MovingScheduleStatus> EDITABLE_SCHEDULE_STATUSES = EnumSet.of(MovingScheduleStatus.PLANNED, MovingScheduleStatus.CONFIRMED);
 
@@ -98,7 +98,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         validateTimeRange(start, end, now);
 
         // Khóa dòng đơn và kiểm tra lại trạng thái (đơn có thể vừa bị hủy); đơn đã SCHEDULED thì không ghi lịch sử lần nữa
-        bookingWorkflowService.changeStatus(bookingId, SCHEDULABLE_BOOKING_STATUSES, BookingStatus.SCHEDULED, actorUserId,
+        bookingWorkflowService.changeStatus(bookingId, SCHEDULABLE_BOOKING_STATUSES, BookingStatus.ASSIGNED, actorUserId,
                 "Lập lịch vận chuyển " + describeRange(start, end));
 
         MovingSchedule schedule = MovingSchedule.builder()
@@ -212,11 +212,11 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
     private void applyStaffAssignments(MovingSchedule schedule, Map<Long, StaffAssignmentRole> wanted) {
         AssignmentStatus activeStatus = activeAssignmentStatus(schedule);
         Map<Long, ScheduleStaffAssignment> existing = staffAssignmentRepository.findAllByMovingScheduleId(schedule.getId()).stream()
-                .collect(Collectors.toMap(a -> a.getStaff().getId(), Function.identity()));
+                .collect(Collectors.toMap(a -> a.getStaff().getUserId(), Function.identity()));
 
         List<ScheduleStaffAssignment> firstPass = new ArrayList<>();
         for (ScheduleStaffAssignment row : existing.values()) {
-            StaffAssignmentRole newRole = wanted.get(row.getStaff().getId());
+            StaffAssignmentRole newRole = wanted.get(row.getStaff().getUserId());
             if (newRole == null && row.getStatus() != AssignmentStatus.CANCELLED) {
                 row.setStatus(AssignmentStatus.CANCELLED);
                 firstPass.add(row);
@@ -304,7 +304,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
                 .toList();
         List<Long> staffIds = staffAssignmentRepository.findAllByMovingScheduleId(scheduleId).stream()
                 .filter(a -> a.getStatus() != AssignmentStatus.CANCELLED)
-                .map(a -> a.getStaff().getId())
+                .map(a -> a.getStaff().getUserId())
                 .toList();
         if (!vehicleIds.isEmpty()) {
             lockAndCheckVehicles(vehicleIds, start, end, scheduleId);
@@ -340,11 +340,11 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
                 bookingId, scheduleId, MovingScheduleStatus.UNFINISHED);
         if (!hasUnfinished) {
             BookingStatus bookingStatus = bookingWorkflowService.getSnapshot(bookingId).status();
-            if (bookingStatus == BookingStatus.SCHEDULED) {
-                bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.SCHEDULED), BookingStatus.CONFIRMED,
+            if (bookingStatus == BookingStatus.ASSIGNED) {
+                bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.ASSIGNED), BookingStatus.QUOTED_PENDING_SCHEDULE,
                         actorUserId, "Hủy chuyến #" + scheduleId + ", đơn không còn chuyến nào: chờ lập lịch lại");
-            } else if (bookingStatus == BookingStatus.IN_PROGRESS) {
-                bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.IN_PROGRESS), BookingStatus.COMPLETED,
+            } else if (bookingStatus == BookingStatus.IN_TRANSIT) {
+                bookingWorkflowService.changeStatus(bookingId, EnumSet.of(BookingStatus.IN_TRANSIT), BookingStatus.PENDING_PAYMENT_OR_CLAIM,
                         actorUserId, "Hủy chuyến #" + scheduleId + ", các chuyến còn lại đã hoàn tất");
             }
         }
@@ -383,14 +383,14 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         return vehicles;
     }
 
-    /** Khóa từng nhân viên, kiểm tra là MOVER đang làm việc, không trùng chuyến chưa xong khác và lịch khảo sát. */
+    /** Khóa từng nhân viên, kiểm tra là STAFF đang làm việc, không trùng chuyến chưa xong khác và lịch khảo sát. */
     private void lockAndCheckStaff(Collection<Long> staffIds, LocalDateTime start, LocalDateTime end, Integer excludeScheduleId) {
         staffIds.stream().sorted()
                 .forEach(id -> movingScheduleRepository.acquireTransactionLock(LOCK_NAMESPACE_STAFF, Math.toIntExact(id)));
 
         for (Long staffId : staffIds) {
-            // Nhân viên hiện trường (giám sát / bốc xếp / tài xế) đều mang role MOVER, giống phân công khảo sát
-            if (!staffLookupService.isActiveStaffWithRole(staffId, RoleCode.MOVER)) {
+            // Nhân viên hiện trường (giám sát / bốc xếp / tài xế) đều mang role STAFF, giống phân công khảo sát
+            if (!staffLookupService.isActiveStaffWithRole(staffId, RoleCode.STAFF)) {
                 throw new AppException(ErrorCode.ERR_MOVING_STAFF_INVALID, staffId);
             }
         }

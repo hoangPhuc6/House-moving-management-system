@@ -72,7 +72,6 @@ public class MovingHistoryServiceImpl implements MovingHistoryService {
         List<CustomerMovingTripResponse> trips = schedules.stream()
                 .map(s -> movingScheduleMapper.toCustomerTrip(s, assignments.staffOf(s), assignments.vehiclesOf(s)))
                 .toList();
-        // TODO Task 3: bổ sung phụ phí của đơn
         return CustomerMovingHistoryResponse.builder()
                 .bookingId(booking.id())
                 .bookingCode(booking.bookingCode())

@@ -18,6 +18,10 @@ import type { AuthTab, FormErrors, RegisterForm } from '@/features/auth/types';
 import { accounts, normalizeEmail, validateEmail, validateRegister } from '@/features/auth/utils';
 import { ROLE_HOME } from '@/routes/paths';
 import type { RoleType } from '@/types';
+import { authApi } from '@/features/auth/services/authApi';
+
+/** Vai trò backend theo thứ tự ưu tiên khi tài khoản có nhiều vai trò. */
+const BACKEND_ROLES: RoleType[] = ['ADMIN', 'COORDINATOR', 'STAFF', 'CUSTOMER'];
 
 export const AuthPage = () => {
   const navigate = useNavigate();
@@ -31,7 +35,26 @@ export const AuthPage = () => {
   const [forgotSent, setForgotSent] = useState(false);
   const forgotError = forgotEmail ? validateEmail(forgotEmail) : undefined;
 
+  const [signingIn, setSigningIn] = useState(false);
   const enter = (r: RoleType) => navigate(ROLE_HOME[r]);
+
+  /** Lấy token thật từ backend; backend tắt thì vẫn vào được các màn còn chạy dữ liệu giả. */
+  const signInBackend = async (email: string, password: string): Promise<RoleType | null> => {
+    try {
+      const res = await authApi.login(email, password);
+      return BACKEND_ROLES.find((r) => res.roles.includes(r)) ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  const enterDemo = async (email: string, role: RoleType) => {
+    if (signingIn) return;
+    setSigningIn(true);
+    await signInBackend(email, DEMO_PASSWORD);
+    setSigningIn(false);
+    enter(role);
+  };
 
   const switchTab = (t: AuthTab) => {
     setTab(t);
@@ -44,14 +67,21 @@ export const AuthPage = () => {
     setLoginError(null);
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (tab === "login") {
       const errs: FormErrors = {
         email: validateEmail(form.email),
         password: form.password ? undefined : "Vui lòng nhập mật khẩu",
       };
       setErrors(errs);
-      if (errs.email || errs.password) return;
+      if (errs.email || errs.password || signingIn) return;
+      setSigningIn(true);
+      const backendRole = await signInBackend(form.email, form.password);
+      setSigningIn(false);
+      if (backendRole) {
+        enter(backendRole);
+        return;
+      }
       const found = accounts.get(normalizeEmail(form.email));
       if (!found || found.password !== form.password) {
         setLoginError("Email hoặc mật khẩu không đúng.");
@@ -162,7 +192,7 @@ export const AuthPage = () => {
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              submit();
+              void submit();
             }}
           >
             {loginError && (
@@ -304,7 +334,7 @@ export const AuthPage = () => {
                 </button>
               </div>
             )}
-            <Button type="submit" size="lg" block>
+            <Button type="submit" size="lg" block disabled={signingIn}>
               {tab === "login" ? "Đăng nhập" : "Tạo tài khoản"}{" "}
               <ArrowRight className="size-4" />
             </Button>
@@ -325,7 +355,8 @@ export const AuthPage = () => {
               <button
                 key={a.role}
                 type="button"
-                onClick={() => enter(a.role)}
+                disabled={signingIn}
+                onClick={() => void enterDemo(a.email, a.role)}
                 className="group flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-slate-900 hover:bg-slate-900 hover:text-white"
               >
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-700 group-hover:bg-white/10 group-hover:text-brand">

@@ -96,12 +96,12 @@ class ManagementMovingScheduleServiceImplTest {
                 userLookupService, surveyStaffScheduleService, new MovingScheduleMapper(),
                 new MovingScheduleCancellation(movingScheduleRepository, staffAssignmentRepository, vehicleAssignmentRepository, CLOCK),
                 new MovingProperties(), CLOCK);
-        when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.SCHEDULED));
+        when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.ASSIGNED));
         when(staffLookupService.findSummary(anyLong())).thenReturn(Optional.empty());
     }
 
     private static BookingSnapshot snapshot(BookingStatus status) {
-        return new BookingSnapshot(1, "BK-001", status, 100L, "Lan", "Lan", "0900000000", START, null);
+        return new BookingSnapshot(1, "BK-001", status, 100L, "Lan", "Lan", "0900000000", START, null, null);
     }
 
     private static MovingSchedule schedule(MovingScheduleStatus status) {
@@ -133,7 +133,7 @@ class ManagementMovingScheduleServiceImplTest {
         @Test
         @DisplayName("Đơn chưa đặt cọc (APPROVED) → ERR_MOVING_BOOKING_NOT_SCHEDULABLE")
         void bookingNotConfirmed() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.APPROVED));
+            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.SURVEYED_PENDING_CONFIRM));
 
             AppException ex = assertThrows(AppException.class, () -> service.create(1, request(START, END), 5L));
 
@@ -144,7 +144,7 @@ class ManagementMovingScheduleServiceImplTest {
         @Test
         @DisplayName("Giờ kết thúc không sau giờ bắt đầu → ERR_MOVING_SCHEDULE_INVALID_TIME")
         void endBeforeStart() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.CONFIRMED));
+            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
             AppException ex = assertThrows(AppException.class, () -> service.create(1, request(END, START), 5L));
 
@@ -154,7 +154,7 @@ class ManagementMovingScheduleServiceImplTest {
         @Test
         @DisplayName("Giờ bắt đầu đã qua → ERR_MOVING_SCHEDULE_INVALID_TIME")
         void startInPast() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.CONFIRMED));
+            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
             AppException ex = assertThrows(AppException.class,
                     () -> service.create(1, request(NOW.minusHours(1), NOW.plusHours(2)), 5L));
@@ -165,7 +165,7 @@ class ManagementMovingScheduleServiceImplTest {
         @Test
         @DisplayName("Chuyến dài quá 24 giờ → ERR_MOVING_SCHEDULE_INVALID_TIME")
         void tooLong() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.CONFIRMED));
+            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
 
             AppException ex = assertThrows(AppException.class, () -> service.create(1, request(START, START.plusHours(25)), 5L));
 
@@ -176,7 +176,7 @@ class ManagementMovingScheduleServiceImplTest {
         @DisplayName("Đơn CONFIRMED → tạo chuyến PLANNED và chuyển đơn sang SCHEDULED")
         void success() {
             when(bookingWorkflowService.getSnapshot(1))
-                    .thenReturn(snapshot(BookingStatus.CONFIRMED), snapshot(BookingStatus.SCHEDULED));
+                    .thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE), snapshot(BookingStatus.ASSIGNED));
             when(bookingWorkflowService.getReference(1)).thenReturn(Booking.builder().id(1).build());
             when(movingScheduleRepository.save(any(MovingSchedule.class))).thenAnswer(inv -> {
                 MovingSchedule s = inv.getArgument(0);
@@ -187,9 +187,9 @@ class ManagementMovingScheduleServiceImplTest {
             ManagementMovingScheduleResponse res = service.create(1, request(START, END), 5L);
 
             assertEquals(MovingScheduleStatus.PLANNED, res.schedule().status());
-            assertEquals(BookingStatus.SCHEDULED, res.bookingStatus());
+            assertEquals(BookingStatus.ASSIGNED, res.bookingStatus());
             verify(bookingWorkflowService).changeStatus(eq(1), eq(ManagementMovingScheduleServiceImpl.SCHEDULABLE_BOOKING_STATUSES),
-                    eq(BookingStatus.SCHEDULED), eq(5L), any());
+                    eq(BookingStatus.ASSIGNED), eq(5L), any());
         }
     }
 
@@ -328,7 +328,7 @@ class ManagementMovingScheduleServiceImplTest {
         @DisplayName("Không phải MOVER đang làm việc → ERR_MOVING_STAFF_INVALID")
         void notMover() {
             scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(1L, RoleCode.MOVER)).thenReturn(false);
+            when(staffLookupService.isActiveStaffWithRole(1L, RoleCode.STAFF)).thenReturn(false);
 
             AppException ex = assertThrows(AppException.class,
                     () -> service.assignStaff(10, request(item(1, StaffAssignmentRole.SUPERVISOR)), 5L));
@@ -340,7 +340,7 @@ class ManagementMovingScheduleServiceImplTest {
         @DisplayName("Trùng chuyến vận chuyển khác → ERR_MOVING_STAFF_CONFLICT")
         void movingConflict() {
             scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.MOVER))).thenReturn(true);
+            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), eq(START), eq(END), eq(10)))
                     .thenReturn(List.of(2L));
 
@@ -354,7 +354,7 @@ class ManagementMovingScheduleServiceImplTest {
         @DisplayName("Trùng lịch khảo sát → ERR_MOVING_STAFF_SURVEY_CONFLICT")
         void surveyConflict() {
             scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.MOVER))).thenReturn(true);
+            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
             when(surveyStaffScheduleService.hasSurveyBetween(1L, START, END)).thenReturn(true);
 
@@ -372,12 +372,12 @@ class ManagementMovingScheduleServiceImplTest {
             MovingSchedule schedule = schedule(MovingScheduleStatus.PLANNED);
             scheduleLocked(schedule);
             ScheduleStaffAssignment oldSupervisor = ScheduleStaffAssignment.builder().id(3).movingSchedule(schedule)
-                    .staff(Staff.builder().id(1L).build()).role(StaffAssignmentRole.SUPERVISOR)
+                    .staff(Staff.builder().id(1L).userId(1L).build()).role(StaffAssignmentRole.SUPERVISOR)
                     .status(AssignmentStatus.ASSIGNED).build();
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(oldSupervisor));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.MOVER))).thenReturn(true);
+            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            when(staffLookupService.getReference(2L)).thenReturn(Staff.builder().id(2L).build());
+            when(staffLookupService.getReference(2L)).thenReturn(Staff.builder().id(2L).userId(2L).build());
 
             service.assignStaff(10, request(item(1, StaffAssignmentRole.MOVER), item(2, StaffAssignmentRole.SUPERVISOR)), 5L);
 
@@ -419,7 +419,7 @@ class ManagementMovingScheduleServiceImplTest {
                     ScheduleVehicleAssignment.builder().vehicle(vehicle(1, VehicleStatus.AVAILABLE))
                             .status(AssignmentStatus.ASSIGNED).build()));
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).build())
+                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).userId(1L).build())
                             .role(StaffAssignmentRole.MOVER).status(AssignmentStatus.ASSIGNED).build()));
 
             AppException ex = assertThrows(AppException.class, () -> service.confirm(10, 5L));
@@ -434,7 +434,7 @@ class ManagementMovingScheduleServiceImplTest {
             scheduleLocked(schedule);
             ScheduleVehicleAssignment v = ScheduleVehicleAssignment.builder().vehicle(vehicle(1, VehicleStatus.AVAILABLE))
                     .status(AssignmentStatus.ASSIGNED).build();
-            ScheduleStaffAssignment s = ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).build())
+            ScheduleStaffAssignment s = ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).userId(1L).build())
                     .role(StaffAssignmentRole.SUPERVISOR).status(AssignmentStatus.ASSIGNED).build();
             when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(v));
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(s));
@@ -505,11 +505,11 @@ class ManagementMovingScheduleServiceImplTest {
             when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
                     ScheduleVehicleAssignment.builder().vehicle(v).status(AssignmentStatus.CONFIRMED).build()));
             when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(3L).build())
+                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(3L).userId(3L).build())
                             .role(StaffAssignmentRole.SUPERVISOR).status(AssignmentStatus.CONFIRMED).build()));
             when(vehicleRepository.findAllById(anyCollection())).thenReturn(List.of(v));
             when(vehicleAssignmentRepository.findConflictingVehicleIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            when(staffLookupService.isActiveStaffWithRole(3L, RoleCode.MOVER)).thenReturn(true);
+            when(staffLookupService.isActiveStaffWithRole(3L, RoleCode.STAFF)).thenReturn(true);
             when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
             LocalDateTime newStart = START.plusDays(1);
 
@@ -551,8 +551,8 @@ class ManagementMovingScheduleServiceImplTest {
 
             assertEquals(MovingScheduleStatus.CANCELLED, res.schedule().status());
             assertEquals(AssignmentStatus.CANCELLED, v.getStatus());
-            verify(bookingWorkflowService).changeStatus(eq(1), eq(java.util.EnumSet.of(BookingStatus.SCHEDULED)),
-                    eq(BookingStatus.CONFIRMED), eq(5L), any());
+            verify(bookingWorkflowService).changeStatus(eq(1), eq(java.util.EnumSet.of(BookingStatus.ASSIGNED)),
+                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE), eq(5L), any());
         }
 
         @Test

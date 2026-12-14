@@ -1,14 +1,12 @@
 package com.example.house_moving_service.modules.booking.service;
 
-import com.example.house_moving_service.modules.booking.dto.RouteAccessInfo;
-import com.example.house_moving_service.modules.booking.dto.response.BookingItemSnapshot;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.entity.BookingItem;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.util.BookingStatusTransitions;
 
-import java.util.List;
+import java.math.BigDecimal;
 import java.util.Set;
 
 /**
@@ -23,22 +21,49 @@ public interface BookingWorkflowService {
 
     BookingSnapshot getSnapshot(Integer bookingId);
 
-    // Đồ đạc khách đã khai báo khi đặt đơn.
-    List<BookingItemSnapshot> getItems(Integer bookingId);
-
-    // Reference (proxy) tới một món đồ để gắn quan hệ JPA (ví dụ quotation_items.booking_item_id).
-    BookingItem getItemReference(Integer bookingItemId);
-
-    // Lộ trình kèm điều kiện ra vào đã tách từ chuỗi (pickupAccess / dropoffAccess). 
+    // Lộ trình của đơn (điểm đi, điểm đến, tầng, loại nhà, cự ly).
     BookingRouteResponse getRoute(Integer bookingId);
 
-    // Ghi đè điều kiện ra vào; truyền null cho đầu nào thì giữ nguyên đầu đó. 
-    void updateRouteAccess(Integer bookingId, RouteAccessInfo pickup, RouteAccessInfo dropoff);
+    /**
+     * Đổi trạng thái đơn theo bảng chuyển trạng thái ({@link BookingStatusTransitions}): bước không có trong bảng thì
+     * ném ERR_BOOKING_INVALID_STATUS; đã ở trạng thái đích thì không làm gì (không ghi nhật ký). Đơn được khóa dòng
+     * trong lúc đổi; ghi nhật ký booking_audit_logs với mã thao tác của module gọi (vai trò suy từ tài khoản).
+     *
+     * @param action mã nhật ký của module gọi, ví dụ QUOTE_SENT, DEPOSIT_CONFIRMED; trống thì dùng STATUS_CHANGED
+     */
+    void transitionStatus(Integer bookingId, BookingStatus to, Long actorUserId, String action, String note);
 
     /**
-     * Đổi trạng thái đơn và ghi booking_status_history. Đơn được khóa dòng trong lúc đổi.
-     * Trạng thái hiện tại không thuộc allowedFrom thì ném ERR_BOOKING_INVALID_STATUS;
-     * đã ở trạng thái đích thì không làm gì (không ghi lịch sử).
+     * Như {@link #transitionStatus(Integer, BookingStatus, Long, String, String)} với mã STATUS_CHANGED, kiểm thêm
+     * trạng thái hiện tại phải thuộc allowedFrom (bước phải vừa có trong bảng vừa thuộc allowedFrom).
+     *
+     * @deprecated Bảng chuyển trạng thái đã quy định bước hợp lệ; dùng hàm không có allowedFrom và truyền mã nhật ký
+     * riêng. Còn giữ vì khảo sát, xếp lịch, vận chuyển, thanh toán đang gọi.
      */
+    @Deprecated
     void changeStatus(Integer bookingId, Set<BookingStatus> allowedFrom, BookingStatus to, Long actorUserId, String note);
+
+    /**
+     * Đơn hết hạn vì báo giá quá hạn mà khách chưa cọc (job của phần báo giá gọi): SURVEYED_PENDING_CONFIRM → EXPIRED,
+     * nhật ký QUOTE_EXPIRED do hệ thống làm (actor_role = SYSTEM). Đơn được khóa dòng trong lúc kiểm.
+     * Đơn không còn ở SURVEYED_PENDING_CONFIRM (vừa cọc, đã hủy, đã hết hạn...) thì bỏ qua, không báo lỗi, để job chạy
+     * lại nhiều lần vẫn an toàn.
+     *
+     * @return true nếu đơn vừa chuyển EXPIRED; false nếu bỏ qua
+     */
+    boolean expire(Integer bookingId, String reason);
+
+    /**
+     * Ghi giá đã chốt (bookings.final_amount) mỗi khi một báo giá chuyển ACCEPTED: báo giá đầu, bản sửa tại điểm đi,
+     * bản quyết toán. Không đổi trạng thái đơn (chấp nhận báo giá chưa phải là cọc). Nhật ký FINAL_AMOUNT_SET.
+     * Nhận đơn từ SURVEYED_PENDING_CONFIRM tới PENDING_PAYMENT_OR_CLAIM; đơn chưa có báo giá hoặc đã kết thúc →
+     * ERR_BOOKING_INVALID_STATUS; số tiền trống hoặc âm → ERR_INVALID_INPUT.
+     */
+    void recordAcceptedQuote(Integer bookingId, BigDecimal finalAmount, Long actorUserId);
+
+    /**
+     * Khóa dòng đơn (SELECT ... FOR UPDATE) đến hết transaction của người gọi rồi trả snapshot, để người gọi kiểm tra
+     * trạng thái trước khi ghi. Phải gọi trong một transaction đang mở.
+     */
+    BookingSnapshot lockForUpdate(Integer bookingId);
 }

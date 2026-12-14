@@ -132,7 +132,7 @@ class ManagementIncidentServiceTest {
         givenBooking(BookingStatus.CANCELLED);
         assertError(() -> service.record(BOOKING_ID, request(null), DISPATCHER_ID), ErrorCode.ERR_INCIDENT_BOOKING_INVALID_STATUS);
 
-        givenBooking(BookingStatus.IN_PROGRESS);
+        givenBooking(BookingStatus.IN_TRANSIT);
         MovingSchedule otherBooking = MovingSchedule.builder().id(50).booking(booking(99))
                 .status(MovingScheduleStatus.IN_PROGRESS).build();
         when(movingScheduleRepository.findById(50)).thenReturn(Optional.of(otherBooking));

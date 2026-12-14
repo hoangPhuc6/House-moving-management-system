@@ -12,8 +12,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Lịch khảo sát khách hàng được xem. Không có ghi chú nội bộ (note), tệp đính kèm hay số điện thoại nhân viên:
- * khách muốn đổi lịch thì liên hệ tổng đài / điều phối viên.
+ * Lần khảo sát khách hàng được xem. Không có ghi chú nội bộ (ghi chú phân công), số điện thoại nhân viên; ảnh xem qua
+ * API ảnh khảo sát của khách.
  */
 @Getter
 @Setter
@@ -33,7 +33,14 @@ public class CustomerSurveyResponse {
     // null khi chưa phân công nhân viên
     private String staffName;
 
-    private LocalDateTime actualStartAt;
-    private LocalDateTime actualEndAt;
+    // Số ảnh, video của lần khảo sát (khách gửi và người khảo sát chụp)
+    private long attachmentCount;
+
+    // Khách tự đổi ngày + khung giờ được không (chưa phân người, hình thức có lịch hẹn)
+    private boolean canReschedule;
+
+    // Khách tự gửi ảnh được không (qua ảnh / gọi video, khảo sát còn mở)
+    private boolean canUploadPhotos;
+
     private LocalDateTime createdAt;
 }

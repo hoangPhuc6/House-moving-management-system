@@ -27,8 +27,7 @@ class SurveyAttachmentPolicy {
     private static final long MB = 1024L * 1024;
     private static final Map<AttachmentType, Long> MAX_SIZE = Map.of(
             AttachmentType.IMAGE, 10 * MB,
-            AttachmentType.VIDEO, 50 * MB,
-            AttachmentType.DOCUMENT, 10 * MB);
+            AttachmentType.VIDEO, 50 * MB);
 
     private static final Set<String> HEIC_BRANDS = Set.of("heic", "heix", "heim", "heis", "hevc", "mif1", "msf1");
     private static final Set<String> MOV_ATOMS = Set.of("moov", "mdat", "wide", "free", "skip");
@@ -52,9 +51,7 @@ class SurveyAttachmentPolicy {
             new Format("video/mp4", AttachmentType.VIDEO, List.of("mp4"),
                     h -> ascii(h, 4, 4).equals("ftyp")),
             new Format("video/quicktime", AttachmentType.VIDEO, List.of("mov"),
-                    h -> ascii(h, 4, 4).equals("ftyp") || MOV_ATOMS.contains(ascii(h, 4, 4))),
-            new Format("application/pdf", AttachmentType.DOCUMENT, List.of("pdf"),
-                    h -> ascii(h, 0, 4).equals("%PDF")));
+                    h -> ascii(h, 4, 4).equals("ftyp") || MOV_ATOMS.contains(ascii(h, 4, 4))));
 
     /**
      * Kiểm tra file và trả định dạng đã chuẩn hóa. Sai MIME / đuôi / byte đầu → ERR_FILE_INVALID_TYPE;

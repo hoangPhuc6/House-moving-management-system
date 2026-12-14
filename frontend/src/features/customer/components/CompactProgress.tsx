@@ -1,7 +1,7 @@
 import { cx } from '@/components/ui';
 import { CUSTOMER_PROCESS_STEPS as PROCESS_STEPS } from '@/constants/order';
 import { customerStepMeta } from '@/features/customer/surveyStage';
-import { customerStepIndexOf as stepIndexOf } from '@/services/order';
+import { customerStepIndexOf as stepIndexOf } from '@/features/order/utils';
 import type { Order } from '@/types';
 
 export const CompactProgress = ({ order }: { order: Order }) => {

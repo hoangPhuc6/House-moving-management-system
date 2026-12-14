@@ -7,9 +7,9 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** ADMIN hoặc DISPATCHER — dùng cho API vận hành. */
+/** ADMIN hoặc COORDINATOR (Điều phối) — dùng cho API vận hành. */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
-@PreAuthorize("hasAnyRole('ADMIN', 'DISPATCHER')")
+@PreAuthorize("hasAnyRole('ADMIN', 'COORDINATOR')")
 public @interface StaffOnly {
 }

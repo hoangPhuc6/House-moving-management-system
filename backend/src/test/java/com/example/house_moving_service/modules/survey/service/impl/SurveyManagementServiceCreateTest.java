@@ -1,13 +1,14 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
+import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.identity.entity.Staff;
-import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationDraftService;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
 import com.example.house_moving_service.modules.survey.dto.request.CreateSurveyRequest;
@@ -18,6 +19,7 @@ import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.SurveyQueryService;
+import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,12 +35,12 @@ import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -63,20 +65,24 @@ class SurveyManagementServiceCreateTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
-    private StaffLookupService staffLookupService;
-    @Mock
     private SurveyScheduleValidator surveyScheduleValidator;
     @Mock
     private SurveyQueryService surveyQueryService;
     @Mock
     private QuotationDraftService quotationDraftService;
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
+    @Mock
+    private SurveyItemRepository surveyItemRepository;
+    @Mock
+    private SurveyRadiusPolicy surveyRadiusPolicy;
 
     private SurveyManagementServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService, staffLookupService,
-                surveyScheduleValidator, surveyQueryService, quotationDraftService, CLOCK);
+        service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
+                surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyItemRepository, surveyRadiusPolicy, CLOCK);
     }
 
     private void givenBooking(BookingStatus status) {
@@ -101,7 +107,7 @@ class SurveyManagementServiceCreateTest {
 
     private static CreateSurveyRequest fullRequest() {
         return CreateSurveyRequest.builder()
-                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ONSITE)
+                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ON_SITE)
                 .surveyDate(SURVEY_DATE).timeSlotId(SLOT_ID).staffId(STAFF_ID)
                 .build();
     }
@@ -115,30 +121,32 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Đủ ngày + khung giờ + nhân viên → CONFIRMED, gắn khung giờ do validator trả về, trả chi tiết lịch mới")
     void testCreate_Full_Confirmed() {
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         SurveyTimeSlot slot = SurveyTimeSlot.builder().id(SLOT_ID).build();
         when(surveyScheduleValidator.validate(any())).thenReturn(slot);
-        when(staffLookupService.getReference(STAFF_ID)).thenReturn(Staff.builder().id(STAFF_ID).build());
+        when(bookingSurveyRepository.findSurveyorByUserId(STAFF_ID)).thenReturn(Optional.of(surveyor(STAFF_ID)));
         givenSaveSucceeds();
 
         SurveyDetailResponse result = service.create(fullRequest(), ACTOR_ID);
 
         assertThat(result.getId()).isEqualTo(40);
         BookingSurvey saved = captureSaved();
-        assertThat(saved.getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(saved.getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(saved.getTimeSlot()).isSameAs(slot);
-        assertThat(saved.getSurveyStaff().getId()).isEqualTo(STAFF_ID);
+        assertThat(saved.getSurveyorUserId()).isEqualTo(STAFF_ID);
         assertThat(saved.getSurveyDate()).isEqualTo(SURVEY_DATE);
-        assertThat(saved.getNote()).isNull();
+        assertThat(saved.getAssignedBy()).isEqualTo(ACTOR_ID);
+        assertThat(saved.getAssignedAt()).isNotNull();
+        verifyNoInteractions(bookingAuditLogger);
     }
 
     @Test
     @DisplayName("Validator nhận đúng dữ liệu: ngày, khung giờ, nhân viên, ngày chuyển nhà; excludeSurveyId = null (tạo mới)")
     void testCreate_ValidatorReceivesScheduleCheck() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
-        when(staffLookupService.getReference(STAFF_ID)).thenReturn(Staff.builder().id(STAFF_ID).build());
+        when(bookingSurveyRepository.findSurveyorByUserId(STAFF_ID)).thenReturn(Optional.of(surveyor(STAFF_ID)));
         givenSaveSucceeds();
 
         service.create(fullRequest(), ACTOR_ID);
@@ -149,7 +157,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Thiếu nhân viên → PENDING; không lấy reference nhân viên")
     void testCreate_NoStaff_Pending() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         when(surveyScheduleValidator.validate(any())).thenReturn(SurveyTimeSlot.builder().id(SLOT_ID).build());
         givenSaveSucceeds();
@@ -160,18 +168,18 @@ class SurveyManagementServiceCreateTest {
 
         BookingSurvey saved = captureSaved();
         assertThat(saved.getStatus()).isEqualTo(SurveyStatus.PENDING);
-        assertThat(saved.getSurveyStaff()).isNull();
-        verify(staffLookupService, never()).getReference(anyLong());
+        assertThat(saved.getSurveyStaffId()).isNull();
+        verify(bookingSurveyRepository, never()).findSurveyorByUserId(any());
     }
 
     @Test
     @DisplayName("Chỉ có phương thức (chưa xếp lịch) → PENDING, ngày / khung giờ / nhân viên đều trống")
     void testCreate_NothingScheduled_Pending() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         givenSaveSucceeds();
         CreateSurveyRequest request = CreateSurveyRequest.builder()
-                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.PHONE).build();
+                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.VIDEO_CALL).build();
 
         service.create(request, ACTOR_ID);
 
@@ -184,21 +192,23 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Có ghi chú → nối vào note với tag CREATE, người tạo và giờ Việt Nam")
     void testCreate_WithNote() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         givenSaveSucceeds();
         CreateSurveyRequest request = CreateSurveyRequest.builder()
-                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ONSITE).note("  Gọi trước 30 phút  ").build();
+                .bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ON_SITE).note("  Gọi trước 30 phút  ").build();
 
         service.create(request, ACTOR_ID);
 
-        assertThat(captureSaved().getNote()).isEqualTo("[2026-11-02 09:00][CREATE][user#3] Gọi trước 30 phút");
+        captureSaved();
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(ACTOR_ID), eq(SurveyAuditAction.SURVEY_CREATED),
+                endsWith(": Gọi trước 30 phút"));
     }
 
     @Test
     @DisplayName("Booking không ở PENDING / PENDING_SURVEY → ERR_SURVEY_BOOKING_INVALID_STATUS, không lưu")
     void testCreate_InvalidBookingStatus() {
-        for (BookingStatus status : new BookingStatus[]{BookingStatus.CANCELLED, BookingStatus.SURVEYING, BookingStatus.QUOTED}) {
+        for (BookingStatus status : new BookingStatus[]{BookingStatus.CANCELLED, BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.ASSIGNED}) {
             givenBooking(status);
 
             assertThatThrownBy(() -> service.create(fullRequest(), ACTOR_ID))
@@ -211,7 +221,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Booking đã có lịch khảo sát đang hoạt động → ERR_SURVEY_ACTIVE_EXISTS, không chạy validator")
     void testCreate_ActiveSurveyExists() {
-        givenBooking(BookingStatus.PENDING_SURVEY);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         when(bookingSurveyRepository.findFirstByBookingIdAndStatusIn(BOOKING_ID, SurveyStatus.ACTIVE))
                 .thenReturn(Optional.of(BookingSurvey.builder().id(1).build()));
 
@@ -224,7 +234,7 @@ class SurveyManagementServiceCreateTest {
     @Test
     @DisplayName("Validator ném lỗi (vd. trùng lịch) → lỗi lan ra, không lưu, không đổi trạng thái booking")
     void testCreate_ValidatorFails() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         when(surveyScheduleValidator.validate(any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_STAFF_CONFLICT));
 
@@ -232,18 +242,38 @@ class SurveyManagementServiceCreateTest {
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SURVEY_STAFF_CONFLICT);
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
-        verify(bookingWorkflowService, never()).changeStatus(anyInt(), any(), any(), any(), anyString());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("Tạo thành công không đổi trạng thái booking")
     void testCreate_DoesNotChangeBookingStatus() {
-        givenBooking(BookingStatus.PENDING);
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
         givenNoActiveSurvey();
         givenSaveSucceeds();
 
-        service.create(CreateSurveyRequest.builder().bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ONSITE).build(), ACTOR_ID);
+        service.create(CreateSurveyRequest.builder().bookingId(BOOKING_ID).surveyMethod(SurveyMethod.ON_SITE).build(), ACTOR_ID);
 
-        verify(bookingWorkflowService, never()).changeStatus(anyInt(), any(), any(), any(), any());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+    }
+
+    // Hồ sơ staff giả: staff.id = 100 + users.id
+    private static BookingSurveyRepository.SurveyorView surveyor(long userId) {
+        return new BookingSurveyRepository.SurveyorView() {
+            @Override
+            public Integer getStaffId() {
+                return 100 + (int) userId;
+            }
+
+            @Override
+            public String getFullName() {
+                return "Người khảo sát " + userId;
+            }
+
+            @Override
+            public String getStaffCode() {
+                return "NV-" + userId;
+            }
+        };
     }
 }

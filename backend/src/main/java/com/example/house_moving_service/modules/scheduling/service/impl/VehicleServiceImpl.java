@@ -55,8 +55,8 @@ public class VehicleServiceImpl implements VehicleService {
         Vehicle vehicle = Vehicle.builder()
                 .licensePlate(plate)
                 .vehicleType(type)
-                // Không nhập thể tích thùng thì lấy theo thể tích tối đa của loại xe
-                .capacityM3(request.getCapacityM3() != null ? request.getCapacityM3() : type.getMaxVolumeM3())
+                // TODO: loại xe không còn cột thể tích (max_volume_m3) nên không lấy mặc định được nữa
+                .capacityM3(request.getCapacityM3())
                 .status(status)
                 .note(trimToNull(request.getNote()))
                 .build();
@@ -96,9 +96,8 @@ public class VehicleServiceImpl implements VehicleService {
         }
 
         vehicle.setLicensePlate(plate);
-        vehicle.setCapacityM3(request.getCapacityM3() != null
-                ? request.getCapacityM3()
-                : vehicle.getVehicleType().getMaxVolumeM3());
+        // TODO: loại xe không còn cột thể tích (max_volume_m3) nên không lấy mặc định được nữa
+        vehicle.setCapacityM3(request.getCapacityM3());
         vehicle.setNote(trimToNull(request.getNote()));
 
         Vehicle saved = vehicleRepository.save(vehicle);

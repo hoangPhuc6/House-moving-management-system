@@ -41,7 +41,7 @@ class SurveyStaffScheduleServiceTest {
     private static BookingSurvey survey(LocalDate date, String start, String end) {
         SurveyTimeSlot slot = SurveyTimeSlot.builder()
                 .startTime(LocalTime.parse(start)).endTime(LocalTime.parse(end)).build();
-        return BookingSurvey.builder().surveyDate(date).timeSlot(slot).status(SurveyStatus.CONFIRMED).build();
+        return BookingSurvey.builder().surveyDate(date).timeSlot(slot).status(SurveyStatus.ASSIGNED).build();
     }
 
     private void givenSurveys(LocalDate from, LocalDate to, BookingSurvey... surveys) {

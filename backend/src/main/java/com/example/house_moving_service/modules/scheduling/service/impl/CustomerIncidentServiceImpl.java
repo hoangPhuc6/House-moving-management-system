@@ -61,8 +61,9 @@ public class CustomerIncidentServiceImpl implements CustomerIncidentService {
 
         switch (booking.status()) {
             case CANCELLED -> throw new AppException(ErrorCode.ERR_INCIDENT_BOOKING_INVALID_STATUS);
-            case IN_PROGRESS -> { /* đang vận chuyển: luôn được báo */ }
-            case COMPLETED -> requireWithinWindow(bookingId, now);
+            case IN_TRANSIT -> { /* đang vận chuyển: luôn được báo */ }
+            // Trạng thái mới tách "đã bàn giao" (PENDING_PAYMENT_OR_CLAIM) và "hoàn tất" (COMPLETED)
+            case PENDING_PAYMENT_OR_CLAIM, COMPLETED -> requireWithinWindow(bookingId, now);
             default -> throw new AppException(ErrorCode.ERR_INCIDENT_CUSTOMER_REPORT_NOT_ALLOWED,
                     "đơn hàng chưa bắt đầu vận chuyển");
         }

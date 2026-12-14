@@ -100,7 +100,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         }
 
         payment.setStatus(PaymentStatus.SUCCESS);
-        payment.setPaymentTime(LocalDateTime.now());
+        markConfirmed(payment, staffId);
 
         if (request != null) {
             if (request.getTransactionCode() != null && !request.getTransactionCode().trim().isEmpty()) {
@@ -116,15 +116,17 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
 
         Payment savedPayment = paymentRepository.save(payment);
 
-        // Khi khách đã thanh toán đặt cọc thành công, tự động chuyển đơn sang CONFIRMED (nếu đơn đang APPROVED)
+        // Khi khách đã thanh toán đặt cọc thành công, tự động chuyển đơn sang QUOTED_PENDING_SCHEDULE (nếu đơn đang SURVEYED_PENDING_CONFIRM)
         if (payment.getPaymentType() == PaymentType.DEPOSIT && payment.getBooking() != null) {
             Booking booking = payment.getBooking();
-            if (booking.getStatus() == BookingStatus.APPROVED) {
+            // TODO(M9): trạng thái mới: xác nhận cọc thì đơn SURVEYED_PENDING_CONFIRM sang QUOTED_PENDING_SCHEDULE;
+            //  nên kiểm thêm báo giá đã ACCEPTED (trạng thái đơn không còn phân biệt đã gửi / đã chấp nhận báo giá)
+            if (booking.getStatus() == BookingStatus.SURVEYED_PENDING_CONFIRM) {
                 try {
                     bookingWorkflowService.changeStatus(
                             booking.getId(),
-                            Set.of(BookingStatus.APPROVED),
-                            BookingStatus.CONFIRMED,
+                            Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM),
+                            BookingStatus.QUOTED_PENDING_SCHEDULE,
                             staffId,
                             "Xác nhận đã nhận tiền đặt cọc " + payment.getAmount() + " VNĐ"
                     );
@@ -150,6 +152,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         }
 
         payment.setStatus(PaymentStatus.FAILED);
+        markConfirmed(payment, staffId);
         if (reason != null && !reason.trim().isEmpty()) {
             String updatedNote = (payment.getNote() != null && !payment.getNote().isEmpty())
                     ? payment.getNote() + " | Lý do từ chối: " + reason.trim()
@@ -175,19 +178,19 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
                 .paymentType(request.getPaymentType())
                 .amount(request.getAmount())
                 .status(PaymentStatus.SUCCESS)
-                .paymentTime(LocalDateTime.now())
                 .note(request.getNote())
                 .build();
+        markConfirmed(payment, staffId);
 
         Payment savedPayment = paymentRepository.save(payment);
 
         // Cập nhật trạng thái đơn hàng nếu cọc thành công
-        if (payment.getPaymentType() == PaymentType.DEPOSIT && booking.getStatus() == BookingStatus.APPROVED) {
+        if (payment.getPaymentType() == PaymentType.DEPOSIT && booking.getStatus() == BookingStatus.SURVEYED_PENDING_CONFIRM) {
             try {
                 bookingWorkflowService.changeStatus(
                         booking.getId(),
-                        Set.of(BookingStatus.APPROVED),
-                        BookingStatus.CONFIRMED,
+                        Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM),
+                        BookingStatus.QUOTED_PENDING_SCHEDULE,
                         staffId,
                         "Thu tiền đặt cọc trực tiếp tại quầy: " + payment.getAmount() + " VNĐ"
                 );
@@ -213,12 +216,18 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
                 .paymentType(PaymentType.REFUND)
                 .amount(request.getAmount())
                 .status(PaymentStatus.SUCCESS)
-                .paymentTime(LocalDateTime.now())
                 .note(request.getNote() != null ? request.getNote() : "Hoàn tiền cho khách hàng")
                 .build();
+        markConfirmed(refundPayment, staffId);
 
         Payment savedPayment = paymentRepository.save(refundPayment);
         return paymentMapper.toResponse(savedPayment);
+    }
+
+    /** Ghi người xử lý và thời điểm xử lý (cột confirmed_by / confirmed_at của payments). */
+    private void markConfirmed(Payment payment, Long staffId) {
+        payment.setConfirmedBy(staffId != null ? Math.toIntExact(staffId) : null);
+        payment.setConfirmedAt(LocalDateTime.now());
     }
 }
 

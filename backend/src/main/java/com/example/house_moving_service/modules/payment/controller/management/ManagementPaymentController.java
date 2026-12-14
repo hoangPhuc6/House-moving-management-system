@@ -5,6 +5,7 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.payment.dto.request.ConfirmPaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
+import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
 import com.example.house_moving_service.modules.payment.service.PaymentManagementService;
@@ -75,6 +76,17 @@ public class ManagementPaymentController {
         log.info("Management get payment history for booking id: {}", bookingId);
         List<PaymentResponse> response = paymentManagementService.getPaymentsByBookingId(bookingId);
         return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/bookings/{bookingId}/final-info")
+    @Operation(summary = "Thông tin thanh toán cuối của đơn",
+            description = "Giá chốt, phí chờ, cọc đã thu, số phải trả (giá chốt + phí chờ − cọc), đã thu, còn lại; đã mở chưa "
+                    + "(khách xác nhận quyết toán) và còn chờ phiếu vật tư trả kho không (TRUCK_ONLY không cần phiếu).")
+    public ResponseEntity<ApiResponse<FinalPaymentInfoResponse>> getFinalPaymentInfo(
+            @Parameter(description = "Mã định danh ID của đơn hàng", required = true)
+            @PathVariable Integer bookingId) {
+        log.info("Management get final payment info for booking id: {}", bookingId);
+        return ResponseEntity.ok(ApiResponse.ok(paymentManagementService.getFinalPaymentInfo(bookingId)));
     }
 
     @PostMapping("/{id}/confirm")

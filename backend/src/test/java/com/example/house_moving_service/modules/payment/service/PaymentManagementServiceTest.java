@@ -64,6 +64,9 @@ class PaymentManagementServiceTest {
     @Mock
     private DepositConfirmationService depositConfirmationService;
 
+    @Mock
+    private FinalPaymentService finalPaymentService;
+
     @InjectMocks
     private PaymentManagementServiceImpl paymentManagementService;
 
@@ -234,20 +237,20 @@ class PaymentManagementServiceTest {
         }
 
         @Test
-        @DisplayName("confirmPayment: Success on FINAL payment does not transition booking status")
-        void confirmPayment_FinalPayment_Success_NoStatusTransition() {
+        @DisplayName("confirmPayment: FINAL payment delegates to FinalPaymentService (P-07)")
+        void confirmPayment_FinalPayment_DelegatesToFinalPayment() {
             pendingPayment.setPaymentType(PaymentType.FINAL);
 
             when(paymentRepository.findById(10)).thenReturn(Optional.of(pendingPayment));
-            when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> i.getArgument(0));
-            when(paymentMapper.toResponse(any(Payment.class))).thenReturn(PaymentResponse.builder().id(10).build());
+            when(finalPaymentService.approvePendingFinal(pendingPayment, staffUserId))
+                    .thenReturn(PaymentResponse.builder().id(10).build());
 
-            paymentManagementService.confirmPayment(10, null, staffUserId);
+            PaymentResponse result = paymentManagementService.confirmPayment(10, null, staffUserId);
 
-            assertThat(pendingPayment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
-            assertThat(pendingPayment.getConfirmedAt()).isNotNull();
-            assertThat(pendingPayment.getConfirmedBy()).isEqualTo(Math.toIntExact(staffUserId));
+            assertThat(result.getId()).isEqualTo(10);
+            verify(finalPaymentService).approvePendingFinal(pendingPayment, staffUserId);
             verify(depositConfirmationService, never()).approvePendingDeposit(any(), any());
+            verify(paymentRepository, never()).save(any());
         }
 
         @Test
@@ -335,6 +338,27 @@ class PaymentManagementServiceTest {
                     && r.confirmedBy().equals(staffUserId)
                     && r.method() == PaymentMethod.CASH
                     && r.amount().compareTo(BigDecimal.valueOf(1_000_000)) == 0));
+            verify(paymentRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("recordManualPayment: FINAL delegates to FinalPaymentService.recordFinal")
+        void recordManualPayment_Final_Delegates() {
+            CreatePaymentRequest request = CreatePaymentRequest.builder()
+                    .bookingId(200)
+                    .paymentMethod(PaymentMethod.CASH)
+                    .paymentType(PaymentType.FINAL)
+                    .amount(BigDecimal.valueOf(1_500_000))
+                    .note("Thu tien mat")
+                    .build();
+
+            when(bookingRepository.findById(200)).thenReturn(Optional.of(booking));
+            when(finalPaymentService.recordFinal(200, BigDecimal.valueOf(1_500_000), PaymentMethod.CASH,
+                    "Thu tien mat", staffUserId)).thenReturn(PaymentResponse.builder().id(11).build());
+
+            PaymentResponse result = paymentManagementService.recordManualPayment(request, staffUserId);
+
+            assertThat(result.getId()).isEqualTo(11);
             verify(paymentRepository, never()).save(any());
         }
 

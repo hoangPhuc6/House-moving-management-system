@@ -1,9 +1,11 @@
 package com.example.house_moving_service.modules.payment.service;
 
 import com.example.house_moving_service.modules.booking.entity.Booking;
+import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.payment.config.SePayProperties;
 import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
+import com.example.house_moving_service.modules.payment.dto.request.FinalTransfer;
 import com.example.house_moving_service.modules.payment.dto.request.SePayWebhookRequest;
 import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
 import com.example.house_moving_service.modules.payment.util.PaymentCode;
@@ -19,7 +21,8 @@ import java.time.format.DateTimeParseException;
 import java.util.Optional;
 
 /**
- * Nhận webhook SePay: tiền vào có mã BK... trong nội dung thì ghi cọc qua DepositConfirmationService.
+ * Nhận webhook SePay: tiền vào có mã BK... trong nội dung thì ghi cọc qua DepositConfirmationService; đơn đã bàn giao
+ * (PENDING_PAYMENT_OR_CLAIM, COMPLETED) thì là thanh toán cuối, lưu phiếu FINAL chờ Admin xác nhận.
  * Giao dịch không liên quan (tiền ra, không có mã, mã không khớp đơn nào) chỉ ghi log và vẫn trả thành công, để
  * SePay không gửi lại.
  */
@@ -34,6 +37,7 @@ public class SePayWebhookService {
     private final SePayProperties properties;
     private final BookingRepository bookingRepository;
     private final DepositConfirmationService depositConfirmationService;
+    private final FinalPaymentService finalPaymentService;
 
     /** Header phải đúng "Apikey &lt;key&gt;" như cấu hình webhook trên SePay; chưa cấu hình key thì từ chối hết. */
     public boolean isAuthorized(String authorizationHeader) {
@@ -81,11 +85,23 @@ public class SePayWebhookService {
             return;
         }
 
+        String transactionCode = "SEPAY-" + tx.getId();
+        BookingStatus status = booking.get().getStatus();
+        if (status == BookingStatus.PENDING_PAYMENT_OR_CLAIM || status == BookingStatus.COMPLETED) {
+            finalPaymentService.recordTransfer(new FinalTransfer(
+                    booking.get().getId(),
+                    tx.getTransferAmount(),
+                    transactionCode,
+                    parseTime(tx.getTransactionDate()),
+                    buildNote(tx)));
+            return;
+        }
+
         depositConfirmationService.confirmDeposit(new DepositReceipt(
                 booking.get().getId(),
                 tx.getTransferAmount(),
                 PaymentMethod.BANK_TRANSFER,
-                "SEPAY-" + tx.getId(),
+                transactionCode,
                 parseTime(tx.getTransactionDate()),
                 null,
                 buildNote(tx),

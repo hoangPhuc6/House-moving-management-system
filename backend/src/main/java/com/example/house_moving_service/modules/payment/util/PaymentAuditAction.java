@@ -6,6 +6,12 @@ public final class PaymentAuditAction {
     /** Đã nhận cọc (SePay tự xác nhận hoặc Admin xác nhận tay), đơn chuyển QUOTED_PENDING_SCHEDULE. */
     public static final String DEPOSIT_CONFIRMED = "DEPOSIT_CONFIRMED";
 
+    /** Đã nhận một khoản thanh toán cuối (Admin ghi thu hoặc xác nhận phiếu FINAL). */
+    public static final String FINAL_PAYMENT_CONFIRMED = "FINAL_PAYMENT_CONFIRMED";
+
+    /** Đã thu đủ và phiếu vật tư đã trả kho (TRUCK_ONLY không cần phiếu), đơn chuyển COMPLETED. */
+    public static final String BOOKING_COMPLETED = "BOOKING_COMPLETED";
+
     private PaymentAuditAction() {
     }
 }

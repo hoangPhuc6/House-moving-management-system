@@ -11,11 +11,13 @@ import com.example.house_moving_service.modules.quotation.service.QuotationLooku
 import com.example.house_moving_service.modules.quotation.service.QuoteService;
 import com.example.house_moving_service.modules.scheduling.dto.response.SettlementResponse;
 import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
+import com.example.house_moving_service.modules.scheduling.event.HandoverConfirmedEvent;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
 import com.example.house_moving_service.modules.scheduling.service.CustomerSettlementService;
 import com.example.house_moving_service.modules.scheduling.util.MovingAuditAction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +40,7 @@ public class CustomerSettlementServiceImpl implements CustomerSettlementService 
     private final BookingWorkflowService bookingWorkflowService;
     private final QuotationLookupService quotationLookupService;
     private final QuoteService quoteService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     @Override
@@ -78,6 +81,7 @@ public class CustomerSettlementServiceImpl implements CustomerSettlementService 
         }
         bookingWorkflowService.transitionStatus(bookingId, BookingStatus.PENDING_PAYMENT_OR_CLAIM, customerUserId,
                 MovingAuditAction.SETTLEMENT_CONFIRMED, "Khách xác nhận quyết toán, bắt đầu tính hạn khiếu nại");
+        eventPublisher.publishEvent(new HandoverConfirmedEvent(bookingId, customerUserId));
         log.info("Customer {} confirmed settlement of booking id: {} (schedule id: {}, accepted pending version: {})",
                 customerUserId, bookingId, scheduleId, pendingId.isPresent());
         return view(bookingId, scheduleId);

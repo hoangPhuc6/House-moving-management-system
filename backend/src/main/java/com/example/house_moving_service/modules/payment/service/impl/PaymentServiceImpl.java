@@ -5,9 +5,9 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
-import com.example.house_moving_service.modules.payment.config.SePayProperties;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.response.DepositInfoResponse;
+import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.entity.Payment;
 import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
@@ -15,8 +15,11 @@ import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
 import com.example.house_moving_service.modules.payment.enums.PaymentType;
 import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
+import com.example.house_moving_service.modules.payment.service.FinalPaymentService;
+import com.example.house_moving_service.modules.payment.service.PaymentQrService;
 import com.example.house_moving_service.modules.payment.service.PaymentService;
 import com.example.house_moving_service.modules.payment.util.PaymentCode;
+import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
 import com.example.house_moving_service.modules.quotation.dto.response.DepositQuote;
 import com.example.house_moving_service.modules.quotation.service.QuoteDepositService;
 import lombok.RequiredArgsConstructor;
@@ -25,9 +28,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,7 +40,8 @@ public class PaymentServiceImpl implements PaymentService {
     private final BookingRepository bookingRepository;
     private final PaymentMapper paymentMapper;
     private final QuoteDepositService quoteDepositService;
-    private final SePayProperties sePayProperties;
+    private final PaymentQrService paymentQrService;
+    private final FinalPaymentService finalPaymentService;
 
     @Override
     @Transactional
@@ -77,9 +78,22 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
 
-        // 3. Kiểm tra số tiền thanh toán không được vượt quá giá đã chốt của đơn
-        // TODO(M9): đổi total_amount sang final_amount (giá báo giá ACCEPTED cuối cùng); chưa chốt (null) thì không kiểm
-        if (booking.getFinalAmount() != null && request.getAmount().compareTo(booking.getFinalAmount()) > 0) {
+        // Thanh toán cuối: chỉ mở khi khách đã xác nhận quyết toán, không vượt số còn phải trả; phiếu chờ Admin xác nhận
+        if (request.getPaymentType() == PaymentType.FINAL) {
+            FinalPaymentInfoResponse info = finalPaymentService.getInfo(booking.getId());
+            if (!info.isOpen()) {
+                throw new AppException(ErrorCode.ERR_FINAL_PAYMENT_NOT_OPEN, info.getClosedReason());
+            }
+            if (info.getRemaining().signum() <= 0) {
+                throw new AppException(ErrorCode.ERR_FINAL_PAYMENT_ALREADY_PAID);
+            }
+            if (request.getAmount().compareTo(info.getRemaining()) > 0) {
+                throw new AppException(ErrorCode.ERR_FINAL_PAYMENT_EXCEEDED, NoteFormat.money(info.getRemaining()));
+            }
+        }
+
+        // 3. Kiểm tra số tiền thanh toán không được vượt quá giá đã chốt của đơn (FINAL đã kiểm số còn lại ở trên)
+        if (request.getPaymentType() != PaymentType.FINAL && booking.getFinalAmount() != null && request.getAmount().compareTo(booking.getFinalAmount()) > 0) {
             log.warn("Payment amount {} exceeds final booking amount {}", request.getAmount(), booking.getFinalAmount());
             throw new AppException(ErrorCode.ERR_INVALID_INPUT, "Số tiền thanh toán vượt quá tổng giá trị đơn hàng");
         }
@@ -183,37 +197,19 @@ public class PaymentServiceImpl implements PaymentService {
                 .finalAmount(quote.finalAmount())
                 .depositAmount(quote.depositRequired())
                 .paymentCode(paymentCode)
-                .bankCode(trimToNull(sePayProperties.getBankCode()))
-                .accountNumber(trimToNull(sePayProperties.getAccountNumber()))
-                .accountName(trimToNull(sePayProperties.getAccountName()))
-                .qrUrl(buildQrUrl(quote.depositRequired(), paymentCode))
+                .bankCode(paymentQrService.bankCode())
+                .accountNumber(paymentQrService.accountNumber())
+                .accountName(paymentQrService.accountName())
+                .qrUrl(paymentQrService.buildQrUrl(quote.depositRequired(), paymentCode))
                 .validUntil(quote.validUntil())
                 .build();
     }
 
-    /** Link ảnh QR của SePay (đã gồm số tiền, nội dung); chưa cấu hình tài khoản nhận thì null. */
-    private String buildQrUrl(BigDecimal amount, String paymentCode) {
-        String account = trimToNull(sePayProperties.getAccountNumber());
-        String bank = trimToNull(sePayProperties.getBankCode());
-        if (account == null || bank == null) {
-            log.warn("SePay bank account is not configured, deposit QR not generated");
-            return null;
-        }
-        // Chuyển khoản theo đồng: làm tròn lên để khách không chuyển thiếu vì phần lẻ
-        String wholeAmount = amount.setScale(0, RoundingMode.CEILING).toPlainString();
-        return sePayProperties.getQrBaseUrl()
-                + "?acc=" + encode(account)
-                + "&bank=" + encode(bank)
-                + "&amount=" + wholeAmount
-                + "&des=" + encode(paymentCode);
-    }
-
-    private static String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
-    }
-
-    private static String trimToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+    @Override
+    @Transactional(readOnly = true)
+    public FinalPaymentInfoResponse getFinalPaymentInfo(Integer bookingId, Long userId) {
+        findOwnedBooking(bookingId, userId);
+        return finalPaymentService.getInfo(bookingId);
     }
 
     /**

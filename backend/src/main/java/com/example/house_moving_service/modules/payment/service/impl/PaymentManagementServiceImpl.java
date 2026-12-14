@@ -9,6 +9,7 @@ import com.example.house_moving_service.modules.payment.dto.request.ConfirmPayme
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
+import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
 import com.example.house_moving_service.modules.payment.entity.Payment;
@@ -18,6 +19,7 @@ import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
 import com.example.house_moving_service.modules.payment.repository.specification.PaymentSpecification;
 import com.example.house_moving_service.modules.payment.service.DepositConfirmationService;
+import com.example.house_moving_service.modules.payment.service.FinalPaymentService;
 import com.example.house_moving_service.modules.payment.service.PaymentManagementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +41,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
     private final BookingRepository bookingRepository;
     private final PaymentMapper paymentMapper;
     private final DepositConfirmationService depositConfirmationService;
+    private final FinalPaymentService finalPaymentService;
 
     @Override
     @Transactional(readOnly = true)
@@ -69,6 +72,12 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_PAYMENT_NOT_FOUND, id));
         return paymentMapper.toResponse(payment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public FinalPaymentInfoResponse getFinalPaymentInfo(Integer bookingId) {
+        return finalPaymentService.getInfo(bookingId);
     }
 
     @Override
@@ -114,6 +123,10 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         // QUOTED_PENDING_SCHEDULE trong cùng transaction; đơn không còn chờ cọc thì báo lỗi (Admin từ chối rồi hoàn tiền)
         if (payment.getPaymentType() == PaymentType.DEPOSIT) {
             return depositConfirmationService.approvePendingDeposit(payment, staffId);
+        }
+        // Thanh toán cuối: chỉ khi đã mở (khách xác nhận quyết toán) và chưa thu đủ; thu đủ thì xét đơn COMPLETED
+        if (payment.getPaymentType() == PaymentType.FINAL) {
+            return finalPaymentService.approvePendingFinal(payment, staffId);
         }
 
         payment.setStatus(PaymentStatus.SUCCESS);
@@ -161,6 +174,10 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
             return depositConfirmationService.confirmDeposit(new DepositReceipt(
                     booking.getId(), request.getAmount(), request.getPaymentMethod(), null, null, staffId,
                     request.getNote(), true));
+        }
+        if (request.getPaymentType() == PaymentType.FINAL) {
+            return finalPaymentService.recordFinal(booking.getId(), request.getAmount(), request.getPaymentMethod(),
+                    request.getNote(), staffId);
         }
 
         Payment payment = Payment.builder()

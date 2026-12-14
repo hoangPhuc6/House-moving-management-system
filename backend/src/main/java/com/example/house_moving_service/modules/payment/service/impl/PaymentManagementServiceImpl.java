@@ -4,33 +4,42 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
+import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.payment.dto.request.ConfirmPaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
+import com.example.house_moving_service.modules.payment.dto.response.BookingCollection;
+import com.example.house_moving_service.modules.payment.dto.response.BookingCollectionResponse;
 import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
+import com.example.house_moving_service.modules.payment.dto.response.ReceivableResponse;
 import com.example.house_moving_service.modules.payment.entity.Payment;
 import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
 import com.example.house_moving_service.modules.payment.enums.PaymentType;
 import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
+import com.example.house_moving_service.modules.payment.repository.projection.ReceivableRow;
 import com.example.house_moving_service.modules.payment.repository.specification.PaymentSpecification;
 import com.example.house_moving_service.modules.payment.service.DepositConfirmationService;
 import com.example.house_moving_service.modules.payment.service.FinalPaymentService;
+import com.example.house_moving_service.modules.payment.service.PaymentLookupService;
 import com.example.house_moving_service.modules.payment.service.PaymentManagementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @Slf4j
@@ -42,6 +51,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
     private final PaymentMapper paymentMapper;
     private final DepositConfirmationService depositConfirmationService;
     private final FinalPaymentService finalPaymentService;
+    private final PaymentLookupService paymentLookupService;
 
     @Override
     @Transactional(readOnly = true)
@@ -78,6 +88,60 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
     @Transactional(readOnly = true)
     public FinalPaymentInfoResponse getFinalPaymentInfo(Integer bookingId) {
         return finalPaymentService.getInfo(bookingId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ReceivableResponse> searchReceivables(String keyword, Pageable pageable) {
+        String pattern = keyword == null || keyword.isBlank()
+                ? "%"
+                : "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+        // Thứ tự cố định trong truy vấn (nợ lâu nhất trước), bỏ sort client gửi lên
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        Page<ReceivableResponse> page = paymentRepository
+                .findReceivables(BookingStatus.PENDING_PAYMENT_OR_CLAIM, pattern, unsorted)
+                .map(PaymentManagementServiceImpl::toReceivable);
+        return PageResponse.from(page);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BookingCollectionResponse getCollection(Integer bookingId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
+        BookingCollection collection = paymentLookupService.getCollection(bookingId);
+        return BookingCollectionResponse.builder()
+                .bookingId(booking.getId())
+                .bookingCode(booking.getBookingCode())
+                .bookingStatus(booking.getStatus())
+                .depositPaid(collection.depositPaid())
+                .finalPaid(collection.finalPaid())
+                .totalPaid(collection.totalPaid())
+                .refunded(collection.refunded())
+                .netCollected(collection.netCollected())
+                .build();
+    }
+
+    private static ReceivableResponse toReceivable(ReceivableRow row) {
+        BigDecimal amountDue = row.getFinalAmount().add(orZero(row.getWaitFee())).subtract(orZero(row.getDepositPaid()));
+        return ReceivableResponse.builder()
+                .bookingId(row.getBookingId())
+                .bookingCode(row.getBookingCode())
+                .contactName(row.getContactName())
+                .contactPhone(row.getContactPhone())
+                .finalAmount(row.getFinalAmount())
+                .waitFee(orZero(row.getWaitFee()))
+                .depositPaid(orZero(row.getDepositPaid()))
+                .amountDue(amountDue)
+                .finalPaid(orZero(row.getFinalPaid()))
+                .remaining(amountDue.subtract(orZero(row.getFinalPaid())))
+                .handoverConfirmed(row.getHandoverConfirmedAt() != null)
+                .handoverConfirmedAt(row.getHandoverConfirmedAt())
+                .build();
+    }
+
+    private static BigDecimal orZero(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
     }
 
     @Override

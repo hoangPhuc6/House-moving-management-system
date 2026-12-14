@@ -1,8 +1,6 @@
 package com.example.house_moving_service.modules.scheduling.dto.request;
 
 import com.example.house_moving_service.modules.scheduling.enums.VehicleStatus;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -13,7 +11,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
 
 /** Admin thêm xe vào đội xe. */
 @Getter
@@ -33,12 +30,7 @@ public class CreateVehicleRequest {
     @NotNull(message = "Loại xe không được để trống")
     private Integer vehicleTypeId;
 
-    // Không truyền thì lấy theo thể tích tối đa của loại xe
-    @DecimalMin(value = "0.01", message = "Thể tích thùng xe phải lớn hơn 0")
-    @Digits(integer = 8, fraction = 2, message = "Thể tích thùng xe không hợp lệ")
-    private BigDecimal capacityM3;
-
-    // Không truyền thì AVAILABLE. Không được tạo xe ở trạng thái IN_USE
+    // Không truyền thì ACTIVE. Bảo dưỡng / sửa chữa ghi bằng lịch nghỉ (resource-downtimes), không phải trạng thái
     private VehicleStatus status;
 
     @Size(max = 5000, message = "Ghi chú tối đa 5000 ký tự")

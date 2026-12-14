@@ -1,23 +1,27 @@
 package com.example.house_moving_service.modules.scheduling.dto.response;
 
-import com.example.house_moving_service.modules.scheduling.enums.MovingScheduleStatus;
+import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** Một chuyến trong lịch sử vận chuyển phía điều phối: đầy đủ nhật ký gốc, mọi nhân viên và xe (cả dòng đã hủy). */
+/** Chuyến cho điều phối: nhật ký gốc và đã tách, mọi phân công xe / người kể cả dòng đã hủy. */
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ManagementMovingTripResponse(
         Integer id,
-        MovingScheduleStatus status,
+        FieldStage fieldStage,
         LocalDateTime scheduledStartAt,
         LocalDateTime scheduledEndAt,
         LocalDateTime actualStartAt,
         LocalDateTime actualEndAt,
         Long delayMinutes,
+        Integer waitingMinutes,
+        BigDecimal waitFee,
+        LocalDateTime handoverConfirmedAt,
         String note,
         List<MovingLogEntry> logs,
         List<MovingStaffResponse> staff,

@@ -14,12 +14,11 @@ import com.example.house_moving_service.modules.scheduling.dto.response.VehicleR
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
 import com.example.house_moving_service.modules.scheduling.entity.ScheduleStaffAssignment;
 import com.example.house_moving_service.modules.scheduling.entity.ScheduleVehicleAssignment;
-import com.example.house_moving_service.modules.scheduling.enums.AssignmentStatus;
-import com.example.house_moving_service.modules.scheduling.enums.MovingScheduleStatus;
-import com.example.house_moving_service.modules.scheduling.enums.VehicleStatus;
+import com.example.house_moving_service.modules.scheduling.helper.TripActivity;
 import com.example.house_moving_service.modules.scheduling.mapper.MovingScheduleMapper;
 import com.example.house_moving_service.modules.scheduling.mapper.VehicleMapper;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
+import com.example.house_moving_service.modules.scheduling.repository.ResourceDowntimeRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleStaffAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleVehicleAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.VehicleRepository;
@@ -34,7 +33,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -46,16 +44,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MovingScheduleQueryServiceImpl implements MovingScheduleQueryService {
 
-    // Xe được phân công: IN_USE vẫn nhận vì có thể rảnh vào khung giờ khác (dùng chung với ManagementMovingScheduleServiceImpl)
-    static final Set<VehicleStatus> ASSIGNABLE_VEHICLE_STATUSES = EnumSet.of(VehicleStatus.AVAILABLE, VehicleStatus.IN_USE);
     static final Sort DEFAULT_SORT = Sort.by(Sort.Order.asc("scheduledStartAt"), Sort.Order.asc("id"));
-    // ID chuyến luôn >= 1 nên 0 nghĩa là không loại trừ chuyến nào
-    private static final int NO_EXCLUDED_SCHEDULE = 0;
 
     private final MovingScheduleRepository movingScheduleRepository;
     private final ScheduleStaffAssignmentRepository staffAssignmentRepository;
     private final ScheduleVehicleAssignmentRepository vehicleAssignmentRepository;
     private final VehicleRepository vehicleRepository;
+    private final ResourceDowntimeRepository downtimeRepository;
     private final StaffLookupService staffLookupService;
     private final SurveyStaffScheduleService surveyStaffScheduleService;
     private final MovingScheduleMapper movingScheduleMapper;
@@ -88,10 +83,7 @@ public class MovingScheduleQueryServiceImpl implements MovingScheduleQueryServic
     @Transactional(readOnly = true)
     public List<VehicleResponse> findAvailableVehicles(AvailabilityQuery query) {
         validate(query);
-        return vehicleRepository.findAvailable(query.getStart(), query.getEnd(), excludedScheduleId(query),
-                        ASSIGNABLE_VEHICLE_STATUSES,
-                        EnumSet.of(AssignmentStatus.CANCELLED, AssignmentStatus.COMPLETED),
-                        MovingScheduleStatus.UNFINISHED)
+        return vehicleRepository.findAvailable(query.getStart(), query.getEnd(), excludedScheduleId(query))
                 .stream()
                 .filter(v -> query.getVehicleTypeId() == null
                         || Objects.equals(v.getVehicleType().getId(), query.getVehicleTypeId()))
@@ -107,21 +99,28 @@ public class MovingScheduleQueryServiceImpl implements MovingScheduleQueryServic
         if (movers.isEmpty()) {
             return List.of();
         }
+        List<Long> staffIds = movers.stream().map(StaffSummary::staffId).toList();
         Set<Long> busyMoving = new HashSet<>(staffAssignmentRepository.findConflictingStaffIds(
-                movers.stream().map(StaffSummary::userId).toList(), query.getStart(), query.getEnd(), excludedScheduleId(query)));
+                staffIds, query.getStart(), query.getEnd(), excludedScheduleId(query)));
+        Set<Long> onLeave = new HashSet<>(downtimeRepository.findDownStaffIds(
+                staffIds, TripActivity.firstDay(query.getStart()), TripActivity.lastDay(query.getEnd())));
 
         return movers.stream()
                 .map(m -> {
                     String busyReason = null;
-                    if (busyMoving.contains(m.userId())) {
+                    if (busyMoving.contains(m.staffId())) {
                         busyReason = MovingStaffAvailabilityResponse.BUSY_MOVING;
+                    } else if (onLeave.contains(m.staffId())) {
+                        busyReason = MovingStaffAvailabilityResponse.BUSY_LEAVE;
                     } else if (surveyStaffScheduleService.hasSurveyBetween(m.userId(), query.getStart(), query.getEnd())) {
                         busyReason = MovingStaffAvailabilityResponse.BUSY_SURVEY;
                     }
                     return MovingStaffAvailabilityResponse.builder()
                             .userId(m.userId())
+                            .staffId(m.staffId())
                             .staffCode(m.staffCode())
                             .fullName(m.fullName())
+                            .licenseClass(m.licenseClass())
                             .available(busyReason == null)
                             .busyReason(busyReason)
                             .build();
@@ -139,6 +138,6 @@ public class MovingScheduleQueryServiceImpl implements MovingScheduleQueryServic
     }
 
     private static int excludedScheduleId(AvailabilityQuery query) {
-        return query.getExcludeScheduleId() != null ? query.getExcludeScheduleId() : NO_EXCLUDED_SCHEDULE;
+        return query.getExcludeScheduleId() != null ? query.getExcludeScheduleId() : TripActivity.NO_EXCLUDED_SCHEDULE;
     }
 }

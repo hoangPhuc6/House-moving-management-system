@@ -15,14 +15,15 @@ import java.time.LocalDateTime;
 /**
  * Đơn bị hủy thì trả xe và người của chuyến: mọi phân công chưa CANCELLED → CANCELLED, để xe / nhân viên không còn bị
  * tính là bận khi kiểm tra trùng lịch; ghi một dòng [CANCEL] vào note của chuyến. Theo schema v4 chuyến không có trạng
- * thái riêng (trạng thái chuyến = bookings.status + field_stage), nên không đọc entity MovingSchedule (còn map cột
- * status của schema cũ) mà ghi bằng native SQL. Không khóa dòng chuyến: không tạo thứ tự khóa đơn → chuyến ngược với
+ * thái riêng (trạng thái chuyến = bookings.status + field_stage); ghi bằng native SQL. Không khóa dòng chuyến: không tạo thứ tự khóa đơn → chuyến ngược với
  * các thao tác của Leader (chuyến → đơn). Đơn chưa có chuyến thì không làm gì.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class BookingCancelledMovingListener {
+
+    static final String TAG_CANCEL = "CANCEL";
 
     private final MovingScheduleRepository movingScheduleRepository;
     private final Clock clock;
@@ -39,7 +40,7 @@ public class BookingCancelledMovingListener {
                     : "Đơn hàng bị hủy";
             String actor = event.actorUserId() != null ? "user#" + event.actorUserId() : "system";
             movingScheduleRepository.appendNoteByBookingId(event.bookingId(),
-                    "[" + now.format(MovingSchedule.NOTE_TIME_FORMAT) + "][" + MovingScheduleCancellation.TAG_CANCEL
+                    "[" + now.format(MovingSchedule.NOTE_TIME_FORMAT) + "][" + TAG_CANCEL
                             + "][" + actor + "] " + reason, now);
         }
         log.info("Booking id: {} cancelled, released {} staff / {} vehicle assignment(s)",

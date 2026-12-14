@@ -69,6 +69,8 @@ public class StaffLookupServiceImpl implements StaffLookupService {
                 .fullName(staff.getFullName())
                 .email(staff.getUser() != null ? staff.getUser().getEmail() : null)
                 .workStatus(staff.getWorkStatus() != null ? staff.getWorkStatus().name() : null)
+                .licenseClass(staff.getLicenseClass())
+                .licenseExpiresAt(staff.getLicenseExpiresAt())
                 .build();
     }
 }

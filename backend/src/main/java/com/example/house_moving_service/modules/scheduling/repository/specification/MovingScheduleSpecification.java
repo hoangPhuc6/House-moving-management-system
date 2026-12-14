@@ -21,7 +21,7 @@ public final class MovingScheduleSpecification {
 
     public static Specification<MovingSchedule> filter(MovingScheduleFilterRequest filter) {
         return (root, query, cb) -> {
-            // Fetch đơn khi không phải count query để lấy mã đơn mà không bị N+1
+            // Fetch đơn khi không phải count query để lấy mã và trạng thái đơn mà không bị N+1
             if (query != null && Long.class != query.getResultType() && long.class != query.getResultType()) {
                 root.fetch("booking", JoinType.INNER);
             }
@@ -38,8 +38,11 @@ public final class MovingScheduleSpecification {
             if (filter.getTo() != null) {
                 predicates.add(cb.lessThan(root.get("scheduledStartAt"), filter.getTo().plusDays(1).atStartOfDay()));
             }
-            if (filter.getStatus() != null) {
-                predicates.add(cb.equal(root.get("status"), filter.getStatus()));
+            if (filter.getBookingStatus() != null) {
+                predicates.add(cb.equal(root.get("booking").get("status"), filter.getBookingStatus()));
+            }
+            if (filter.getFieldStage() != null) {
+                predicates.add(cb.equal(root.get("fieldStage"), filter.getFieldStage()));
             }
             if (filter.getBookingId() != null) {
                 predicates.add(cb.equal(root.get("booking").get("id"), filter.getBookingId()));
@@ -50,16 +53,16 @@ public final class MovingScheduleSpecification {
                 sub.select(a.get("id")).where(
                         cb.equal(a.get("movingSchedule"), root),
                         cb.equal(a.get("vehicle").get("id"), filter.getVehicleId()),
-                        cb.notEqual(a.get("status"), AssignmentStatus.CANCELLED));
+                        cb.equal(a.get("status"), AssignmentStatus.ASSIGNED));
                 predicates.add(cb.exists(sub));
             }
-            if (filter.getStaffId() != null && query != null) {
+            if (filter.getStaffUserId() != null && query != null) {
                 Subquery<Integer> sub = query.subquery(Integer.class);
                 Root<ScheduleStaffAssignment> a = sub.from(ScheduleStaffAssignment.class);
                 sub.select(a.get("id")).where(
                         cb.equal(a.get("movingSchedule"), root),
-                        cb.equal(a.get("staff").get("userId"), filter.getStaffId()),
-                        cb.notEqual(a.get("status"), AssignmentStatus.CANCELLED));
+                        cb.equal(a.get("staff").get("userId"), filter.getStaffUserId()),
+                        cb.equal(a.get("status"), AssignmentStatus.ASSIGNED));
                 predicates.add(cb.exists(sub));
             }
 

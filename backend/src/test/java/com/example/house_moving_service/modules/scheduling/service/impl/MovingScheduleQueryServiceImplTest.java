@@ -14,6 +14,7 @@ import com.example.house_moving_service.modules.scheduling.enums.VehicleStatus;
 import com.example.house_moving_service.modules.scheduling.mapper.MovingScheduleMapper;
 import com.example.house_moving_service.modules.scheduling.mapper.VehicleMapper;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
+import com.example.house_moving_service.modules.scheduling.repository.ResourceDowntimeRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleStaffAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleVehicleAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.VehicleRepository;
@@ -33,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -53,6 +53,8 @@ class MovingScheduleQueryServiceImplTest {
     @Mock
     private VehicleRepository vehicleRepository;
     @Mock
+    private ResourceDowntimeRepository downtimeRepository;
+    @Mock
     private StaffLookupService staffLookupService;
     @Mock
     private SurveyStaffScheduleService surveyStaffScheduleService;
@@ -62,7 +64,7 @@ class MovingScheduleQueryServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new MovingScheduleQueryServiceImpl(movingScheduleRepository, staffAssignmentRepository,
-                vehicleAssignmentRepository, vehicleRepository, staffLookupService, surveyStaffScheduleService,
+                vehicleAssignmentRepository, vehicleRepository, downtimeRepository, staffLookupService, surveyStaffScheduleService,
                 new MovingScheduleMapper(), new VehicleMapper());
     }
 
@@ -71,7 +73,7 @@ class MovingScheduleQueryServiceImplTest {
     }
 
     private static Vehicle vehicle(int id, int typeId) {
-        return Vehicle.builder().id(id).licensePlate("51C-00" + id).status(VehicleStatus.AVAILABLE)
+        return Vehicle.builder().id(id).licensePlate("51C-00" + id).status(VehicleStatus.ACTIVE)
                 .vehicleType(VehicleType.builder().id(typeId).name("Loại " + typeId).isActive(true).build()).build();
     }
 
@@ -96,7 +98,7 @@ class MovingScheduleQueryServiceImplTest {
     @Test
     @DisplayName("Xe rảnh: lọc theo loại xe, không truyền excludeScheduleId thì dùng 0")
     void availableVehicles_filterByType() {
-        when(vehicleRepository.findAvailable(eq(START), eq(END), eq(0), any(), any(), any()))
+        when(vehicleRepository.findAvailable(START, END, 0))
                 .thenReturn(List.of(vehicle(1, 1), vehicle(2, 2)));
 
         List<VehicleResponse> res = service.findAvailableVehicles(
@@ -107,24 +109,35 @@ class MovingScheduleQueryServiceImplTest {
     }
 
     @Test
-    @DisplayName("Nhân viên: đánh dấu bận chuyến (MOVING), bận khảo sát (SURVEY), rảnh")
+    @DisplayName("Nhân viên: bận chuyến (MOVING, so theo staff.id), nghỉ (LEAVE), bận khảo sát (SURVEY, theo users.id), rảnh")
     void staffAvailability() {
         when(staffLookupService.findActiveByRole(RoleCode.STAFF)).thenReturn(List.of(
-                new StaffSummary(3L, 103L, "STF-003", "Lê Hoàng Nhân Công", "mover1@housemoving.vn", "ACTIVE"),
-                new StaffSummary(4L, 104L, "STF-004", "Phạm Minh Tài Xế", "mover2@housemoving.vn", "ACTIVE"),
-                new StaffSummary(5L, 105L, "STF-005", "Nguyễn Văn Rảnh", "mover3@housemoving.vn", "ACTIVE")));
+                staff(3L, 103L, "Lê Hoàng Nhân Công", "C"),
+                staff(4L, 104L, "Phạm Minh Tài Xế", "C"),
+                staff(5L, 105L, "Trần Nghỉ Phép", null),
+                staff(6L, 106L, "Nguyễn Văn Rảnh", null)));
         when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), eq(START), eq(END), eq(0)))
-                .thenReturn(List.of(3L));
+                .thenReturn(List.of(103L));
+        when(downtimeRepository.findDownStaffIds(anyCollection(), eq(START.toLocalDate()), eq(END.toLocalDate())))
+                .thenReturn(List.of(105L));
         when(surveyStaffScheduleService.hasSurveyBetween(4L, START, END)).thenReturn(true);
-        when(surveyStaffScheduleService.hasSurveyBetween(5L, START, END)).thenReturn(false);
+        when(surveyStaffScheduleService.hasSurveyBetween(6L, START, END)).thenReturn(false);
 
         List<MovingStaffAvailabilityResponse> res = service.findStaffAvailability(query());
 
         assertEquals(MovingStaffAvailabilityResponse.BUSY_MOVING, res.get(0).busyReason());
         assertFalse(res.get(0).available());
+        assertEquals(103L, res.get(0).staffId());
+        assertEquals("C", res.get(0).licenseClass());
         assertEquals(MovingStaffAvailabilityResponse.BUSY_SURVEY, res.get(1).busyReason());
-        assertTrue(res.get(2).available());
-        assertNull(res.get(2).busyReason());
+        assertEquals(MovingStaffAvailabilityResponse.BUSY_LEAVE, res.get(2).busyReason());
+        assertTrue(res.get(3).available());
+        assertNull(res.get(3).busyReason());
+    }
+
+    private static StaffSummary staff(Long userId, Long staffId, String name, String licenseClass) {
+        return StaffSummary.builder().userId(userId).staffId(staffId).staffCode("STF-" + userId).fullName(name)
+                .workStatus("ACTIVE").licenseClass(licenseClass).build();
     }
 
     @Test

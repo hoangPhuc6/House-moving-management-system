@@ -6,10 +6,10 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
-import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.payment.dto.request.ConfirmPaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
+import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
@@ -19,6 +19,7 @@ import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
 import com.example.house_moving_service.modules.payment.enums.PaymentType;
 import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
+import com.example.house_moving_service.modules.payment.service.DepositConfirmationService;
 import com.example.house_moving_service.modules.payment.service.impl.PaymentManagementServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,11 +39,11 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -61,7 +62,7 @@ class PaymentManagementServiceTest {
     private PaymentMapper paymentMapper;
 
     @Mock
-    private BookingWorkflowService bookingWorkflowService;
+    private DepositConfirmationService depositConfirmationService;
 
     @InjectMocks
     private PaymentManagementServiceImpl paymentManagementService;
@@ -212,38 +213,24 @@ class PaymentManagementServiceTest {
     class ConfirmPaymentTests {
 
         @Test
-        @DisplayName("confirmPayment: Success on deposit payment updates status to SUCCESS and transitions booking to CONFIRMED")
-        void confirmPayment_Deposit_Success_TransitionsBooking() {
+        @DisplayName("confirmPayment: cọc đang chờ thì ghi mã giao dịch, ghi chú rồi giao cho DepositConfirmationService")
+        void confirmPayment_Deposit_DelegatesToDepositConfirmation() {
             ConfirmPaymentRequest request = ConfirmPaymentRequest.builder()
-                    .transactionCode("VNPAY-CONFIRMED-12345")
+                    .transactionCode("FT24012345678")
                     .note("Xac nhan da nhan tien")
                     .build();
-
-            PaymentResponse responseDto = PaymentResponse.builder()
-                    .id(10)
-                    .status(PaymentStatus.SUCCESS)
-                    .build();
+            PaymentResponse responseDto = PaymentResponse.builder().id(10).status(PaymentStatus.SUCCESS).build();
 
             when(paymentRepository.findById(10)).thenReturn(Optional.of(pendingPayment));
-            when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> i.getArgument(0));
-            when(paymentMapper.toResponse(any(Payment.class))).thenReturn(responseDto);
+            when(depositConfirmationService.approvePendingDeposit(pendingPayment, staffUserId)).thenReturn(responseDto);
 
             PaymentResponse result = paymentManagementService.confirmPayment(10, request, staffUserId);
 
             assertThat(result.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
-            assertThat(pendingPayment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
-            assertThat(pendingPayment.getTransactionCode()).isEqualTo("VNPAY-CONFIRMED-12345");
-            assertThat(pendingPayment.getConfirmedAt()).isNotNull();
-            assertThat(pendingPayment.getConfirmedBy()).isEqualTo(Math.toIntExact(staffUserId));
-
-            // Xác minh BookingWorkflowService được gọi để đổi trạng thái đơn sang CONFIRMED
-            verify(bookingWorkflowService).changeStatus(
-                    eq(200),
-                    eq(Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM)),
-                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
-                    eq(staffUserId),
-                    any()
-            );
+            assertThat(pendingPayment.getTransactionCode()).isEqualTo("FT24012345678");
+            assertThat(pendingPayment.getNote()).contains("Xac nhan da nhan tien");
+            verify(depositConfirmationService).approvePendingDeposit(pendingPayment, staffUserId);
+            verify(paymentRepository, never()).save(any());
         }
 
         @Test
@@ -258,7 +245,9 @@ class PaymentManagementServiceTest {
             paymentManagementService.confirmPayment(10, null, staffUserId);
 
             assertThat(pendingPayment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
-            verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
+            assertThat(pendingPayment.getConfirmedAt()).isNotNull();
+            assertThat(pendingPayment.getConfirmedBy()).isEqualTo(Math.toIntExact(staffUserId));
+            verify(depositConfirmationService, never()).approvePendingDeposit(any(), any());
         }
 
         @Test
@@ -324,8 +313,8 @@ class PaymentManagementServiceTest {
     class RecordManualPaymentTests {
 
         @Test
-        @DisplayName("recordManualPayment: Success creates payment in SUCCESS status and transitions booking on DEPOSIT")
-        void recordManualPayment_Deposit_Success() {
+        @DisplayName("recordManualPayment: cọc ghi tay đi qua DepositConfirmationService ở chế độ strict, người xác nhận là Admin")
+        void recordManualPayment_Deposit_DelegatesStrict() {
             CreatePaymentRequest request = CreatePaymentRequest.builder()
                     .bookingId(200)
                     .paymentMethod(PaymentMethod.CASH)
@@ -335,24 +324,18 @@ class PaymentManagementServiceTest {
                     .build();
 
             when(bookingRepository.findById(200)).thenReturn(Optional.of(booking));
-            when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> {
-                Payment p = i.getArgument(0);
-                p.setId(15);
-                return p;
-            });
-            when(paymentMapper.toResponse(any(Payment.class))).thenReturn(PaymentResponse.builder().id(15).status(PaymentStatus.SUCCESS).build());
+            when(depositConfirmationService.confirmDeposit(any(DepositReceipt.class)))
+                    .thenReturn(PaymentResponse.builder().id(15).status(PaymentStatus.SUCCESS).build());
 
             PaymentResponse response = paymentManagementService.recordManualPayment(request, staffUserId);
 
-            assertThat(response).isNotNull();
             assertThat(response.getId()).isEqualTo(15);
-            verify(bookingWorkflowService).changeStatus(
-                    eq(200),
-                    eq(Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM)),
-                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
-                    eq(staffUserId),
-                    any()
-            );
+            verify(depositConfirmationService).confirmDeposit(argThat(r -> r.strict()
+                    && r.bookingId().equals(200)
+                    && r.confirmedBy().equals(staffUserId)
+                    && r.method() == PaymentMethod.CASH
+                    && r.amount().compareTo(BigDecimal.valueOf(1_000_000)) == 0));
+            verify(paymentRepository, never()).save(any());
         }
 
         @Test

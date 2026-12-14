@@ -70,6 +70,15 @@ app:
       access-key: ${MINIO_ACCESS_KEY:}
       secret-key: ${MINIO_SECRET_KEY:}
       bucket: ${MINIO_BUCKET:house-moving}
+  payment:
+    sepay:
+      # Tài khoản nhận cọc hiện trên QR; mã ngân hàng theo SePay / VietQR, ví dụ MBBank
+      bank-code: ${SEPAY_BANK_CODE:}
+      account-number: ${SEPAY_ACCOUNT_NUMBER:}
+      account-name: ${SEPAY_ACCOUNT_NAME:}
+      # Key đặt ở webhook SePay (header Authorization: Apikey <key>); để trống = từ chối mọi webhook
+      webhook-api-key: ${SEPAY_WEBHOOK_API_KEY:}
+      qr-base-url: https://qr.sepay.vn/img
   map:
     enabled: true
     provider: GOONG

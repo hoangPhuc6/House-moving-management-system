@@ -731,8 +731,8 @@ Table payments {
   payment_method payment_method [not null, default: 'BANK_TRANSFER']
   amount decimal(12,2) [not null]
   status payment_status [not null, default: 'PENDING']
-  transaction_code varchar(255)
-  confirmed_by int [ref: > users.id, note: 'REFUND: Admin duyệt hoàn']
+  transaction_code varchar(255) [note: 'Id giao dịch SePay hoặc mã Admin nhập; dùng để chống ghi trùng webhook']
+  confirmed_by int [ref: > users.id, note: 'Admin xác nhận tay / duyệt hoàn; null = SePay tự xác nhận']
   confirmed_at timestamp
   note text
   created_at timestamp [not null]

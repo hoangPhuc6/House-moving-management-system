@@ -1,0 +1,157 @@
+package com.example.house_moving_service.modules.payment.service.impl;
+
+import com.example.house_moving_service.common.exception.AppException;
+import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
+import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
+import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
+import com.example.house_moving_service.modules.payment.entity.Payment;
+import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
+import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
+import com.example.house_moving_service.modules.payment.enums.PaymentType;
+import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
+import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
+import com.example.house_moving_service.modules.payment.service.DepositConfirmationService;
+import com.example.house_moving_service.modules.payment.util.PaymentAuditAction;
+import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
+import com.example.house_moving_service.modules.quotation.dto.response.DepositQuote;
+import com.example.house_moving_service.modules.quotation.service.QuoteDepositService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class DepositConfirmationServiceImpl implements DepositConfirmationService {
+
+    private final PaymentRepository paymentRepository;
+    private final PaymentMapper paymentMapper;
+    private final BookingWorkflowService bookingWorkflowService;
+    private final QuoteDepositService quoteDepositService;
+    private final Clock clock;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PaymentResponse confirmDeposit(DepositReceipt receipt) {
+        if (receipt.amount() == null || receipt.amount().signum() <= 0) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "số tiền cọc phải lớn hơn 0");
+        }
+
+        // Khóa đơn trước rồi mới kiểm mã giao dịch: hai lần SePay gửi cùng lúc sẽ chạy lần lượt, lần sau thấy phiếu
+        // của lần trước và trả về luôn
+        BookingSnapshot booking = bookingWorkflowService.lockForUpdate(receipt.bookingId());
+        String transactionCode = trimToNull(receipt.transactionCode());
+        if (transactionCode != null) {
+            Optional<Payment> existing = paymentRepository.findByTransactionCode(transactionCode);
+            if (existing.isPresent()) {
+                log.info("Deposit transaction {} already recorded as payment id: {}, skip", transactionCode,
+                        existing.get().getId());
+                return paymentMapper.toResponse(existing.get());
+            }
+        }
+
+        Optional<DepositQuote> quote = quoteDepositService.findDepositQuote(receipt.bookingId());
+        String problem = findProblem(booking, quote.orElse(null), receipt.amount(), false);
+        if (problem != null && receipt.strict()) {
+            throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE, problem);
+        }
+
+        Payment payment = Payment.builder()
+                .booking(bookingWorkflowService.getReference(receipt.bookingId()))
+                .paymentType(PaymentType.DEPOSIT)
+                .paymentMethod(receipt.method() != null ? receipt.method() : PaymentMethod.BANK_TRANSFER)
+                .amount(receipt.amount())
+                .transactionCode(transactionCode)
+                .note(trimToNull(receipt.note()))
+                .build();
+
+        if (problem != null) {
+            // Tiền đã vào tài khoản: giữ lại phiếu chờ để Admin xác nhận hoặc từ chối rồi hoàn tiền
+            payment.setStatus(PaymentStatus.PENDING);
+            payment.setNote(appendNote(payment.getNote(), "Chờ Admin xử lý: " + problem));
+            Payment saved = paymentRepository.save(payment);
+            log.warn("Deposit for booking id: {} kept PENDING (payment id: {}): {}", receipt.bookingId(),
+                    saved.getId(), problem);
+            return paymentMapper.toResponse(saved);
+        }
+
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setConfirmedBy(toUserId(receipt.confirmedBy()));
+        payment.setConfirmedAt(receipt.paidAt() != null ? receipt.paidAt() : LocalDateTime.now(clock));
+        Payment saved = paymentRepository.save(payment);
+        acceptAndSchedule(receipt.bookingId(), quote.get(), saved, receipt.confirmedBy());
+        return paymentMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PaymentResponse approvePendingDeposit(Payment payment, Long staffId) {
+        if (payment.getPaymentType() != PaymentType.DEPOSIT || payment.getStatus() != PaymentStatus.PENDING) {
+            throw new AppException(ErrorCode.ERR_PAYMENT_INVALID_STATUS, payment.getStatus());
+        }
+        Integer bookingId = payment.getBooking().getId();
+        BookingSnapshot booking = bookingWorkflowService.lockForUpdate(bookingId);
+        Optional<DepositQuote> quote = quoteDepositService.findDepositQuote(bookingId);
+        // Admin đã xem và quyết định nhận nên không kiểm số tiền
+        String problem = findProblem(booking, quote.orElse(null), payment.getAmount(), true);
+        if (problem != null) {
+            throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE, problem);
+        }
+
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setConfirmedBy(toUserId(staffId));
+        payment.setConfirmedAt(LocalDateTime.now(clock));
+        Payment saved = paymentRepository.save(payment);
+        acceptAndSchedule(bookingId, quote.get(), saved, staffId);
+        return paymentMapper.toResponse(saved);
+    }
+
+    /** Lý do không nhận cọc được; null = nhận được. */
+    private static String findProblem(BookingSnapshot booking, DepositQuote quote, BigDecimal amount,
+                                      boolean skipAmountCheck) {
+        if (booking.status() != BookingStatus.SURVEYED_PENDING_CONFIRM) {
+            return "đơn " + booking.bookingCode() + " đang ở trạng thái " + booking.status() + ", không còn chờ cọc";
+        }
+        if (quote == null) {
+            return "đơn " + booking.bookingCode() + " chưa có báo giá chờ cọc";
+        }
+        if (!skipAmountCheck && amount.compareTo(quote.depositRequired()) < 0) {
+            return "chuyển thiếu: nhận " + NoteFormat.money(amount) + " đ, cần "
+                    + NoteFormat.money(quote.depositRequired()) + " đ";
+        }
+        return null;
+    }
+
+    /** Báo giá chờ cọc → ACCEPTED (ghi final_amount), đơn → QUOTED_PENDING_SCHEDULE; cùng transaction với phiếu. */
+    private void acceptAndSchedule(Integer bookingId, DepositQuote quote, Payment payment, Long actorUserId) {
+        quoteDepositService.acceptOnDeposit(bookingId, quote.quotationId(), actorUserId);
+        String note = "Nhận cọc " + NoteFormat.money(payment.getAmount()) + " đ"
+                + (actorUserId == null ? " qua SePay" : "")
+                + (payment.getTransactionCode() != null ? ", mã giao dịch " + payment.getTransactionCode() : "");
+        bookingWorkflowService.transitionStatus(bookingId, BookingStatus.QUOTED_PENDING_SCHEDULE, actorUserId,
+                PaymentAuditAction.DEPOSIT_CONFIRMED, note);
+        log.info("Deposit payment id: {} confirmed, booking id: {} -> QUOTED_PENDING_SCHEDULE", payment.getId(),
+                bookingId);
+    }
+
+    private static Integer toUserId(Long userId) {
+        return userId != null ? Math.toIntExact(userId) : null;
+    }
+
+    private static String appendNote(String note, String extra) {
+        return note != null ? note + " | " + extra : extra;
+    }
+
+    private static String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+}

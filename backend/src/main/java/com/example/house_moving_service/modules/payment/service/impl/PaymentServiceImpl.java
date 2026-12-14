@@ -5,7 +5,9 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
+import com.example.house_moving_service.modules.payment.config.SePayProperties;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
+import com.example.house_moving_service.modules.payment.dto.response.DepositInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.entity.Payment;
 import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
@@ -14,12 +16,18 @@ import com.example.house_moving_service.modules.payment.enums.PaymentType;
 import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
 import com.example.house_moving_service.modules.payment.service.PaymentService;
+import com.example.house_moving_service.modules.payment.util.PaymentCode;
+import com.example.house_moving_service.modules.quotation.dto.response.DepositQuote;
+import com.example.house_moving_service.modules.quotation.service.QuoteDepositService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +39,8 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
     private final PaymentMapper paymentMapper;
+    private final QuoteDepositService quoteDepositService;
+    private final SePayProperties sePayProperties;
 
     @Override
     @Transactional
@@ -152,6 +162,58 @@ public class PaymentServiceImpl implements PaymentService {
         log.info("Payment id: {} cancelled successfully by customer user: {}", id, userId);
 
         return paymentMapper.toResponse(updatedPayment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DepositInfoResponse getDepositInfo(Integer bookingId, Long userId) {
+        Booking booking = findOwnedBooking(bookingId, userId);
+        if (booking.getStatus() != BookingStatus.SURVEYED_PENDING_CONFIRM) {
+            throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE);
+        }
+        DepositQuote quote = quoteDepositService.findDepositQuote(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE));
+
+        String paymentCode = PaymentCode.fromBookingCode(booking.getBookingCode());
+        return DepositInfoResponse.builder()
+                .bookingId(booking.getId())
+                .bookingCode(booking.getBookingCode())
+                .quotationId(quote.quotationId())
+                .quotationVersion(quote.version())
+                .finalAmount(quote.finalAmount())
+                .depositAmount(quote.depositRequired())
+                .paymentCode(paymentCode)
+                .bankCode(trimToNull(sePayProperties.getBankCode()))
+                .accountNumber(trimToNull(sePayProperties.getAccountNumber()))
+                .accountName(trimToNull(sePayProperties.getAccountName()))
+                .qrUrl(buildQrUrl(quote.depositRequired(), paymentCode))
+                .validUntil(quote.validUntil())
+                .build();
+    }
+
+    /** Link ảnh QR của SePay (đã gồm số tiền, nội dung); chưa cấu hình tài khoản nhận thì null. */
+    private String buildQrUrl(BigDecimal amount, String paymentCode) {
+        String account = trimToNull(sePayProperties.getAccountNumber());
+        String bank = trimToNull(sePayProperties.getBankCode());
+        if (account == null || bank == null) {
+            log.warn("SePay bank account is not configured, deposit QR not generated");
+            return null;
+        }
+        // Chuyển khoản theo đồng: làm tròn lên để khách không chuyển thiếu vì phần lẻ
+        String wholeAmount = amount.setScale(0, RoundingMode.CEILING).toPlainString();
+        return sePayProperties.getQrBaseUrl()
+                + "?acc=" + encode(account)
+                + "&bank=" + encode(bank)
+                + "&amount=" + wholeAmount
+                + "&des=" + encode(paymentCode);
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    private static String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     /**

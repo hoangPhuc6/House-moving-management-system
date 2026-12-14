@@ -4,11 +4,10 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
-import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
-import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.payment.dto.request.ConfirmPaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
+import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
@@ -18,6 +17,7 @@ import com.example.house_moving_service.modules.payment.enums.PaymentType;
 import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
 import com.example.house_moving_service.modules.payment.repository.specification.PaymentSpecification;
+import com.example.house_moving_service.modules.payment.service.DepositConfirmationService;
 import com.example.house_moving_service.modules.payment.service.PaymentManagementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 
 @Service
 @Slf4j
@@ -39,7 +38,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
     private final PaymentMapper paymentMapper;
-    private final BookingWorkflowService bookingWorkflowService;
+    private final DepositConfirmationService depositConfirmationService;
 
     @Override
     @Transactional(readOnly = true)
@@ -99,9 +98,6 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
             throw new AppException(ErrorCode.ERR_PAYMENT_INVALID_STATUS, payment.getStatus());
         }
 
-        payment.setStatus(PaymentStatus.SUCCESS);
-        markConfirmed(payment, staffId);
-
         if (request != null) {
             if (request.getTransactionCode() != null && !request.getTransactionCode().trim().isEmpty()) {
                 payment.setTransactionCode(request.getTransactionCode().trim());
@@ -114,28 +110,15 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
             }
         }
 
-        Payment savedPayment = paymentRepository.save(payment);
-
-        // Khi khách đã thanh toán đặt cọc thành công, tự động chuyển đơn sang QUOTED_PENDING_SCHEDULE (nếu đơn đang SURVEYED_PENDING_CONFIRM)
-        if (payment.getPaymentType() == PaymentType.DEPOSIT && payment.getBooking() != null) {
-            Booking booking = payment.getBooking();
-            // TODO(M9): trạng thái mới: xác nhận cọc thì đơn SURVEYED_PENDING_CONFIRM sang QUOTED_PENDING_SCHEDULE;
-            //  nên kiểm thêm báo giá đã ACCEPTED (trạng thái đơn không còn phân biệt đã gửi / đã chấp nhận báo giá)
-            if (booking.getStatus() == BookingStatus.SURVEYED_PENDING_CONFIRM) {
-                try {
-                    bookingWorkflowService.changeStatus(
-                            booking.getId(),
-                            Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM),
-                            BookingStatus.QUOTED_PENDING_SCHEDULE,
-                            staffId,
-                            "Xác nhận đã nhận tiền đặt cọc " + payment.getAmount() + " VNĐ"
-                    );
-                } catch (Exception ex) {
-                    log.warn("Could not transition booking status upon deposit payment confirmation: {}", ex.getMessage());
-                }
-            }
+        // Cọc: Admin quyết định nhận phiếu đang chờ (ví dụ khách chuyển thiếu), báo giá ACCEPTED và đơn
+        // QUOTED_PENDING_SCHEDULE trong cùng transaction; đơn không còn chờ cọc thì báo lỗi (Admin từ chối rồi hoàn tiền)
+        if (payment.getPaymentType() == PaymentType.DEPOSIT) {
+            return depositConfirmationService.approvePendingDeposit(payment, staffId);
         }
 
+        payment.setStatus(PaymentStatus.SUCCESS);
+        markConfirmed(payment, staffId);
+        Payment savedPayment = paymentRepository.save(payment);
         return paymentMapper.toResponse(savedPayment);
     }
 
@@ -172,6 +155,14 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         Booking booking = bookingRepository.findById(request.getBookingId())
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, request.getBookingId()));
 
+        // Cọc ghi tay (Admin thấy tiền vào mà SePay chưa báo, hoặc thu tiền mặt): cùng luồng với webhook; đơn không nhận
+        // cọc được thì báo lỗi thay vì lưu phiếu chờ
+        if (request.getPaymentType() == PaymentType.DEPOSIT) {
+            return depositConfirmationService.confirmDeposit(new DepositReceipt(
+                    booking.getId(), request.getAmount(), request.getPaymentMethod(), null, null, staffId,
+                    request.getNote(), true));
+        }
+
         Payment payment = Payment.builder()
                 .booking(booking)
                 .paymentMethod(request.getPaymentMethod())
@@ -183,22 +174,6 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         markConfirmed(payment, staffId);
 
         Payment savedPayment = paymentRepository.save(payment);
-
-        // Cập nhật trạng thái đơn hàng nếu cọc thành công
-        if (payment.getPaymentType() == PaymentType.DEPOSIT && booking.getStatus() == BookingStatus.SURVEYED_PENDING_CONFIRM) {
-            try {
-                bookingWorkflowService.changeStatus(
-                        booking.getId(),
-                        Set.of(BookingStatus.SURVEYED_PENDING_CONFIRM),
-                        BookingStatus.QUOTED_PENDING_SCHEDULE,
-                        staffId,
-                        "Thu tiền đặt cọc trực tiếp tại quầy: " + payment.getAmount() + " VNĐ"
-                );
-            } catch (Exception ex) {
-                log.warn("Could not transition booking status upon manual deposit payment: {}", ex.getMessage());
-            }
-        }
-
         return paymentMapper.toResponse(savedPayment);
     }
 

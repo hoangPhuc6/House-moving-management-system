@@ -12,6 +12,12 @@ public final class PaymentAuditAction {
     /** Đã thu đủ và phiếu vật tư đã trả kho (TRUCK_ONLY không cần phiếu), đơn chuyển COMPLETED. */
     public static final String BOOKING_COMPLETED = "BOOKING_COMPLETED";
 
+    /** Hủy đơn đã cọc: tạo phiếu hoàn cọc (REFUND, PENDING) chờ Admin chuyển tiền cho khách. */
+    public static final String DEPOSIT_REFUND_CREATED = "DEPOSIT_REFUND_CREATED";
+
+    /** Hủy đơn đã cọc mà mất cọc (FORFEIT), không hoàn. */
+    public static final String DEPOSIT_FORFEITED = "DEPOSIT_FORFEITED";
+
     private PaymentAuditAction() {
     }
 }

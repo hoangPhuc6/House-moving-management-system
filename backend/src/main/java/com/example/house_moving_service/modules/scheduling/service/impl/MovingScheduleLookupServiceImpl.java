@@ -5,7 +5,7 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.scheduling.dto.response.MovingScheduleSnapshot;
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
-import com.example.house_moving_service.modules.scheduling.enums.AssignmentStatus;
+import com.example.house_moving_service.modules.scheduling.entity.ScheduleStaffAssignment;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleStaffAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.service.MovingScheduleLookupService;
@@ -62,7 +62,7 @@ public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupServ
         }
         // Tra theo staff.user_id (users.id); dòng phân công unique theo chuyến + nhân viên
         return staffAssignmentRepository.findByMovingScheduleIdAndStaffUserId(scheduleId, userId)
-                .map(a -> a.getStatus() != AssignmentStatus.CANCELLED)
+                .map(ScheduleStaffAssignment::isActive)
                 .orElse(false);
     }
 
@@ -95,7 +95,7 @@ public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupServ
         return MovingScheduleSnapshot.builder()
                 .id(schedule.getId())
                 .bookingId(schedule.getBooking() != null ? schedule.getBooking().getId() : null)
-                .status(schedule.getStatus())
+                .fieldStage(schedule.currentFieldStage())
                 .build();
     }
 }

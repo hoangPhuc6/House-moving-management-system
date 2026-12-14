@@ -46,7 +46,7 @@ public class ScheduleVehicleAssignment {
     private Vehicle vehicle;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20)
+    @Column(name = "status", nullable = false, length = 50)
     private AssignmentStatus status;
 
     @Column(name = "note", columnDefinition = "text")
@@ -63,7 +63,11 @@ public class ScheduleVehicleAssignment {
     @PrePersist
     public void prePersist() {
         if (this.status == null) {
-            this.status = AssignmentStatus.PLANNED;
+            this.status = AssignmentStatus.ASSIGNED;
         }
+    }
+
+    public boolean isActive() {
+        return status != AssignmentStatus.CANCELLED;
     }
 }

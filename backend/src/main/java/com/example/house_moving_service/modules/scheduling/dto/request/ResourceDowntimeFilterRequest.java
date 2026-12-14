@@ -1,7 +1,7 @@
 package com.example.house_moving_service.modules.scheduling.dto.request;
 
-import com.example.house_moving_service.modules.scheduling.enums.IncidentStatus;
-import com.example.house_moving_service.modules.scheduling.enums.IncidentType;
+import com.example.house_moving_service.modules.scheduling.enums.DowntimeReason;
+import com.example.house_moving_service.modules.scheduling.enums.DowntimeTarget;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -11,21 +11,21 @@ import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDate;
 
-/** Bộ lọc tìm kiếm sự cố cho điều phối (query param), mọi field đều không bắt buộc. from / to lọc theo ngày báo. */
+/** Bộ lọc lịch nghỉ (query param), mọi field không bắt buộc. from / to: lịch nghỉ giao với khoảng ngày này. */
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class IncidentFilterRequest {
+public class ResourceDowntimeFilterRequest {
 
-    private IncidentStatus status;
+    private DowntimeTarget target;
 
-    private IncidentType incidentType;
+    private DowntimeReason reason;
 
-    private Integer bookingId;
+    private Integer vehicleId;
 
-    private Integer scheduleId;
+    private Long staffUserId;
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate from;

@@ -5,6 +5,7 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
@@ -13,17 +14,17 @@ import com.example.house_moving_service.modules.identity.service.UserLookupServi
 import com.example.house_moving_service.modules.scheduling.config.MovingProperties;
 import com.example.house_moving_service.modules.scheduling.dto.request.AssignStaffRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.AssignVehiclesRequest;
-import com.example.house_moving_service.modules.scheduling.dto.request.CancelMovingScheduleRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.CreateMovingScheduleRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.RescheduleMovingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.response.ManagementMovingScheduleResponse;
+import com.example.house_moving_service.modules.scheduling.dto.response.TeamRequirementResponse;
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
 import com.example.house_moving_service.modules.scheduling.entity.ScheduleStaffAssignment;
 import com.example.house_moving_service.modules.scheduling.entity.ScheduleVehicleAssignment;
 import com.example.house_moving_service.modules.scheduling.entity.Vehicle;
 import com.example.house_moving_service.modules.scheduling.entity.VehicleType;
 import com.example.house_moving_service.modules.scheduling.enums.AssignmentStatus;
-import com.example.house_moving_service.modules.scheduling.enums.MovingScheduleStatus;
+import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
 import com.example.house_moving_service.modules.scheduling.enums.StaffAssignmentRole;
 import com.example.house_moving_service.modules.scheduling.enums.VehicleStatus;
 import com.example.house_moving_service.modules.scheduling.mapper.MovingScheduleMapper;
@@ -31,10 +32,9 @@ import com.example.house_moving_service.modules.scheduling.repository.MovingSche
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleStaffAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleVehicleAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.VehicleRepository;
-import com.example.house_moving_service.modules.survey.service.SurveyStaffScheduleService;
+import com.example.house_moving_service.modules.scheduling.util.MovingAuditAction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -43,19 +43,27 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,10 +73,13 @@ import static org.mockito.Mockito.when;
 class ManagementMovingScheduleServiceImplTest {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 14, 9, 0);
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 2, 9, 0);
     private static final Clock CLOCK = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
     private static final LocalDateTime START = LocalDateTime.of(2026, 11, 20, 8, 0);
-    private static final LocalDateTime END = LocalDateTime.of(2026, 11, 20, 12, 0);
+    private static final LocalDateTime END = LocalDateTime.of(2026, 11, 20, 13, 0);
+    private static final int BOOKING_ID = 7;
+    private static final int SCHEDULE_ID = 50;
+    private static final long ACTOR = 2L;
 
     @Mock
     private MovingScheduleRepository movingScheduleRepository;
@@ -81,499 +92,463 @@ class ManagementMovingScheduleServiceImplTest {
     @Mock
     private BookingWorkflowService bookingWorkflowService;
     @Mock
+    private BookingAuditLogger bookingAuditLogger;
+    @Mock
     private StaffLookupService staffLookupService;
     @Mock
     private UserLookupService userLookupService;
     @Mock
-    private SurveyStaffScheduleService surveyStaffScheduleService;
+    private ResourceLocks resourceLocks;
+    @Mock
+    private ResourceConflictChecker conflictChecker;
+    @Mock
+    private TeamRequirementEvaluator teamEvaluator;
 
     private ManagementMovingScheduleServiceImpl service;
+    private Booking booking;
+    private VehicleType small;
+    private VehicleType big;
 
     @BeforeEach
     void setUp() {
         service = new ManagementMovingScheduleServiceImpl(movingScheduleRepository, staffAssignmentRepository,
-                vehicleAssignmentRepository, vehicleRepository, bookingWorkflowService, staffLookupService,
-                userLookupService, surveyStaffScheduleService, new MovingScheduleMapper(),
-                new MovingScheduleCancellation(movingScheduleRepository, staffAssignmentRepository, vehicleAssignmentRepository, CLOCK),
-                new MovingProperties(), CLOCK);
-        when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.ASSIGNED));
-        when(staffLookupService.findSummary(anyLong())).thenReturn(Optional.empty());
+                vehicleAssignmentRepository, vehicleRepository, bookingWorkflowService, bookingAuditLogger,
+                staffLookupService, userLookupService, resourceLocks, conflictChecker, teamEvaluator,
+                new MovingScheduleMapper(), new MovingProperties(), CLOCK);
+        booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-0007").status(BookingStatus.QUOTED_PENDING_SCHEDULE).build();
+        small = VehicleType.builder().id(1).name("Xe 1 tấn").capacityTons(new BigDecimal("1.00")).maxWorkers(2).isActive(true).build();
+        big = VehicleType.builder().id(2).name("Xe 2.5 tấn").capacityTons(new BigDecimal("2.50")).maxWorkers(3).isActive(true).build();
+
+        bookingStatus(BookingStatus.QUOTED_PENDING_SCHEDULE);
+        when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(booking);
+        when(movingScheduleRepository.save(any(MovingSchedule.class))).thenAnswer(inv -> {
+            MovingSchedule s = inv.getArgument(0);
+            if (s.getId() == null) {
+                s.setId(SCHEDULE_ID);
+            }
+            return s;
+        });
+        when(movingScheduleRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.empty());
+        when(teamEvaluator.hasAcceptedQuote(BOOKING_ID)).thenReturn(true);
+        team(false);
     }
 
-    private static BookingSnapshot snapshot(BookingStatus status) {
-        return new BookingSnapshot(1, "BK-001", status, 100L, "Lan", "Lan", "0900000000", START, null, null);
+    // ------------------------------------------------------------------ helpers
+
+    private void bookingStatus(BookingStatus status) {
+        BookingSnapshot snapshot = BookingSnapshot.builder().id(BOOKING_ID).bookingCode("BK-0007").status(status).build();
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(snapshot);
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(snapshot);
     }
 
-    private static MovingSchedule schedule(MovingScheduleStatus status) {
-        return MovingSchedule.builder().id(10).booking(Booking.builder().id(1).build())
-                .scheduledStartAt(START).scheduledEndAt(END).status(status).build();
+    private void team(boolean complete) {
+        when(teamEvaluator.evaluate(eq(BOOKING_ID), anyList(), anyList())).thenReturn(TeamRequirementResponse.builder()
+                .complete(complete).vehicles(List.of()).missing(complete ? List.of() : List.of("Thiếu người")).build());
     }
 
-    private static Vehicle vehicle(int id, VehicleStatus status) {
-        return Vehicle.builder().id(id).licensePlate("51C-00" + id).status(status)
-                .vehicleType(VehicleType.builder().id(1).name("Xe tải 2 tấn").isActive(true).build()).build();
+    private MovingSchedule schedule(FieldStage stage) {
+        MovingSchedule schedule = MovingSchedule.builder().id(SCHEDULE_ID).booking(booking)
+                .scheduledStartAt(START).scheduledEndAt(END).fieldStage(stage).build();
+        when(movingScheduleRepository.findByIdForUpdate(SCHEDULE_ID)).thenReturn(Optional.of(schedule));
+        when(movingScheduleRepository.findById(SCHEDULE_ID)).thenReturn(Optional.of(schedule));
+        return schedule;
     }
 
-    private static AssignStaffRequest.Item item(long staffId, StaffAssignmentRole role) {
-        return AssignStaffRequest.Item.builder().staffId(staffId).role(role).build();
+    private static Vehicle vehicle(int id, VehicleType type) {
+        return Vehicle.builder().id(id).licensePlate("51C-00" + id).vehicleType(type).status(VehicleStatus.ACTIVE).build();
     }
 
-    private void scheduleLocked(MovingSchedule schedule) {
-        when(movingScheduleRepository.findByIdForUpdate(10)).thenReturn(Optional.of(schedule));
+    private static Staff staff(long staffId, long userId, String name, boolean licensed) {
+        return Staff.builder().id(staffId).userId(userId).fullName(name)
+                .licenseClass(licensed ? "C" : null)
+                .licenseExpiresAt(licensed ? LocalDate.of(2030, 1, 1) : null)
+                .build();
     }
 
-    @Nested
-    @DisplayName("create")
-    class Create {
-
-        private CreateMovingScheduleRequest request(LocalDateTime start, LocalDateTime end) {
-            return CreateMovingScheduleRequest.builder().scheduledStartAt(start).scheduledEndAt(end).build();
-        }
-
-        @Test
-        @DisplayName("Đơn chưa đặt cọc (APPROVED) → ERR_MOVING_BOOKING_NOT_SCHEDULABLE")
-        void bookingNotConfirmed() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.SURVEYED_PENDING_CONFIRM));
-
-            AppException ex = assertThrows(AppException.class, () -> service.create(1, request(START, END), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_BOOKING_NOT_SCHEDULABLE, ex.getErrorCode());
-            verify(movingScheduleRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("Giờ kết thúc không sau giờ bắt đầu → ERR_MOVING_SCHEDULE_INVALID_TIME")
-        void endBeforeStart() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
-
-            AppException ex = assertThrows(AppException.class, () -> service.create(1, request(END, START), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Giờ bắt đầu đã qua → ERR_MOVING_SCHEDULE_INVALID_TIME")
-        void startInPast() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
-
-            AppException ex = assertThrows(AppException.class,
-                    () -> service.create(1, request(NOW.minusHours(1), NOW.plusHours(2)), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Chuyến dài quá 24 giờ → ERR_MOVING_SCHEDULE_INVALID_TIME")
-        void tooLong() {
-            when(bookingWorkflowService.getSnapshot(1)).thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE));
-
-            AppException ex = assertThrows(AppException.class, () -> service.create(1, request(START, START.plusHours(25)), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Đơn CONFIRMED → tạo chuyến PLANNED và chuyển đơn sang SCHEDULED")
-        void success() {
-            when(bookingWorkflowService.getSnapshot(1))
-                    .thenReturn(snapshot(BookingStatus.QUOTED_PENDING_SCHEDULE), snapshot(BookingStatus.ASSIGNED));
-            when(bookingWorkflowService.getReference(1)).thenReturn(Booking.builder().id(1).build());
-            when(movingScheduleRepository.save(any(MovingSchedule.class))).thenAnswer(inv -> {
-                MovingSchedule s = inv.getArgument(0);
-                s.setId(10);
-                return s;
-            });
-
-            ManagementMovingScheduleResponse res = service.create(1, request(START, END), 5L);
-
-            assertEquals(MovingScheduleStatus.PLANNED, res.schedule().status());
-            assertEquals(BookingStatus.ASSIGNED, res.bookingStatus());
-            verify(bookingWorkflowService).changeStatus(eq(1), eq(ManagementMovingScheduleServiceImpl.SCHEDULABLE_BOOKING_STATUSES),
-                    eq(BookingStatus.ASSIGNED), eq(5L), any());
+    private void activeStaff(Staff... list) {
+        for (Staff s : list) {
+            when(staffLookupService.isActiveStaffWithRole(s.getUserId(), RoleCode.STAFF)).thenReturn(true);
+            when(staffLookupService.getReference(s.getUserId())).thenReturn(s);
         }
     }
 
-    @Nested
-    @DisplayName("assignVehicles")
-    class AssignVehicles {
-
-        private AssignVehiclesRequest request(Integer... ids) {
-            return AssignVehiclesRequest.builder().vehicleIds(List.of(ids)).build();
+    private void tripVehicles(MovingSchedule schedule, Vehicle... vehicles) {
+        List<ScheduleVehicleAssignment> rows = new ArrayList<>();
+        for (Vehicle v : vehicles) {
+            rows.add(ScheduleVehicleAssignment.builder().movingSchedule(schedule).vehicle(v).status(AssignmentStatus.ASSIGNED).build());
         }
-
-        @Test
-        @DisplayName("Chuyến đang chạy → ERR_MOVING_INVALID_STATUS")
-        void scheduleInProgress() {
-            scheduleLocked(schedule(MovingScheduleStatus.IN_PROGRESS));
-
-            AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(10, request(1), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_INVALID_STATUS, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Danh sách xe bị trùng → ERR_MOVING_ASSIGNMENT_INVALID")
-        void duplicateIds() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-
-            AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(10, request(1, 1), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Xe không tồn tại → ERR_VEHICLE_NOT_FOUND")
-        void vehicleNotFound() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(vehicleRepository.findAllById(anyList())).thenReturn(List.of());
-
-            AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(10, request(99), 5L));
-
-            assertEquals(ErrorCode.ERR_VEHICLE_NOT_FOUND, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Xe đang bảo dưỡng → ERR_MOVING_VEHICLE_UNAVAILABLE")
-        void vehicleInMaintenance() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(vehicleRepository.findAllById(anyList())).thenReturn(List.of(vehicle(1, VehicleStatus.MAINTENANCE)));
-
-            AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(10, request(1), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_VEHICLE_UNAVAILABLE, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Xe đã có chuyến khác trùng giờ → ERR_MOVING_VEHICLE_CONFLICT")
-        void vehicleConflict() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(vehicleRepository.findAllById(anyList())).thenReturn(List.of(vehicle(1, VehicleStatus.AVAILABLE)));
-            when(vehicleAssignmentRepository.findConflictingVehicleIds(anyCollection(), eq(START), eq(END), eq(10)))
-                    .thenReturn(List.of(1));
-
-            AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(10, request(1), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_VEHICLE_CONFLICT, ex.getErrorCode());
-            verify(vehicleAssignmentRepository, never()).saveAllAndFlush(anyList());
-        }
-
-        @Test
-        @DisplayName("Ghi đè: thêm xe mới, hủy xe cũ không còn trong danh sách, khóa từng xe")
-        @SuppressWarnings("unchecked")
-        void success() {
-            MovingSchedule schedule = schedule(MovingScheduleStatus.PLANNED);
-            scheduleLocked(schedule);
-            Vehicle oldVehicle = vehicle(2, VehicleStatus.AVAILABLE);
-            ScheduleVehicleAssignment oldRow = ScheduleVehicleAssignment.builder().id(7).movingSchedule(schedule)
-                    .vehicle(oldVehicle).status(AssignmentStatus.ASSIGNED).build();
-            when(vehicleRepository.findAllById(anyList())).thenReturn(List.of(vehicle(1, VehicleStatus.IN_USE)));
-            when(vehicleAssignmentRepository.findConflictingVehicleIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(oldRow));
-
-            service.assignVehicles(10, request(1), 5L);
-
-            ArgumentCaptor<List<ScheduleVehicleAssignment>> saved = ArgumentCaptor.forClass(List.class);
-            verify(vehicleAssignmentRepository).saveAllAndFlush(saved.capture());
-            assertEquals(2, saved.getValue().size());
-            assertEquals(AssignmentStatus.CANCELLED, oldRow.getStatus());
-            ScheduleVehicleAssignment newRow = saved.getValue().stream().filter(a -> a.getId() == null).findFirst().orElseThrow();
-            assertEquals(1, newRow.getVehicle().getId());
-            assertEquals(AssignmentStatus.ASSIGNED, newRow.getStatus());
-            verify(movingScheduleRepository).acquireTransactionLock(ManagementMovingScheduleServiceImpl.LOCK_NAMESPACE_VEHICLE, 1);
-        }
+        when(vehicleAssignmentRepository.findAllByMovingScheduleId(SCHEDULE_ID)).thenReturn(rows);
     }
 
-    @Nested
-    @DisplayName("assignStaff")
-    class AssignStaff {
-
-        private AssignStaffRequest request(AssignStaffRequest.Item... items) {
-            return AssignStaffRequest.builder().assignments(List.of(items)).build();
-        }
-
-        @Test
-        @DisplayName("Không có giám sát viên → ERR_MOVING_ASSIGNMENT_INVALID")
-        void noSupervisor() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-
-            AppException ex = assertThrows(AppException.class,
-                    () -> service.assignStaff(10, request(item(1, StaffAssignmentRole.MOVER)), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Hai giám sát viên → ERR_MOVING_ASSIGNMENT_INVALID")
-        void twoSupervisors() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-
-            AppException ex = assertThrows(AppException.class, () -> service.assignStaff(10,
-                    request(item(1, StaffAssignmentRole.SUPERVISOR), item(2, StaffAssignmentRole.SUPERVISOR)), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Nhân viên bị trùng trong danh sách → ERR_MOVING_ASSIGNMENT_INVALID")
-        void duplicateStaff() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-
-            AppException ex = assertThrows(AppException.class, () -> service.assignStaff(10,
-                    request(item(1, StaffAssignmentRole.SUPERVISOR), item(1, StaffAssignmentRole.MOVER)), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Không phải MOVER đang làm việc → ERR_MOVING_STAFF_INVALID")
-        void notMover() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(1L, RoleCode.STAFF)).thenReturn(false);
-
-            AppException ex = assertThrows(AppException.class,
-                    () -> service.assignStaff(10, request(item(1, StaffAssignmentRole.SUPERVISOR)), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_STAFF_INVALID, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Trùng chuyến vận chuyển khác → ERR_MOVING_STAFF_CONFLICT")
-        void movingConflict() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
-            when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), eq(START), eq(END), eq(10)))
-                    .thenReturn(List.of(2L));
-
-            AppException ex = assertThrows(AppException.class, () -> service.assignStaff(10,
-                    request(item(1, StaffAssignmentRole.SUPERVISOR), item(2, StaffAssignmentRole.MOVER)), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_STAFF_CONFLICT, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Trùng lịch khảo sát → ERR_MOVING_STAFF_SURVEY_CONFLICT")
-        void surveyConflict() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
-            when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            when(surveyStaffScheduleService.hasSurveyBetween(1L, START, END)).thenReturn(true);
-
-            AppException ex = assertThrows(AppException.class,
-                    () -> service.assignStaff(10, request(item(1, StaffAssignmentRole.SUPERVISOR)), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_STAFF_SURVEY_CONFLICT, ex.getErrorCode());
-            verify(staffAssignmentRepository, never()).saveAllAndFlush(anyList());
-        }
-
-        @Test
-        @DisplayName("Đổi giám sát viên: hạ vai trò người cũ ở lượt 1, thêm người mới ở lượt 2")
-        @SuppressWarnings("unchecked")
-        void changeSupervisor() {
-            MovingSchedule schedule = schedule(MovingScheduleStatus.PLANNED);
-            scheduleLocked(schedule);
-            ScheduleStaffAssignment oldSupervisor = ScheduleStaffAssignment.builder().id(3).movingSchedule(schedule)
-                    .staff(Staff.builder().id(1L).userId(1L).build()).role(StaffAssignmentRole.SUPERVISOR)
-                    .status(AssignmentStatus.ASSIGNED).build();
-            when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(oldSupervisor));
-            when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(true);
-            when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            when(staffLookupService.getReference(2L)).thenReturn(Staff.builder().id(2L).userId(2L).build());
-
-            service.assignStaff(10, request(item(1, StaffAssignmentRole.MOVER), item(2, StaffAssignmentRole.SUPERVISOR)), 5L);
-
-            ArgumentCaptor<List<ScheduleStaffAssignment>> saved = ArgumentCaptor.forClass(List.class);
-            verify(staffAssignmentRepository, org.mockito.Mockito.times(2)).saveAllAndFlush(saved.capture());
-            List<ScheduleStaffAssignment> firstPass = saved.getAllValues().get(0);
-            List<ScheduleStaffAssignment> secondPass = saved.getAllValues().get(1);
-            assertEquals(List.of(oldSupervisor), firstPass);
-            assertEquals(StaffAssignmentRole.MOVER, oldSupervisor.getRole());
-            assertEquals(1, secondPass.size());
-            assertEquals(2L, secondPass.get(0).getStaff().getId());
-            assertEquals(StaffAssignmentRole.SUPERVISOR, secondPass.get(0).getRole());
-            verify(movingScheduleRepository).acquireTransactionLock(ManagementMovingScheduleServiceImpl.LOCK_NAMESPACE_STAFF, 1);
-            verify(movingScheduleRepository).acquireTransactionLock(ManagementMovingScheduleServiceImpl.LOCK_NAMESPACE_STAFF, 2);
-        }
+    private static AssignStaffRequest.Item driver(long userId, int vehicleId) {
+        return AssignStaffRequest.Item.builder().userId(userId).role(StaffAssignmentRole.DRIVER).vehicleId(vehicleId).build();
     }
 
-    @Nested
-    @DisplayName("confirm")
-    class Confirm {
-
-        @Test
-        @DisplayName("Chưa có xe → ERR_MOVING_ASSIGNMENT_INVALID")
-        void noVehicle() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of());
-
-            AppException ex = assertThrows(AppException.class, () -> service.confirm(10, 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Chưa có giám sát viên → ERR_MOVING_ASSIGNMENT_INVALID")
-        void noSupervisor() {
-            MovingSchedule schedule = schedule(MovingScheduleStatus.PLANNED);
-            scheduleLocked(schedule);
-            when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleVehicleAssignment.builder().vehicle(vehicle(1, VehicleStatus.AVAILABLE))
-                            .status(AssignmentStatus.ASSIGNED).build()));
-            when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).userId(1L).build())
-                            .role(StaffAssignmentRole.MOVER).status(AssignmentStatus.ASSIGNED).build()));
-
-            AppException ex = assertThrows(AppException.class, () -> service.confirm(10, 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Đủ xe và giám sát viên → chuyến và phân công chuyển CONFIRMED")
-        void success() {
-            MovingSchedule schedule = schedule(MovingScheduleStatus.PLANNED);
-            scheduleLocked(schedule);
-            ScheduleVehicleAssignment v = ScheduleVehicleAssignment.builder().vehicle(vehicle(1, VehicleStatus.AVAILABLE))
-                    .status(AssignmentStatus.ASSIGNED).build();
-            ScheduleStaffAssignment s = ScheduleStaffAssignment.builder().staff(Staff.builder().id(1L).userId(1L).build())
-                    .role(StaffAssignmentRole.SUPERVISOR).status(AssignmentStatus.ASSIGNED).build();
-            when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(v));
-            when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(s));
-
-            ManagementMovingScheduleResponse res = service.confirm(10, 5L);
-
-            assertEquals(MovingScheduleStatus.CONFIRMED, res.schedule().status());
-            assertEquals(AssignmentStatus.CONFIRMED, v.getStatus());
-            assertEquals(AssignmentStatus.CONFIRMED, s.getStatus());
-        }
-
-        @Test
-        @DisplayName("Chuyến đã CONFIRMED → ERR_MOVING_INVALID_STATUS")
-        void alreadyConfirmed() {
-            scheduleLocked(schedule(MovingScheduleStatus.CONFIRMED));
-
-            AppException ex = assertThrows(AppException.class, () -> service.confirm(10, 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_INVALID_STATUS, ex.getErrorCode());
-            verify(movingScheduleRepository, never()).save(any());
-        }
+    private static AssignStaffRequest.Item loader(long userId) {
+        return AssignStaffRequest.Item.builder().userId(userId).role(StaffAssignmentRole.LOADER).build();
     }
 
-    @Nested
-    @DisplayName("reschedule")
-    class Reschedule {
-
-        private RescheduleMovingRequest request(LocalDateTime start, LocalDateTime end) {
-            return RescheduleMovingRequest.builder().scheduledStartAt(start).scheduledEndAt(end).reason("Khách đổi ngày").build();
-        }
-
-        @Test
-        @DisplayName("Giờ mới trùng giờ cũ → ERR_MOVING_SCHEDULE_INVALID_TIME")
-        void sameTime() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-
-            AppException ex = assertThrows(AppException.class, () -> service.reschedule(10, request(START, END), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Xe đang phân công bận ở giờ mới → ERR_MOVING_VEHICLE_CONFLICT, giờ chuyến giữ nguyên")
-        void vehicleBusyAtNewTime() {
-            MovingSchedule schedule = schedule(MovingScheduleStatus.CONFIRMED);
-            scheduleLocked(schedule);
-            Vehicle v = vehicle(1, VehicleStatus.AVAILABLE);
-            when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleVehicleAssignment.builder().vehicle(v).status(AssignmentStatus.CONFIRMED).build()));
-            when(vehicleRepository.findAllById(anyCollection())).thenReturn(List.of(v));
-            LocalDateTime newStart = START.plusDays(1);
-            LocalDateTime newEnd = END.plusDays(1);
-            when(vehicleAssignmentRepository.findConflictingVehicleIds(anyCollection(), eq(newStart), eq(newEnd), eq(10)))
-                    .thenReturn(List.of(1));
-
-            AppException ex = assertThrows(AppException.class, () -> service.reschedule(10, request(newStart, newEnd), 5L));
-
-            assertEquals(ErrorCode.ERR_MOVING_VEHICLE_CONFLICT, ex.getErrorCode());
-            assertEquals(START, schedule.getScheduledStartAt());
-        }
-
-        @Test
-        @DisplayName("Xe và nhân viên còn rảnh → đổi giờ, giữ nguyên trạng thái CONFIRMED")
-        void success() {
-            MovingSchedule schedule = schedule(MovingScheduleStatus.CONFIRMED);
-            scheduleLocked(schedule);
-            Vehicle v = vehicle(1, VehicleStatus.AVAILABLE);
-            when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleVehicleAssignment.builder().vehicle(v).status(AssignmentStatus.CONFIRMED).build()));
-            when(staffAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(
-                    ScheduleStaffAssignment.builder().staff(Staff.builder().id(3L).userId(3L).build())
-                            .role(StaffAssignmentRole.SUPERVISOR).status(AssignmentStatus.CONFIRMED).build()));
-            when(vehicleRepository.findAllById(anyCollection())).thenReturn(List.of(v));
-            when(vehicleAssignmentRepository.findConflictingVehicleIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            when(staffLookupService.isActiveStaffWithRole(3L, RoleCode.STAFF)).thenReturn(true);
-            when(staffAssignmentRepository.findConflictingStaffIds(anyCollection(), any(), any(), any())).thenReturn(List.of());
-            LocalDateTime newStart = START.plusDays(1);
-
-            ManagementMovingScheduleResponse res = service.reschedule(10, request(newStart, END.plusDays(1)), 5L);
-
-            assertEquals(newStart, res.schedule().scheduledStartAt());
-            assertEquals(MovingScheduleStatus.CONFIRMED, res.schedule().status());
-            verify(surveyStaffScheduleService).hasSurveyBetween(3L, newStart, END.plusDays(1));
-        }
+    @SuppressWarnings("unchecked")
+    private List<ScheduleStaffAssignment> savedStaff() {
+        ArgumentCaptor<List<ScheduleStaffAssignment>> captor = ArgumentCaptor.forClass(List.class);
+        verify(staffAssignmentRepository).saveAll(captor.capture());
+        return captor.getValue();
     }
 
-    @Nested
-    @DisplayName("cancel")
-    class Cancel {
+    private static CreateMovingScheduleRequest createRequest(LocalDateTime start, LocalDateTime end) {
+        return CreateMovingScheduleRequest.builder().scheduledStartAt(start).scheduledEndAt(end).build();
+    }
 
-        private final CancelMovingScheduleRequest request = CancelMovingScheduleRequest.builder().reason("Mưa bão").build();
+    // ------------------------------------------------------------------ create
 
-        @Test
-        @DisplayName("Chuyến đang chạy → ERR_MOVING_INVALID_STATUS")
-        void inProgress() {
-            scheduleLocked(schedule(MovingScheduleStatus.IN_PROGRESS));
+    @Test
+    @DisplayName("create: đơn chưa đặt cọc → ERR_MOVING_BOOKING_NOT_SCHEDULABLE")
+    void create_bookingNotDeposited() {
+        bookingStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
 
-            AppException ex = assertThrows(AppException.class, () -> service.cancel(10, request, 5L));
+        AppException ex = assertThrows(AppException.class,
+                () -> service.create(BOOKING_ID, createRequest(START, END), ACTOR));
 
-            assertEquals(ErrorCode.ERR_MOVING_INVALID_STATUS, ex.getErrorCode());
-        }
-
-        @Test
-        @DisplayName("Chuyến cuối của đơn SCHEDULED → hủy phân công, đơn về CONFIRMED")
-        void lastScheduleBackToConfirmed() {
-            MovingSchedule schedule = schedule(MovingScheduleStatus.CONFIRMED);
-            scheduleLocked(schedule);
-            ScheduleVehicleAssignment v = ScheduleVehicleAssignment.builder().vehicle(vehicle(1, VehicleStatus.AVAILABLE))
-                    .status(AssignmentStatus.CONFIRMED).build();
-            when(vehicleAssignmentRepository.findAllByMovingScheduleId(10)).thenReturn(List.of(v));
-            when(movingScheduleRepository.existsByBookingIdAndIdNotAndStatusIn(eq(1), eq(10), any())).thenReturn(false);
-
-            ManagementMovingScheduleResponse res = service.cancel(10, request, 5L);
-
-            assertEquals(MovingScheduleStatus.CANCELLED, res.schedule().status());
-            assertEquals(AssignmentStatus.CANCELLED, v.getStatus());
-            verify(bookingWorkflowService).changeStatus(eq(1), eq(java.util.EnumSet.of(BookingStatus.ASSIGNED)),
-                    eq(BookingStatus.QUOTED_PENDING_SCHEDULE), eq(5L), any());
-        }
-
-        @Test
-        @DisplayName("Đơn còn chuyến khác chưa xong → không đổi trạng thái đơn")
-        void otherSchedulesRemain() {
-            scheduleLocked(schedule(MovingScheduleStatus.PLANNED));
-            when(movingScheduleRepository.existsByBookingIdAndIdNotAndStatusIn(eq(1), eq(10), any())).thenReturn(true);
-
-            service.cancel(10, request, 5L);
-
-            verify(bookingWorkflowService, never()).changeStatus(any(), any(), any(), any(), any());
-        }
+        assertEquals(ErrorCode.ERR_MOVING_BOOKING_NOT_SCHEDULABLE, ex.getErrorCode());
+        verify(movingScheduleRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("MovingStaffScheduleChecker: nhân viên có chuyến trùng giờ → bận")
-    void staffChecker() {
-        MovingStaffScheduleChecker checker = new MovingStaffScheduleChecker(staffAssignmentRepository);
-        when(staffAssignmentRepository.findConflictingStaffIds(List.of(1L), START, END, 0)).thenReturn(List.of(1L));
+    @DisplayName("create: đơn đã có chuyến → ERR_MOVING_SCHEDULE_EXISTS")
+    void create_alreadyScheduled() {
+        when(movingScheduleRepository.findByBookingId(BOOKING_ID))
+                .thenReturn(Optional.of(MovingSchedule.builder().id(9).build()));
 
-        assertEquals(true, checker.isBusy(1L, START, END));
-        assertEquals(false, checker.isBusy(1L, END, START));
+        AppException ex = assertThrows(AppException.class,
+                () -> service.create(BOOKING_ID, createRequest(START, END), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_EXISTS, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("create: chưa có báo giá chấp nhận → ERR_MOVING_NO_ACCEPTED_QUOTE")
+    void create_noAcceptedQuote() {
+        when(teamEvaluator.hasAcceptedQuote(BOOKING_ID)).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> service.create(BOOKING_ID, createRequest(START, END), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_NO_ACCEPTED_QUOTE, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("create: bắt đầu ở quá khứ / kết thúc trước bắt đầu / quá 24h → ERR_MOVING_SCHEDULE_INVALID_TIME")
+    void create_invalidTime() {
+        assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, assertThrows(AppException.class,
+                () -> service.create(BOOKING_ID, createRequest(NOW.minusHours(1), NOW.plusHours(2)), ACTOR)).getErrorCode());
+        assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, assertThrows(AppException.class,
+                () -> service.create(BOOKING_ID, createRequest(END, START), ACTOR)).getErrorCode());
+        assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, assertThrows(AppException.class,
+                () -> service.create(BOOKING_ID, createRequest(START, START.plusHours(25)), ACTOR)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("create: lưu chuyến, ghi nhật ký CREATE và SCHEDULE_CREATED, đơn chưa đổi trạng thái")
+    void create_success() {
+        ManagementMovingScheduleResponse res = service.create(BOOKING_ID, CreateMovingScheduleRequest.builder()
+                .scheduledStartAt(START).scheduledEndAt(END).note("Gọi trước 30 phút").build(), ACTOR);
+
+        assertEquals(SCHEDULE_ID, res.schedule().id());
+        assertEquals(FieldStage.NOT_STARTED, res.schedule().fieldStage());
+        assertTrue(res.schedule().note().contains("[CREATE]"));
+        assertTrue(res.schedule().note().contains("Gọi trước 30 phút"));
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(ACTOR), eq(MovingAuditAction.SCHEDULE_CREATED), anyString());
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+    }
+
+    // ------------------------------------------------------------------ xe
+
+    @Test
+    @DisplayName("assignVehicles: đội đã bắt đầu → ERR_MOVING_INVALID_STATUS")
+    void assignVehicles_started() {
+        schedule(FieldStage.WORKING);
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(SCHEDULE_ID,
+                AssignVehiclesRequest.builder().vehicleIds(List.of(1)).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_INVALID_STATUS, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("assignVehicles: đơn đang chạy (IN_TRANSIT) → ERR_MOVING_BOOKING_NOT_SCHEDULABLE")
+    void assignVehicles_bookingInTransit() {
+        bookingStatus(BookingStatus.IN_TRANSIT);
+        schedule(FieldStage.NOT_STARTED);
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(SCHEDULE_ID,
+                AssignVehiclesRequest.builder().vehicleIds(List.of(1)).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_BOOKING_NOT_SCHEDULABLE, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("assignVehicles: danh sách xe bị trùng → ERR_MOVING_ASSIGNMENT_INVALID")
+    void assignVehicles_duplicate() {
+        schedule(FieldStage.NOT_STARTED);
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(SCHEDULE_ID,
+                AssignVehiclesRequest.builder().vehicleIds(List.of(1, 1)).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("assignVehicles: xe ngừng dùng → ERR_MOVING_VEHICLE_UNAVAILABLE")
+    void assignVehicles_inactiveVehicle() {
+        schedule(FieldStage.NOT_STARTED);
+        Vehicle v = vehicle(1, small);
+        v.setStatus(VehicleStatus.INACTIVE);
+        when(vehicleRepository.findAllById(List.of(1))).thenReturn(List.of(v));
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(SCHEDULE_ID,
+                AssignVehiclesRequest.builder().vehicleIds(List.of(1)).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_VEHICLE_UNAVAILABLE, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("assignVehicles: xe trùng chuyến khác → lỗi của bộ kiểm tra, không lưu gì")
+    void assignVehicles_conflict() {
+        schedule(FieldStage.NOT_STARTED);
+        when(vehicleRepository.findAllById(List.of(1))).thenReturn(List.of(vehicle(1, small)));
+        doThrow(new AppException(ErrorCode.ERR_MOVING_VEHICLE_CONFLICT, "51C-001"))
+                .when(conflictChecker).ensureVehiclesFree(anyCollection(), eq(START), eq(END), eq(SCHEDULE_ID));
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignVehicles(SCHEDULE_ID,
+                AssignVehiclesRequest.builder().vehicleIds(List.of(1)).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_VEHICLE_CONFLICT, ex.getErrorCode());
+        verify(vehicleAssignmentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("assignVehicles: bỏ xe cũ thì hủy dòng xe và gỡ tài xế của xe đó")
+    void assignVehicles_replaceRemovesDriver() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        Vehicle oldVehicle = vehicle(1, small);
+        tripVehicles(schedule, oldVehicle);
+        ScheduleStaffAssignment oldDriver = ScheduleStaffAssignment.builder().id(1).movingSchedule(schedule)
+                .staff(staff(101L, 11L, "Tài xế cũ", true)).role(StaffAssignmentRole.DRIVER).vehicle(oldVehicle)
+                .leader(true).status(AssignmentStatus.ASSIGNED).build();
+        when(staffAssignmentRepository.findAllByMovingScheduleId(SCHEDULE_ID)).thenReturn(List.of(oldDriver));
+        when(vehicleRepository.findAllById(List.of(2))).thenReturn(List.of(vehicle(2, big)));
+
+        service.assignVehicles(SCHEDULE_ID, AssignVehiclesRequest.builder().vehicleIds(List.of(2)).build(), ACTOR);
+
+        assertEquals(AssignmentStatus.CANCELLED, oldDriver.getStatus());
+        assertFalse(oldDriver.isLeader());
+        verify(resourceLocks).lockVehicles(List.of(2));
+        assertTrue(schedule.getNote().contains("Gỡ tài xế của xe bị bỏ: Tài xế cũ"));
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(ACTOR), eq(MovingAuditAction.TEAM_CHANGED), anyString());
+    }
+
+    // ------------------------------------------------------------------ người
+
+    @Test
+    @DisplayName("assignStaff: tài xế không lái xe của chuyến → ERR_MOVING_ASSIGNMENT_INVALID")
+    void assignStaff_driverWithoutTripVehicle() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        tripVehicles(schedule, vehicle(1, small));
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignStaff(SCHEDULE_ID,
+                AssignStaffRequest.builder().assignments(List.of(driver(11L, 99))).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("validateStaffItems: người bốc xếp kèm xe / 2 Leader / 2 tài xế một xe → ERR_MOVING_ASSIGNMENT_INVALID")
+    void validateStaffItems_invalid() {
+        Map<Integer, Vehicle> trip = Map.of(1, vehicle(1, small));
+        AssignStaffRequest.Item loaderWithVehicle = AssignStaffRequest.Item.builder().userId(12L)
+                .role(StaffAssignmentRole.LOADER).vehicleId(1).build();
+        assertThrows(AppException.class, () -> ManagementMovingScheduleServiceImpl.validateStaffItems(
+                List.of(driver(11L, 1), loaderWithVehicle), trip));
+
+        AssignStaffRequest.Item leader1 = AssignStaffRequest.Item.builder().userId(11L).role(StaffAssignmentRole.DRIVER)
+                .vehicleId(1).leader(true).build();
+        AssignStaffRequest.Item leader2 = AssignStaffRequest.Item.builder().userId(12L).role(StaffAssignmentRole.LOADER)
+                .leader(true).build();
+        assertThrows(AppException.class, () -> ManagementMovingScheduleServiceImpl.validateStaffItems(
+                List.of(leader1, leader2), trip));
+
+        assertThrows(AppException.class, () -> ManagementMovingScheduleServiceImpl.validateStaffItems(
+                List.of(driver(11L, 1), driver(12L, 1)), trip));
+    }
+
+    @Test
+    @DisplayName("assignStaff: không phải STAFF đang làm việc → ERR_MOVING_STAFF_INVALID")
+    void assignStaff_notActiveStaff() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        tripVehicles(schedule, vehicle(1, small));
+        when(staffLookupService.isActiveStaffWithRole(anyLong(), eq(RoleCode.STAFF))).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignStaff(SCHEDULE_ID,
+                AssignStaffRequest.builder().assignments(List.of(loader(12L))).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_STAFF_INVALID, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("assignStaff: tài xế không có bằng → ERR_MOVING_DRIVER_LICENSE")
+    void assignStaff_driverWithoutLicense() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        tripVehicles(schedule, vehicle(1, small));
+        activeStaff(staff(101L, 11L, "Không bằng", false));
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignStaff(SCHEDULE_ID,
+                AssignStaffRequest.builder().assignments(List.of(driver(11L, 1))).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_DRIVER_LICENSE, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("ensureDriverLicense: bằng hết hạn trước ngày chạy → ERR_MOVING_DRIVER_LICENSE")
+    void ensureDriverLicense_expired() {
+        Staff expired = Staff.builder().id(1L).fullName("Hết hạn").licenseClass("C")
+                .licenseExpiresAt(LocalDate.of(2026, 11, 19)).build();
+
+        AppException ex = assertThrows(AppException.class,
+                () -> ManagementMovingScheduleServiceImpl.ensureDriverLicense(expired, START.toLocalDate()));
+
+        assertEquals(ErrorCode.ERR_MOVING_DRIVER_LICENSE, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("assignStaff: vượt số chỗ của các xe → ERR_MOVING_ASSIGNMENT_INVALID")
+    void assignStaff_overSeats() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        tripVehicles(schedule, vehicle(1, small));
+        activeStaff(staff(101L, 11L, "A", true), staff(102L, 12L, "B", false), staff(103L, 13L, "C", false));
+
+        AppException ex = assertThrows(AppException.class, () -> service.assignStaff(SCHEDULE_ID,
+                AssignStaffRequest.builder().assignments(List.of(driver(11L, 1), loader(12L), loader(13L))).build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("assignStaff: đủ đội → đơn ASSIGNED; không chọn Leader thì lấy tài xế xe lớn nhất")
+    void assignStaff_completeTeam() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        tripVehicles(schedule, vehicle(1, small), vehicle(2, big));
+        activeStaff(staff(101L, 11L, "Tài xế nhỏ", true), staff(102L, 12L, "Tài xế lớn", true),
+                staff(103L, 13L, "Bốc xếp", false));
+        team(true);
+
+        service.assignStaff(SCHEDULE_ID, AssignStaffRequest.builder()
+                .assignments(List.of(driver(11L, 1), driver(12L, 2), loader(13L))).build(), ACTOR);
+
+        List<ScheduleStaffAssignment> saved = savedStaff();
+        assertEquals(3, saved.size());
+        ScheduleStaffAssignment bigDriver = saved.stream()
+                .filter(a -> a.getStaff().getId() == 102L).findFirst().orElseThrow();
+        assertTrue(bigDriver.isLeader());
+        assertEquals(2, bigDriver.getVehicle().getId());
+        assertEquals(1, saved.stream().filter(ScheduleStaffAssignment::isLeader).count());
+        verify(resourceLocks).lockStaff(List.of(101L, 102L, 103L));
+        verify(conflictChecker).ensureStaffFree(anyCollection(), eq(START), eq(END), eq(SCHEDULE_ID));
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.ASSIGNED), eq(ACTOR),
+                eq(MovingAuditAction.TEAM_ASSIGNED), anyString());
+    }
+
+    @Test
+    @DisplayName("assignStaff: người được đánh dấu leader được làm Leader")
+    void assignStaff_markedLeader() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        tripVehicles(schedule, vehicle(2, big));
+        activeStaff(staff(102L, 12L, "Tài xế", true), staff(103L, 13L, "Trưởng nhóm", false));
+
+        service.assignStaff(SCHEDULE_ID, AssignStaffRequest.builder().assignments(List.of(driver(12L, 2),
+                AssignStaffRequest.Item.builder().userId(13L).role(StaffAssignmentRole.LOADER).leader(true).build())).build(), ACTOR);
+
+        ScheduleStaffAssignment leader = savedStaff().stream().filter(ScheduleStaffAssignment::isLeader).findFirst().orElseThrow();
+        assertEquals(103L, leader.getStaff().getId());
+    }
+
+    @Test
+    @DisplayName("assignStaff: đơn đang ASSIGNED mà đội thiếu lại → QUOTED_PENDING_SCHEDULE")
+    void assignStaff_teamBecomesIncomplete() {
+        bookingStatus(BookingStatus.ASSIGNED);
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        tripVehicles(schedule, vehicle(1, small));
+        activeStaff(staff(101L, 11L, "Tài xế", true));
+        team(false);
+
+        service.assignStaff(SCHEDULE_ID, AssignStaffRequest.builder().assignments(List.of(driver(11L, 1))).build(), ACTOR);
+
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
+                eq(ACTOR), eq(MovingAuditAction.TEAM_INCOMPLETE), anyString());
+    }
+
+    @Test
+    @DisplayName("assignStaff: người không còn trong danh sách bị hủy, dòng cũ được dùng lại")
+    void assignStaff_overwrite() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        tripVehicles(schedule, vehicle(1, small));
+        Staff kept = staff(101L, 11L, "Giữ lại", true);
+        Staff removed = staff(102L, 12L, "Bị bỏ", false);
+        ScheduleStaffAssignment keptRow = ScheduleStaffAssignment.builder().id(1).movingSchedule(schedule).staff(kept)
+                .role(StaffAssignmentRole.LOADER).status(AssignmentStatus.CANCELLED).build();
+        ScheduleStaffAssignment removedRow = ScheduleStaffAssignment.builder().id(2).movingSchedule(schedule).staff(removed)
+                .role(StaffAssignmentRole.LOADER).leader(true).status(AssignmentStatus.ASSIGNED).build();
+        when(staffAssignmentRepository.findAllByMovingScheduleId(SCHEDULE_ID)).thenReturn(List.of(keptRow, removedRow));
+        activeStaff(kept);
+
+        service.assignStaff(SCHEDULE_ID, AssignStaffRequest.builder().assignments(List.of(driver(11L, 1))).build(), ACTOR);
+
+        assertEquals(AssignmentStatus.CANCELLED, removedRow.getStatus());
+        assertFalse(removedRow.isLeader());
+        assertEquals(AssignmentStatus.ASSIGNED, keptRow.getStatus());
+        assertEquals(StaffAssignmentRole.DRIVER, keptRow.getRole());
+        assertTrue(keptRow.isLeader());
+    }
+
+    // ------------------------------------------------------------------ đổi giờ
+
+    @Test
+    @DisplayName("reschedule: giờ mới trùng giờ cũ → ERR_MOVING_SCHEDULE_INVALID_TIME")
+    void reschedule_sameTime() {
+        schedule(FieldStage.NOT_STARTED);
+
+        AppException ex = assertThrows(AppException.class, () -> service.reschedule(SCHEDULE_ID,
+                RescheduleMovingRequest.builder().scheduledStartAt(START).scheduledEndAt(END).reason("Khách đổi").build(), ACTOR));
+
+        assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("reschedule: kiểm tra lại xe, người ở giờ mới rồi ghi nhật ký RESCHEDULE")
+    void reschedule_success() {
+        MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
+        Vehicle truck = vehicle(1, small);
+        tripVehicles(schedule, truck);
+        when(staffAssignmentRepository.findAllByMovingScheduleId(SCHEDULE_ID)).thenReturn(List.of(
+                ScheduleStaffAssignment.builder().movingSchedule(schedule).staff(staff(101L, 11L, "Tài xế", true))
+                        .role(StaffAssignmentRole.DRIVER).vehicle(truck).status(AssignmentStatus.ASSIGNED).build()));
+        LocalDateTime newStart = START.plusDays(1);
+        LocalDateTime newEnd = END.plusDays(1);
+
+        service.reschedule(SCHEDULE_ID, RescheduleMovingRequest.builder()
+                .scheduledStartAt(newStart).scheduledEndAt(newEnd).reason("Khách đổi ngày").build(), ACTOR);
+
+        assertEquals(newStart, schedule.getScheduledStartAt());
+        verify(conflictChecker).ensureVehiclesFree(anyCollection(), eq(newStart), eq(newEnd), eq(SCHEDULE_ID));
+        verify(conflictChecker).ensureStaffFree(anyCollection(), eq(newStart), eq(newEnd), eq(SCHEDULE_ID));
+        assertTrue(schedule.getNote().contains("[RESCHEDULE]"));
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), eq(ACTOR), eq(MovingAuditAction.SCHEDULE_RESCHEDULED), anyString());
+    }
+
+    @Test
+    @DisplayName("getByBooking: đơn chưa có chuyến → ERR_MOVING_SCHEDULE_NOT_FOUND")
+    void getByBooking_notFound() {
+        AppException ex = assertThrows(AppException.class, () -> service.getByBooking(BOOKING_ID));
+
+        assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_NOT_FOUND, ex.getErrorCode());
     }
 }

@@ -15,7 +15,6 @@ public record VehicleResponse(
         Boolean vehicleTypeActive,
         // Tải trọng (tấn) của loại xe, thay cho maxLoadKg vì cột max_load_kg đã bỏ khỏi schema
         BigDecimal capacityTons,
-        BigDecimal capacityM3,
         VehicleStatus status,
         String note,
         LocalDateTime createdAt,

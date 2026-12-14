@@ -15,7 +15,8 @@ import java.util.List;
 
 /**
  * Danh sách nhân viên của chuyến (ghi đè): người không có trong danh sách bị hủy phân công.
- * Bắt buộc đúng 1 SUPERVISOR (kiểm tra ở service).
+ * DRIVER phải kèm vehicleId là một xe đang có trên chuyến (mỗi xe đúng 1 tài xế); LOADER không có vehicleId.
+ * Tối đa 1 dòng leader = true; không đánh dấu ai thì Leader mặc định là tài xế xe lớn nhất. Kiểm tra chéo ở service.
  */
 @Getter
 @Setter
@@ -35,10 +36,16 @@ public class AssignStaffRequest {
     @Builder
     public static class Item {
 
-        @NotNull(message = "ID nhân viên không được để trống")
-        private Long staffId;
+        // users.id của nhân viên (tài khoản role STAFF)
+        @NotNull(message = "ID tài khoản nhân viên không được để trống")
+        private Long userId;
 
-        @NotNull(message = "Vai trò không được để trống (SUPERVISOR / MOVER / DRIVER)")
+        @NotNull(message = "Vai trò không được để trống (DRIVER / LOADER)")
         private StaffAssignmentRole role;
+
+        // Xe người này lái, bắt buộc khi role = DRIVER
+        private Integer vehicleId;
+
+        private boolean leader;
     }
 }

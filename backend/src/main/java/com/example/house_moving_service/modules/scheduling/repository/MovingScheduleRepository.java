@@ -1,7 +1,6 @@
 package com.example.house_moving_service.modules.scheduling.repository;
 
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
-import com.example.house_moving_service.modules.scheduling.enums.MovingScheduleStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -13,8 +12,6 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -25,12 +22,10 @@ public interface MovingScheduleRepository extends JpaRepository<MovingSchedule, 
     @Query("SELECT s FROM MovingSchedule s WHERE s.id = :id")
     Optional<MovingSchedule> findByIdForUpdate(@Param("id") Integer id);
 
-    // Mọi chuyến của đơn, sắp theo giờ hẹn bắt đầu
-    List<MovingSchedule> findAllByBookingIdOrderByScheduledStartAtAscIdAsc(Integer bookingId);
+    // Chuyến của đơn (schema v4: mỗi đơn đúng 1 chuyến)
+    Optional<MovingSchedule> findByBookingId(Integer bookingId);
 
-    // Còn chuyến nào khác của đơn ở các trạng thái truyền vào không (dùng khi hoàn tất chuyến)
-    boolean existsByBookingIdAndIdNotAndStatusIn(Integer bookingId, Integer excludeId,
-                                                 Collection<MovingScheduleStatus> statuses);
+    boolean existsByBookingId(Integer bookingId);
 
     /**
      * Khóa tư vấn (advisory lock) của PostgreSQL, tự nhả khi transaction kết thúc. Dùng để hai điều phối viên không

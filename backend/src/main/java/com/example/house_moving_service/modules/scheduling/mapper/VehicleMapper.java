@@ -34,7 +34,6 @@ public class VehicleMapper {
                 .vehicleTypeName(type != null ? type.getName() : null)
                 .vehicleTypeActive(type != null ? type.getIsActive() : null)
                 .capacityTons(type != null ? type.getCapacityTons() : null)
-                .capacityM3(vehicle.getCapacityM3())
                 .status(vehicle.getStatus())
                 .note(vehicle.getNote())
                 .createdAt(vehicle.getCreatedAt())

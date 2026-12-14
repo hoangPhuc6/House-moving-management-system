@@ -39,7 +39,7 @@ class AdminVehicleControllerTest {
         CreateVehicleRequest request = CreateVehicleRequest.builder()
                 .licensePlate("51C-123.45").vehicleTypeId(1).build();
         when(vehicleService.create(any(CreateVehicleRequest.class))).thenReturn(VehicleResponse.builder()
-                .id(1).licensePlate("51C-123.45").vehicleTypeId(1).status(VehicleStatus.AVAILABLE).build());
+                .id(1).licensePlate("51C-123.45").vehicleTypeId(1).status(VehicleStatus.ACTIVE).build());
 
         mockMvc.perform(post("/api/v1/admin/vehicles")
                         .with(user("admin@example.com").roles("ADMIN"))
@@ -48,7 +48,7 @@ class AdminVehicleControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(1000))
                 .andExpect(jsonPath("$.data.licensePlate").value("51C-123.45"))
-                .andExpect(jsonPath("$.data.status").value("AVAILABLE"));
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
     }
 
     @Test

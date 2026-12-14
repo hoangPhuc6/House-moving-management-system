@@ -13,6 +13,20 @@ public final class MovingAuditAction {
     public static final String SETTLEMENT_SENT = "SETTLEMENT_SENT";
     /** Khách xác nhận quyết toán: bàn giao xong, bắt đầu tính hạn khiếu nại. */
     public static final String SETTLEMENT_CONFIRMED = "SETTLEMENT_CONFIRMED";
+    /** Điều phối lập lịch chuyến cho đơn. */
+    public static final String SCHEDULE_CREATED = "SCHEDULE_CREATED";
+    /** Điều phối đổi giờ chuyến. */
+    public static final String SCHEDULE_RESCHEDULED = "SCHEDULE_RESCHEDULED";
+    /** Điều phối thay đổi xe hoặc người của chuyến (chưa đổi trạng thái đơn). */
+    public static final String TEAM_CHANGED = "TEAM_CHANGED";
+    /** Đã xếp đủ xe và người theo báo giá: đơn QUOTED_PENDING_SCHEDULE → ASSIGNED. */
+    public static final String TEAM_ASSIGNED = "TEAM_ASSIGNED";
+    /** Đội không còn đủ (bỏ bớt xe / người): đơn ASSIGNED → QUOTED_PENDING_SCHEDULE. */
+    public static final String TEAM_INCOMPLETE = "TEAM_INCOMPLETE";
+    /** Nhân viên báo sự cố xe. */
+    public static final String VEHICLE_INCIDENT_REPORTED = "VEHICLE_INCIDENT_REPORTED";
+    /** Điều phối xử lý sự cố xe (thay xe / tài xế, cho xe nghỉ sửa). */
+    public static final String VEHICLE_INCIDENT_RESOLVED = "VEHICLE_INCIDENT_RESOLVED";
     /** Tiền tố nhật ký Leader chuyển bước hiện trường, ví dụ FIELD_STAGE:MOVING. */
     public static final String FIELD_STAGE_PREFIX = "FIELD_STAGE:";
 

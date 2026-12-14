@@ -15,9 +15,9 @@ public interface MovingScheduleQueryService {
 
     PageResponse<MovingScheduleSummaryResponse> search(MovingScheduleFilterRequest filter, Pageable pageable);
 
-    /** Xe AVAILABLE / IN_USE không trùng chuyến chưa xong nào trong [start, end). */
+    /** Xe ACTIVE không trùng chuyến còn giữ xe và không có lịch nghỉ trong [start, end); lọc thêm theo loại xe nếu truyền. */
     List<VehicleResponse> findAvailableVehicles(AvailabilityQuery query);
 
-    /** Mọi nhân viên hiện trường (MOVER) đang làm việc, kèm cờ rảnh và lý do bận (MOVING / SURVEY). */
+    /** Mọi nhân viên hiện trường (role STAFF) đang làm việc, kèm cờ rảnh và lý do bận (MOVING / LEAVE / SURVEY). */
     List<MovingStaffAvailabilityResponse> findStaffAvailability(AvailabilityQuery query);
 }

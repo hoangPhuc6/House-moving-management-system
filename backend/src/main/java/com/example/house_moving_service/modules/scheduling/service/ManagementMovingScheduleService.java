@@ -2,34 +2,33 @@ package com.example.house_moving_service.modules.scheduling.service;
 
 import com.example.house_moving_service.modules.scheduling.dto.request.AssignStaffRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.AssignVehiclesRequest;
-import com.example.house_moving_service.modules.scheduling.dto.request.CancelMovingScheduleRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.CreateMovingScheduleRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.RescheduleMovingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.response.ManagementMovingScheduleResponse;
 
-/** Điều phối lập lịch vận chuyển: tạo chuyến, phân công xe / nhân viên (có kiểm tra trùng lịch), xác nhận, đổi lịch, hủy chuyến. */
+/**
+ * Điều phối xếp lịch (schema v4, mỗi đơn 1 chuyến): lập lịch, xếp xe, xếp người (DRIVER / LOADER, Leader), đổi giờ.
+ * Mọi thay đổi xe / người / giờ có kiểm tra trùng chuyến khác, lịch nghỉ và lịch khảo sát. Sau mỗi lần xếp, đội được
+ * so với báo giá đang hiệu lực: đủ thì đơn QUOTED_PENDING_SCHEDULE → ASSIGNED, thiếu lại thì ASSIGNED → QUOTED_PENDING_SCHEDULE.
+ * Chỉ sửa được khi đơn QUOTED_PENDING_SCHEDULE / ASSIGNED và đội chưa bắt đầu (field_stage NOT_STARTED); thay xe hay
+ * tài xế lúc đang chạy đi qua xử lý sự cố xe.
+ */
 public interface ManagementMovingScheduleService {
 
-    /** Tạo chuyến PLANNED cho đơn đã đặt cọc (CONFIRMED) hoặc đã có chuyến (SCHEDULED); đơn chuyển sang SCHEDULED. */
+    /** Đơn phải QUOTED_PENDING_SCHEDULE, có báo giá ACCEPTED và chưa có chuyến. Không đổi trạng thái đơn. */
     ManagementMovingScheduleResponse create(Integer bookingId, CreateMovingScheduleRequest request, Long actorUserId);
 
     ManagementMovingScheduleResponse getDetail(Integer scheduleId);
 
-    /** Ghi đè danh sách xe của chuyến PLANNED / CONFIRMED. */
+    /** Chuyến của đơn; đơn chưa có chuyến → ERR_MOVING_SCHEDULE_NOT_FOUND. */
+    ManagementMovingScheduleResponse getByBooking(Integer bookingId);
+
+    /** Ghi đè danh sách xe; tài xế của xe bị bỏ cũng bị gỡ khỏi chuyến. */
     ManagementMovingScheduleResponse assignVehicles(Integer scheduleId, AssignVehiclesRequest request, Long actorUserId);
 
-    /** Ghi đè danh sách nhân viên của chuyến PLANNED / CONFIRMED; đúng 1 SUPERVISOR. */
+    /** Ghi đè danh sách người: DRIVER kèm xe của chuyến (mỗi xe 1 tài xế), LOADER; đúng 1 Leader. */
     ManagementMovingScheduleResponse assignStaff(Integer scheduleId, AssignStaffRequest request, Long actorUserId);
 
-    /** PLANNED → CONFIRMED khi đã có xe và giám sát viên; sau bước này giám sát viên mới bắt đầu chuyến được (M7). */
-    ManagementMovingScheduleResponse confirm(Integer scheduleId, Long actorUserId);
-
-    /** Đổi giờ chuyến PLANNED / CONFIRMED; xe và nhân viên đang phân công phải còn rảnh ở giờ mới. Giữ nguyên trạng thái chuyến. */
+    /** Đổi giờ; xe và người đang xếp phải còn rảnh ở giờ mới. */
     ManagementMovingScheduleResponse reschedule(Integer scheduleId, RescheduleMovingRequest request, Long actorUserId);
-
-    /**
-     * Hủy chuyến chưa bắt đầu và mọi phân công còn hiệu lực. Đơn không còn chuyến chưa xong thì SCHEDULED → CONFIRMED
-     * (chờ lập lịch lại), IN_PROGRESS → COMPLETED.
-     */
-    ManagementMovingScheduleResponse cancel(Integer scheduleId, CancelMovingScheduleRequest request, Long actorUserId);
 }

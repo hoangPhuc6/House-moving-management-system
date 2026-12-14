@@ -28,8 +28,8 @@ public class ManagementMovingHistoryController {
     @GetMapping("/{bookingId}/moving-history")
     @Operation(
             summary = "Lịch sử vận chuyển đầy đủ của đơn",
-            description = "Mọi chuyến (kể cả đã hủy), nhật ký gốc (note) và đã tách, toàn bộ nhân viên và xe được phân công; "
-                    + "sự cố của đơn ở mọi trạng thái, kèm người báo / người xử lý."
+            description = "Chuyến của đơn (null nếu chưa xếp lịch): nhật ký gốc (note) và đã tách, toàn bộ phân công nhân viên và xe "
+                    + "(kể cả dòng đã hủy); mọi sự cố xe của chuyến, kèm xe / tài xế thay và người xử lý."
     )
     public ResponseEntity<ApiResponse<ManagementMovingHistoryResponse>> getHistory(
             @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId) {

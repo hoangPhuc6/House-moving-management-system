@@ -5,9 +5,11 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.payment.dto.request.ConfirmPaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
+import com.example.house_moving_service.modules.payment.dto.response.BookingCollectionResponse;
 import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
+import com.example.house_moving_service.modules.payment.dto.response.ReceivableResponse;
 import com.example.house_moving_service.modules.payment.service.PaymentManagementService;
 import com.example.house_moving_service.security.access.StaffOnly;
 import com.example.house_moving_service.security.userdetails.CustomUserDetails;
@@ -54,6 +56,30 @@ public class ManagementPaymentController {
         log.info("Management search payments with filter: {}, pageable: {}", filter, pageable);
         PageResponse<PaymentSummaryResponse> response = paymentManagementService.searchPayments(filter, pageable);
         return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/receivables")
+    @Operation(summary = "Công nợ: danh sách đơn còn nợ",
+            description = "Đơn PENDING_PAYMENT_OR_CLAIM đã có giá chốt mà còn phải thu > 0, theo công thức thanh toán cuối: "
+                    + "giá chốt + phí chờ − cọc đã thu − thanh toán cuối đã thu (chỉ phiếu SUCCESS). Nợ lâu nhất (khách "
+                    + "xác nhận quyết toán sớm nhất) lên trước, đơn chưa xác nhận quyết toán xuống cuối. Tham số sort "
+                    + "bị bỏ qua.")
+    public ResponseEntity<ApiResponse<PageResponse<ReceivableResponse>>> searchReceivables(
+            @Parameter(description = "Lọc theo mã đơn, tên hoặc số điện thoại liên hệ")
+            @RequestParam(required = false) String keyword,
+            @PageableDefault(page = 0, size = 10) Pageable pageable) {
+        log.info("Management search receivables with keyword: {}, pageable: {}", keyword, pageable);
+        return ResponseEntity.ok(ApiResponse.ok(paymentManagementService.searchReceivables(keyword, pageable)));
+    }
+
+    @GetMapping("/bookings/{bookingId}/collected")
+    @Operation(summary = "Tổng đã thu của một đơn",
+            description = "Cọc, thanh toán cuối, tổng khách đã trả, đã hoàn và số công ty thực giữ; chỉ tính phiếu SUCCESS.")
+    public ResponseEntity<ApiResponse<BookingCollectionResponse>> getCollection(
+            @Parameter(description = "Mã định danh ID của đơn hàng", required = true)
+            @PathVariable Integer bookingId) {
+        log.info("Management get collected amount for booking id: {}", bookingId);
+        return ResponseEntity.ok(ApiResponse.ok(paymentManagementService.getCollection(bookingId)));
     }
 
     @GetMapping("/{id}")

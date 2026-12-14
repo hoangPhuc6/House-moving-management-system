@@ -11,6 +11,10 @@ import com.example.house_moving_service.modules.payment.dto.request.ConfirmPayme
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
+import com.example.house_moving_service.modules.payment.dto.response.BookingCollection;
+import com.example.house_moving_service.modules.payment.dto.response.BookingCollectionResponse;
+import com.example.house_moving_service.modules.payment.dto.response.ReceivableResponse;
+import com.example.house_moving_service.modules.payment.repository.projection.ReceivableRow;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
 import com.example.house_moving_service.modules.payment.entity.Payment;
@@ -66,6 +70,9 @@ class PaymentManagementServiceTest {
 
     @Mock
     private FinalPaymentService finalPaymentService;
+
+    @Mock
+    private PaymentLookupService paymentLookupService;
 
     @InjectMocks
     private PaymentManagementServiceImpl paymentManagementService;
@@ -414,5 +421,70 @@ class PaymentManagementServiceTest {
             verify(paymentRepository).save(any(Payment.class));
         }
     }
-}
 
+    // =========================================================================
+    // P-09 công nợ
+    // =========================================================================
+    @Nested
+    @DisplayName("Tests for receivables and collected amount")
+    class ReceivableTests {
+
+        @Test
+        @DisplayName("Từ khóa viết thường bọc %, bỏ sort; tính amountDue và remaining")
+        void searchReceivables_mapsRow() {
+            LocalDateTime confirmedAt = LocalDateTime.of(2030, 3, 1, 9, 0);
+            ReceivableRow row = new ReceivableRow() {
+                public Integer getBookingId() { return 200; }
+                public String getBookingCode() { return "BK-20261103-200"; }
+                public String getContactName() { return "Chị Lan"; }
+                public String getContactPhone() { return "0901234567"; }
+                public BigDecimal getFinalAmount() { return new BigDecimal("10000000"); }
+                public BigDecimal getWaitFee() { return new BigDecimal("200000"); }
+                public BigDecimal getDepositPaid() { return new BigDecimal("3000000"); }
+                public BigDecimal getFinalPaid() { return new BigDecimal("2000000"); }
+                public LocalDateTime getHandoverConfirmedAt() { return confirmedAt; }
+            };
+            Pageable requested = PageRequest.of(1, 5, org.springframework.data.domain.Sort.by("createdAt"));
+            when(paymentRepository.findReceivables(eq(BookingStatus.PENDING_PAYMENT_OR_CLAIM), eq("%bk-2026%"),
+                    eq(PageRequest.of(1, 5)))).thenReturn(new PageImpl<>(List.of(row), PageRequest.of(1, 5), 6));
+
+            PageResponse<ReceivableResponse> result = paymentManagementService.searchReceivables("  BK-2026 ", requested);
+
+            assertThat(result.getPageNo()).isEqualTo(2);
+            assertThat(result.getTotalElements()).isEqualTo(6);
+            ReceivableResponse item = result.getItems().get(0);
+            assertThat(item.getAmountDue()).isEqualByComparingTo("7200000");
+            assertThat(item.getRemaining()).isEqualByComparingTo("5200000");
+            assertThat(item.isHandoverConfirmed()).isTrue();
+            assertThat(item.getHandoverConfirmedAt()).isEqualTo(confirmedAt);
+        }
+
+        @Test
+        @DisplayName("Không có từ khóa thì mẫu là %")
+        void searchReceivables_noKeyword() {
+            when(paymentRepository.findReceivables(eq(BookingStatus.PENDING_PAYMENT_OR_CLAIM), eq("%"), any()))
+                    .thenReturn(Page.empty());
+
+            assertThat(paymentManagementService.searchReceivables(" ", PageRequest.of(0, 10)).getItems()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Tổng đã thu của đơn; đơn không tồn tại báo lỗi")
+        void getCollection() {
+            when(bookingRepository.findById(200)).thenReturn(Optional.of(booking));
+            when(paymentLookupService.getCollection(200)).thenReturn(new BookingCollection(200,
+                    new BigDecimal("1000000"), new BigDecimal("2500000"), new BigDecimal("500000")));
+
+            BookingCollectionResponse response = paymentManagementService.getCollection(200);
+
+            assertThat(response.getBookingCode()).isEqualTo("BK-20261103-200");
+            assertThat(response.getTotalPaid()).isEqualByComparingTo("3500000");
+            assertThat(response.getNetCollected()).isEqualByComparingTo("3000000");
+
+            when(bookingRepository.findById(999)).thenReturn(Optional.empty());
+            assertThatThrownBy(() -> paymentManagementService.getCollection(999))
+                    .isInstanceOf(AppException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ERR_BOOKING_NOT_FOUND);
+        }
+    }
+}

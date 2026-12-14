@@ -202,6 +202,7 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | inventory | sự kiện `MaterialSlipReturnedEvent` | (sắp tới) P-07 | Phát khi Admin kiểm nhận phiếu (RETURN_PENDING → RETURNED), trong cùng transaction |
 | inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Cài đặt: `scheduling/MovingTripAccessImpl` (native SQL trên `field_stage`, `is_leader`; entity `MovingSchedule` map các cột này chỉ-đọc). Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |
 | booking | sự kiện `TruckOnlyBookingApprovedEvent` | quotation | Phát khi Điều phối duyệt đơn thuê xe |
+| payment | `PaymentLookupService` | (sắp tới) M11 khiếu nại | `getCollection(bookingId)`, `getCollections(ids)` (một truy vấn) → `BookingCollection`: `depositPaid`, `finalPaid`, `refunded`, `totalPaid()`, `netCollected()`; chỉ phiếu SUCCESS, đơn không có phiếu trả 0. Công nợ (P-09, `PaymentRepository.findReceivables`) đọc `wait_fee` / `handover_confirmed_at` qua entity `MovingSchedule` (chỉ đọc, JPQL) để lọc và phân trang trong DB |
 
 `ServiceLookupService` tách riêng khỏi `ServiceCatalogService` (API cho controller), nên module khác chỉ phụ thuộc đúng phần cần dùng. Interface này do một bean riêng (`ServiceLookupServiceImpl`) cài đặt, không dùng chung bean với `ServiceCatalogServiceImpl`: mock hay thay đổi một bên không ảnh hưởng bên kia.
 

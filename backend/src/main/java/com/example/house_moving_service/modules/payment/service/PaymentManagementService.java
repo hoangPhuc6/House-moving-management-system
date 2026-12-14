@@ -4,7 +4,9 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.payment.dto.request.ConfirmPaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
+import com.example.house_moving_service.modules.payment.dto.response.BookingCollectionResponse;
 import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
+import com.example.house_moving_service.modules.payment.dto.response.ReceivableResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
 import org.springframework.data.domain.Pageable;
@@ -36,6 +38,15 @@ public interface PaymentManagementService {
      * còn chờ phiếu vật tư không.
      */
     FinalPaymentInfoResponse getFinalPaymentInfo(Integer bookingId);
+
+    /**
+     * Công nợ (P-09): đơn PENDING_PAYMENT_OR_CLAIM đã có giá chốt mà còn phải thu > 0 (cùng công thức P-07). Nợ lâu
+     * nhất lên trước. keyword lọc theo mã đơn, tên hoặc số điện thoại liên hệ (không phân biệt hoa thường).
+     */
+    PageResponse<ReceivableResponse> searchReceivables(String keyword, Pageable pageable);
+
+    /** Tổng đã thu của đơn (P-09): cọc, thanh toán cuối, đã hoàn, thực giữ. Đơn không tồn tại → ERR_BOOKING_NOT_FOUND. */
+    BookingCollectionResponse getCollection(Integer bookingId);
 
     /**
      * Xác nhận giao dịch thanh toán thủ công (CASH, BANK_TRANSFER) thành công. Phiếu FINAL: chỉ khi đã mở thanh toán

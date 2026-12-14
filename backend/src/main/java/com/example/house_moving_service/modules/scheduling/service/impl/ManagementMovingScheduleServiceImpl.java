@@ -65,7 +65,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
     static final String TAG_CONFIRM = "CONFIRM";
     static final String TAG_RESCHEDULE = "RESCHEDULE";
 
-    // Namespace cho advisory lock (xem MovingScheduleRepository#acquireTransactionLock)
+    // Namespace cho advisory lock để tránh deadlock (xem MovingScheduleRepository#acquireTransactionLock)
     static final int LOCK_NAMESPACE_VEHICLE = 8201;
     static final int LOCK_NAMESPACE_STAFF = 8202;
 
@@ -82,7 +82,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
     private final MovingProperties movingProperties;
     private final Clock clock;
 
-    // ===================================================================== tạo chuyến
+    // ============================ tạo chuyến
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -125,7 +125,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         return toResponse(schedule);
     }
 
-    // ===================================================================== phân công xe
+    // ======================================= phân công xe
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -173,7 +173,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         return toResponse(schedule);
     }
 
-    // ===================================================================== phân công nhân viên
+    // ================================ phân công nhân viên
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -248,7 +248,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         staffAssignmentRepository.saveAllAndFlush(secondPass);
     }
 
-    // ===================================================================== xác nhận chuyến
+    // ====================================== xác nhận chuyến
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -283,7 +283,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         return toResponse(schedule);
     }
 
-    // ===================================================================== đổi lịch / hủy chuyến
+    // =========================================== đổi lịch / hủy chuyến
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -351,7 +351,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         return toResponse(schedule);
     }
 
-    // ===================================================================== kiểm tra trùng (dùng chung)
+    // ====================================== kiểm tra trùng (dùng chung)
 
     /**
      * Khóa từng xe (thứ tự ID tăng dần để tránh deadlock), kiểm tra xe tồn tại, không MAINTENANCE / INACTIVE và
@@ -407,7 +407,7 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
         }
     }
 
-    // ===================================================================== helper
+    // ================================= helper
 
     private void validateTimeRange(LocalDateTime start, LocalDateTime end, LocalDateTime now) {
         if (!end.isAfter(start)) {

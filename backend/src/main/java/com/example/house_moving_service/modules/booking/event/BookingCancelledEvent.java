@@ -6,9 +6,8 @@ import com.example.house_moving_service.modules.booking.enums.CancelMode;
  * Phát ra trong transaction hủy đơn (khách hủy, Điều phối / Admin hủy, Điều phối từ chối đơn thuê xe). Module khác lắng
  * nghe để dọn dữ liệu liên quan mà booking không phải phụ thuộc ngược vào các module đó.
  * Nơi đang lắng nghe: khảo sát (BookingCancelledSurveyListener), xếp lịch (BookingCancelledMovingListener),
- * kho (BookingCancelledInventoryListener).
- * TODO(M9): lắng nghe để tạo dòng hoàn cọc (REFUND, PENDING) theo cancelMode; cọc còn PENDING (chưa xác nhận) thì
- *  chuyển CANCELLED, nếu thực tế đã nhận tiền thì hoàn lại.
+ * kho (BookingCancelledInventoryListener), thanh toán (BookingCancelledPaymentListener: hoàn / giữ cọc theo
+ * cancelMode, xem DepositRefundService).
  *
  * @param cancelMode loại hủy để hoàn / giữ cọc; null = đơn chưa cọc
  */

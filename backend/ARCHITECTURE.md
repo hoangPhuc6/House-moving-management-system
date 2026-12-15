@@ -32,7 +32,10 @@ com.example.house_moving_service/
     ├── pricing/            # Bộ tính giá: dịch vụ, phụ phí tự động, giảm giá  (18 file)
     ├── booking/            # Đơn hàng: khách đặt/hủy, nhân viên quản lý       (40 file)
     ├── quotation/          # Báo giá (M5): gửi báo giá trọn gói, báo giá hệ thống thuê xe, chấp nhận/từ chối, bản phát sinh/quyết toán, hết hạn
-    └── survey/             # Khảo sát: lịch, phân công, hiện trường, tệp      (60 file)
+    ├── survey/             # Khảo sát: lịch, phân công, hiện trường, tệp      (60 file)
+    ├── claim/              # Khiếu nại sau bàn giao (M10, T-05): claims, claim_attachments
+    ├── feedback/           # Đánh giá đơn (M10, T-06): booking_feedback
+    └── report/             # Dashboard Admin (M11, T-07): chỉ tổng hợp, không có entity
 ```
 
 Test nằm trong `src/test/java` và **dùng cùng package với class được test**, ví dụ `modules/booking/service/BookingServiceTest`.
@@ -66,6 +69,9 @@ Hiện trạng từng module:
 | booking | controller/{client,management}, dto, entity, enums, event, mapper, repository(+specification), service(+impl), util |
 | quotation | controller, dto, entity, enums, mapper, repository, scheduler, service(+impl) |
 | survey | config, controller/{admin,client,field,management}, dto, entity, enums, mapper, repository(+specification), service(+impl) |
+| claim (M10) | controller/{admin,client,management}, dto, entity (`Claim`, `ClaimAttachment`), enums, repository(+specification), service(+impl: `ClaimServiceImpl` phía khách, `ClaimManagementServiceImpl` phía công ty, `ClaimLookupServiceImpl`; `ClaimAttachmentPolicy` / `ClaimAttachmentStorage` kiểm và lưu tệp), util |
+| feedback (M10) | controller/{admin,client}, dto, entity (`BookingFeedback`), enums, repository(+specification), service(+impl) |
+| report (M11) | controller/admin, dto, service(+impl): chỉ gọi service tra cứu của booking, payment, claim, feedback |
 | inventory (M8) | controller/{admin,field,management}, dto, entity (`InventoryItem`, `InventoryTransaction`, `MaterialSlip`, `MaterialSlipLine`), enums, event (`MaterialSlipReturnedEvent`), mapper, repository(+specification), service(+impl: `InventoryLedger` là nơi duy nhất đổi `inventory_items.stock`; `BookingCancelledInventoryListener`; `MaterialSlipServiceImpl`, `FieldMaterialSlipServiceImpl`, `MaterialSlipLookupServiceImpl`) |
 
 ---
@@ -131,6 +137,13 @@ Các controller hiện có:
 | `scheduling/management/ManagementMovingHistoryController` | `/api/v1/management/bookings/{bookingId}/moving-history` | `@StaffOnly` |
 | `scheduling/management/ManagementResourceDowntimeController` | `/api/v1/management/resource-downtimes` (CRUD lịch nghỉ xe / nhân viên) | `@StaffOnly` |
 | `scheduling/management/ManagementVehicleIncidentController` | `/api/v1/management/vehicle-incidents` (danh sách, `/{id}`, PATCH `/{id}/resolve`) | `@StaffOnly` |
+| `claim/client/CustomerClaimController` | `/api/v1/bookings/{bookingId}/claims` (GET `/eligibility`, POST gửi multipart, GET danh sách, GET `/{claimId}`, POST `/{claimId}/attachments`) | `@CustomerOnly` + chủ đơn (kiểm ở service) |
+| `claim/management/ManagementClaimController` | `/api/v1/management/claims` (danh sách, `/{id}`, PATCH `/{id}/investigate`, `/{id}/propose`, `/{id}/reject`) | `@StaffOnly` |
+| `claim/admin/AdminClaimController` | `/api/v1/admin/claims/{id}` (PATCH `/approve`, `/return`, `/reject`) | `@AdminOnly` |
+| `feedback/client/CustomerFeedbackController` | `/api/v1/bookings/{bookingId}/feedback` (POST, GET) | `@CustomerOnly` + chủ đơn |
+| `feedback/client/FeedbackController` | `/api/v1/feedback` (danh sách công khai, `/summary`) | `@AuthenticatedUser` |
+| `feedback/admin/AdminFeedbackController` | `/api/v1/admin/feedback` (danh sách, PATCH `/{id}/status`) | `@AdminOnly` |
+| `report/admin/AdminDashboardController` | `/api/v1/admin/dashboard?from&to&top` | `@AdminOnly` |
 | `inventory/admin/AdminMaterialController` | `/api/v1/admin/materials` | `@AdminOnly` |
 | `inventory/management/ManagementInventoryController` | `/api/v1/management/materials` (+ `/{id}/transactions`), `/api/v1/management/inventory/{imports,damages,adjustments,low-stock,transactions}` | `@StaffOnly` |
 | `inventory/management/ManagementMaterialSlipController` | `/api/v1/management/bookings/{bookingId}/material-slip` (POST lập, GET xem, GET `/suggestion`), `/api/v1/management/material-slips` (danh sách, `pending-bookings`, `/{id}`, PUT `/{id}/lines`, POST `/{id}/additional-issues`, PATCH `/{id}/confirm-return`) | `@StaffOnly` cho API xem; `@AdminOnly` cho lập phiếu, sửa dòng, xuất thêm, kiểm nhận |
@@ -156,6 +169,9 @@ booking ──► pricing ──► catalog
    ├──────────────────► identity
    └──────────────────► survey (chỉ đọc: SurveyRadiusPolicy lúc đặt đơn, SurveyLookupService khi Điều phối hủy CUSTOMER_FAULT)
 voucher ──► booking (enum ServiceMode), identity     (pricing không phụ thuộc voucher)
+claim ────► booking (BookingWorkflowService, BookingAuditLogger), scheduling (MovingScheduleLookupService.findClaimDeadline), identity, common.storage
+feedback ─► booking (BookingWorkflowService, BookingAuditLogger), identity
+report ───► booking (BookingStatisticsService), payment (PaymentStatisticsService), claim (ClaimLookupService), feedback (FeedbackLookupService)
 
 mọi module ──► common, security
 security ◄──► identity        (ngoại lệ được chấp nhận)
@@ -165,6 +181,7 @@ security ◄──► identity        (ngoại lệ được chấp nhận)
 - **Duyệt đơn thuê xe → báo giá hệ thống:** booking không gọi quotation. Điều phối duyệt đơn thuê xe thì booking phát `TruckOnlyBookingApprovedEvent` (kèm xe, số người, giờ thuê, lầu, vật tư, km đã lưu); `TruckOnlyApprovedQuotationListener` (quotation) lập báo giá hệ thống **trong cùng transaction**, lỗi tính giá làm thao tác duyệt rollback.
 - **booking đọc survey, không ghi:** booking chỉ gọi hàm đọc của survey (`SurveyRadiusPolicy`, `SurveyLookupService`), các bean đó không phụ thuộc bean nào của booking nên không tạo vòng bean. Hủy CUSTOMER_FAULT (khách khai sai) chỉ được khi lần khảo sát đã chốt là PHOTO / VIDEO_CALL; ON_SITE (công ty đo sai) hoặc đơn không có khảo sát đã chốt (thuê xe) → 4009.
 - **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey để dọn dữ liệu. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) xử lý phiếu vật tư của đơn: phiếu PREPARED thì hoàn kho toàn bộ `issued` (RETURN) và chuyển CANCELLED; RECEIVED / RETURN_PENDING thì giữ phiếu (hàng đang ở chỗ Leader, `log.warn`), `BookingCancelledMovingListener` (scheduling) trả xe và người: mọi phân công chưa CANCELLED → CANCELLED, ghi dòng `[CANCEL]` vào note chuyến, bằng native SQL (không khóa dòng chuyến), **trong cùng transaction**.
+- **Khiếu nại (claim, T-05):** chỉ đơn FULL_PACKAGE, khách gửi sau khi xác nhận quyết toán và trước hạn `claim_window_hours`; mỗi đơn chỉ một khiếu nại chưa có kết quả. Điều phối nhận xử lý → đề xuất tiền đền (`agreed_amount` + căn cứ) → Admin duyệt (`approved_by`), trả lại hoặc từ chối. Tiền đền không trừ vào `final_amount` và không chặn đơn COMPLETED. Mọi bước ghi `booking_audit_logs` (`CLAIM_*`).
 - **Lịch vận chuyển (scheduling, schema v4):** mỗi đơn tối đa một chuyến; chuyến không có trạng thái riêng (trạng thái = `bookings.status` + `field_stage`). Mọi truy vấn trùng lịch dùng chung quy ước trong `helper/TripActivity`: chuyến còn giữ xe và người khi phân công ASSIGNED, đơn ở QUOTED_PENDING_SCHEDULE / ASSIGNED / IN_TRANSIT và `field_stage` chưa HANDED_OVER; lịch nghỉ (`resource_downtimes`) tính theo ngày. Thứ tự khóa: chuyến → đơn → xe → người (`ResourceLocks`, advisory lock theo id đã sắp). Đội đủ theo báo giá (`TeamRequirementEvaluator`: số xe từng loại, tổng số người, mỗi xe 1 tài xế, đúng 1 Leader) thì đơn QUOTED_PENDING_SCHEDULE → ASSIGNED; thiếu lại thì quay về. API nhận nhân viên theo `users.id` (`userId`, `staffUserId`), bảng phân công / lịch nghỉ lưu `staff.id`.
 
 ### Quy tắc
@@ -202,6 +219,11 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | inventory | sự kiện `MaterialSlipReturnedEvent` | (sắp tới) P-07 | Phát khi Admin kiểm nhận phiếu (RETURN_PENDING → RETURNED), trong cùng transaction |
 | inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Cài đặt: `scheduling/MovingTripAccessImpl` (native SQL trên `field_stage`, `is_leader`; entity `MovingSchedule` map các cột này chỉ-đọc). Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |
 | booking | sự kiện `TruckOnlyBookingApprovedEvent` | quotation | Phát khi Điều phối duyệt đơn thuê xe |
+| scheduling | `MovingScheduleLookupService.findClaimDeadline` | claim (T-05) | Hạn khiếu nại = `handover_confirmed_at` + `claim_window_hours`; chưa xác nhận quyết toán → rỗng |
+| booking | `BookingStatisticsService` | report (T-07) | `countByStatus()`, `countCreatedByStatus(from, to)`, `topServices(from, to, limit)` (JPQL tổng hợp, bỏ đơn CANCELLED / EXPIRED) |
+| payment | `PaymentStatisticsService` | report (T-07) | `summarizeRevenue(from, to)`: phiếu SUCCESS theo ngày xác nhận, cọc + cuối − hoàn, kèm từng ngày; `summarizeReceivables()`: dùng lại truy vấn công nợ P-09 |
+| claim | `ClaimLookupService` | report (T-07) | `summarize(from, to)`: số khiếu nại theo trạng thái, số đang chờ xử lý, tổng tiền đền đã duyệt |
+| feedback | `FeedbackLookupService` | report (T-07) | `summarize(from, to)`: số đánh giá, điểm trung bình, phân bố 1–5, số đang ẩn |
 | payment | `PaymentLookupService` | (sắp tới) M11 khiếu nại | `getCollection(bookingId)`, `getCollections(ids)` (một truy vấn) → `BookingCollection`: `depositPaid`, `finalPaid`, `refunded`, `totalPaid()`, `netCollected()`; chỉ phiếu SUCCESS, đơn không có phiếu trả 0. Công nợ (P-09, `PaymentRepository.findReceivables`) đọc `wait_fee` / `handover_confirmed_at` qua entity `MovingSchedule` (chỉ đọc, JPQL) để lọc và phân trang trong DB |
 
 `ServiceLookupService` tách riêng khỏi `ServiceCatalogService` (API cho controller), nên module khác chỉ phụ thuộc đúng phần cần dùng. Interface này do một bean riêng (`ServiceLookupServiceImpl`) cài đặt, không dùng chung bean với `ServiceCatalogServiceImpl`: mock hay thay đổi một bên không ảnh hưởng bên kia.

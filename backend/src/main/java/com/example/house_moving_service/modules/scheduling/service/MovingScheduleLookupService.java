@@ -4,6 +4,8 @@ import com.example.house_moving_service.modules.scheduling.dto.response.MovingSc
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * Tra cứu chuyến vận chuyển dành cho module khác (inventory...) — tách khỏi các service API của scheduling để module
@@ -44,4 +46,10 @@ public interface MovingScheduleLookupService {
      * pricing_settings.claim_window_hours. Chưa xác nhận / chưa có chuyến → false. Cho T-05.
      */
     boolean isWithinClaimWindow(Integer bookingId);
+
+    /**
+     * Hạn khiếu nại: handover_confirmed_at + pricing_settings.claim_window_hours. Chưa xác nhận quyết toán / chưa có
+     * chuyến → rỗng. Cho T-05 hiện hạn cho khách và báo lỗi cụ thể.
+     */
+    Optional<LocalDateTime> findClaimDeadline(Integer bookingId);
 }

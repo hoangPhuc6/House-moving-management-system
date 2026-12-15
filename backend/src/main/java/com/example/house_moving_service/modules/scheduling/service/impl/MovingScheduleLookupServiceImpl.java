@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -89,6 +90,16 @@ public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupServ
         }
         int hours = pricingSettingsProvider.get().claimWindowHours();
         return movingScheduleRepository.isWithinClaimWindow(bookingId, LocalDateTime.now(clock), hours).orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<LocalDateTime> findClaimDeadline(Integer bookingId) {
+        if (bookingId == null) {
+            return Optional.empty();
+        }
+        int hours = pricingSettingsProvider.get().claimWindowHours();
+        return movingScheduleRepository.findHandoverConfirmedAt(bookingId).map(at -> at.plusHours(hours));
     }
 
     private static MovingScheduleSnapshot toSnapshot(MovingSchedule schedule) {

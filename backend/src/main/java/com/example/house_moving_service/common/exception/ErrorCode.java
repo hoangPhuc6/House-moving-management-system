@@ -146,6 +146,19 @@ public enum ErrorCode {
     ERR_SLIP_BOOKING_NOT_ELIGIBLE(9017, HttpStatus.BAD_REQUEST, "Đơn hàng chưa đủ điều kiện lập phiếu vật tư: %s"),
     ERR_SLIP_RETURN_MISMATCH(9018, HttpStatus.BAD_REQUEST, "Số liệu trả vật tư không hợp lệ: %s"),
     ERR_SLIP_NOT_LEADER(9019, HttpStatus.FORBIDDEN, "Chỉ Leader của chuyến được thao tác phiếu vật tư này"),
+    // M10 khiếu nại (T-05)
+    ERR_CLAIM_NOT_FOUND(10001, HttpStatus.NOT_FOUND, "Không tìm thấy khiếu nại với ID: %s"),
+    ERR_CLAIM_NOT_ALLOWED(10002, HttpStatus.BAD_REQUEST, "Không thể khiếu nại đơn này: %s"),
+    ERR_CLAIM_WINDOW_CLOSED(10003, HttpStatus.BAD_REQUEST, "Đã hết hạn khiếu nại (hạn cuối %s)"),
+    ERR_CLAIM_ALREADY_OPEN(10004, HttpStatus.CONFLICT, "Đơn đang có khiếu nại chưa xử lý xong: #%s"),
+    ERR_CLAIM_INVALID_STATUS(10005, HttpStatus.BAD_REQUEST, "Trạng thái khiếu nại hiện tại không cho phép thao tác này: %s"),
+    ERR_CLAIM_ATTACHMENT_LIMIT(10006, HttpStatus.BAD_REQUEST, "Mỗi khiếu nại tối đa %s tệp đính kèm"),
+    // M10 đánh giá (T-06)
+    ERR_FEEDBACK_NOT_FOUND(10101, HttpStatus.NOT_FOUND, "Không tìm thấy đánh giá: %s"),
+    ERR_FEEDBACK_NOT_ALLOWED(10102, HttpStatus.BAD_REQUEST, "Chỉ đánh giá được đơn đã hoàn tất (COMPLETED), trạng thái hiện tại: %s"),
+    ERR_FEEDBACK_EXISTS(10103, HttpStatus.CONFLICT, "Đơn này đã được đánh giá"),
+    // M11 dashboard (T-07)
+    ERR_DASHBOARD_INVALID_RANGE(10201, HttpStatus.BAD_REQUEST, "Khoảng thời gian không hợp lệ: %s"),
     ERR_INTERNAL_SERVER(9999, HttpStatus.INTERNAL_SERVER_ERROR, "Lỗi hệ thống ngoài dự tính");
 
     private final int code;

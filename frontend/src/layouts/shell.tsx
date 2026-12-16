@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -10,7 +10,8 @@ import {
   UserRound,
 } from 'lucide-react';
 import { cx } from '@/components/ui';
-import { ROUTES } from '@/routes/paths';
+import { useProfileModal } from '@/features/auth/hooks';
+import { useLogout } from '@/features/auth/session';
 import { formatTime } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import type { AuditLogEntry } from '@/types';
@@ -127,16 +128,17 @@ export interface UserMenuItem {
 }
 
 export const UserMenu = ({ user, dark = false, showName = false, items: customItems }: { user: AppUser; dark?: boolean; showName?: boolean; items?: UserMenuItem[] }) => {
-  const navigate = useNavigate();
+  const logout = useLogout();
+  const { openProfile, profileModal } = useProfileModal();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useClickOutside(ref, open, () => setOpen(false));
 
   const items: UserMenuItem[] = customItems ?? [
-    { label: 'Hồ sơ cá nhân', icon: UserRound },
+    { label: 'Hồ sơ cá nhân', icon: UserRound, onClick: openProfile },
     { label: 'Cài đặt', icon: Settings },
     { label: 'Trung tâm trợ giúp', icon: CircleHelp },
-    { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: () => navigate(ROUTES.login) },
+    { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: logout },
   ];
 
   return (
@@ -173,6 +175,7 @@ export const UserMenu = ({ user, dark = false, showName = false, items: customIt
           ))}
         </div>
       )}
+      {profileModal}
     </div>
   );
 };

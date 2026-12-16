@@ -1,21 +1,26 @@
-import {
-  DEMO_ACCOUNTS,
-  DEMO_PASSWORD,
-  EMAIL_REGEX,
-  MIN_PASSWORD,
-  PHONE_REGEX,
-} from '@/features/auth/constants';
-import type { Credential, FormErrors, RegisterForm } from '@/features/auth/types';
+import { EMAIL_REGEX, MIN_PASSWORD, PHONE_REGEX } from '@/features/auth/constants';
+import type { FormErrors, RegisterForm } from '@/features/auth/types';
 
-/** Sổ tài khoản giả lập (không có backend): tài khoản dùng thử + tài khoản đăng ký trong phiên này. */
-export const accounts = new Map<string, Credential>(
-  DEMO_ACCOUNTS.map((a) => [
-    a.email,
-    { password: DEMO_PASSWORD, role: a.role },
-  ]),
-);
+/** Bỏ khoảng trắng trong số điện thoại người dùng gõ (0912 345 678 → 0912345678). */
+export const normalizePhone = (v: string): string => v.replace(/\s/g, '');
 
-export const normalizeEmail = (v: string): string => v.trim().toLowerCase();
+/** Tên trường lỗi của backend (RegisterRequest) → tên ô trên form đăng ký. */
+const REGISTER_FIELD_MAP: Record<string, keyof RegisterForm> = {
+  email: 'email',
+  password: 'password',
+  fullName: 'fullName',
+  phoneNumber: 'phone',
+  birthday: 'birthDate',
+};
+
+export const mapRegisterFieldErrors = (fieldErrors: Record<string, string>): FormErrors => {
+  const out: FormErrors = {};
+  Object.entries(fieldErrors).forEach(([k, v]) => {
+    const key = REGISTER_FIELD_MAP[k];
+    if (key) out[key] = v;
+  });
+  return out;
+};
 
 export const validateEmail = (email: string): string | undefined => {
   if (!email.trim()) return "Vui lòng nhập email";
@@ -33,15 +38,14 @@ export const validatePassword = (password: string): string | undefined => {
 export const validateRegister = (f: RegisterForm): FormErrors => {
   const errors: FormErrors = {};
   if (!f.fullName.trim()) errors.fullName = "Vui lòng nhập họ và tên";
+  // Email trùng do backend kiểm khi đăng ký
   errors.email = validateEmail(f.email);
-  if (!errors.email && accounts.has(normalizeEmail(f.email)))
-    errors.email = "Email này đã được đăng ký";
   errors.password = validatePassword(f.password);
   if (!f.confirm) errors.confirm = "Vui lòng xác nhận mật khẩu";
   else if (f.confirm !== f.password)
     errors.confirm = "Mật khẩu xác nhận không khớp";
   // Không bắt buộc — chỉ kiểm tra định dạng khi khách có nhập.
-  if (f.phone.trim() && !PHONE_REGEX.test(f.phone.replace(/\s/g, "")))
+  if (f.phone.trim() && !PHONE_REGEX.test(normalizePhone(f.phone)))
     errors.phone = "Số điện thoại không hợp lệ (VD: 0912 345 678)";
   if (f.birthDate && f.birthDate > new Date().toISOString().slice(0, 10))
     errors.birthDate = "Ngày sinh không được ở tương lai";

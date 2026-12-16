@@ -1,13 +1,6 @@
 import { Building, Building2, Home, type LucideIcon } from 'lucide-react';
 import type { HouseType, Order } from '@/types';
 
-export const CUSTOMER = {
-  name: "Nguyễn Thị Lan",
-  phone: "0912 345 678",
-  title: "Thành viên Vàng",
-  initials: "NL",
-};
-
 export const PAYMENT_STATUSES: Order["status"][] = [
   "PENDING_PAYMENT_OR_CLAIM",
   "COMPLETED",

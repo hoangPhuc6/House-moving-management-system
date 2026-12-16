@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, ChevronDown, Clock, Copy, FileText, Hourglass, Loader2, QrCode, RefreshCw, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Clock, FileText, Hourglass, Loader2, QrCode, RefreshCw, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, Divider, Field, KeyValue, Modal, type Tone, cx } from '@/components/ui';
 import { errorMessage } from '@/services/httpClient';
 import { formatVND } from '@/services/format';
@@ -9,6 +9,7 @@ import type { BookingStatus, Quotation, QuotationStatus, QuoteItemCategory } fro
 import { quotationApi } from '@/features/customer/services/quotationApi';
 import { paymentApi } from '@/features/customer/services/paymentApi';
 import { formatDateTime } from './status';
+import { TransferDetails } from './TransferDetails';
 
 const QUOTE_STATUS: Record<QuotationStatus, { label: string; tone: Tone }> = {
   SENT: { label: 'Chờ bạn phản hồi', tone: 'brand' },
@@ -52,7 +53,7 @@ const Deadline = ({ validUntil }: { validUntil: string }) => {
 };
 
 /** Các dòng báo giá theo nhóm, kèm tạm tính / giảm giá / tổng / cọc. */
-const QuoteBody = ({ q }: { q: Quotation }) => {
+export const QuoteBody = ({ q }: { q: Quotation }) => {
   const groups = GROUPS.map((g) => ({ ...g, items: q.items.filter((i) => g.categories.includes(i.category)) })).filter((g) => g.items.length > 0);
   return (
     <div className="space-y-3">
@@ -89,27 +90,13 @@ const QuoteBody = ({ q }: { q: Quotation }) => {
   );
 };
 
-const QuoteMeta = ({ q }: { q: Quotation }) => (
+export const QuoteMeta = ({ q }: { q: Quotation }) => (
   <p className="text-xs text-slate-500">
     Phiên bản {q.version} • lập {formatDateTime(q.createdAt)}
     {q.createdByName ? <> bởi {q.createdByName}</> : q.createdById == null && <> bởi hệ thống</>}
     {q.acceptedAt && <> • chấp nhận {formatDateTime(q.acceptedAt)}</>}
   </p>
 );
-
-const CopyText = ({ value, label }: { value: string; label: string }) => {
-  const { dispatch } = useApp();
-  const copy = () =>
-    void navigator.clipboard
-      ?.writeText(value)
-      .then(() => dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã chép ${label}` }))
-      .catch(() => undefined);
-  return (
-    <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 font-bold tabular-nums text-slate-900 hover:bg-slate-100" title={`Chép ${label}`}>
-      {value} <Copy className="size-3.5 text-slate-400" />
-    </button>
-  );
-};
 
 /** Khung chuyển cọc qua QR cho bản lập trước khi cọc: chuyển cọc = chấp nhận báo giá. */
 const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefresh: () => void }) => {
@@ -143,36 +130,17 @@ const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefresh: ()
       <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
         <QrCode className="size-4 text-brand" /> Chuyển cọc để chốt báo giá
       </p>
-      <div className="grid gap-4 sm:grid-cols-[200px_1fr] sm:items-start">
-        {d.qrUrl ? (
-          <img src={d.qrUrl} alt={`QR chuyển cọc ${formatVND(d.depositAmount)}`} className="mx-auto size-[200px] rounded-xl border border-slate-200 bg-white object-contain p-2" />
-        ) : (
-          <div className="grid h-[200px] place-items-center rounded-xl border border-dashed border-slate-300 bg-white px-4 text-center text-xs text-slate-500">
-            Chưa có mã QR vì hệ thống chưa cấu hình tài khoản nhận. Vui lòng liên hệ MoveFlow để nhận số tài khoản.
-          </div>
-        )}
-        <div className="space-y-2 text-sm">
-          <div>
-            <p className="text-xs text-slate-500">Số tiền cọc</p>
-            <p className="text-2xl font-bold tracking-tight text-brand tabular-nums">{formatVND(d.depositAmount)}</p>
-            <p className="text-xs text-slate-500">trên tổng {formatVND(d.finalAmount)}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-500">Nội dung chuyển khoản (bắt buộc ghi đúng)</p>
-            <CopyText value={d.paymentCode} label="nội dung chuyển khoản" />
-          </div>
-          {d.accountNumber && (
-            <div>
-              <p className="text-xs text-slate-500">Tài khoản nhận</p>
-              <p className="font-semibold text-slate-900">
-                {d.bankCode} • <CopyText value={d.accountNumber} label="số tài khoản" />
-              </p>
-              {d.accountName && <p className="text-xs text-slate-600">{d.accountName}</p>}
-            </div>
-          )}
-          {d.validUntil && <Deadline validUntil={d.validUntil} />}
-        </div>
-      </div>
+      <TransferDetails
+        amount={d.depositAmount}
+        amountLabel="Số tiền cọc"
+        amountHint={<>trên tổng {formatVND(d.finalAmount)}</>}
+        paymentCode={d.paymentCode}
+        bankCode={d.bankCode}
+        accountNumber={d.accountNumber}
+        accountName={d.accountName}
+        qrUrl={d.qrUrl}
+        extra={d.validUntil && <Deadline validUntil={d.validUntil} />}
+      />
       <ul className="list-disc space-y-1 pl-5 text-xs text-slate-600">
         <li>Quét QR bằng ứng dụng ngân hàng; số tiền và nội dung đã điền sẵn.</li>
         <li>Chuyển cọc là đồng ý báo giá này, không cần bấm chấp nhận. MoveFlow xác nhận xong, đơn chuyển sang chờ xếp xe.</li>
@@ -190,7 +158,7 @@ const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefresh: ()
   );
 };
 
-const RejectModal = ({ q, open, onClose, onDone }: { q: Quotation; open: boolean; onClose: () => void; onDone: () => void }) => {
+export const RejectModal = ({ q, open, onClose, onDone, hint, title }: { q: Quotation; open: boolean; onClose: () => void; onDone: () => void; hint?: string; title?: string }) => {
   const { dispatch } = useApp();
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
@@ -217,7 +185,7 @@ const RejectModal = ({ q, open, onClose, onDone }: { q: Quotation; open: boolean
       open={open}
       onClose={onClose}
       tone="danger"
-      title={`Từ chối báo giá phiên bản ${q.version}?`}
+      title={title ?? `Từ chối báo giá phiên bản ${q.version}?`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -231,9 +199,9 @@ const RejectModal = ({ q, open, onClose, onDone }: { q: Quotation; open: boolean
     >
       <div className="space-y-3">
         <p>
-          {revision
+          {hint ?? (revision
             ? 'Báo giá đã chấp nhận trước đó vẫn giữ hiệu lực. Nhân viên sẽ liên hệ để trao đổi lại phần phát sinh.'
-            : 'Đơn vẫn giữ, nhân viên sẽ liên hệ để lập báo giá mới. Bạn chưa cần chuyển cọc.'}
+            : 'Đơn vẫn giữ, nhân viên sẽ liên hệ để lập báo giá mới. Bạn chưa cần chuyển cọc.')}
         </p>
         <Field label="Lý do (không bắt buộc)">
           <textarea
@@ -335,8 +303,22 @@ const History = ({ quotes }: { quotes: Quotation[] }) => {
  * - Bản phát sinh sau khi cọc (không hạn): chấp nhận / từ chối một lần.
  * - Bản quyết toán (đơn đã bàn giao) xác nhận ở phần quyết toán.
  */
-export const QuotationPanel = ({ bookingId, bookingStatus, onChanged }: { bookingId: number; bookingStatus: BookingStatus; onChanged: () => void }) => {
-  const quotes = useApiQuery((s) => quotationApi.list(bookingId, s), [bookingId, bookingStatus]);
+export const QuotationPanel = ({
+  bookingId,
+  bookingStatus,
+  settlementPending = false,
+  version = 0,
+  onChanged,
+}: {
+  bookingId: number;
+  bookingStatus: BookingStatus;
+  /** Leader đã gửi quyết toán, khách chưa xác nhận: bản SENT mới nhất là bản quyết toán. */
+  settlementPending?: boolean;
+  /** Đổi khi phần khác của trang làm báo giá thay đổi (vd từ chối quyết toán) để tải lại. */
+  version?: number;
+  onChanged: () => void;
+}) => {
+  const quotes = useApiQuery((s) => quotationApi.list(bookingId, s), [bookingId, bookingStatus, version]);
   const [modal, setModal] = useState<'accept' | 'reject' | null>(null);
 
   if (quotes.error) {
@@ -356,8 +338,8 @@ export const QuotationPanel = ({ bookingId, bookingStatus, onChanged }: { bookin
   const sent = latest.status === 'SENT';
   const preDeposit = latest.validUntil != null;
   const depositMode = sent && preDeposit && bookingStatus === 'SURVEYED_PENDING_CONFIRM';
-  const revisionMode = sent && !preDeposit && REVISION_STATUSES.includes(bookingStatus);
-  const settlementMode = sent && !preDeposit && bookingStatus === 'PENDING_PAYMENT_OR_CLAIM';
+  const settlementMode = sent && !preDeposit && (settlementPending || bookingStatus === 'PENDING_PAYMENT_OR_CLAIM');
+  const revisionMode = sent && !preDeposit && !settlementMode && REVISION_STATUSES.includes(bookingStatus);
   const expired = depositMode && latest.validUntil != null && toEpoch(latest.validUntil) <= Date.now();
   // Bản phát sinh bị từ chối: bản đang áp dụng vẫn là bản ACCEPTED trước đó
   const main = latest.status === 'REJECTED' && effective ? effective : latest;

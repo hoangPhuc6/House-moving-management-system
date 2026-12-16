@@ -450,3 +450,109 @@ export interface CustomerPayment {
   note?: string;
   createdAt: string;
 }
+
+// ---------- Quyết toán, thanh toán cuối ----------
+
+export type FieldStage = 'NOT_STARTED' | 'MATERIALS_PICKED' | 'WORKING' | 'MOVING' | 'ARRIVED' | 'HANDED_OVER';
+
+/** GET /api/v1/bookings/{bookingId}/settlement (scheduling/dto/response/SettlementResponse). */
+export interface Settlement {
+  /** Bản quyết toán chờ khách nếu có, ngược lại là bản đang hiệu lực. */
+  quotation: Quotation;
+  /** true = quotation đang chờ khách; xác nhận quyết toán sẽ chấp nhận luôn bản này. */
+  pendingAcceptance: boolean;
+  waitFee: number;
+  depositAmount: number;
+  /** finalAmount + waitFee − depositAmount. */
+  amountDue: number;
+  fieldStage: FieldStage | null;
+  /** Leader đã gửi quyết toán chưa. */
+  sent: boolean;
+  /** Khách đã từ chối bản quyết toán mới nhất, chờ Leader gửi lại. */
+  rejected: boolean;
+  /** Đồng hồ chờ còn chạy thì chưa xác nhận được. */
+  waitRunning: boolean;
+  confirmed: boolean;
+  handoverConfirmedAt: string | null;
+}
+
+/** GET /api/v1/payments/bookings/{bookingId}/final-info; số tiền đã đổi sang number. */
+export interface FinalPaymentInfo {
+  bookingId: number;
+  bookingCode: string;
+  bookingStatus: BookingStatus;
+  finalAmount: number;
+  waitFee: number;
+  depositPaid: number;
+  /** Âm nghĩa là cọc nhiều hơn số phải trả. */
+  amountDue: number;
+  finalPaid: number;
+  /** Còn phải thu, không âm. */
+  remaining: number;
+  /** Đã mở thanh toán cuối (khách đã xác nhận quyết toán). */
+  open: boolean;
+  closedReason: string | null;
+  slipRequired: boolean;
+  slipReturned: boolean;
+  paymentCode: string;
+  bankCode: string | null;
+  accountNumber: string | null;
+  accountName: string | null;
+  qrUrl: string | null;
+}
+
+// ---------- Khiếu nại ----------
+
+export type ClaimStatus = 'OPEN' | 'INVESTIGATING' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+
+export interface ClaimEligibility {
+  canClaim: boolean;
+  /** Lý do không khiếu nại được; null khi canClaim. */
+  reason: string | null;
+  /** Hạn khiếu nại = lúc xác nhận quyết toán + claim_window_hours. */
+  deadline: string | null;
+  /** Khiếu nại chưa có kết quả của đơn (mỗi đơn chỉ một). */
+  openClaimId: number | null;
+}
+
+export interface ClaimAttachment {
+  id: number;
+  fileType: 'IMAGE' | 'VIDEO';
+  contentType: string | null;
+  /** Có hạn; null khi chưa cấu hình nơi lưu tệp. */
+  accessUrl: string | null;
+  createdAt: string;
+}
+
+export interface Claim {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  status: ClaimStatus;
+  description: string;
+  reportedById: number | null;
+  reportedByName: string | null;
+  /** Chỉ có khi đã APPROVED / REJECTED. */
+  agreedAmount: number | null;
+  handlingNote: string | null;
+  approvedById: number | null;
+  approvedByName: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  attachments: ClaimAttachment[];
+}
+
+// ---------- Đánh giá ----------
+
+export interface Feedback {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  rating: number;
+  comment: string | null;
+  status: 'VISIBLE' | 'HIDDEN';
+  customerId: number | null;
+  customerName: string | null;
+  customerDisplayName: string | null;
+  createdAt: string;
+}

@@ -19,6 +19,8 @@ import { CoordinatorDispatchPage } from '@/pages/coordinator/CoordinatorDispatch
 import { CoordinatorEditorPage } from '@/pages/coordinator/CoordinatorEditorPage';
 import { CoordinatorIncidentPage } from '@/pages/coordinator/CoordinatorIncidentPage';
 import { CoordinatorQueuePage } from '@/pages/coordinator/CoordinatorQueuePage';
+import { CoordinatorSurveysPage } from '@/pages/coordinator/CoordinatorSurveysPage';
+import { CoordinatorTruckReviewPage } from '@/pages/coordinator/CoordinatorTruckReviewPage';
 import { CustomerCreatePage } from '@/pages/customer/CustomerCreatePage';
 import { CustomerHistoryPage } from '@/pages/customer/CustomerHistoryPage';
 import { CustomerOrderDetailPage } from '@/pages/customer/CustomerOrderDetailPage';
@@ -26,6 +28,7 @@ import { CustomerOrdersPage } from '@/pages/customer/CustomerOrdersPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { StaffJobDetailPage } from '@/pages/staff/StaffJobDetailPage';
 import { StaffJobsPage } from '@/pages/staff/StaffJobsPage';
+import { StaffSurveyDetailPage } from '@/pages/staff/StaffSurveyDetailPage';
 import { StaffSurveyPage } from '@/pages/staff/StaffSurveyPage';
 
 /** Bảng định tuyến: mỗi khu vực là một layout route, các trang con hiển thị qua <Outlet />. */
@@ -49,12 +52,15 @@ export const AppRoutes = () => (
         <Route path="jobs" element={<StaffJobsPage />} />
         <Route path="jobs/:orderId" element={<StaffJobDetailPage />} />
         <Route path="survey" element={<StaffSurveyPage />} />
+        <Route path="survey/:surveyId" element={<StaffSurveyDetailPage />} />
       </Route>
 
       <Route path="coordinator" element={<CoordinatorLayout />}>
         <Route index element={<Navigate to="queue" replace />} />
         <Route path="queue" element={<CoordinatorQueuePage />} />
         <Route path="editor" element={<CoordinatorEditorPage />} />
+        <Route path="surveys" element={<CoordinatorSurveysPage />} />
+        <Route path="truck-review" element={<CoordinatorTruckReviewPage />} />
         <Route path="dispatch" element={<CoordinatorDispatchPage />} />
         <Route path="incident" element={<CoordinatorIncidentPage />} />
       </Route>

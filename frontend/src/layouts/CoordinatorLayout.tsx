@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarRange, KanbanSquare, ReceiptText, Siren } from 'lucide-react';
+import { CalendarRange, ClipboardCheck, KanbanSquare, ReceiptText, Siren, Truck } from 'lucide-react';
 import { Alert, Button } from '@/components/ui';
 import type { CoordTab, CoordinatorOutletContext } from '@/features/coordinator/types';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
@@ -31,7 +31,9 @@ export const CoordinatorLayout = () => {
       icon: ReceiptText,
       badge: state.orders.filter((o) => o.status === 'NEW_PENDING_SURVEY' && !o.onSiteSurveyRequest).length || undefined,
     },
-    { to: ROUTES.coordinator.dispatch, label: 'Điều phối nguồn lực', icon: CalendarRange },
+    { to: ROUTES.coordinator.surveys, label: 'Phân khảo sát', icon: ClipboardCheck },
+    { to: ROUTES.coordinator.truckReview, label: 'Duyệt đơn thuê xe', icon: Truck },
+    { to: ROUTES.coordinator.dispatch, label: 'Xếp xe & người', icon: CalendarRange },
     { to: ROUTES.coordinator.incident, label: 'Sự cố khẩn cấp', icon: Siren, badge: incidents || undefined, badgeTone: 'danger' },
   ];
 

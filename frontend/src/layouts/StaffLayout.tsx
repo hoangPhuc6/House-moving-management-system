@@ -12,12 +12,11 @@ export const StaffLayout = () => {
   const { state } = useApp();
   const navigate = useNavigate();
   const jobs = selectStaffJobs(state.orders);
-  const surveyCount = state.orders.filter((o) => o.status === 'NEW_PENDING_SURVEY' && o.onSiteSurveyRequest).length;
   const runningCount = jobs.filter((j) => RUNNING.includes(j.status)).length;
 
   const nav: MobileNavItem[] = [
     { to: ROUTES.staff.jobs, label: 'Lệnh việc', icon: ClipboardList, badge: runningCount || undefined },
-    { to: ROUTES.staff.survey, label: 'Khảo sát', icon: Ruler, badge: surveyCount || undefined },
+    { to: ROUTES.staff.survey, label: 'Khảo sát', icon: Ruler },
   ];
   const accountMenu: UserMenuItem[] = [
     { label: 'Hồ sơ cá nhân', icon: UserRound },

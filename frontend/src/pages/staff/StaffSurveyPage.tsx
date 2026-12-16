@@ -1,4 +1,4 @@
-import { SurveyTab } from '@/features/staff/components/SurveyTab';
+import { SurveyorList } from '@/features/staff/components/SurveyorList';
 
-/** /staff/survey — khảo sát trực tiếp tại nhà khách. */
-export const StaffSurveyPage = () => <SurveyTab />;
+/** /staff/survey — lịch khảo sát được phân cho tôi. */
+export const StaffSurveyPage = () => <SurveyorList />;

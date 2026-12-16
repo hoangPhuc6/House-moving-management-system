@@ -356,3 +356,97 @@ export interface VoucherCheckResponse {
   /** null = không giới hạn tổng lượt. */
   remainingTotal: number | null;
 }
+
+// ---------- Báo giá ----------
+
+export type QuotationStatus = 'SENT' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED' | 'EXPIRED';
+
+export interface QuotationItem {
+  id: number;
+  category: QuoteItemCategory;
+  vehicleTypeId: number | null;
+  serviceId: number | null;
+  itemName: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  lineAmount: number;
+  isOffCatalog: boolean;
+  note: string | null;
+}
+
+/** GET /api/v1/bookings/{bookingId}/quotations (quotation/dto/response/QuotationResponse). */
+export interface Quotation {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  version: number;
+  status: QuotationStatus;
+  /** null với đơn thuê xe và bản phát sinh / quyết toán. */
+  surveyId: number | null;
+  amount: number;
+  discountAmount: number;
+  finalAmount: number;
+  depositRequired: number;
+  estimatedHours: number | null;
+  basis: {
+    distanceKm: number | null;
+    depotToPickupKm: number | null;
+    depotToDropoffKm: number | null;
+    serviceRadiusKm: number | null;
+    workers: number | null;
+    floorsFrom: number | null;
+    floorsTo: number | null;
+    alleyFromM: number | null;
+    alleyToM: number | null;
+  } | null;
+  note: string | null;
+  /** Có hạn = bản lập trước khi cọc (khách cọc là chấp nhận); null = bản phát sinh / quyết toán. */
+  validUntil: string | null;
+  createdById: number | null;
+  createdByName: string | null;
+  acceptedAt: string | null;
+  createdAt: string;
+  items: QuotationItem[];
+}
+
+// ---------- Thanh toán ----------
+
+export type PaymentType = 'DEPOSIT' | 'FINAL' | 'REFUND';
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER';
+export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+
+/**
+ * Backend trả số tiền của phần thanh toán dạng chuỗi (@JsonFormat STRING); paymentApi đổi sang number
+ * trước khi trả ra, nên các kiểu dưới đây đều là number.
+ */
+export interface DepositInfo {
+  bookingId: number;
+  bookingCode: string;
+  quotationId: number;
+  quotationVersion: number;
+  finalAmount: number;
+  depositAmount: number;
+  /** Nội dung chuyển khoản bắt buộc, ví dụ BK20260001. */
+  paymentCode: string;
+  bankCode: string | null;
+  accountNumber: string | null;
+  accountName: string | null;
+  /** null khi server chưa cấu hình tài khoản nhận. */
+  qrUrl: string | null;
+  validUntil: string | null;
+}
+
+export interface CustomerPayment {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  paymentMethod: PaymentMethod;
+  paymentType: PaymentType;
+  amount: number;
+  status: PaymentStatus;
+  transactionCode?: string;
+  confirmedAt?: string;
+  note?: string;
+  createdAt: string;
+}

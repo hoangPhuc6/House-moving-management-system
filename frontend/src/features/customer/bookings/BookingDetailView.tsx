@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { CalendarDays, History, Layers, type LucideIcon, Phone, Route, Truck, User, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, Field, KeyValue, Modal, cx } from '@/components/ui';
 import { PriceBreakdown } from '@/features/customer/booking/PriceBreakdown';
@@ -6,6 +6,7 @@ import { errorMessage } from '@/services/httpClient';
 import type { BookingDetailResponse } from '@/features/customer/services/types';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
+import { QuotationPanel } from './QuotationPanel';
 import { SurveyPanel } from './SurveyPanel';
 import { BOOKING_STATUS, CANCEL_MODE_LABEL, CUSTOMER_CANCELLABLE, DEPOSITED_STATUSES, formatDateTime } from './status';
 import { bookingApi } from '@/features/customer/services/bookingApi';
@@ -87,9 +88,11 @@ const CancelModal = ({ booking, open, onClose, onCancelled }: { booking: Booking
 };
 
 /** Chi tiết một đơn của khách (GET /api/v1/bookings/{id}). */
-export const BookingDetailView = ({ booking: initial }: { booking: BookingDetailResponse }) => {
+export const BookingDetailView = ({ booking: initial, onRefresh }: { booking: BookingDetailResponse; onRefresh: () => void }) => {
   const { dispatch } = useApp();
   const [booking, setBooking] = useState(initial);
+  // Trang tải lại đơn (vd sau khi phản hồi báo giá): nhận bản mới
+  useEffect(() => setBooking(initial), [initial]);
   const [cancelOpen, setCancelOpen] = useState(false);
   const status = BOOKING_STATUS[booking.status];
   const truckOnly = booking.serviceMode === 'TRUCK_ONLY';
@@ -123,6 +126,8 @@ export const BookingDetailView = ({ booking: initial }: { booking: BookingDetail
           </div>
         )}
       </Card>
+
+      <QuotationPanel bookingId={booking.id} bookingStatus={booking.status} onChanged={onRefresh} />
 
       <Section icon={Route} title="Lộ trình & lịch chuyển">
         <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm">

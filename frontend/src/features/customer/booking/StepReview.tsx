@@ -49,7 +49,7 @@ export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; 
             <div>
               <p className="text-xs text-slate-500">Thời gian vận chuyển</p>
               <p className="text-sm font-semibold text-slate-900">
-                {weekdayOf(draft.scheduledDate)}, {formatDateVN(draft.scheduledDate)} ({draft.timeSlot})
+                {weekdayOf(draft.scheduledDate)}, {formatDateVN(draft.scheduledDate)} · xe bắt đầu {draft.timeSlot}
               </p>
             </div>
           </div>

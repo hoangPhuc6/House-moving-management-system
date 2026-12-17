@@ -1,5 +1,5 @@
 import { http, type PageResponse } from '@/services/httpClient';
-import type { BookingDetailResponse, BookingSummaryResponse, Claim, ClaimStatus, Quotation, SurveyTimeSlot } from '@/features/customer/services/types';
+import type { BookingDetailResponse, BookingSummaryResponse, Claim, ClaimStatus, CustomerPayment, Quotation, SurveyTimeSlot } from '@/features/customer/services/types';
 import type { FieldQuoteRequest } from '@/features/staff/services/types';
 import type {
   AssignStaffItem,
@@ -155,4 +155,21 @@ export const managementClaimApi = {
 
   /** Lý do bắt buộc, khách xem được. */
   reject: (id: number, note: string) => http.patch<Claim>(`${M}/claims/${id}/reject`, { note: note.trim() }),
+};
+
+/** Tổng đã thu của một đơn (chỉ phiếu SUCCESS) — payment/dto/response/BookingCollectionResponse. */
+export interface BookingCollection {
+  bookingId: number;
+  bookingCode: string;
+  depositPaid: number;
+  finalPaid: number;
+  totalPaid: number;
+  refunded: number;
+  netCollected: number;
+}
+
+/** Thanh toán phía quản lý (Admin & Điều phối): lịch sử phiếu và tổng đã thu theo đơn. */
+export const managementPaymentApi = {
+  byBooking: (bookingId: number, signal?: AbortSignal) => http.get<CustomerPayment[]>(`${M}/payments/bookings/${bookingId}`, { signal }),
+  collected: (bookingId: number, signal?: AbortSignal) => http.get<BookingCollection>(`${M}/payments/bookings/${bookingId}/collected`, { signal }),
 };

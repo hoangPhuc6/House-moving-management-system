@@ -7,6 +7,19 @@ import type {
   VehicleStatus,
 } from "@/types";
 
+/** Giờ hoạt động: xe có thể bắt đầu từ OPEN_TIME đến LAST_START_TIME (HH:mm, so sánh chuỗi được). */
+export const OPEN_TIME = "06:00";
+export const LAST_START_TIME = "20:00";
+
+/** Các giờ bắt đầu hay được chọn — hiện sẵn dạng nút; giờ khác khách tự nhập. */
+export const POPULAR_START_TIMES = ["07:00", "08:00", "09:00", "13:00", "15:00"];
+
+export const DEFAULT_START_TIME = "08:00";
+
+/** Giờ bắt đầu hợp lệ: đúng HH:mm và nằm trong giờ hoạt động. */
+export const isValidStartTime = (value: string): boolean =>
+  /^([01]\d|2[0-3]):[0-5]\d$/.test(value) && value >= OPEN_TIME && value <= LAST_START_TIME;
+
 export const TIME_SLOTS: TimeSlot[] = [
   { id: "s1", label: "07:00 - 09:00" },
   { id: "s2", label: "09:00 - 11:00" },

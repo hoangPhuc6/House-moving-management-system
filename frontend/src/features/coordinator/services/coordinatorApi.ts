@@ -140,9 +140,10 @@ export const downtimeApi = {
 
 /** Khiếu nại phía Điều phối: nhận xử lý, đề xuất tiền đền (chờ Admin duyệt), từ chối khiếu nại không hợp lệ. */
 export const managementClaimApi = {
-  list: (f: { status?: ClaimStatus; keyword?: string; bookingId?: number; page?: number; size?: number }, signal?: AbortSignal) =>
+  /** from / to (yyyy-MM-dd) lọc theo ngày khách gửi khiếu nại. */
+  list: (f: { status?: ClaimStatus; keyword?: string; bookingId?: number; from?: string; to?: string; page?: number; size?: number }, signal?: AbortSignal) =>
     http.get<PageResponse<Claim>>(`${M}/claims`, {
-      params: { page: f.page ?? 0, size: f.size ?? 20, status: f.status, keyword: f.keyword?.trim() || undefined, bookingId: f.bookingId },
+      params: { page: f.page ?? 0, size: f.size ?? 20, status: f.status, keyword: f.keyword?.trim() || undefined, bookingId: f.bookingId, from: f.from || undefined, to: f.to || undefined },
       signal,
     }),
 

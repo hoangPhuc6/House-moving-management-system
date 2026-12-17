@@ -253,8 +253,10 @@ const ClaimDetail = ({ id, onChanged }: { id: number; onChanged: () => void }) =
 export const ClaimsModule = ({ query }: { query: string }) => {
   const [view, setView] = useState<ClaimStatus>('OPEN');
   const [local, setLocal] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const keyword = useDebounced(local || query, 400);
-  const list = useApiQuery((s) => managementClaimApi.list({ status: view, keyword, size: 50 }, s), [view, keyword]);
+  const list = useApiQuery((s) => managementClaimApi.list({ status: view, keyword, from, to, size: 50 }, s), [view, keyword, from, to]);
   const [selected, setSelected] = useState<number | null>(null);
   const items = list.data?.items ?? [];
   const current = items.some((x) => x.id === selected) ? selected : (items[0]?.id ?? null);
@@ -280,9 +282,15 @@ export const ClaimsModule = ({ query }: { query: string }) => {
           }}
           tabs={VIEWS}
         />
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-          <Input value={local} onChange={(e) => setLocal(e.target.value)} placeholder="Mã đơn" className="pl-9" />
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+          <span className="shrink-0">Gửi từ</span>
+          <Input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="w-40" aria-label="Gửi từ ngày" />
+          <span>đến</span>
+          <Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="w-40" aria-label="Gửi đến ngày" />
+          <div className="relative w-full sm:w-56">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+            <Input value={local} onChange={(e) => setLocal(e.target.value)} placeholder="Mã đơn" className="pl-9" />
+          </div>
         </div>
       </div>
       {list.error ? (

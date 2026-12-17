@@ -1,0 +1,85 @@
+import { http, type PageResponse } from '@/services/httpClient';
+import type { BookingDetailResponse, BookingStatus, BookingSummaryResponse, Quotation, ServiceMode, SurveyTimeSlot } from '@/features/customer/services/types';
+import type {
+  AssignStaffItem,
+  AvailableStaff,
+  AvailableVehicle,
+  ScheduleDetail,
+  StaffAvailability,
+  SurveyFilter,
+  SurveyorOption,
+  SurveySummary,
+} from './types';
+
+const M = '/api/v1/management';
+
+/** Đơn hàng phía Điều phối: danh sách, chi tiết, duyệt đơn thuê xe, báo giá của đơn. */
+export const managementBookingApi = {
+  list: (params: { status?: BookingStatus; serviceMode?: ServiceMode; bookingCode?: string; page?: number; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<BookingSummaryResponse>>(`${M}/bookings`, {
+      params: {
+        page: params.page ?? 0,
+        size: params.size ?? 20,
+        sort: 'desiredStartAt,asc',
+        status: params.status,
+        serviceMode: params.serviceMode,
+        bookingCode: params.bookingCode?.trim() || undefined,
+      },
+      signal,
+    }),
+
+  get: (id: number, signal?: AbortSignal) => http.get<BookingDetailResponse>(`${M}/bookings/${id}`, { signal }),
+
+  /** Đơn thuê xe PENDING_REVIEW: APPROVE → hệ thống lập báo giá; REJECT bắt buộc lý do. */
+  review: (id: number, decision: 'APPROVE' | 'REJECT', reason?: string) =>
+    http.patch<BookingDetailResponse>(`${M}/bookings/${id}/review`, { decision, reason: reason?.trim() || undefined }),
+
+  quotations: (bookingId: number, signal?: AbortSignal) => http.get<Quotation[]>(`${M}/bookings/${bookingId}/quotations`, { signal }),
+};
+
+/** Phân người khảo sát. */
+export const managementSurveyApi = {
+  list: (f: SurveyFilter, signal?: AbortSignal) =>
+    http.get<PageResponse<SurveySummary>>(`${M}/surveys`, {
+      params: { page: f.page ?? 0, size: f.size ?? 20, status: f.status, queue: f.queue, bookingCode: f.bookingCode?.trim() || undefined },
+      signal,
+    }),
+
+  movers: (signal?: AbortSignal) => http.get<SurveyorOption[]>(`${M}/surveys/movers`, { signal }),
+
+  moverAvailability: (staffId: number, date: string, signal?: AbortSignal) =>
+    http.get<StaffAvailability>(`${M}/surveys/movers/${staffId}/availability`, { params: { date }, signal }),
+
+  assign: (surveyId: number, staffId: number, note?: string) =>
+    http.patch<SurveySummary>(`${M}/surveys/${surveyId}/assign`, { staffId, note: note?.trim() || undefined }),
+
+  timeSlots: (signal?: AbortSignal) => http.get<SurveyTimeSlot[]>(`${M}/survey-time-slots`, { signal }),
+};
+
+/** Lập chuyến, xếp xe và người. */
+export const scheduleApi = {
+  /** Đơn chưa có chuyến → null (backend trả 404). */
+  ofBooking: (bookingId: number, signal?: AbortSignal) =>
+    http.get<ScheduleDetail>(`${M}/bookings/${bookingId}/moving-schedule`, { signal }).catch((e: unknown) => {
+      if (e && typeof e === 'object' && 'status' in e && (e as { status: number }).status === 404) return null;
+      throw e;
+    }),
+
+  create: (bookingId: number, body: { scheduledStartAt: string; scheduledEndAt: string; note?: string }) =>
+    http.post<ScheduleDetail>(`${M}/bookings/${bookingId}/moving-schedules`, body),
+
+  availableVehicles: (start: string, end: string, signal?: AbortSignal) =>
+    http.get<AvailableVehicle[]>(`${M}/moving-schedules/available-vehicles`, { params: { start, end }, signal }),
+
+  availableStaff: (start: string, end: string, signal?: AbortSignal) =>
+    http.get<AvailableStaff[]>(`${M}/moving-schedules/available-staff`, { params: { start, end }, signal }),
+
+  assignVehicles: (scheduleId: number, vehicleIds: number[]) =>
+    http.put<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/vehicles`, { vehicleIds }),
+
+  assignStaff: (scheduleId: number, assignments: AssignStaffItem[]) =>
+    http.put<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/staff`, { assignments }),
+
+  reschedule: (scheduleId: number, body: { scheduledStartAt: string; scheduledEndAt: string; reason: string }) =>
+    http.patch<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/reschedule`, body),
+};

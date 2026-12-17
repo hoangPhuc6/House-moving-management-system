@@ -129,7 +129,7 @@ const ReviewModal = ({ booking, decision, onClose, onDone }: { booking: BookingD
   );
 };
 
-const Detail = ({ id, onDone }: { id: number; onDone: () => void }) => {
+export const TruckReviewDetail = ({ id, onDone }: { id: number; onDone: () => void }) => {
   const booking = useApiQuery((s) => managementBookingApi.get(id, s), [id]);
   const [decision, setDecision] = useState<'APPROVE' | 'REJECT' | null>(null);
   if (booking.error) return <Alert tone="danger" title="Không tải được đơn">{errorMessage(booking.error)}</Alert>;
@@ -241,7 +241,7 @@ export const TruckReviewModule = () => {
               ))}
             </ul>
           </Card>
-          <Card>{current != null && <Detail key={current} id={current} onDone={list.reload} />}</Card>
+          <Card>{current != null && <TruckReviewDetail key={current} id={current} onDone={list.reload} />}</Card>
         </div>
       )}
     </>

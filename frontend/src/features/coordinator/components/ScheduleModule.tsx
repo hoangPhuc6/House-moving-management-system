@@ -398,7 +398,7 @@ const Reschedule = ({ detail, onSaved }: { detail: ScheduleDetail; onSaved: (d: 
   );
 };
 
-const SchedulePanel = ({ bookingId, onChanged }: { bookingId: number; onChanged: () => void }) => {
+export const SchedulePanel = ({ bookingId, onChanged }: { bookingId: number; onChanged: () => void }) => {
   const booking = useApiQuery((s) => managementBookingApi.get(bookingId, s), [bookingId]);
   const schedule = useApiQuery((s) => scheduleApi.ofBooking(bookingId, s), [bookingId]);
   const { query: quotes, effective } = useEffectiveQuote(bookingId);

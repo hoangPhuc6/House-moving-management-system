@@ -56,9 +56,9 @@ export const managementBookingApi = {
 
 /** Sự cố xe do Leader báo; Điều phối đổi xe / tài xế hoặc cho sửa tại chỗ. */
 export const incidentApi = {
-  list: (f: { status?: IncidentStatus; page?: number; size?: number }, signal?: AbortSignal) =>
+  list: (f: { status?: IncidentStatus; scheduleId?: number; page?: number; size?: number }, signal?: AbortSignal) =>
     http.get<PageResponse<VehicleIncident>>(`${M}/vehicle-incidents`, {
-      params: { page: f.page ?? 0, size: f.size ?? 20, sort: 'reportedAt,desc', status: f.status },
+      params: { page: f.page ?? 0, size: f.size ?? 20, sort: 'reportedAt,desc', status: f.status, scheduleId: f.scheduleId },
       signal,
     }),
 

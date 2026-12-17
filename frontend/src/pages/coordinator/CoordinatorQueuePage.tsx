@@ -1,8 +1,4 @@
-import { QueueTab } from '@/features/coordinator/components/QueueTab';
-import { useCoordinatorContext } from '@/features/coordinator/hooks';
+import { TodoModule } from '@/features/coordinator/components/TodoModule';
 
-/** /coordinator/queue — hàng đợi & Kanban. */
-export const CoordinatorQueuePage = () => {
-  const { open, query } = useCoordinatorContext();
-  return <QueueTab onOpen={open} query={query} />;
-};
+/** /coordinator/queue — việc cần làm của Điều phối. */
+export const CoordinatorQueuePage = () => <TodoModule />;

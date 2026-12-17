@@ -3,9 +3,11 @@ import { Calculator, Loader2, Send } from 'lucide-react';
 import { Alert, Button, Field, Input, KeyValue, Modal, NumberStepper } from '@/components/ui';
 import { PriceBreakdown } from '@/features/customer/booking/PriceBreakdown';
 import { catalogApi } from '@/features/customer/services/catalogApi';
-import type { CatalogService } from '@/features/customer/services/types';
+import type { BookingRouteResponse, CatalogService, Quotation } from '@/features/customer/services/types';
 import { surveyorApi } from '@/features/staff/services/surveyorApi';
 import type { FieldQuoteRequest, FieldSurvey } from '@/features/staff/services/types';
+
+export type QuoteFormRequest = FieldQuoteRequest & { discountAmount?: number };
 import { useApiQuery, useDebounced } from '@/hooks/useApiQuery';
 import { errorMessage } from '@/services/httpClient';
 import { formatVND } from '@/services/format';
@@ -22,6 +24,7 @@ interface Draft {
   materials: Record<number, number>;
   extras: Record<number, number>;
   note: string;
+  discount: number;
 }
 
 const lines = (m: Record<number, number>) =>
@@ -29,7 +32,7 @@ const lines = (m: Record<number, number>) =>
     .filter(([, q]) => q > 0)
     .map(([id, quantity]) => ({ serviceId: Number(id), quantity }));
 
-const toRequest = (d: Draft): FieldQuoteRequest => ({
+const toRequest = (d: Draft, withDiscount: boolean): QuoteFormRequest => ({
   vehicles: Object.entries(d.vehicles)
     .filter(([, q]) => q > 0)
     .map(([id, quantity]) => ({ vehicleTypeId: Number(id), quantity })),
@@ -42,6 +45,31 @@ const toRequest = (d: Draft): FieldQuoteRequest => ({
   materials: lines(d.materials),
   extras: lines(d.extras),
   note: d.note.trim() || undefined,
+  ...(withDiscount && d.discount > 0 ? { discountAmount: d.discount } : {}),
+});
+
+const sumBy = (items: Quotation['items'], key: 'vehicleTypeId' | 'serviceId', categories: string[]) => {
+  const m: Record<number, number> = {};
+  for (const i of items) {
+    const id = i[key];
+    if (id != null && categories.includes(i.category)) m[id] = (m[id] ?? 0) + Number(i.quantity);
+  }
+  return m;
+};
+
+/** Điền sẵn từ báo giá đang hiệu lực để Điều phối chỉ chỉnh lại. */
+const draftOf = (route: BookingRouteResponse | null, q?: Quotation | null): Draft => ({
+  vehicles: q ? sumBy(q.items, 'vehicleTypeId', ['VEHICLE']) : {},
+  workers: q?.basis?.workers ?? 2,
+  hours: q?.estimatedHours != null ? Number(q.estimatedHours) : 3,
+  floorsFrom: q?.basis?.floorsFrom ?? route?.pickupFloor ?? 0,
+  floorsTo: q?.basis?.floorsTo ?? route?.dropoffFloor ?? 0,
+  alleyFromM: q?.basis?.alleyFromM ?? 0,
+  alleyToM: q?.basis?.alleyToM ?? 0,
+  materials: q ? sumBy(q.items, 'serviceId', ['MATERIAL']) : {},
+  extras: q ? sumBy(q.items, 'serviceId', ['SERVICE']) : {},
+  note: '',
+  discount: 0,
 });
 
 const ServiceList = ({ title, services, values, onChange }: { title: string; services: CatalogService[]; values: Record<number, number>; onChange: (id: number, q: number) => void }) =>
@@ -64,37 +92,39 @@ const ServiceList = ({ title, services, values, onChange }: { title: string; ser
     </div>
   );
 
+export interface QuoteFormProps {
+  route: BookingRouteResponse | null;
+  /** Báo giá đang hiệu lực, để điền sẵn khi báo giá lại. */
+  initial?: Quotation | null;
+  /** Điều phối / Admin được nhập giảm giá; người khảo sát thì không. */
+  allowDiscount?: boolean;
+  /** Lý do chưa gửi được (vd chưa có món đồ nào); null = gửi được. */
+  blocked?: string | null;
+  title?: string;
+  confirmHint: string;
+  submit: (body: QuoteFormRequest) => Promise<Quotation>;
+  onSent: () => void;
+}
+
 /**
- * Người khảo sát lập báo giá trọn gói (F-08, Q-05): chọn xe, số người, giờ, lầu, hẻm, vật tư và dịch vụ thêm;
- * xem trước giá theo bảng giá rồi gửi. Km lấy từ lộ trình đơn; giảm giá chỉ Điều phối / Admin nhập.
+ * Form lập báo giá trọn gói dùng chung cho người khảo sát (F-08, Q-05) và Điều phối báo giá lại: chọn xe, số người,
+ * giờ, lầu, hẻm, vật tư và dịch vụ thêm; xem trước giá theo bảng giá rồi gửi. Km lấy từ lộ trình đơn.
  */
-export const QuoteBuilder = ({ survey, onSent }: { survey: FieldSurvey; onSent: () => void }) => {
+export const QuoteForm = ({ route: r, initial, allowDiscount = false, blocked = null, title = 'Lập báo giá', confirmHint, submit, onSent }: QuoteFormProps) => {
   const { dispatch } = useApp();
-  const r = survey.route;
   const vehicleTypes = useApiQuery((s) => catalogApi.vehicleTypes(s), []);
   const services = useApiQuery((s) => catalogApi.services(s), []);
-  const [d, setD] = useState<Draft>({
-    vehicles: {},
-    workers: 2,
-    hours: 3,
-    floorsFrom: r?.pickupFloor ?? 0,
-    floorsTo: r?.dropoffFloor ?? 0,
-    alleyFromM: 0,
-    alleyToM: 0,
-    materials: {},
-    extras: {},
-    note: '',
-  });
+  const [d, setD] = useState<Draft>(() => draftOf(r, initial));
   const [confirm, setConfirm] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  const request = useMemo(() => toRequest(d), [d]);
+  const request = useMemo(() => toRequest(d, allowDiscount), [d, allowDiscount]);
   const debounced = useDebounced(JSON.stringify(request), 400);
   const ready = request.vehicles.length > 0 && request.estimatedHours >= 0.5 && r?.estimatedDistanceKm != null;
   const preview = useApiQuery(
     (s) => {
-      const body = JSON.parse(debounced) as FieldQuoteRequest;
+      const body = JSON.parse(debounced) as QuoteFormRequest;
       return surveyorApi.preview(
         {
           ...body,
@@ -118,7 +148,7 @@ export const QuoteBuilder = ({ survey, onSent }: { survey: FieldSurvey; onSent: 
     setSending(true);
     setSendError(null);
     try {
-      const q = await surveyorApi.sendQuote(survey.booking.bookingId, request);
+      const q = await submit(request);
       dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã gửi báo giá ${formatVND(q.finalAmount)} cho khách` });
       setConfirm(false);
       onSent();
@@ -141,7 +171,7 @@ export const QuoteBuilder = ({ survey, onSent }: { survey: FieldSurvey; onSent: 
   return (
     <div className="space-y-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <Calculator className="size-4 text-brand" /> Lập báo giá
+        <Calculator className="size-4 text-brand" /> {title}
       </p>
       {r?.estimatedDistanceKm == null && <Alert tone="warning" title="Đơn chưa có quãng đường nên chưa xem trước giá được" />}
 
@@ -186,6 +216,12 @@ export const QuoteBuilder = ({ survey, onSent }: { survey: FieldSurvey; onSent: 
       <ServiceList title="Vật tư đóng gói" services={packing} values={d.materials} onChange={(id, q) => setD({ ...d, materials: { ...d.materials, [id]: q } })} />
       <ServiceList title="Dịch vụ thêm" services={assembly} values={d.extras} onChange={(id, q) => setD({ ...d, extras: { ...d.extras, [id]: q } })} />
 
+      {allowDiscount && (
+        <Field label="Giảm giá (đồng)" hint="Đơn khách đã nhập voucher thì không giảm tay thêm được">
+          <NumberStepper value={d.discount} onChange={(discount) => setD({ ...d, discount })} min={0} max={1_000_000_000} step={10_000} suffix="đ" />
+        </Field>
+      )}
+
       <Field label="Ghi chú báo giá (khách xem được)">
         <Input value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} maxLength={1000} placeholder="VD: Đã thống nhất chuyển sáng 27/12" />
       </Field>
@@ -206,9 +242,9 @@ export const QuoteBuilder = ({ survey, onSent }: { survey: FieldSurvey; onSent: 
         )}
       </div>
 
-      {survey.items.length === 0 && <Alert tone="warning" title="Thêm ít nhất một món vào danh sách đồ trước khi gửi báo giá" />}
+      {blocked && <Alert tone="warning" title={blocked} />}
       <div className="flex justify-end">
-        <Button icon={Send} onClick={() => setConfirm(true)} disabled={!ready || !preview.data || !!preview.error || !fresh || survey.items.length === 0}>
+        <Button icon={Send} onClick={() => setConfirm(true)} disabled={!ready || !preview.data || !!preview.error || !fresh || !!blocked}>
           Gửi báo giá cho khách
         </Button>
       </div>
@@ -230,11 +266,10 @@ export const QuoteBuilder = ({ survey, onSent }: { survey: FieldSurvey; onSent: 
           }
         >
           <div className="space-y-2 text-sm">
+            {preview.data.discountAmount > 0 && <KeyValue label="Giảm giá" value={`−${formatVND(preview.data.discountAmount)}`} />}
             <KeyValue label="Tổng (trước voucher nếu có)" value={formatVND(preview.data.finalAmount)} strong />
             <KeyValue label="Cọc" value={formatVND(preview.data.depositRequired)} />
-            <p className="pt-1 text-slate-600">
-              Gửi xong thì lần khảo sát được chốt: danh sách đồ và ảnh bị khóa. Khách chuyển cọc qua QR là chấp nhận báo giá. Chỉ gửi bản khách đã đồng ý.
-            </p>
+            <p className="pt-1 text-slate-600">{confirmHint}</p>
             {sendError && <Alert tone="danger" title={sendError} />}
           </div>
         </Modal>
@@ -242,3 +277,14 @@ export const QuoteBuilder = ({ survey, onSent }: { survey: FieldSurvey; onSent: 
     </div>
   );
 };
+
+/** Người khảo sát gửi báo giá cho đơn mình khảo sát. */
+export const QuoteBuilder = ({ survey, onSent }: { survey: FieldSurvey; onSent: () => void }) => (
+  <QuoteForm
+    route={survey.route}
+    blocked={survey.items.length === 0 ? 'Thêm ít nhất một món vào danh sách đồ trước khi gửi báo giá' : null}
+    confirmHint="Gửi xong thì lần khảo sát được chốt: danh sách đồ và ảnh bị khóa. Khách chuyển cọc qua QR là chấp nhận báo giá. Chỉ gửi bản khách đã đồng ý."
+    submit={(body) => surveyorApi.sendQuote(survey.booking.bookingId, body)}
+    onSent={onSent}
+  />
+);

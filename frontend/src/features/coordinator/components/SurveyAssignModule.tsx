@@ -18,11 +18,11 @@ const VIEWS: { id: View; label: string; filter: { status?: SurveyStatus; queue?:
   { id: 'SUBMITTED', label: 'Đã khảo sát', filter: { status: 'SUBMITTED' } },
 ];
 
-const slotText = (s: SurveySummary) =>
+export const slotText = (s: SurveySummary) =>
   s.surveyMethod === 'PHOTO' ? 'Khách tự gửi ảnh' : `${formatDate(s.surveyDate)}${s.timeSlot ? ` • ${s.timeSlot.label} ${s.timeSlot.startTime}–${s.timeSlot.endTime}` : ''}`;
 
 /** Chọn người khảo sát; với lịch có ngày + khung giờ thì xem người đó rảnh khung giờ ấy không. */
-const AssignModal = ({ survey, onClose, onDone }: { survey: SurveySummary; onClose: () => void; onDone: () => void }) => {
+export const AssignModal = ({ survey, onClose, onDone }: { survey: SurveySummary; onClose: () => void; onDone: () => void }) => {
   const { dispatch } = useApp();
   const movers = useApiQuery((s) => managementSurveyApi.movers(s), []);
   const [staffId, setStaffId] = useState<number | null>(survey.staff?.userId ?? null);

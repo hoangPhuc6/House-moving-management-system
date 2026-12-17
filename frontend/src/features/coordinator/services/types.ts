@@ -148,3 +148,56 @@ export interface AssignStaffItem {
   /** Backend bắt buộc gửi kể cả false. */
   leader: boolean;
 }
+
+// ---------- Sự cố xe (scheduling/dto/response/VehicleIncidentResponse) ----------
+
+export type IncidentStatus = 'REPORTED' | 'RESOLVED';
+export type VehicleIncidentKind = 'ENGINE' | 'TIRE' | 'ELECTRIC' | 'BRAKE' | 'ACCIDENT' | 'OTHER';
+
+export interface VehicleIncident {
+  id: number;
+  scheduleId: number;
+  bookingId: number;
+  vehicleId: number;
+  licensePlate: string;
+  kind: VehicleIncidentKind;
+  description?: string | null;
+  status: IncidentStatus;
+  reportedBy?: number | null;
+  reportedAt: string;
+  replacementVehicleId?: number | null;
+  replacementLicensePlate?: string | null;
+  replacementDriverUserId?: number | null;
+  replacementDriverName?: string | null;
+  repairUntil?: string | null;
+  resolvedBy?: number | null;
+  resolvedAt?: string | null;
+}
+
+/** Mọi trường không bắt buộc; gửi rỗng = xe sửa tại chỗ, chuyến chạy tiếp. */
+export interface ResolveIncidentRequest {
+  replacementVehicleId?: number;
+  replacementDriverUserId?: number;
+  repairUntil?: string;
+  note?: string;
+}
+
+// ---------- Đơn hàng phía quản lý ----------
+
+/** Lý do Điều phối hủy đơn; quyết định cách xử lý tiền cọc. */
+export type CancelCause = 'CUSTOMER_REQUEST' | 'CUSTOMER_FAULT' | 'COMPANY';
+
+export interface BookingListFilter {
+  status?: BookingStatus;
+  serviceMode?: ServiceMode;
+  bookingCode?: string;
+  customerName?: string;
+  customerPhone?: string;
+  /** Giờ đi trong khoảng (LocalDateTime). */
+  startFrom?: string;
+  startTo?: string;
+  page?: number;
+  size?: number;
+  /** Mặc định desiredStartAt,asc. */
+  sort?: string;
+}

@@ -1,10 +1,8 @@
-import { IncidentTab } from '@/features/coordinator/components/IncidentTab';
-import { NoOrdersState } from '@/features/coordinator/components/NoOrdersState';
+import { IncidentModule } from '@/features/coordinator/components/IncidentModule';
 import { useCoordinatorContext } from '@/features/coordinator/hooks';
 
-/** /coordinator/incident — xử lý sự cố phương tiện. */
+/** /coordinator/incident — xử lý sự cố xe. */
 export const CoordinatorIncidentPage = () => {
-  const { selected, setSelectedId } = useCoordinatorContext();
-  if (!selected) return <NoOrdersState />;
-  return <IncidentTab order={selected} onSelect={setSelectedId} />;
+  const { reloadIncidents } = useCoordinatorContext();
+  return <IncidentModule onChanged={reloadIncidents} />;
 };

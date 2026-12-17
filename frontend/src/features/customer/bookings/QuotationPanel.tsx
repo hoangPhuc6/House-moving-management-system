@@ -11,7 +11,7 @@ import { paymentApi } from '@/features/customer/services/paymentApi';
 import { formatDateTime } from './status';
 import { TransferDetails } from './TransferDetails';
 
-const QUOTE_STATUS: Record<QuotationStatus, { label: string; tone: Tone }> = {
+export const QUOTE_STATUS: Record<QuotationStatus, { label: string; tone: Tone }> = {
   SENT: { label: 'Chờ bạn phản hồi', tone: 'brand' },
   ACCEPTED: { label: 'Đang áp dụng', tone: 'success' },
   REJECTED: { label: 'Đã từ chối', tone: 'danger' },

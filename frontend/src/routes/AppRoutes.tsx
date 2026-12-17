@@ -19,6 +19,8 @@ import { RequireRole } from '@/routes/RequireRole';
 import { CoordinatorDispatchPage } from '@/pages/coordinator/CoordinatorDispatchPage';
 import { CoordinatorEditorPage } from '@/pages/coordinator/CoordinatorEditorPage';
 import { CoordinatorIncidentPage } from '@/pages/coordinator/CoordinatorIncidentPage';
+import { CoordinatorOrderDetailPage } from '@/pages/coordinator/CoordinatorOrderDetailPage';
+import { CoordinatorOrdersPage } from '@/pages/coordinator/CoordinatorOrdersPage';
 import { CoordinatorQueuePage } from '@/pages/coordinator/CoordinatorQueuePage';
 import { CoordinatorSurveysPage } from '@/pages/coordinator/CoordinatorSurveysPage';
 import { CoordinatorTruckReviewPage } from '@/pages/coordinator/CoordinatorTruckReviewPage';
@@ -67,6 +69,8 @@ export const AppRoutes = () => (
         <Route path="coordinator" element={<CoordinatorLayout />}>
           <Route index element={<Navigate to="queue" replace />} />
           <Route path="queue" element={<CoordinatorQueuePage />} />
+          <Route path="orders" element={<CoordinatorOrdersPage />} />
+          <Route path="orders/:bookingId" element={<CoordinatorOrderDetailPage />} />
           <Route path="editor" element={<CoordinatorEditorPage />} />
           <Route path="surveys" element={<CoordinatorSurveysPage />} />
           <Route path="truck-review" element={<CoordinatorTruckReviewPage />} />

@@ -1,29 +1,41 @@
 import { http, type PageResponse } from '@/services/httpClient';
-import type { BookingDetailResponse, BookingStatus, BookingSummaryResponse, Quotation, ServiceMode, SurveyTimeSlot } from '@/features/customer/services/types';
+import type { BookingDetailResponse, BookingSummaryResponse, Quotation, SurveyTimeSlot } from '@/features/customer/services/types';
+import type { FieldQuoteRequest } from '@/features/staff/services/types';
 import type {
   AssignStaffItem,
   AvailableStaff,
   AvailableVehicle,
+  BookingListFilter,
+  CancelCause,
+  IncidentStatus,
+  ResolveIncidentRequest,
   ScheduleDetail,
   StaffAvailability,
   SurveyFilter,
   SurveyorOption,
   SurveySummary,
+  VehicleIncident,
 } from './types';
+
+export type CoordinatorQuoteRequest = FieldQuoteRequest & { discountAmount?: number };
 
 const M = '/api/v1/management';
 
 /** Đơn hàng phía Điều phối: danh sách, chi tiết, duyệt đơn thuê xe, báo giá của đơn. */
 export const managementBookingApi = {
-  list: (params: { status?: BookingStatus; serviceMode?: ServiceMode; bookingCode?: string; page?: number; size?: number }, signal?: AbortSignal) =>
+  list: (f: BookingListFilter, signal?: AbortSignal) =>
     http.get<PageResponse<BookingSummaryResponse>>(`${M}/bookings`, {
       params: {
-        page: params.page ?? 0,
-        size: params.size ?? 20,
-        sort: 'desiredStartAt,asc',
-        status: params.status,
-        serviceMode: params.serviceMode,
-        bookingCode: params.bookingCode?.trim() || undefined,
+        page: f.page ?? 0,
+        size: f.size ?? 20,
+        sort: f.sort ?? 'desiredStartAt,asc',
+        status: f.status,
+        serviceMode: f.serviceMode,
+        bookingCode: f.bookingCode?.trim() || undefined,
+        customerName: f.customerName?.trim() || undefined,
+        customerPhone: f.customerPhone?.trim() || undefined,
+        startFrom: f.startFrom,
+        startTo: f.startTo,
       },
       signal,
     }),
@@ -35,6 +47,26 @@ export const managementBookingApi = {
     http.patch<BookingDetailResponse>(`${M}/bookings/${id}/review`, { decision, reason: reason?.trim() || undefined }),
 
   quotations: (bookingId: number, signal?: AbortSignal) => http.get<Quotation[]>(`${M}/bookings/${bookingId}/quotations`, { signal }),
+
+  /** Lập lại báo giá trọn gói trước khi khách cọc; Điều phối được nhập giảm giá (đơn có voucher thì không). */
+  createQuote: (bookingId: number, body: CoordinatorQuoteRequest) => http.post<Quotation>(`${M}/bookings/${bookingId}/quotations`, body),
+
+  /** Hủy được tới hết IN_TRANSIT; cause quyết định hoàn cọc. */
+  cancel: (id: number, reason: string, cause: CancelCause) =>
+    http.patch<BookingDetailResponse>(`${M}/bookings/${id}/cancel`, { reason: reason.trim(), cause }),
+};
+
+/** Sự cố xe do Leader báo; Điều phối đổi xe / tài xế hoặc cho sửa tại chỗ. */
+export const incidentApi = {
+  list: (f: { status?: IncidentStatus; scheduleId?: number; page?: number; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<VehicleIncident>>(`${M}/vehicle-incidents`, {
+      params: { page: f.page ?? 0, size: f.size ?? 20, sort: 'reportedAt,desc', status: f.status, scheduleId: f.scheduleId },
+      signal,
+    }),
+
+  get: (id: number, signal?: AbortSignal) => http.get<VehicleIncident>(`${M}/vehicle-incidents/${id}`, { signal }),
+
+  resolve: (id: number, body: ResolveIncidentRequest) => http.patch<VehicleIncident>(`${M}/vehicle-incidents/${id}/resolve`, body),
 };
 
 /** Phân người khảo sát. */

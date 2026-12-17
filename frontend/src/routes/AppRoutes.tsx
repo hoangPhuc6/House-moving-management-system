@@ -16,6 +16,7 @@ import { AdminVehiclesPage } from '@/pages/admin/AdminVehiclesPage';
 import { AdminVouchersPage } from '@/pages/admin/AdminVouchersPage';
 import { AuthPage } from '@/pages/AuthPage';
 import { RequireRole } from '@/routes/RequireRole';
+import { CoordinatorClaimsPage } from '@/pages/coordinator/CoordinatorClaimsPage';
 import { CoordinatorDispatchPage } from '@/pages/coordinator/CoordinatorDispatchPage';
 import { CoordinatorEditorPage } from '@/pages/coordinator/CoordinatorEditorPage';
 import { CoordinatorIncidentPage } from '@/pages/coordinator/CoordinatorIncidentPage';
@@ -78,6 +79,7 @@ export const AppRoutes = () => (
           <Route path="dispatch" element={<CoordinatorDispatchPage />} />
           <Route path="schedule" element={<CoordinatorSchedulePage />} />
           <Route path="incident" element={<CoordinatorIncidentPage />} />
+          <Route path="claims" element={<CoordinatorClaimsPage />} />
         </Route>
       </Route>
 

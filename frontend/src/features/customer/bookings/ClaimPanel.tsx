@@ -9,7 +9,7 @@ import type { Claim, ClaimAttachment, ClaimStatus } from '@/features/customer/se
 import { claimApi } from '@/features/customer/services/claimApi';
 import { formatDateTime } from './status';
 
-const CLAIM_STATUS: Record<ClaimStatus, { label: string; tone: Tone }> = {
+export const CLAIM_STATUS: Record<ClaimStatus, { label: string; tone: Tone }> = {
   OPEN: { label: 'Đã gửi', tone: 'info' },
   INVESTIGATING: { label: 'Đang xem xét', tone: 'brand' },
   PENDING_APPROVAL: { label: 'Chờ duyệt mức đền', tone: 'warning' },
@@ -45,7 +45,7 @@ const FileChips = ({ files, onRemove }: { files: File[]; onRemove: (i: number) =
     </ul>
   );
 
-const Evidence = ({ a }: { a: ClaimAttachment }) => (
+export const Evidence = ({ a }: { a: ClaimAttachment }) => (
   <li className="relative aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
     {a.accessUrl ? (
       a.fileType === 'VIDEO' ? (

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, ListTodo, Siren, Truck } from 'lucide-react';
+import { CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, FileWarning, ListTodo, Siren, Truck } from 'lucide-react';
 import { Alert, Button } from '@/components/ui';
 import { useCurrentUser } from '@/features/auth/hooks';
-import { incidentApi } from '@/features/coordinator/services/coordinatorApi';
+import { incidentApi, managementClaimApi } from '@/features/coordinator/services/coordinatorApi';
 import type { CoordinatorOutletContext } from '@/features/coordinator/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
@@ -17,13 +17,18 @@ export const CoordinatorLayout = () => {
   const [query, setQuery] = useState('');
   const reported = useApiQuery((s) => incidentApi.list({ status: 'REPORTED', size: 1 }, s), []);
   const incidents = reported.data?.totalElements ?? 0;
+  const openClaims = useApiQuery((s) => managementClaimApi.list({ status: 'OPEN', size: 1 }, s), []);
+  const claims = openClaims.data?.totalElements ?? 0;
 
   // Leader báo sự cố từ hiện trường: kiểm lại mỗi phút để không bỏ sót.
   const { reload } = reported;
   useEffect(() => {
-    const t = window.setInterval(reload, 60_000);
+    const t = window.setInterval(() => {
+      reload();
+      openClaims.reload();
+    }, 60_000);
     return () => window.clearInterval(t);
-  }, [reload]);
+  }, [reload, openClaims.reload]);
 
   const nav: NavItem[] = [
     { to: ROUTES.coordinator.queue, label: 'Việc cần làm', icon: ListTodo },
@@ -33,6 +38,7 @@ export const CoordinatorLayout = () => {
     { to: ROUTES.coordinator.dispatch, label: 'Xếp xe & người', icon: CalendarRange },
     { to: ROUTES.coordinator.schedule, label: 'Lịch xe & nhân sự', icon: CalendarDays },
     { to: ROUTES.coordinator.incident, label: 'Sự cố khẩn cấp', icon: Siren, badge: incidents || undefined, badgeTone: 'danger' },
+    { to: ROUTES.coordinator.claims, label: 'Khiếu nại', icon: FileWarning, badge: claims || undefined, badgeTone: 'danger' },
   ];
 
   const context: CoordinatorOutletContext = { query, openIncidents: incidents, reloadIncidents: reload };

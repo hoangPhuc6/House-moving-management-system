@@ -27,6 +27,7 @@ export const ROUTES = {
     editor: '/coordinator/editor',
     surveys: '/coordinator/surveys',
     schedule: '/coordinator/schedule',
+    claims: '/coordinator/claims',
     truckReview: '/coordinator/truck-review',
     dispatch: '/coordinator/dispatch',
     incident: '/coordinator/incident',

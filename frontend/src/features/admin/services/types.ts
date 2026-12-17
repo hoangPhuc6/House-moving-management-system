@@ -1,4 +1,4 @@
-import type { DiscountType, ServiceMode } from '@/features/customer/services/types';
+import type { BookingStatus, DiscountType, ServiceMode } from '@/features/customer/services/types';
 
 export type { DiscountType, ServiceMode };
 
@@ -55,4 +55,59 @@ export interface VoucherFilter {
   /** Bắt đầu từ 0. */
   page?: number;
   size?: number;
+}
+
+// ---------- Dashboard (GET /api/v1/admin/dashboard, report/dto/response/DashboardResponse) ----------
+
+export interface DashboardResponse {
+  from: string;
+  to: string;
+  bookings: {
+    /** Mọi đơn theo trạng thái hiện tại. */
+    currentByStatus: Partial<Record<BookingStatus, number>>;
+    createdInRange: number;
+    /** Đơn tạo trong khoảng, theo trạng thái hiện tại của đơn đó. */
+    createdByStatus: Partial<Record<BookingStatus, number>>;
+  };
+  revenue: {
+    depositCollected: number;
+    finalCollected: number;
+    collected: number;
+    refunded: number;
+    net: number;
+    daily: { date: string; collected: number; refunded: number; net: number }[];
+  };
+  receivables: {
+    bookingCount: number;
+    totalOutstanding: number;
+    /** Đơn đã tới nơi, chờ khách xác nhận quyết toán. */
+    awaitingHandoverConfirm: number;
+  };
+  topServices: { serviceId: number; serviceCode: string | null; serviceName: string; bookingCount: number; totalQuantity: number }[];
+  feedback: {
+    total: number;
+    /** null khi chưa có đánh giá. */
+    averageRating: number | null;
+    byRating: Record<string, number>;
+    hidden: number;
+  };
+  claims: {
+    total: number;
+    byStatus: Record<string, number>;
+    unresolved: number;
+    approvedAmount: number;
+  };
+}
+
+export interface AdminFeedback {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  rating: number;
+  comment: string | null;
+  status: 'VISIBLE' | 'HIDDEN';
+  customerId: number | null;
+  customerName: string | null;
+  customerDisplayName: string | null;
+  createdAt: string;
 }

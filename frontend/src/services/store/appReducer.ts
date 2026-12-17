@@ -1260,5 +1260,10 @@ export const appReducer = (state: AppState, action: AppAction): AppState => {
 
     case 'RESET_DEMO':
       return { ...createInitialState(), toasts: [{ id: uid('t'), tone: 'info', message: 'Đã khôi phục dữ liệu demo.' }] };
+
+    case 'HYDRATE': {
+      const activeOrderId = action.orders.some((o) => o.id === state.activeOrderId) ? state.activeOrderId : (action.orders[0]?.id ?? '');
+      return { ...state, activeOrderId, orders: action.orders, claims: action.claims, resources: action.resources, refunds: [], ledger: [] };
+    }
   }
 };

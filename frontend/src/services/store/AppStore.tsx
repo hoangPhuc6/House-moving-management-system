@@ -1,21 +1,76 @@
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useReducer } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { appReducer } from '@/services/store/appReducer';
 import { createInitialState } from '@/services/store/initialState';
-import type { AppContextValue, Order } from '@/types';
+import { API_ACTIONS, bridgeEnabled, loadSnapshot, rememberSnapshot } from '@/services/store/apiBridge';
+import type { AppAction, AppContextValue, Order } from '@/types';
 
 export const AppContext = createContext<AppContextValue | null>(null);
 
+/** Chu kỳ nạp lại dữ liệu thật khi đang ở khu Điều phối / Admin. */
+const REFRESH_MS = 30_000;
+
 export const AppProvider = ({ children }: { children: ReactNode }) => {
-  const [state, dispatch] = useReducer(appReducer, undefined, createInitialState);
+  const [state, rawDispatch] = useReducer(appReducer, undefined, createInitialState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const location = useLocation();
+  const [live, setLive] = useState(bridgeEnabled);
+
+  // Đăng nhập / đăng xuất làm đổi quyền; kiểm lại mỗi lần đổi trang.
+  useEffect(() => {
+    setLive(bridgeEnabled());
+  }, [location.pathname]);
+
+  const loading = useRef(false);
+  const reload = useCallback(async () => {
+    if (!bridgeEnabled() || loading.current) return;
+    loading.current = true;
+    try {
+      const snap = await loadSnapshot();
+      rememberSnapshot(snap);
+      rawDispatch({ type: 'HYDRATE', ...snap });
+    } catch (e) {
+      rawDispatch({ type: 'PUSH_TOAST', tone: 'danger', message: `Không tải được dữ liệu: ${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      loading.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!live) return undefined;
+    rawDispatch({ type: 'HYDRATE', orders: [], claims: [], resources: { vehicles: [], staff: [], downtimes: [] } });
+    void reload();
+    const t = window.setInterval(() => void reload(), REFRESH_MS);
+    return () => window.clearInterval(t);
+  }, [live, reload]);
+
+  /** Thao tác có API thì gọi backend rồi nạp lại; còn lại chạy trên store như bản cũ. */
+  const dispatch = useCallback(
+    (action: AppAction) => {
+      const handler = bridgeEnabled() ? API_ACTIONS[action.type] : undefined;
+      if (!handler) {
+        rawDispatch(action);
+        return;
+      }
+      handler(action as never, stateRef.current.orders)
+        .then(async (message) => {
+          rawDispatch({ type: 'PUSH_TOAST', tone: 'success', message });
+          await reload();
+        })
+        .catch((e: unknown) => rawDispatch({ type: 'PUSH_TOAST', tone: 'danger', message: e instanceof Error ? e.message : String(e) }));
+    },
+    [reload],
+  );
 
   const hasPaused = state.orders.some((o) => o.status === 'PAUSED_WAITING_CUSTOMER');
   useEffect(() => {
     if (!hasPaused) return undefined;
-    const t = window.setInterval(() => dispatch({ type: 'TICK_WAIT_TIMERS' }), 1000);
+    const t = window.setInterval(() => rawDispatch({ type: 'TICK_WAIT_TIMERS' }), 1000);
     return () => window.clearInterval(t);
   }, [hasPaused]);
 
-  const value = useMemo(() => ({ state, dispatch }), [state]);
+  const value = useMemo(() => ({ state, dispatch }), [state, dispatch]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };
 

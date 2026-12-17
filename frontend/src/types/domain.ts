@@ -778,4 +778,6 @@ export type AppAction =
   | { type: 'ADD_DOWNTIME'; target: DowntimeTarget; resourceId: string; reason: DowntimeReason; from: string; to: string; note: string }
   | { type: 'END_DOWNTIME'; id: string }
   | { type: 'REMOVE_VEHICLE'; id: string }
-  | { type: 'RESET_DEMO' };
+  | { type: 'RESET_DEMO' }
+  /** Nạp dữ liệu thật từ backend (cầu nối API) — thay đơn, khiếu nại, nguồn lực. */
+  | { type: 'HYDRATE'; orders: Order[]; claims: ClaimTicket[]; resources: ResourceAllocation };

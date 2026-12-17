@@ -1,0 +1,600 @@
+/**
+ * Cầu nối API → mô hình Order của giao diện cũ (khu Điều phối & Admin).
+ * Giao diện giữ nguyên, đọc state.orders / state.claims / state.resources như bản cũ;
+ * dữ liệu được nạp từ backend, các thao tác có API được gọi thật rồi nạp lại.
+ * Phần bản cũ có mà API chưa trả (thương lượng, phát sinh hiện trường, danh sách đồ khai báo…) để trống.
+ */
+import { http, tokenStorage, type PageResponse } from '@/services/httpClient';
+import { emptyMaterialSlip } from '@/services/materials';
+import { primaryRole } from '@/features/auth/session';
+import { catalogApi } from '@/features/customer/services/catalogApi';
+import type {
+  BookingDetailResponse,
+  BookingStatus,
+  Claim,
+  Quotation,
+  QuotationItem,
+  VehicleTypeCatalog,
+  CatalogService,
+} from '@/features/customer/services/types';
+import {
+  incidentApi,
+  managementBookingApi,
+  managementClaimApi,
+  managementPaymentApi,
+  managementSurveyApi,
+  scheduleApi,
+  downtimeApi,
+  type BookingCollection,
+} from '@/features/coordinator/services/coordinatorApi';
+import type {
+  AvailableStaff,
+  AvailableVehicle,
+  CancelCause,
+  ScheduleDetail,
+  SurveyorOption,
+  SurveySummary,
+  VehicleIncident as ApiIncident,
+  ResourceDowntime as ApiDowntime,
+} from '@/features/coordinator/services/types';
+import type {
+  AppAction,
+  AuditLogEntry,
+  ClaimTicket,
+  CrewAssignment,
+  Order,
+  OrderStatus,
+  QuoteItem,
+  ResourceAllocation,
+  ResourceDowntime,
+  StaffMember,
+  SurveyInput,
+  Vehicle,
+} from '@/types';
+
+// ---------- Bảng tra id chuỗi (giao diện) ↔ id số (backend) ----------
+
+export interface OrderRefs {
+  bookingId: number;
+  serviceMode: BookingDetailResponse['serviceMode'];
+  apiStatus: BookingStatus;
+  surveyId: number | null;
+  scheduleId: number | null;
+  incidentId: number | null;
+  quotation: Quotation | null;
+  desiredStartAt: string;
+}
+
+export const orderRefs = new Map<string, OrderRefs>();
+export const claimRefs = new Map<string, number>();
+export const downtimeRefs = new Map<string, number>();
+let vehicleTypes: VehicleTypeCatalog[] = [];
+let services: CatalogService[] = [];
+
+const vehicleKey = (id: number) => `v${id}`;
+const staffKey = (userId: number) => `u${userId}`;
+const numOf = (key: string) => Number(key.replace(/^[a-z]+/, ''));
+
+/** Bật cầu nối khi người đăng nhập là Điều phối hoặc Admin. */
+export const bridgeEnabled = (): boolean => {
+  if (!tokenStorage.get()) return false;
+  const role = primaryRole(tokenStorage.getRoles());
+  return role === 'COORDINATOR' || role === 'ADMIN';
+};
+
+// ---------- Chuyển đổi ----------
+
+const ms = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : Date.now());
+
+const STATUS_MAP: Record<BookingStatus, OrderStatus> = {
+  NEW_PENDING_SURVEY: 'NEW_PENDING_SURVEY',
+  // Đơn chỉ thuê xe chờ duyệt: bản cũ để ở "chờ khảo sát", Điều phối gọi khách xác nhận xe rồi gửi báo giá.
+  PENDING_REVIEW: 'NEW_PENDING_SURVEY',
+  SURVEYED_PENDING_CONFIRM: 'SURVEYED_PENDING_CONFIRM',
+  QUOTED_PENDING_SCHEDULE: 'QUOTED_PENDING_SCHEDULE',
+  ASSIGNED: 'ASSIGNED',
+  IN_TRANSIT: 'IN_TRANSIT',
+  PENDING_PAYMENT_OR_CLAIM: 'PENDING_PAYMENT_OR_CLAIM',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED_EXPIRED',
+  EXPIRED: 'CANCELLED_EXPIRED',
+};
+
+const capacityOfType = (typeId: number | null) => vehicleTypes.find((t) => t.id === typeId)?.capacityTons ?? 0;
+const typeOfCapacity = (capacity: number) => vehicleTypes.find((t) => t.capacityTons === capacity)?.id;
+
+const toQuoteItem = (i: QuotationItem): QuoteItem => ({
+  id: `q${i.id}`,
+  name: i.itemName,
+  category: i.category === 'OUT_OF_AREA' ? 'SURCHARGE' : i.category,
+  unit: i.unit,
+  unitPrice: Number(i.unitPrice),
+  quantity: Number(i.quantity),
+  note: i.note ?? undefined,
+  offCatalog: i.isOffCatalog || undefined,
+});
+
+const baselineOf = (q: Quotation): SurveyInput => {
+  const vehicles = q.items
+    .filter((i) => i.category === 'VEHICLE')
+    .map((i) => ({ capacity: capacityOfType(i.vehicleTypeId), qty: Number(i.quantity) }));
+  return {
+    distanceKm: q.basis?.distanceKm ?? 0,
+    vehicles,
+    workers: q.basis?.workers ?? 0,
+    cartons: { S: 0, M: 0, L: 0 },
+    tapeRolls: 0,
+    peFilmRolls: 0,
+    floorsFrom: q.basis?.floorsFrom ?? 0,
+    floorsTo: q.basis?.floorsTo ?? 0,
+    alleyFrom: q.basis?.alleyFromM ?? 0,
+    alleyTo: q.basis?.alleyToM ?? 0,
+    estimatedHours: q.estimatedHours ?? 0,
+  };
+};
+
+/** Báo giá đang có hiệu lực: bản mới nhất chưa bị thay / hết hạn. */
+const activeQuotation = (qs: Quotation[]): Quotation | null =>
+  [...qs].sort((a, b) => b.version - a.version).find((q) => q.status === 'SENT' || q.status === 'ACCEPTED') ?? null;
+
+const PREF: Record<string, 'VIDEO_CALL' | 'ON_SITE' | 'PHOTOS_ONLY'> = { PHOTO: 'PHOTOS_ONLY', VIDEO_CALL: 'VIDEO_CALL', ON_SITE: 'ON_SITE' };
+
+const auditOf = (b: BookingDetailResponse): AuditLogEntry[] =>
+  b.auditLogs.map((l) => ({
+    id: `al${l.id}`,
+    timestamp: ms(l.createdAt),
+    actor: l.actorName ?? 'Hệ thống',
+    actorRole: l.actorRole ?? 'SYSTEM',
+    action: l.action,
+    detail: l.detail ?? '',
+  }));
+
+interface OrderSources {
+  booking: BookingDetailResponse;
+  survey: SurveySummary | null;
+  quotations: Quotation[];
+  schedule: ScheduleDetail | null;
+  incident: ApiIncident | null;
+  collected: BookingCollection | null;
+}
+
+const floorLabel = (n: number) => (n <= 0 ? 'Tầng trệt' : `Tầng ${n + 1}`);
+
+export const toOrder = ({ booking: b, survey, quotations, schedule, incident, collected }: OrderSources): Order => {
+  const q = activeQuotation(quotations);
+  const route = b.route;
+  const activeStaff = schedule?.schedule.staff.filter((s) => s.status === 'ASSIGNED') ?? [];
+  const activeVehicles = schedule?.schedule.vehicles.filter((v) => v.status === 'ASSIGNED') ?? [];
+  const crew: CrewAssignment[] = activeStaff.map((s) => ({
+    staffId: staffKey(s.userId),
+    role: s.role,
+    vehicleId: s.vehicleId != null ? vehicleKey(s.vehicleId) : null,
+  }));
+  const leader = activeStaff.find((s) => s.leader) ?? activeStaff.find((s) => s.role === 'DRIVER') ?? null;
+  const laborService = b.services.find((s) => /bốc|khuân|labor/i.test(s.serviceName));
+  const hoursUntil = (ms(b.desiredStartAt) - Date.now()) / 3_600_000;
+
+  orderRefs.set(b.bookingCode, {
+    bookingId: b.id,
+    serviceMode: b.serviceMode,
+    apiStatus: b.status,
+    surveyId: survey?.id ?? null,
+    scheduleId: schedule?.schedule.id ?? null,
+    incidentId: incident?.id ?? null,
+    quotation: q,
+    desiredStartAt: b.desiredStartAt,
+  });
+
+  return {
+    id: b.bookingCode,
+    customerName: b.contactName || b.customerName,
+    phone: b.contactPhone,
+    fromAddress: route?.pickupAddress ?? '',
+    toAddress: route?.dropoffAddress ?? '',
+    houseType: route?.pickupHouseType ?? 'GROUND_FLOOR',
+    scheduledDate: b.desiredStartAt.slice(0, 10),
+    timeSlot: b.desiredStartAt.slice(11, 16),
+    status: STATUS_MAP[b.status],
+    customerPhotos: Array.from({ length: survey?.attachmentCount ?? 0 }, (_, i) => ({ category: 'OTHER' as const, name: `Tệp khách gửi ${i + 1}` })),
+    // API chưa trả danh sách đồ khách khai báo.
+    items: [],
+    requestedServices: b.services.map((s) => s.serviceName),
+    referenceQuote: null,
+    surveyAssignment: survey?.staff
+      ? { assignedAt: ms(survey.assignedAt), note: '', surveyorId: staffKey(survey.staff.userId) }
+      : null,
+    surveyReport: null,
+    estimatedHours: q?.estimatedHours != null ? Number(q.estimatedHours) : null,
+    vehicleIncident: incident ? { kind: incident.kind, note: incident.description ?? '', reportedAt: ms(incident.reportedAt) } : null,
+    // API chưa có luồng thương lượng báo giá.
+    negotiation: null,
+    surveyMethod: q ? (survey?.surveyMethod ?? (b.serviceMode === 'TRUCK_ONLY' ? 'TRUCK_CONFIRM' : null)) : null,
+    quoteItems: q ? q.items.map(toQuoteItem) : [],
+    discountPercent: q && Number(q.amount) > 0 ? Math.round((Number(q.discountAmount) / Number(q.amount)) * 100) : 0,
+    // API chưa có phát sinh hiện trường cho Điều phối.
+    surcharges: [],
+    surveyRecord: q
+      ? { method: survey?.surveyMethod ?? 'TRUCK_CONFIRM', baseline: baselineOf(q), note: q.note ?? '', photos: [], recordedAt: ms(q.createdAt) }
+      : null,
+    depositRequired: Number(q?.depositRequired ?? 0),
+    depositPaid: Number(collected?.depositPaid ?? 0),
+    balancePaid: Number(collected?.finalPaid ?? 0),
+    materials: emptyMaterialSlip(),
+    finalRevenue: b.status === 'COMPLETED' ? Number(b.finalAmount ?? q?.finalAmount ?? 0) : null,
+    flags: {
+      isVehicleIncident: !!incident,
+      waitingMinutes: schedule?.schedule.waitingMinutes ?? 0,
+      hoursUntilDeparture: Math.round(hoursUntil * 10) / 10,
+    },
+    fieldStage: schedule?.schedule.fieldStage ?? 'NOT_STARTED',
+    vehicleId: activeVehicles[0] ? vehicleKey(activeVehicles[0].vehicleId) : null,
+    vehicleIds: activeVehicles.map((v) => vehicleKey(v.vehicleId)),
+    crewIds: crew.map((c) => c.staffId),
+    crew,
+    leaderId: leader ? staffKey(leader.userId) : null,
+    auditLog: auditOf(b),
+    autoCancelDeadline: null,
+    depositReservedUntil: q?.validUntil ?? null,
+    createdAt: ms(b.createdAt),
+    bookingDetails: {
+      from: {
+        province: route?.pickupProvince ?? '',
+        ward: route?.pickupWard ?? '',
+        street: route?.pickupStreet ?? '',
+        propertyType: '',
+        floor: floorLabel(route?.pickupFloor ?? 0),
+        note: route?.pickupNote ?? '',
+      },
+      to: {
+        province: route?.dropoffProvince ?? '',
+        ward: route?.dropoffWard ?? '',
+        street: route?.dropoffStreet ?? '',
+        propertyType: '',
+        floor: floorLabel(route?.dropoffFloor ?? 0),
+        note: route?.dropoffNote ?? '',
+      },
+      serviceMode: b.serviceMode,
+      surveyPreference: survey ? (PREF[survey.surveyMethod] ?? null) : null,
+      laborCount: b.serviceMode === 'TRUCK_ONLY' ? (laborService?.quantity ?? 0) : 0,
+      vehicles: b.vehicles.map((v) => ({ capacity: capacityOfType(v.vehicleTypeId), qty: v.quantity })),
+      surveyDate: survey?.surveyDate ?? '',
+      surveyContactSlot: survey?.timeSlot?.label ?? '',
+      flexibleTime: false,
+      scheduleNote: '',
+      email: '',
+      customerNote: b.note ?? '',
+    },
+    surveyMediaSubmittedAt: survey && survey.attachmentCount > 0 ? ms(survey.createdAt) : null,
+  };
+};
+
+const toClaim = (c: Claim): ClaimTicket => {
+  const key = `KN-${String(c.id).padStart(4, '0')}`;
+  claimRefs.set(key, c.id);
+  const title = c.description.split('\n')[0]?.slice(0, 80) || 'Khiếu nại';
+  return {
+    id: key,
+    orderId: c.bookingCode,
+    customerName: c.reportedByName ?? '',
+    title,
+    description: c.description,
+    status: c.status,
+    // API không có số tiền khách yêu cầu.
+    requestedAmount: 0,
+    proposedAmount: c.status === 'PENDING_APPROVAL' && c.agreedAmount != null ? Number(c.agreedAmount) : null,
+    approvedAmount: c.status === 'APPROVED' && c.agreedAmount != null ? Number(c.agreedAmount) : null,
+    handlingNote: c.handlingNote ?? '',
+    createdAt: ms(c.createdAt),
+    packingEvidence: [],
+    customerEvidence: c.attachments.map((a) => ({
+      id: `ca${a.id}`,
+      kind: a.fileType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
+      caption: 'Ảnh / video khách gửi',
+      takenAt: a.createdAt,
+      tone: 'neutral' as const,
+    })),
+  };
+};
+
+// ---------- Nạp dữ liệu ----------
+
+const pageAll = async <T>(fetch: (page: number) => Promise<PageResponse<T>>, max = 5): Promise<T[]> => {
+  const out: T[] = [];
+  for (let p = 0; p < max; p += 1) {
+    const res = await fetch(p);
+    out.push(...res.items);
+    if (res.last || res.items.length === 0) break;
+  }
+  return out;
+};
+
+const safe = <T>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fallback);
+
+const hasQuote = (s: BookingStatus) => !['NEW_PENDING_SURVEY', 'PENDING_REVIEW'].includes(s);
+const hasSchedule = (s: BookingStatus) => ['QUOTED_PENDING_SCHEDULE', 'ASSIGNED', 'IN_TRANSIT', 'PENDING_PAYMENT_OR_CLAIM', 'COMPLETED'].includes(s);
+const hasMoney = (s: BookingStatus) => !['NEW_PENDING_SURVEY', 'PENDING_REVIEW'].includes(s);
+
+export interface Snapshot {
+  orders: Order[];
+  claims: ClaimTicket[];
+  resources: ResourceAllocation;
+}
+
+const isoLocal = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
+};
+
+export const loadSnapshot = async (): Promise<Snapshot> => {
+  [vehicleTypes, services] = await Promise.all([safe(catalogApi.vehicleTypes(), vehicleTypes), safe(catalogApi.services().then((g) => g.flatMap((t) => t.services)), services)]);
+  const now = new Date();
+  const soon = new Date(now.getTime() + 3_600_000);
+
+  const [summaries, surveys, incidents, claims, movers, freeVehicles, freeStaff, adminVehicles, downtimes] = await Promise.all([
+    pageAll((page) => managementBookingApi.list({ page, size: 100, sort: 'createdAt,desc' })),
+    safe(pageAll((page) => managementSurveyApi.list({ page, size: 100 })), [] as SurveySummary[]),
+    safe(pageAll((page) => incidentApi.list({ status: 'REPORTED', page, size: 100 })), [] as ApiIncident[]),
+    safe(pageAll((page) => managementClaimApi.list({ page, size: 100 })), [] as Claim[]),
+    safe(managementSurveyApi.movers(), [] as SurveyorOption[]),
+    safe(scheduleApi.availableVehicles(isoLocal(now), isoLocal(soon)), [] as AvailableVehicle[]),
+    safe(scheduleApi.availableStaff(isoLocal(now), isoLocal(soon)), [] as AvailableStaff[]),
+    // Chỉ Admin xem được toàn bộ xe; Điều phối dùng danh sách xe rảnh + xe đã gán.
+    safe(http.get<PageResponse<AvailableVehicle>>('/api/v1/admin/vehicles', { params: { page: 0, size: 200 } }).then((r) => r.items), [] as AvailableVehicle[]),
+    safe(downtimeApi.list({ size: 200 }).then((r) => r.items), [] as ApiDowntime[]),
+  ]);
+
+  const surveyOf = new Map<number, SurveySummary>();
+  for (const s of surveys) {
+    const prev = surveyOf.get(s.bookingId);
+    if (!prev || s.id > prev.id) surveyOf.set(s.bookingId, s);
+  }
+  const incidentOf = new Map<number, ApiIncident>();
+  for (const i of incidents) incidentOf.set(i.bookingId, i);
+
+  const orders = await Promise.all(
+    summaries.map(async (s) => {
+      const [booking, quotations, schedule, collected] = await Promise.all([
+        managementBookingApi.get(s.id),
+        hasQuote(s.status) ? safe(managementBookingApi.quotations(s.id), [] as Quotation[]) : Promise.resolve([] as Quotation[]),
+        hasSchedule(s.status) ? safe(scheduleApi.ofBooking(s.id), null) : Promise.resolve(null),
+        hasMoney(s.status) ? safe(managementPaymentApi.collected(s.id), null) : Promise.resolve(null),
+      ]);
+      return { booking, survey: surveyOf.get(s.id) ?? null, quotations, schedule: schedule ?? null, incident: incidentOf.get(s.id) ?? null, collected };
+    }),
+  );
+
+  orderRefs.clear();
+  const mapped = orders.map(toOrder);
+
+  // ---- Nguồn lực: gộp danh sách xe / người từ các nguồn có quyền đọc ----
+  const vehicleMap = new Map<string, Vehicle>();
+  const addVehicle = (id: number, plate: string, tons: number, busy: string | null) => {
+    const key = vehicleKey(id);
+    const prev = vehicleMap.get(key);
+    vehicleMap.set(key, {
+      id: key,
+      plateNumber: plate,
+      capacityTons: tons,
+      status: busy || prev?.status === 'BUSY' ? 'BUSY' : 'AVAILABLE',
+      currentShiftTime: null,
+      busyOrderId: busy ?? prev?.busyOrderId ?? null,
+    });
+  };
+  for (const v of [...adminVehicles, ...freeVehicles]) addVehicle(v.id, v.licensePlate, v.capacityTons, null);
+  const staffMap = new Map<string, StaffMember>();
+  const addStaff = (userId: number, code: string, name: string, phone: string | null, license: string | null | undefined, _drives: boolean) => {
+    const key = staffKey(userId);
+    const prev = staffMap.get(key);
+    const lic = license ?? null;
+    staffMap.set(key, {
+      id: key,
+      code: code || prev?.code || '',
+      name: name || prev?.name || '',
+      phone: phone ?? prev?.phone ?? '',
+      userId: key,
+      // API chưa trả kỹ năng / bằng lái đầy đủ: cho chọn mọi vai trò, backend kiểm khi gán đội.
+      skills: ['DRIVE', 'LOAD'],
+      license: lic === 'B2' || lic === 'C' ? { licenseClass: lic, expiresAt: '2099-12-31' } : (prev?.license ?? { licenseClass: 'C', expiresAt: '2099-12-31' }),
+      status: 'ACTIVE',
+    });
+  };
+  for (const m of movers) addStaff(m.userId, m.staffCode, m.fullName, null, null, false);
+  for (const s of freeStaff) addStaff(s.userId, s.staffCode, s.fullName, null, s.licenseClass, false);
+  for (const o of orders) {
+    const sch = o.schedule?.schedule;
+    if (!sch) continue;
+    const running = ['ASSIGNED', 'IN_TRANSIT'].includes(o.booking.status);
+    for (const v of sch.vehicles) if (v.status === 'ASSIGNED') addVehicle(v.vehicleId, v.licensePlate, v.capacityTons, running ? o.booking.bookingCode : null);
+    for (const s of sch.staff) if (s.status === 'ASSIGNED') addStaff(s.userId, s.staffCode, s.fullName, s.phoneNumber, null, s.role === 'DRIVER');
+  }
+
+  downtimeRefs.clear();
+  const mappedDowntimes: ResourceDowntime[] = downtimes.map((d) => {
+    const key = `dt${d.id}`;
+    downtimeRefs.set(key, d.id);
+    return {
+      id: key,
+      target: d.target,
+      resourceId: d.target === 'VEHICLE' ? vehicleKey(d.vehicleId ?? 0) : staffKey(d.staffUserId ?? 0),
+      reason: d.reason,
+      from: d.fromDate,
+      to: d.toDate,
+      note: d.note ?? '',
+      createdAt: ms(d.createdAt),
+    };
+  });
+
+  return {
+    orders: mapped,
+    claims: claims.map(toClaim),
+    resources: { vehicles: [...vehicleMap.values()], staff: [...staffMap.values()], downtimes: mappedDowntimes },
+  };
+};
+
+// ---------- Thao tác → API ----------
+
+const refsOf = (orderId: string): OrderRefs => {
+  const r = orderRefs.get(orderId);
+  if (!r) throw new Error(`Không tìm thấy đơn ${orderId} trên hệ thống.`);
+  return r;
+};
+
+const CANCEL_CAUSE: Record<string, CancelCause> = { REFUND_FULL: 'COMPANY', REFUND_PARTIAL: 'CUSTOMER_REQUEST', FORFEIT: 'CUSTOMER_FAULT' };
+
+const addHours = (iso: string, h: number) => isoLocal(new Date(new Date(iso).getTime() + h * 3_600_000));
+
+/** Báo giá gửi backend từ số liệu khảo sát & các dòng báo giá của giao diện cũ. */
+const quoteBody = (input: SurveyInput, items: QuoteItem[], estimatedHours: number, note: string) => {
+  const vehicles = input.vehicles
+    .map((v) => ({ vehicleTypeId: typeOfCapacity(v.capacity) ?? 0, quantity: v.qty }))
+    .filter((v) => v.vehicleTypeId > 0 && v.quantity > 0);
+  const lineOf = (i: QuoteItem) => {
+    const svc = services.find((x) => x.name.trim().toLowerCase() === i.name.trim().toLowerCase());
+    return svc ? { serviceId: svc.id, quantity: i.quantity, note: i.note } : null;
+  };
+  const pick = (cat: QuoteItem['category']) =>
+    items.filter((i) => i.category === cat).map(lineOf).filter((l): l is NonNullable<typeof l> => l !== null);
+  return {
+    vehicles,
+    workers: input.workers,
+    estimatedHours,
+    floorsFrom: input.floorsFrom,
+    floorsTo: input.floorsTo,
+    alleyFromM: input.alleyFrom,
+    alleyToM: input.alleyTo,
+    materials: pick('MATERIAL'),
+    extras: pick('SERVICE'),
+    note: note.trim() || undefined,
+  };
+};
+
+/**
+ * Các thao tác có API. Trả về thông báo thành công; ném lỗi khi backend từ chối.
+ * Thao tác không có ở đây chạy trên store cục bộ như bản cũ (chưa có API).
+ */
+export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: Order[]) => Promise<string>>> = {
+  ASSIGN_SURVEYOR: async (a: Extract<AppAction, { type: 'ASSIGN_SURVEYOR' }>) => {
+    const r = refsOf(a.orderId);
+    if (!r.surveyId) throw new Error('Đơn chưa có phiếu khảo sát.');
+    await managementSurveyApi.assign(r.surveyId, numOf(a.surveyorId), a.note);
+    return `Đã phân người khảo sát cho ${a.orderId}.`;
+  },
+  SUBMIT_SURVEY: async (a: Extract<AppAction, { type: 'SUBMIT_SURVEY' }>) => {
+    const r = refsOf(a.orderId);
+    if (r.serviceMode === 'TRUCK_ONLY' && r.apiStatus === 'PENDING_REVIEW') {
+      await managementBookingApi.review(r.bookingId, 'APPROVE', a.evidence.note || undefined);
+      return `Đã duyệt đơn thuê xe ${a.orderId}, báo giá đã gửi khách.`;
+    }
+    await managementBookingApi.createQuote(r.bookingId, quoteBody(a.input, a.items, a.estimatedHours, [a.evidence.note, a.adjustReason].filter(Boolean).join(' — ')));
+    return `Đã gửi báo giá ${a.orderId} cho khách.`;
+  },
+  UPDATE_QUOTE_ITEMS: async (a: Extract<AppAction, { type: 'UPDATE_QUOTE_ITEMS' }>, orders) => {
+    const o = orders.find((x) => x.id === a.orderId);
+    const r = refsOf(a.orderId);
+    if (!o?.surveyRecord) throw new Error('Đơn chưa có báo giá để sửa.');
+    const items = o.quoteItems
+      .filter((i) => !a.removedIds.includes(i.id))
+      .map((i) => {
+        const p = a.patches.find((x) => x.id === i.id);
+        return p ? { ...i, ...p } : i;
+      })
+      .concat(a.added);
+    await managementBookingApi.createQuote(r.bookingId, { ...quoteBody(o.surveyRecord.baseline, items, o.estimatedHours ?? o.surveyRecord.baseline.estimatedHours, a.note), discountAmount: 0 });
+    return `Đã gửi lại báo giá ${a.orderId}.`;
+  },
+  ASSIGN_RESOURCES: async (a: Extract<AppAction, { type: 'ASSIGN_RESOURCES' }>, orders) => {
+    const r = refsOf(a.orderId);
+    const o = orders.find((x) => x.id === a.orderId);
+    let scheduleId = r.scheduleId;
+    if (!scheduleId) {
+      const start = r.desiredStartAt.slice(0, 19);
+      const created = await scheduleApi.create(r.bookingId, { scheduledStartAt: start, scheduledEndAt: addHours(start, o?.estimatedHours ?? 4) });
+      scheduleId = created.schedule.id;
+    }
+    await scheduleApi.assignVehicles(scheduleId, a.vehicleIds.map(numOf));
+    const leader = a.crew.find((c) => c.role === 'DRIVER')?.staffId;
+    await scheduleApi.assignStaff(
+      scheduleId,
+      a.crew.map((c) => ({ userId: numOf(c.staffId), role: c.role, vehicleId: c.vehicleId ? numOf(c.vehicleId) : null, leader: c.staffId === leader })),
+    );
+    return `Đã gán xe & đội cho ${a.orderId}.`;
+  },
+  RESCHEDULE: async (a: Extract<AppAction, { type: 'RESCHEDULE' }>, orders) => {
+    const r = refsOf(a.orderId);
+    if (!r.scheduleId) throw new Error('Đơn chưa có lịch chuyến để dời.');
+    const o = orders.find((x) => x.id === a.orderId);
+    const start = `${a.newDate}T${a.newSlot.slice(0, 5)}:00`;
+    await scheduleApi.reschedule(r.scheduleId, { scheduledStartAt: start, scheduledEndAt: addHours(start, o?.estimatedHours ?? 4), reason: 'Điều phối dời lịch' });
+    return `Đã dời lịch ${a.orderId}.`;
+  },
+  CANCEL_ORDER: async (a: Extract<AppAction, { type: 'CANCEL_ORDER' }>) => {
+    const r = refsOf(a.orderId);
+    await managementBookingApi.cancel(r.bookingId, a.reason, CANCEL_CAUSE[a.mode] ?? 'CUSTOMER_REQUEST');
+    return `Đã hủy đơn ${a.orderId}.`;
+  },
+  TRANSFER_VEHICLE: async (a: Extract<AppAction, { type: 'TRANSFER_VEHICLE' }>, _orders) => {
+    const r = refsOf(a.orderId);
+    if (!r.incidentId) throw new Error('Đơn không có sự cố đang chờ xử lý.');
+    const snap = lastSnapshot;
+    const vehicle = snap?.resources.vehicles.find((v) => v.plateNumber === a.plateNumber);
+    const driver = snap?.resources.staff.find((s) => s.name === a.driverName);
+    await incidentApi.resolve(r.incidentId, {
+      replacementVehicleId: vehicle ? numOf(vehicle.id) : undefined,
+      replacementDriverUserId: driver ? numOf(driver.id) : undefined,
+      repairUntil: a.repairUntil || undefined,
+    });
+    return `Đã xử lý sự cố xe của ${a.orderId}.`;
+  },
+  CLAIM_INVESTIGATE: async (a: Extract<AppAction, { type: 'CLAIM_INVESTIGATE' }>) => {
+    await managementClaimApi.investigate(claimId(a.claimId));
+    return `Đã nhận xử lý ${a.claimId}.`;
+  },
+  CLAIM_PROPOSE_PAYOUT: async (a: Extract<AppAction, { type: 'CLAIM_PROPOSE_PAYOUT' }>) => {
+    await managementClaimApi.propose(claimId(a.claimId), a.amount, a.note);
+    return `Đã gửi đề xuất bồi thường ${a.claimId} cho Admin duyệt.`;
+  },
+  CLAIM_REJECT: async (a: Extract<AppAction, { type: 'CLAIM_REJECT' }>) => {
+    const role = primaryRole(tokenStorage.getRoles());
+    const id = claimId(a.claimId);
+    if (role === 'ADMIN') await http.patch(`/api/v1/admin/claims/${id}/reject`, { note: a.note.trim() });
+    else await managementClaimApi.reject(id, a.note);
+    return `Đã từ chối ${a.claimId}.`;
+  },
+  CLAIM_APPROVE_PAYOUT: async (a: Extract<AppAction, { type: 'CLAIM_APPROVE_PAYOUT' }>) => {
+    await http.patch(`/api/v1/admin/claims/${claimId(a.claimId)}/approve`, {});
+    return `Đã duyệt chi bồi thường ${a.claimId}.`;
+  },
+  CLAIM_SEND_BACK: async (a: Extract<AppAction, { type: 'CLAIM_SEND_BACK' }>) => {
+    await http.patch(`/api/v1/admin/claims/${claimId(a.claimId)}/return`, { note: a.note.trim() });
+    return `Đã trả ${a.claimId} về Điều phối.`;
+  },
+  ADD_DOWNTIME: async (a: Extract<AppAction, { type: 'ADD_DOWNTIME' }>) => {
+    await downtimeApi.create({
+      target: a.target,
+      vehicleId: a.target === 'VEHICLE' ? numOf(a.resourceId) : undefined,
+      staffUserId: a.target === 'STAFF' ? numOf(a.resourceId) : undefined,
+      reason: a.reason,
+      fromDate: a.from,
+      toDate: a.to,
+      note: a.note.trim() || undefined,
+    });
+    return 'Đã ghi lịch nghỉ.';
+  },
+  END_DOWNTIME: async (a: Extract<AppAction, { type: 'END_DOWNTIME' }>) => {
+    const id = downtimeRefs.get(a.id);
+    if (!id) throw new Error('Không tìm thấy lịch nghỉ.');
+    await downtimeApi.remove(id);
+    return 'Đã kết thúc lịch nghỉ.';
+  },
+};
+
+const claimId = (key: string) => {
+  const id = claimRefs.get(key);
+  if (!id) throw new Error(`Không tìm thấy khiếu nại ${key}.`);
+  return id;
+};
+
+let lastSnapshot: Snapshot | null = null;
+export const rememberSnapshot = (s: Snapshot) => {
+  lastSnapshot = s;
+};

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { Banknote, BarChart3, Boxes, FileWarning, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
+import { Banknote, BarChart3, Boxes, FileSearch, FileWarning, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
 import type { AdminOutletContext } from '@/features/admin/types';
 import { useCurrentUser } from '@/features/auth/hooks';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
@@ -15,6 +15,7 @@ export const AdminLayout = () => {
 
   const nav: NavItem[] = [
     { to: ROUTES.admin.dashboard, label: 'Dashboard & báo cáo', icon: BarChart3 },
+    { to: ROUTES.admin.orders, label: 'Tra cứu đơn hàng', icon: FileSearch },
     {
       to: ROUTES.admin.settlement,
       label: 'Vật tư & Đóng hồ sơ',

@@ -26,6 +26,8 @@ export const ROUTES = {
     orderDetail: (bookingId: number | string) => `/coordinator/orders/${bookingId}`,
     editor: '/coordinator/editor',
     surveys: '/coordinator/surveys',
+    schedule: '/coordinator/schedule',
+    claims: '/coordinator/claims',
     truckReview: '/coordinator/truck-review',
     dispatch: '/coordinator/dispatch',
     incident: '/coordinator/incident',
@@ -33,6 +35,7 @@ export const ROUTES = {
   admin: {
     root: '/admin',
     dashboard: '/admin/dashboard',
+    orders: '/admin/orders',
     settlement: '/admin/settlement',
     payments: '/admin/payments',
     finance: '/admin/finance',

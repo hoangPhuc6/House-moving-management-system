@@ -1,5 +1,5 @@
 import { http, type PageResponse } from '@/services/httpClient';
-import type { BookingDetailResponse, BookingSummaryResponse, Quotation, SurveyTimeSlot } from '@/features/customer/services/types';
+import type { BookingDetailResponse, BookingSummaryResponse, Claim, ClaimStatus, CustomerPayment, Quotation, SurveyTimeSlot } from '@/features/customer/services/types';
 import type { FieldQuoteRequest } from '@/features/staff/services/types';
 import type {
   AssignStaffItem,
@@ -7,6 +7,10 @@ import type {
   AvailableVehicle,
   BookingListFilter,
   CancelCause,
+  DowntimeRequest,
+  DowntimeTarget,
+  ResourceDowntime,
+  ScheduleSummary,
   IncidentStatus,
   ResolveIncidentRequest,
   ScheduleDetail,
@@ -114,4 +118,81 @@ export const scheduleApi = {
 
   reschedule: (scheduleId: number, body: { scheduledStartAt: string; scheduledEndAt: string; reason: string }) =>
     http.patch<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/reschedule`, body),
+
+  /** Chuyến giao với khoảng ngày (yyyy-MM-dd), sắp theo giờ bắt đầu. */
+  list: (f: { from: string; to: string; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<ScheduleSummary>>(`${M}/moving-schedules`, { params: { from: f.from, to: f.to, size: f.size ?? 100 }, signal }),
+
+  get: (scheduleId: number, signal?: AbortSignal) => http.get<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}`, { signal }),
+};
+
+/** Lịch nghỉ xe (bảo dưỡng, sửa, đăng kiểm) và nhân viên (nghỉ phép, ốm): xếp xe / khảo sát tự chặn những ngày này. */
+export const downtimeApi = {
+  list: (f: { from?: string; to?: string; target?: DowntimeTarget; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<ResourceDowntime>>(`${M}/resource-downtimes`, { params: { from: f.from, to: f.to, target: f.target, size: f.size ?? 100 }, signal }),
+
+  create: (body: DowntimeRequest) => http.post<ResourceDowntime>(`${M}/resource-downtimes`, body),
+
+  update: (id: number, body: Pick<DowntimeRequest, 'reason' | 'fromDate' | 'toDate' | 'note'>) => http.put<ResourceDowntime>(`${M}/resource-downtimes/${id}`, body),
+
+  remove: (id: number) => http.delete<void>(`${M}/resource-downtimes/${id}`),
+};
+
+/** Khiếu nại phía Điều phối: nhận xử lý, đề xuất tiền đền (chờ Admin duyệt), từ chối khiếu nại không hợp lệ. */
+export const managementClaimApi = {
+  /** from / to (yyyy-MM-dd) lọc theo ngày khách gửi khiếu nại. */
+  list: (f: { status?: ClaimStatus; keyword?: string; bookingId?: number; from?: string; to?: string; page?: number; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<Claim>>(`${M}/claims`, {
+      params: { page: f.page ?? 0, size: f.size ?? 20, status: f.status, keyword: f.keyword?.trim() || undefined, bookingId: f.bookingId, from: f.from || undefined, to: f.to || undefined },
+      signal,
+    }),
+
+  get: (id: number, signal?: AbortSignal) => http.get<Claim>(`${M}/claims/${id}`, { signal }),
+
+  investigate: (id: number) => http.patch<Claim>(`${M}/claims/${id}/investigate`),
+
+  /** agreedAmount ≥ 0 (0 = công nhận nhưng không đền tiền); handlingNote là căn cứ, bắt buộc. */
+  propose: (id: number, agreedAmount: number, handlingNote: string) => http.patch<Claim>(`${M}/claims/${id}/propose`, { agreedAmount, handlingNote: handlingNote.trim() }),
+
+  /** Lý do bắt buộc, khách xem được. */
+  reject: (id: number, note: string) => http.patch<Claim>(`${M}/claims/${id}/reject`, { note: note.trim() }),
+};
+
+/** Tổng đã thu của một đơn (chỉ phiếu SUCCESS) — payment/dto/response/BookingCollectionResponse. */
+export interface BookingCollection {
+  bookingId: number;
+  bookingCode: string;
+  depositPaid: number;
+  finalPaid: number;
+  totalPaid: number;
+  refunded: number;
+  netCollected: number;
+}
+
+/** Một đơn còn nợ — payment/dto/response/ReceivableResponse (chỉ đơn PENDING_PAYMENT_OR_CLAIM đã có giá chốt). */
+export interface Receivable {
+  bookingId: number;
+  bookingCode: string;
+  contactName: string;
+  contactPhone: string;
+  finalAmount: number;
+  waitFee: number;
+  depositPaid: number;
+  amountDue: number;
+  finalPaid: number;
+  remaining: number;
+  handoverConfirmed: boolean;
+  handoverConfirmedAt: string | null;
+}
+
+/** Thanh toán phía quản lý (Admin & Điều phối): lịch sử phiếu và tổng đã thu theo đơn. */
+export const managementPaymentApi = {
+  byBooking: (bookingId: number, signal?: AbortSignal) => http.get<CustomerPayment[]>(`${M}/payments/bookings/${bookingId}`, { signal }),
+  /** Công nợ: nợ lâu nhất lên trước; keyword khớp mã đơn, tên hoặc SĐT liên hệ. */
+  receivables: (f: { keyword?: string; page?: number; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<Receivable>>(`${M}/payments/receivables`, {
+      params: { page: f.page ?? 0, size: f.size ?? 20, keyword: f.keyword?.trim() || undefined },
+      signal,
+    }),
+  collected: (bookingId: number, signal?: AbortSignal) => http.get<BookingCollection>(`${M}/payments/bookings/${bookingId}/collected`, { signal }),
 };

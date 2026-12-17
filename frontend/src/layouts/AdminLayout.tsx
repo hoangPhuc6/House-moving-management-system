@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Banknote, BarChart3, Boxes, FileWarning, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
 import type { AdminOutletContext } from '@/features/admin/types';
+import { useCurrentUser } from '@/features/auth/hooks';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
 import { useApp } from '@/services/store/AppStore';
@@ -10,6 +11,7 @@ import { useApp } from '@/services/store/AppStore';
 export const AdminLayout = () => {
   const { state } = useApp();
   const [query, setQuery] = useState('');
+  const user = useCurrentUser('ADMIN');
 
   const nav: NavItem[] = [
     { to: ROUTES.admin.dashboard, label: 'Dashboard & báo cáo', icon: BarChart3 },
@@ -45,7 +47,7 @@ export const AdminLayout = () => {
     <AppShell
       nav={nav}
       workspaceLabel="Quản trị Kho & Tài chính"
-      user={{ name: 'Phạm Thu Trang', title: 'Admin Kho & Tài chính', initials: 'TT' }}
+      user={user}
       search={{ value: query, onChange: setQuery, placeholder: 'Tìm mã đơn, mã phiếu, tên khách…' }}
     >
       <Outlet context={context} />

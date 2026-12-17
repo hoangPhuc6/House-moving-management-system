@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { CalendarRange, ClipboardCheck, KanbanSquare, ReceiptText, Siren, Truck } from 'lucide-react';
 import { Alert, Button } from '@/components/ui';
+import { useCurrentUser } from '@/features/auth/hooks';
 import type { CoordTab, CoordinatorOutletContext } from '@/features/coordinator/types';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
@@ -11,6 +12,7 @@ import { useActiveOrder, useApp } from '@/services/store/AppStore';
 export const CoordinatorLayout = () => {
   const { state } = useApp();
   const active = useActiveOrder();
+  const user = useCurrentUser('COORDINATOR');
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [selectedId, setSelectedId] = useState(active?.id ?? '');
@@ -47,7 +49,7 @@ export const CoordinatorLayout = () => {
     <AppShell
       nav={nav}
       workspaceLabel="Trung tâm điều phối"
-      user={{ name: 'Lê Minh Châu', title: 'Điều phối viên ca sáng', initials: 'MC' }}
+      user={user}
       search={{
         value: query,
         onChange: (v) => {

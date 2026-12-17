@@ -15,6 +15,7 @@ import { AdminUsersPage } from '@/pages/admin/AdminUsersPage';
 import { AdminVehiclesPage } from '@/pages/admin/AdminVehiclesPage';
 import { AdminVouchersPage } from '@/pages/admin/AdminVouchersPage';
 import { AuthPage } from '@/pages/AuthPage';
+import { RequireRole } from '@/routes/RequireRole';
 import { CoordinatorDispatchPage } from '@/pages/coordinator/CoordinatorDispatchPage';
 import { CoordinatorEditorPage } from '@/pages/coordinator/CoordinatorEditorPage';
 import { CoordinatorIncidentPage } from '@/pages/coordinator/CoordinatorIncidentPage';
@@ -31,52 +32,63 @@ import { StaffJobsPage } from '@/pages/staff/StaffJobsPage';
 import { StaffSurveyDetailPage } from '@/pages/staff/StaffSurveyDetailPage';
 import { StaffSurveyPage } from '@/pages/staff/StaffSurveyPage';
 
-/** Bảng định tuyến: mỗi khu vực là một layout route, các trang con hiển thị qua <Outlet />. */
+/**
+ * Bảng định tuyến: mỗi khu vực là một layout route, các trang con hiển thị qua <Outlet />.
+ * RequireRole chặn khu vực theo vai trò; Điều phối mở cho cả Quản trị viên (giống vùng /api/v1/management của backend).
+ */
 export const AppRoutes = () => (
   <Routes>
     <Route element={<RootLayout />}>
       <Route index element={<LandingPage />} />
       <Route path="login" element={<AuthPage />} />
 
-      <Route path="customer" element={<CustomerLayout />}>
-        <Route index element={<Navigate to="orders" replace />} />
-        <Route path="orders" element={<CustomerOrdersPage />} />
-        <Route path="orders/:orderId" element={<CustomerOrderDetailPage />} />
-        <Route path="create" element={<CustomerCreatePage />} />
-        <Route path="history" element={<CustomerHistoryPage />} />
-        <Route path="history/:orderId" element={<CustomerOrderDetailPage />} />
+      <Route element={<RequireRole roles={['CUSTOMER']} />}>
+        <Route path="customer" element={<CustomerLayout />}>
+          <Route index element={<Navigate to="orders" replace />} />
+          <Route path="orders" element={<CustomerOrdersPage />} />
+          <Route path="orders/:orderId" element={<CustomerOrderDetailPage />} />
+          <Route path="create" element={<CustomerCreatePage />} />
+          <Route path="history" element={<CustomerHistoryPage />} />
+          <Route path="history/:orderId" element={<CustomerOrderDetailPage />} />
+        </Route>
       </Route>
 
-      <Route path="staff" element={<StaffLayout />}>
-        <Route index element={<Navigate to="jobs" replace />} />
-        <Route path="jobs" element={<StaffJobsPage />} />
-        <Route path="jobs/:orderId" element={<StaffJobDetailPage />} />
-        <Route path="survey" element={<StaffSurveyPage />} />
-        <Route path="survey/:surveyId" element={<StaffSurveyDetailPage />} />
+      <Route element={<RequireRole roles={['STAFF']} />}>
+        <Route path="staff" element={<StaffLayout />}>
+          <Route index element={<Navigate to="jobs" replace />} />
+          <Route path="jobs" element={<StaffJobsPage />} />
+          <Route path="jobs/:orderId" element={<StaffJobDetailPage />} />
+          <Route path="survey" element={<StaffSurveyPage />} />
+          <Route path="survey/:surveyId" element={<StaffSurveyDetailPage />} />
+        </Route>
       </Route>
 
-      <Route path="coordinator" element={<CoordinatorLayout />}>
-        <Route index element={<Navigate to="queue" replace />} />
-        <Route path="queue" element={<CoordinatorQueuePage />} />
-        <Route path="editor" element={<CoordinatorEditorPage />} />
-        <Route path="surveys" element={<CoordinatorSurveysPage />} />
-        <Route path="truck-review" element={<CoordinatorTruckReviewPage />} />
-        <Route path="dispatch" element={<CoordinatorDispatchPage />} />
-        <Route path="incident" element={<CoordinatorIncidentPage />} />
+      <Route element={<RequireRole roles={['COORDINATOR', 'ADMIN']} />}>
+        <Route path="coordinator" element={<CoordinatorLayout />}>
+          <Route index element={<Navigate to="queue" replace />} />
+          <Route path="queue" element={<CoordinatorQueuePage />} />
+          <Route path="editor" element={<CoordinatorEditorPage />} />
+          <Route path="surveys" element={<CoordinatorSurveysPage />} />
+          <Route path="truck-review" element={<CoordinatorTruckReviewPage />} />
+          <Route path="dispatch" element={<CoordinatorDispatchPage />} />
+          <Route path="incident" element={<CoordinatorIncidentPage />} />
+        </Route>
       </Route>
 
-      <Route path="admin" element={<AdminLayout />}>
-        <Route index element={<Navigate to="dashboard" replace />} />
-        <Route path="dashboard" element={<AdminDashboardPage />} />
-        <Route path="settlement" element={<AdminSettlementPage />} />
-        <Route path="payments" element={<AdminPaymentsPage />} />
-        <Route path="finance" element={<AdminFinancePage />} />
-        <Route path="claims" element={<AdminClaimsPage />} />
-        <Route path="inventory" element={<AdminInventoryPage />} />
-        <Route path="vehicles" element={<AdminVehiclesPage />} />
-        <Route path="services" element={<AdminServicesPage />} />
-        <Route path="vouchers" element={<AdminVouchersPage />} />
-        <Route path="users" element={<AdminUsersPage />} />
+      <Route element={<RequireRole roles={['ADMIN']} />}>
+        <Route path="admin" element={<AdminLayout />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<AdminDashboardPage />} />
+          <Route path="settlement" element={<AdminSettlementPage />} />
+          <Route path="payments" element={<AdminPaymentsPage />} />
+          <Route path="finance" element={<AdminFinancePage />} />
+          <Route path="claims" element={<AdminClaimsPage />} />
+          <Route path="inventory" element={<AdminInventoryPage />} />
+          <Route path="vehicles" element={<AdminVehiclesPage />} />
+          <Route path="services" element={<AdminServicesPage />} />
+          <Route path="vouchers" element={<AdminVouchersPage />} />
+          <Route path="users" element={<AdminUsersPage />} />
+        </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

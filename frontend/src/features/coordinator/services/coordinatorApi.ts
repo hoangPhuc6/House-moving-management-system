@@ -1,5 +1,5 @@
 import { http, type PageResponse } from '@/services/httpClient';
-import type { BookingDetailResponse, BookingSummaryResponse, Quotation, SurveyTimeSlot } from '@/features/customer/services/types';
+import type { BookingDetailResponse, BookingSummaryResponse, Claim, ClaimStatus, Quotation, SurveyTimeSlot } from '@/features/customer/services/types';
 import type { FieldQuoteRequest } from '@/features/staff/services/types';
 import type {
   AssignStaffItem,
@@ -136,4 +136,23 @@ export const downtimeApi = {
   update: (id: number, body: Pick<DowntimeRequest, 'reason' | 'fromDate' | 'toDate' | 'note'>) => http.put<ResourceDowntime>(`${M}/resource-downtimes/${id}`, body),
 
   remove: (id: number) => http.delete<void>(`${M}/resource-downtimes/${id}`),
+};
+
+/** Khiếu nại phía Điều phối: nhận xử lý, đề xuất tiền đền (chờ Admin duyệt), từ chối khiếu nại không hợp lệ. */
+export const managementClaimApi = {
+  list: (f: { status?: ClaimStatus; keyword?: string; bookingId?: number; page?: number; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<Claim>>(`${M}/claims`, {
+      params: { page: f.page ?? 0, size: f.size ?? 20, status: f.status, keyword: f.keyword?.trim() || undefined, bookingId: f.bookingId },
+      signal,
+    }),
+
+  get: (id: number, signal?: AbortSignal) => http.get<Claim>(`${M}/claims/${id}`, { signal }),
+
+  investigate: (id: number) => http.patch<Claim>(`${M}/claims/${id}/investigate`),
+
+  /** agreedAmount ≥ 0 (0 = công nhận nhưng không đền tiền); handlingNote là căn cứ, bắt buộc. */
+  propose: (id: number, agreedAmount: number, handlingNote: string) => http.patch<Claim>(`${M}/claims/${id}/propose`, { agreedAmount, handlingNote: handlingNote.trim() }),
+
+  /** Lý do bắt buộc, khách xem được. */
+  reject: (id: number, note: string) => http.patch<Claim>(`${M}/claims/${id}/reject`, { note: note.trim() }),
 };

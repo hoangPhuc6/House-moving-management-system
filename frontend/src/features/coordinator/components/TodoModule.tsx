@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarRange, ClipboardCheck, Clock, Loader2, type LucideIcon, RefreshCw, Siren, Truck, UserPlus, Wallet } from 'lucide-react';
+import { ArrowRight, CalendarRange, ClipboardCheck, Clock, FileWarning, Loader2, type LucideIcon, RefreshCw, Siren, Truck, UserPlus, Wallet } from 'lucide-react';
 import { Alert, Badge, Button, Card, cx, PageHeader } from '@/components/ui';
 import { KIND_LABEL } from '@/features/coordinator/components/IncidentModule';
 import { slotText } from '@/features/coordinator/components/SurveyAssignModule';
-import { incidentApi, managementBookingApi, managementSurveyApi } from '@/features/coordinator/services/coordinatorApi';
+import { incidentApi, managementBookingApi, managementClaimApi, managementSurveyApi } from '@/features/coordinator/services/coordinatorApi';
 import { formatDateTime, SURVEY_METHOD_LABEL } from '@/features/customer/bookings/status';
 import type { BookingStatus } from '@/features/customer/services/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -64,6 +64,7 @@ export const TodoModule = () => {
   const navigate = useNavigate();
 
   const incidents = useApiQuery((s) => incidentApi.list({ status: 'REPORTED', size: SIZE }, s), []);
+  const claims = useApiQuery((s) => managementClaimApi.list({ status: 'OPEN', size: SIZE }, s), []);
   const toAssign = useApiQuery((s) => managementSurveyApi.list({ status: 'PENDING', size: SIZE }, s), []);
   const surveying = useApiQuery((s) => managementSurveyApi.list({ status: 'ASSIGNED', size: SIZE }, s), []);
   const review = useBookingBucket(['PENDING_REVIEW'], 'quote', () => 'Kiểm xe và người còn rảnh rồi duyệt');
@@ -105,6 +106,26 @@ export const TodoModule = () => {
         })) ?? null,
       error: incidents.error,
       reload: incidents.reload,
+    },
+    {
+      id: 'claim',
+      label: 'Khiếu nại chờ tiếp nhận',
+      mine: true,
+      icon: FileWarning,
+      action: 'Xử lý',
+      total: claims.data?.totalElements ?? null,
+      rows:
+        claims.data?.items.map((c) => ({
+          key: `c${c.id}`,
+          bookingId: c.bookingId,
+          code: c.bookingCode,
+          who: c.reportedByName ?? 'Khách',
+          when: c.createdAt,
+          detail: c.description,
+          tab: 'claim',
+        })) ?? null,
+      error: claims.error,
+      reload: claims.reload,
     },
     { id: 'assign', label: 'Cần phân người khảo sát', mine: true, icon: UserPlus, action: 'Phân người', total: toAssign.data?.totalElements ?? null, rows: surveyRows(toAssign.data, 'quote'), error: toAssign.error, reload: toAssign.reload },
     { id: 'review', label: 'Đơn thuê xe chờ duyệt', mine: true, icon: Truck, action: 'Duyệt', ...review },
@@ -192,7 +213,7 @@ export const TodoModule = () => {
               <li key={r.key}>
                 <button
                   type="button"
-                  onClick={() => navigate(`${ROUTES.coordinator.orderDetail(r.bookingId)}?tab=${r.tab}`)}
+                  onClick={() => navigate(r.tab === 'claim' ? ROUTES.coordinator.claims : `${ROUTES.coordinator.orderDetail(r.bookingId)}?tab=${r.tab}`)}
                   className="group flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-left hover:bg-slate-50"
                 >
                   <div className="min-w-0 flex-1">

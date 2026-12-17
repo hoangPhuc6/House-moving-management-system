@@ -17,7 +17,15 @@ const read = (): string => {
 };
 
 let current = read();
+/** Nhân viên thật đang đăng nhập (cầu nối API đặt); có thì ưu tiên hơn nhân viên demo. */
+let live: string | null = null;
 const listeners = new Set<() => void>();
+
+export const setLiveStaffId = (id: string | null) => {
+  if (live === id) return;
+  live = id;
+  listeners.forEach((l) => l());
+};
 
 export const setCurrentStaffId = (id: string) => {
   current = id;
@@ -34,7 +42,7 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export const useCurrentStaffId = (): string => useSyncExternalStore(subscribe, () => current);
+export const useCurrentStaffId = (): string => useSyncExternalStore(subscribe, () => live ?? current);
 
 export const useCurrentStaff = (): StaffMember | undefined => {
   const id = useCurrentStaffId();

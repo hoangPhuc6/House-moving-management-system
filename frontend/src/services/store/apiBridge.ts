@@ -7,6 +7,8 @@
 import { http, tokenStorage, type PageResponse } from '@/services/httpClient';
 import { emptyMaterialSlip } from '@/services/materials';
 import { primaryRole } from '@/features/auth/session';
+import { setLiveStaffId } from '@/features/staff/session';
+import { loadStaffSnapshot, submitSurveyReport } from '@/services/store/staffBridge';
 import { catalogApi } from '@/features/customer/services/catalogApi';
 import type {
   BookingDetailResponse,
@@ -75,12 +77,15 @@ const vehicleKey = (id: number) => `v${id}`;
 const staffKey = (userId: number) => `u${userId}`;
 const numOf = (key: string) => Number(key.replace(/^[a-z]+/, ''));
 
-/** Bật cầu nối khi người đăng nhập là Điều phối hoặc Admin. */
-export const bridgeEnabled = (): boolean => {
-  if (!tokenStorage.get()) return false;
+/** MANAGE: Điều phối / Admin; STAFF: nhân viên (tab Khảo sát). null = chưa đăng nhập / khách → dữ liệu demo. */
+export const bridgeRole = (): 'MANAGE' | 'STAFF' | null => {
+  if (!tokenStorage.get()) return null;
   const role = primaryRole(tokenStorage.getRoles());
-  return role === 'COORDINATOR' || role === 'ADMIN';
+  if (role === 'COORDINATOR' || role === 'ADMIN') return 'MANAGE';
+  if (role === 'STAFF') return 'STAFF';
+  return null;
 };
+export const bridgeEnabled = (): boolean => bridgeRole() !== null;
 
 // ---------- Chuyển đổi ----------
 
@@ -326,6 +331,8 @@ const isoLocal = (d: Date) => {
 };
 
 export const loadSnapshot = async (): Promise<Snapshot> => {
+  if (bridgeRole() === 'STAFF') return loadStaffSnapshot();
+  setLiveStaffId(null);
   [vehicleTypes, services] = await Promise.all([safe(catalogApi.vehicleTypes(), vehicleTypes), safe(catalogApi.services().then((g) => g.flatMap((t) => t.services)), services)]);
   const now = new Date();
   const soon = new Date(now.getTime() + 3_600_000);
@@ -473,6 +480,7 @@ const quoteBody = (input: SurveyInput, items: QuoteItem[], estimatedHours: numbe
  * Thao tác không có ở đây chạy trên store cục bộ như bản cũ (chưa có API).
  */
 export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: Order[]) => Promise<string>>> = {
+  SUBMIT_SURVEY_REPORT: (a: Extract<AppAction, { type: 'SUBMIT_SURVEY_REPORT' }>) => submitSurveyReport(a),
   ASSIGN_SURVEYOR: async (a: Extract<AppAction, { type: 'ASSIGN_SURVEYOR' }>) => {
     const r = refsOf(a.orderId);
     if (!r.surveyId) throw new Error('Đơn chưa có phiếu khảo sát.');
@@ -595,6 +603,8 @@ const claimId = (key: string) => {
 };
 
 let lastSnapshot: Snapshot | null = null;
-export const rememberSnapshot = (s: Snapshot) => {
+export const rememberSnapshot = (s: Snapshot | null) => {
   lastSnapshot = s;
 };
+/** Đang dùng dữ liệu thật mà lần nạp đầu chưa xong. */
+export const snapshotPending = (): boolean => bridgeEnabled() && lastSnapshot === null;

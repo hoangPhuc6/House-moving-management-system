@@ -2,7 +2,8 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { useLocation } from 'react-router-dom';
 import { appReducer } from '@/services/store/appReducer';
 import { createInitialState } from '@/services/store/initialState';
-import { API_ACTIONS, bridgeEnabled, loadSnapshot, rememberSnapshot } from '@/services/store/apiBridge';
+import { API_ACTIONS, bridgeEnabled, bridgeRole, loadSnapshot, rememberSnapshot } from '@/services/store/apiBridge';
+import { setLiveStaffId } from '@/features/staff/session';
 import type { AppAction, AppContextValue, Order } from '@/types';
 
 export const AppContext = createContext<AppContextValue | null>(null);
@@ -15,11 +16,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const stateRef = useRef(state);
   stateRef.current = state;
   const location = useLocation();
-  const [live, setLive] = useState(bridgeEnabled);
+  const [live, setLive] = useState(bridgeRole);
 
   // Đăng nhập / đăng xuất làm đổi quyền; kiểm lại mỗi lần đổi trang.
   useEffect(() => {
-    setLive(bridgeEnabled());
+    setLive(bridgeRole());
   }, [location.pathname]);
 
   const loading = useRef(false);
@@ -38,7 +39,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    if (!live) return undefined;
+    if (!live) {
+      setLiveStaffId(null);
+      return undefined;
+    }
+    rememberSnapshot(null);
     rawDispatch({ type: 'HYDRATE', orders: [], claims: [], resources: { vehicles: [], staff: [], downtimes: [] } });
     void reload();
     const t = window.setInterval(() => void reload(), REFRESH_MS);

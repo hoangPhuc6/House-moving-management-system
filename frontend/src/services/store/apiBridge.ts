@@ -521,10 +521,14 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     }
     await scheduleApi.assignVehicles(scheduleId, a.vehicleIds.map(numOf));
     const leader = a.crew.find((c) => c.role === 'DRIVER')?.staffId;
-    await scheduleApi.assignStaff(
+    const result = await scheduleApi.assignStaff(
       scheduleId,
       a.crew.map((c) => ({ userId: numOf(c.staffId), role: c.role, vehicleId: c.vehicleId ? numOf(c.vehicleId) : null, leader: c.staffId === leader })),
     );
+    // Backend chỉ chuyển đơn sang ASSIGNED khi đội khớp báo giá; chưa khớp thì báo rõ lý do.
+    if (!result.team.complete) {
+      throw new Error(`Đã lưu xe & đội nhưng đơn ${a.orderId} chưa chuyển sang "Đã xếp đội": ${result.team.missing.join('; ')}.`);
+    }
     return `Đã gán xe & đội cho ${a.orderId}.`;
   },
   RESCHEDULE: async (a: Extract<AppAction, { type: 'RESCHEDULE' }>, orders) => {

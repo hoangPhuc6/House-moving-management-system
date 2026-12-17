@@ -8,7 +8,8 @@ export const DEMO_PASSWORD = "Password@123";
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const PHONE_REGEX = /^(0|\+84)\d{9}$/;
+/** Trùng quy tắc của backend (UpdateProfileRequest): số 0 đầu, tổng 10–11 chữ số. Bỏ khoảng trắng trước khi kiểm. */
+export const PHONE_REGEX = /^0\d{9,10}$/;
 
 export const DEMO_ACCOUNTS: {
   role: AppRole;
@@ -49,4 +50,12 @@ export const EMPTY_FORM: RegisterForm = {
   confirm: "",
   phone: "",
   birthDate: "",
+};
+
+/** Dòng phụ dưới tên người dùng trên header, theo khu vực đang mở. */
+export const ROLE_TITLE: Record<AppRole, string> = {
+  CUSTOMER: "Khách hàng",
+  STAFF: "Nhân viên vận chuyển",
+  COORDINATOR: "Điều phối viên",
+  ADMIN: "Quản trị viên",
 };

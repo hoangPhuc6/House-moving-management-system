@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>số xe từng loại = tổng quantity các dòng VEHICLE của loại đó;</li>
  *   <li>mỗi xe đúng 1 tài xế (DRIVER lái xe đó);</li>
- *   <li>tổng số người = quotations.workers (đã gồm tài xế), nếu báo giá có ghi;</li>
+ *   <li>tổng số người = max(quotations.workers, số xe): workers đã gồm tài xế, mỗi xe luôn cần 1 tài xế;</li>
  *   <li>đúng 1 Leader.</li>
  * </ul>
  * Chỉ tính các dòng phân công chưa CANCELLED.
@@ -95,9 +95,10 @@ class TeamRequirementEvaluator {
             }
         }
 
-        Integer workers = quote.get().workers();
-        if (workers != null && staff.size() != workers) {
-            missing.add("Cần " + workers + " người (gồm tài xế), đã xếp " + staff.size());
+        int requiredPeople = requiredPeople(quote.get().workers(), required);
+        if (staff.size() != requiredPeople) {
+            missing.add("Cần " + requiredPeople + " người (gồm " + totalVehicles(required) + " tài xế), đã xếp "
+                    + staff.size());
         }
 
         long leaders = staff.stream().filter(ScheduleStaffAssignment::isLeader).count();
@@ -108,11 +109,24 @@ class TeamRequirementEvaluator {
         return TeamRequirementResponse.builder()
                 .complete(missing.isEmpty())
                 .quotationId(quote.get().id())
-                .requiredWorkers(workers)
+                .requiredWorkers(requiredPeople)
                 .assignedWorkers(staff.size())
                 .vehicles(slots)
                 .missing(missing)
                 .build();
+    }
+
+    /**
+     * Số người của đội: quotations.workers đã gồm tài xế, nhưng mỗi xe luôn cần 1 tài xế của công ty kể cả khi khách
+     * chỉ thuê xe (workers = 0, tài xế chỉ lái, không tính tiền nhân công). Vì vậy đội = max(workers, số xe).
+     * Ví dụ: 1 xe, workers 0 → 1 tài xế; 1 xe, workers 3 → 1 tài xế + 2 bốc xếp; 2 xe, workers 1 → 2 tài xế.
+     */
+    static int requiredPeople(Integer workers, Map<Integer, Integer> requiredVehicles) {
+        return Math.max(workers != null ? workers : 0, totalVehicles(requiredVehicles));
+    }
+
+    static int totalVehicles(Map<Integer, Integer> requiredVehicles) {
+        return requiredVehicles.values().stream().mapToInt(Integer::intValue).sum();
     }
 
     /** Tổng quantity các dòng VEHICLE theo loại xe (số xe là số nguyên; làm tròn xuống nếu lỡ có phần lẻ). */

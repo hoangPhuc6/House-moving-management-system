@@ -36,16 +36,27 @@ export const OrdersModule = ({ query }: { query: string }) => {
   const [mode, setMode] = useState<ViewMode>('list');
   const [status, setStatus] = useState<BookingStatus | ''>('');
   const [serviceMode, setServiceMode] = useState<ServiceMode | ''>('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [local, setLocal] = useState('');
   const [page, setPage] = useState(0);
   const search = useDebounced(local || query, 400);
   const list = useApiQuery(
     (s) =>
       managementBookingApi.list(
-        { status: status || undefined, serviceMode: serviceMode || undefined, page, size: PAGE_SIZE, sort: 'createdAt,desc', ...searchFilter(search) },
+        {
+          status: status || undefined,
+          serviceMode: serviceMode || undefined,
+          startFrom: from ? `${from}T00:00:00` : undefined,
+          startTo: to ? `${to}T23:59:59` : undefined,
+          page,
+          size: PAGE_SIZE,
+          sort: 'createdAt,desc',
+          ...searchFilter(search),
+        },
         s,
       ),
-    [status, serviceMode, page, search],
+    [status, serviceMode, from, to, page, search],
     mode === 'list',
   );
   const open = (id: number) => navigate(ROUTES.coordinator.orderDetail(id));
@@ -111,6 +122,47 @@ export const OrdersModule = ({ query }: { query: string }) => {
           <option value="FULL_PACKAGE">Trọn gói</option>
           <option value="TRUCK_ONLY">Chỉ thuê xe</option>
         </Select>
+        {mode === 'list' && (
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <span className="shrink-0">Giờ đi từ</span>
+            <Input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                setPage(0);
+              }}
+              className="w-40"
+              aria-label="Giờ đi từ ngày"
+            />
+            <span>đến</span>
+            <Input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setPage(0);
+              }}
+              className="w-40"
+              aria-label="Giờ đi đến ngày"
+            />
+            {(from || to) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setFrom('');
+                  setTo('');
+                  setPage(0);
+                }}
+              >
+                Bỏ ngày
+              </Button>
+            )}
+          </div>
+        )}
         {mode === 'list' && (
           <div className="scrollbar-none -mx-1 flex w-full gap-1.5 overflow-x-auto px-1">
             {[{ id: '' as const, label: 'Tất cả' }, ...STATUS_ORDER.map((s) => ({ id: s, label: BOOKING_STATUS[s].label }))].map((f) => (

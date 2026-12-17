@@ -8,6 +8,7 @@ import { AdminClaimsPage } from '@/pages/admin/AdminClaimsPage';
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage';
 import { AdminFinancePage } from '@/pages/admin/AdminFinancePage';
 import { AdminInventoryPage } from '@/pages/admin/AdminInventoryPage';
+import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage';
 import { AdminPaymentsPage } from '@/pages/admin/AdminPaymentsPage';
 import { AdminServicesPage } from '@/pages/admin/AdminServicesPage';
 import { AdminSettlementPage } from '@/pages/admin/AdminSettlementPage';
@@ -16,10 +17,16 @@ import { AdminVehiclesPage } from '@/pages/admin/AdminVehiclesPage';
 import { AdminVouchersPage } from '@/pages/admin/AdminVouchersPage';
 import { AuthPage } from '@/pages/AuthPage';
 import { RequireRole } from '@/routes/RequireRole';
+import { CoordinatorClaimsPage } from '@/pages/coordinator/CoordinatorClaimsPage';
 import { CoordinatorDispatchPage } from '@/pages/coordinator/CoordinatorDispatchPage';
 import { CoordinatorEditorPage } from '@/pages/coordinator/CoordinatorEditorPage';
 import { CoordinatorIncidentPage } from '@/pages/coordinator/CoordinatorIncidentPage';
+import { CoordinatorOrderDetailPage } from '@/pages/coordinator/CoordinatorOrderDetailPage';
+import { CoordinatorOrdersPage } from '@/pages/coordinator/CoordinatorOrdersPage';
 import { CoordinatorQueuePage } from '@/pages/coordinator/CoordinatorQueuePage';
+import { CoordinatorSchedulePage } from '@/pages/coordinator/CoordinatorSchedulePage';
+import { CoordinatorSurveysPage } from '@/pages/coordinator/CoordinatorSurveysPage';
+import { CoordinatorTruckReviewPage } from '@/pages/coordinator/CoordinatorTruckReviewPage';
 import { CustomerCreatePage } from '@/pages/customer/CustomerCreatePage';
 import { CustomerHistoryPage } from '@/pages/customer/CustomerHistoryPage';
 import { CustomerOrderDetailPage } from '@/pages/customer/CustomerOrderDetailPage';
@@ -27,6 +34,7 @@ import { CustomerOrdersPage } from '@/pages/customer/CustomerOrdersPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { StaffJobDetailPage } from '@/pages/staff/StaffJobDetailPage';
 import { StaffJobsPage } from '@/pages/staff/StaffJobsPage';
+import { StaffSurveyDetailPage } from '@/pages/staff/StaffSurveyDetailPage';
 import { StaffSurveyPage } from '@/pages/staff/StaffSurveyPage';
 
 /**
@@ -56,6 +64,7 @@ export const AppRoutes = () => (
           <Route path="jobs" element={<StaffJobsPage />} />
           <Route path="jobs/:orderId" element={<StaffJobDetailPage />} />
           <Route path="survey" element={<StaffSurveyPage />} />
+          <Route path="survey/:surveyId" element={<StaffSurveyDetailPage />} />
         </Route>
       </Route>
 
@@ -63,9 +72,15 @@ export const AppRoutes = () => (
         <Route path="coordinator" element={<CoordinatorLayout />}>
           <Route index element={<Navigate to="queue" replace />} />
           <Route path="queue" element={<CoordinatorQueuePage />} />
+          <Route path="orders" element={<CoordinatorOrdersPage />} />
+          <Route path="orders/:bookingId" element={<CoordinatorOrderDetailPage />} />
           <Route path="editor" element={<CoordinatorEditorPage />} />
+          <Route path="surveys" element={<CoordinatorSurveysPage />} />
+          <Route path="truck-review" element={<CoordinatorTruckReviewPage />} />
           <Route path="dispatch" element={<CoordinatorDispatchPage />} />
+          <Route path="schedule" element={<CoordinatorSchedulePage />} />
           <Route path="incident" element={<CoordinatorIncidentPage />} />
+          <Route path="claims" element={<CoordinatorClaimsPage />} />
         </Route>
       </Route>
 
@@ -73,6 +88,7 @@ export const AppRoutes = () => (
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboardPage />} />
+          <Route path="orders" element={<AdminOrdersPage />} />
           <Route path="settlement" element={<AdminSettlementPage />} />
           <Route path="payments" element={<AdminPaymentsPage />} />
           <Route path="finance" element={<AdminFinancePage />} />

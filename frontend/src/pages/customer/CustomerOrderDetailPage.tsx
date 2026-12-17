@@ -24,7 +24,7 @@ export const CustomerOrderDetailPage = () => {
       <Link to={back.to} className="-ml-1 inline-flex h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">
         <ArrowLeft className="size-4" /> {back.label}
       </Link>
-      {booking.data ? <BookingDetailView key={booking.data.id} booking={booking.data} /> : <QueryState query={booking} label="đơn hàng" />}
+      {booking.data ? <BookingDetailView key={booking.data.id} booking={booking.data} onRefresh={booking.reload} /> : <QueryState query={booking} label="đơn hàng" />}
     </div>
   );
 };

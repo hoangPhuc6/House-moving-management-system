@@ -356,3 +356,203 @@ export interface VoucherCheckResponse {
   /** null = không giới hạn tổng lượt. */
   remainingTotal: number | null;
 }
+
+// ---------- Báo giá ----------
+
+export type QuotationStatus = 'SENT' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED' | 'EXPIRED';
+
+export interface QuotationItem {
+  id: number;
+  category: QuoteItemCategory;
+  vehicleTypeId: number | null;
+  serviceId: number | null;
+  itemName: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  lineAmount: number;
+  isOffCatalog: boolean;
+  note: string | null;
+}
+
+/** GET /api/v1/bookings/{bookingId}/quotations (quotation/dto/response/QuotationResponse). */
+export interface Quotation {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  version: number;
+  status: QuotationStatus;
+  /** null với đơn thuê xe và bản phát sinh / quyết toán. */
+  surveyId: number | null;
+  amount: number;
+  discountAmount: number;
+  finalAmount: number;
+  depositRequired: number;
+  estimatedHours: number | null;
+  basis: {
+    distanceKm: number | null;
+    depotToPickupKm: number | null;
+    depotToDropoffKm: number | null;
+    serviceRadiusKm: number | null;
+    workers: number | null;
+    floorsFrom: number | null;
+    floorsTo: number | null;
+    alleyFromM: number | null;
+    alleyToM: number | null;
+  } | null;
+  note: string | null;
+  /** Có hạn = bản lập trước khi cọc (khách cọc là chấp nhận); null = bản phát sinh / quyết toán. */
+  validUntil: string | null;
+  createdById: number | null;
+  createdByName: string | null;
+  acceptedAt: string | null;
+  createdAt: string;
+  items: QuotationItem[];
+}
+
+// ---------- Thanh toán ----------
+
+export type PaymentType = 'DEPOSIT' | 'FINAL' | 'REFUND';
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER';
+export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+
+/**
+ * Backend trả số tiền của phần thanh toán dạng chuỗi (@JsonFormat STRING); paymentApi đổi sang number
+ * trước khi trả ra, nên các kiểu dưới đây đều là number.
+ */
+export interface DepositInfo {
+  bookingId: number;
+  bookingCode: string;
+  quotationId: number;
+  quotationVersion: number;
+  finalAmount: number;
+  depositAmount: number;
+  /** Nội dung chuyển khoản bắt buộc, ví dụ BK20260001. */
+  paymentCode: string;
+  bankCode: string | null;
+  accountNumber: string | null;
+  accountName: string | null;
+  /** null khi server chưa cấu hình tài khoản nhận. */
+  qrUrl: string | null;
+  validUntil: string | null;
+}
+
+export interface CustomerPayment {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  paymentMethod: PaymentMethod;
+  paymentType: PaymentType;
+  amount: number;
+  status: PaymentStatus;
+  transactionCode?: string;
+  confirmedAt?: string;
+  note?: string;
+  createdAt: string;
+}
+
+// ---------- Quyết toán, thanh toán cuối ----------
+
+export type FieldStage = 'NOT_STARTED' | 'MATERIALS_PICKED' | 'WORKING' | 'MOVING' | 'ARRIVED' | 'HANDED_OVER';
+
+/** GET /api/v1/bookings/{bookingId}/settlement (scheduling/dto/response/SettlementResponse). */
+export interface Settlement {
+  /** Bản quyết toán chờ khách nếu có, ngược lại là bản đang hiệu lực. */
+  quotation: Quotation;
+  /** true = quotation đang chờ khách; xác nhận quyết toán sẽ chấp nhận luôn bản này. */
+  pendingAcceptance: boolean;
+  waitFee: number;
+  depositAmount: number;
+  /** finalAmount + waitFee − depositAmount. */
+  amountDue: number;
+  fieldStage: FieldStage | null;
+  /** Leader đã gửi quyết toán chưa. */
+  sent: boolean;
+  /** Khách đã từ chối bản quyết toán mới nhất, chờ Leader gửi lại. */
+  rejected: boolean;
+  /** Đồng hồ chờ còn chạy thì chưa xác nhận được. */
+  waitRunning: boolean;
+  confirmed: boolean;
+  handoverConfirmedAt: string | null;
+}
+
+/** GET /api/v1/payments/bookings/{bookingId}/final-info; số tiền đã đổi sang number. */
+export interface FinalPaymentInfo {
+  bookingId: number;
+  bookingCode: string;
+  bookingStatus: BookingStatus;
+  finalAmount: number;
+  waitFee: number;
+  depositPaid: number;
+  /** Âm nghĩa là cọc nhiều hơn số phải trả. */
+  amountDue: number;
+  finalPaid: number;
+  /** Còn phải thu, không âm. */
+  remaining: number;
+  /** Đã mở thanh toán cuối (khách đã xác nhận quyết toán). */
+  open: boolean;
+  closedReason: string | null;
+  slipRequired: boolean;
+  slipReturned: boolean;
+  paymentCode: string;
+  bankCode: string | null;
+  accountNumber: string | null;
+  accountName: string | null;
+  qrUrl: string | null;
+}
+
+// ---------- Khiếu nại ----------
+
+export type ClaimStatus = 'OPEN' | 'INVESTIGATING' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+
+export interface ClaimEligibility {
+  canClaim: boolean;
+  /** Lý do không khiếu nại được; null khi canClaim. */
+  reason: string | null;
+  /** Hạn khiếu nại = lúc xác nhận quyết toán + claim_window_hours. */
+  deadline: string | null;
+  /** Khiếu nại chưa có kết quả của đơn (mỗi đơn chỉ một). */
+  openClaimId: number | null;
+}
+
+export interface ClaimAttachment {
+  id: number;
+  fileType: 'IMAGE' | 'VIDEO';
+  contentType: string | null;
+  /** Có hạn; null khi chưa cấu hình nơi lưu tệp. */
+  accessUrl: string | null;
+  createdAt: string;
+}
+
+export interface Claim {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  status: ClaimStatus;
+  description: string;
+  reportedById: number | null;
+  reportedByName: string | null;
+  /** Chỉ có khi đã APPROVED / REJECTED. */
+  agreedAmount: number | null;
+  handlingNote: string | null;
+  approvedById: number | null;
+  approvedByName: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  attachments: ClaimAttachment[];
+}
+
+// ---------- Đánh giá ----------
+
+export interface Feedback {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  rating: number;
+  comment: string | null;
+  status: 'VISIBLE' | 'HIDDEN';
+  customerId: number | null;
+  customerName: string | null;
+  customerDisplayName: string | null;
+  createdAt: string;
+}

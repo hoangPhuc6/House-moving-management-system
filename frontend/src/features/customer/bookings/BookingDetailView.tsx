@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { CalendarDays, History, Layers, type LucideIcon, Phone, Route, Truck, User, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, Field, KeyValue, Modal, cx } from '@/components/ui';
 import { PriceBreakdown } from '@/features/customer/booking/PriceBreakdown';
@@ -6,9 +6,15 @@ import { errorMessage } from '@/services/httpClient';
 import type { BookingDetailResponse } from '@/features/customer/services/types';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
+import { ClaimPanel } from './ClaimPanel';
+import { FeedbackPanel } from './FeedbackPanel';
+import { QuotationPanel } from './QuotationPanel';
+import { SETTLEMENT_STATUSES, SettlementPanel } from './SettlementPanel';
 import { SurveyPanel } from './SurveyPanel';
 import { BOOKING_STATUS, CANCEL_MODE_LABEL, CUSTOMER_CANCELLABLE, DEPOSITED_STATUSES, formatDateTime } from './status';
 import { bookingApi } from '@/features/customer/services/bookingApi';
+import { settlementApi } from '@/features/customer/services/settlementApi';
+import { useApiQuery } from '@/hooks/useApiQuery';
 
 const HOUSE_TYPE_LABEL = { GROUND_FLOOR: 'Nhà mặt đất', APARTMENT: 'Chung cư', DEEP_ALLEY: 'Hẻm sâu' } as const;
 
@@ -87,9 +93,19 @@ const CancelModal = ({ booking, open, onClose, onCancelled }: { booking: Booking
 };
 
 /** Chi tiết một đơn của khách (GET /api/v1/bookings/{id}). */
-export const BookingDetailView = ({ booking: initial }: { booking: BookingDetailResponse }) => {
+export const BookingDetailView = ({ booking: initial, onRefresh }: { booking: BookingDetailResponse; onRefresh: () => void }) => {
   const { dispatch } = useApp();
   const [booking, setBooking] = useState(initial);
+  // Trang tải lại đơn (vd sau khi phản hồi báo giá): nhận bản mới
+  useEffect(() => setBooking(initial), [initial]);
+  // Tăng khi một phần của trang đổi dữ liệu dùng chung (báo giá, quyết toán, thanh toán) để các phần khác tải lại
+  const [version, setVersion] = useState(0);
+  const hasSettlement = SETTLEMENT_STATUSES.includes(booking.status);
+  const settlement = useApiQuery((sig) => settlementApi.get(booking.id, sig), [booking.id, booking.status, version], hasSettlement);
+  const changed = () => {
+    setVersion((v) => v + 1);
+    onRefresh();
+  };
   const [cancelOpen, setCancelOpen] = useState(false);
   const status = BOOKING_STATUS[booking.status];
   const truckOnly = booking.serviceMode === 'TRUCK_ONLY';
@@ -123,6 +139,20 @@ export const BookingDetailView = ({ booking: initial }: { booking: BookingDetail
           </div>
         )}
       </Card>
+
+      {hasSettlement && (
+        <SettlementPanel bookingId={booking.id} bookingStatus={booking.status} settlement={settlement} version={version} onChanged={changed} />
+      )}
+      {!truckOnly && (booking.status === 'PENDING_PAYMENT_OR_CLAIM' || booking.status === 'COMPLETED') && <ClaimPanel bookingId={booking.id} />}
+      {booking.status === 'COMPLETED' && <FeedbackPanel bookingId={booking.id} />}
+
+      <QuotationPanel
+        bookingId={booking.id}
+        bookingStatus={booking.status}
+        settlementPending={hasSettlement && !!settlement.data?.sent && !settlement.data.confirmed}
+        version={version}
+        onChanged={changed}
+      />
 
       <Section icon={Route} title="Lộ trình & lịch chuyển">
         <div className="flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm">

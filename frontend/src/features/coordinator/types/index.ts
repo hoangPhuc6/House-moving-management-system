@@ -1,13 +1,8 @@
-import type { Order } from '@/types';
-
-export type CoordTab = 'queue' | 'editor' | 'dispatch' | 'incident';
-
 /** Trạng thái dùng chung giữa các trang con của Điều phối (qua <Outlet context>). */
 export interface CoordinatorOutletContext {
-  /** Đơn đang được chọn để báo giá / điều phối / xử lý sự cố. */
-  selected: Order | null;
-  setSelectedId: (id: string) => void;
+  /** Từ khóa ô tìm kiếm trên thanh trên cùng: mã đơn, tên hoặc số điện thoại người liên hệ. */
   query: string;
-  /** Mở một đơn ở tab chỉ định. */
-  open: (id: string, tab: CoordTab) => void;
+  /** Số sự cố xe đang chờ xử lý; gọi reloadIncidents sau khi xử lý xong để cập nhật badge. */
+  openIncidents: number;
+  reloadIncidents: () => void;
 }

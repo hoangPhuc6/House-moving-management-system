@@ -1,121 +1,132 @@
 import { useState } from 'react';
-import { CalendarOff, Trash2 } from 'lucide-react';
-import { Alert, Button, Field, Input, Modal, Select } from '@/components/ui';
-import { downtimeApi } from '@/features/coordinator/services/coordinatorApi';
-import type { DowntimeReason, DowntimeTarget, ResourceDowntime } from '@/features/coordinator/services/types';
-import { errorMessage } from '@/services/httpClient';
+import { CalendarOff, X } from 'lucide-react';
+import { Badge, Button, Field, Input, Modal, Select } from '@/components/ui';
+import {
+  addDaysISO,
+  DOWNTIME_REASON_META,
+  downtimeRangeLabel,
+  STAFF_DOWNTIME_REASONS,
+  todayLocalISO,
+  upcomingDowntimes,
+  VEHICLE_DOWNTIME_REASONS,
+} from '@/services/downtime';
 import { useApp } from '@/services/store/AppStore';
-import type { Tone } from '@/components/ui';
+import type { DowntimeReason, DowntimeTarget } from '@/types';
 
-export const DOWNTIME_REASON: Record<DowntimeReason, { label: string; tone: Tone }> = {
-  MAINTENANCE: { label: 'Bảo dưỡng', tone: 'info' },
-  REPAIR: { label: 'Sửa chữa', tone: 'danger' },
-  INSPECTION: { label: 'Đăng kiểm', tone: 'info' },
-  LEAVE: { label: 'Nghỉ phép', tone: 'warning' },
-  SICK: { label: 'Nghỉ ốm', tone: 'warning' },
-  OTHER: { label: 'Khác', tone: 'neutral' },
-};
-
-const REASONS: Record<DowntimeTarget, DowntimeReason[]> = {
-  VEHICLE: ['MAINTENANCE', 'REPAIR', 'INSPECTION', 'OTHER'],
-  STAFF: ['LEAVE', 'SICK', 'OTHER'],
-};
-
-/** Xe (vehicleId) hoặc nhân viên (users.id) cần ghi lịch nghỉ. */
 export interface DowntimeSubject {
   target: DowntimeTarget;
-  id: number;
+  id: string;
   name: string;
 }
 
-export const dateRangeText = (d: Pick<ResourceDowntime, 'fromDate' | 'toDate'>) => {
-  const f = (s: string) => s.split('-').reverse().slice(0, 2).join('/');
-  return d.fromDate === d.toDate ? f(d.fromDate) : `${f(d.fromDate)} → ${f(d.toDate)}`;
-};
-
 /**
- * Ghi lịch nghỉ cho một xe (bảo dưỡng, sửa chữa, đăng kiểm) hoặc nhân viên (nghỉ phép, ốm): bắt buộc từ ngày → đến ngày
- * để xếp xe / khảo sát tự chặn đúng những ngày đó. Có sẵn `existing` thì sửa hoặc xóa lịch đó.
+ * Ghi lịch nghỉ cho một xe (bảo dưỡng, sửa chữa, đăng kiểm) hoặc nhân sự (nghỉ phép, ốm…):
+ * bắt buộc có từ ngày → đến ngày để lịch xếp xe / khảo sát tự chặn đúng những ngày đó.
  */
-export const DowntimeModal = ({ subject, existing, defaultFrom, onClose, onDone }: { subject: DowntimeSubject; existing?: ResourceDowntime | null; defaultFrom: string; onClose: () => void; onDone: () => void }) => {
-  const { dispatch } = useApp();
-  const [reason, setReason] = useState<DowntimeReason>(existing?.reason ?? REASONS[subject.target][0]!);
-  const [fromDate, setFrom] = useState(existing?.fromDate ?? defaultFrom);
-  const [toDate, setTo] = useState(existing?.toDate ?? defaultFrom);
-  const [note, setNote] = useState(existing?.note ?? '');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const invalid = !fromDate || !toDate || toDate < fromDate;
+export const DowntimeModal = ({ subject, defaultFrom, onClose }: { subject: DowntimeSubject | null; defaultFrom: string; onClose: () => void }) => {
+  const { state, dispatch } = useApp();
+  const today = todayLocalISO();
+  const start = defaultFrom < today ? today : defaultFrom;
+  const reasons = subject?.target === 'VEHICLE' ? VEHICLE_DOWNTIME_REASONS : STAFF_DOWNTIME_REASONS;
+  const [reason, setReason] = useState<DowntimeReason>(reasons[0]!);
+  const [from, setFrom] = useState(start);
+  const [to, setTo] = useState(subject?.target === 'VEHICLE' ? addDaysISO(start, 1) : start);
+  const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
 
-  const run = async (fn: () => Promise<unknown>, message: string) => {
-    setSaving(true);
-    setError(null);
-    try {
-      await fn();
-      dispatch({ type: 'PUSH_TOAST', tone: 'success', message });
-      onDone();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
-  };
+  if (!subject) return null;
+  const existing = upcomingDowntimes(state.resources.downtimes, subject.target, subject.id, today);
+  const fromErr = !from ? 'Chọn ngày bắt đầu' : from < today ? 'Không được trước hôm nay' : null;
+  const toErr = !to ? 'Chọn ngày kết thúc' : to < from ? 'Phải từ ngày bắt đầu trở đi' : null;
+  const days = from && to && to >= from ? Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1 : 0;
 
   const save = () => {
-    const body = { reason, fromDate, toDate, note: note.trim() || undefined };
-    return run(
-      () =>
-        existing
-          ? downtimeApi.update(existing.id, body)
-          : downtimeApi.create({ ...body, target: subject.target, ...(subject.target === 'VEHICLE' ? { vehicleId: subject.id } : { staffUserId: subject.id }) }),
-      `Đã ghi lịch nghỉ cho ${subject.name}`,
-    );
+    setTried(true);
+    if (fromErr || toErr) return;
+    // Modal vẫn mở: lưu được thì lịch hiện ngay ở danh sách trên; bị từ chối (trùng lịch / đã nhận việc) thì toast báo lý do để sửa.
+    dispatch({ type: 'ADD_DOWNTIME', target: subject.target, resourceId: subject.id, reason, from, to, note });
+    setTried(false);
+    setNote('');
   };
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={`${existing ? 'Sửa' : 'Ghi'} lịch nghỉ · ${subject.name}`}
+      title={
+        <span className="flex items-center gap-2">
+          <CalendarOff className="size-4" /> Lịch nghỉ · {subject.name}
+        </span>
+      }
       footer={
         <>
-          {existing && (
-            <Button variant="danger" icon={Trash2} className="mr-auto" disabled={saving} onClick={() => void run(() => downtimeApi.remove(existing.id), `Đã xóa lịch nghỉ của ${subject.name}`)}>
-              Xóa
-            </Button>
-          )}
           <Button variant="secondary" onClick={onClose}>
-            Hủy
+            Đóng
           </Button>
-          <Button icon={CalendarOff} onClick={() => void save()} disabled={saving || invalid}>
-            {saving ? 'Đang lưu…' : 'Lưu'}
+          <Button icon={CalendarOff} onClick={save}>
+            Lưu lịch nghỉ{days > 0 ? ` (${days} ngày)` : ''}
           </Button>
         </>
       }
     >
+      {existing.length > 0 && (
+        <div className="mb-4">
+          <p className="mb-1.5 text-xs font-semibold text-slate-500">Đang / sắp nghỉ</p>
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {existing.map((d) => {
+              const ongoing = d.from <= today;
+              return (
+                <li key={d.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                  <Badge tone={DOWNTIME_REASON_META[d.reason].tone}>{DOWNTIME_REASON_META[d.reason].label}</Badge>
+                  <span className="min-w-0 flex-1">
+                    <span className="font-semibold tabular-nums">{downtimeRangeLabel(d)}</span>
+                    {d.note && <span className="block truncate text-xs text-slate-500">{d.note}</span>}
+                  </span>
+                  <Button size="sm" variant="ghost" icon={X} onClick={() => dispatch({ type: 'END_DOWNTIME', id: d.id })}>
+                    {ongoing ? 'Kết thúc sớm' : 'Hủy'}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="space-y-3">
-        <Field label="Lý do">
+        <Field label="Lý do *">
           <Select value={reason} onChange={(e) => setReason(e.target.value as DowntimeReason)}>
-            {REASONS[subject.target].map((r) => (
+            {reasons.map((r) => (
               <option key={r} value={r}>
-                {DOWNTIME_REASON[r].label}
+                {DOWNTIME_REASON_META[r].label}
               </option>
             ))}
           </Select>
         </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Từ ngày">
-            <Input type="date" value={fromDate} onChange={(e) => setFrom(e.target.value)} />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Từ ngày *" error={tried ? fromErr : null}>
+            <Input
+              type="date"
+              min={today}
+              value={from}
+              invalid={tried && !!fromErr}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                if (to < e.target.value) setTo(e.target.value);
+              }}
+              className="tabular-nums"
+            />
           </Field>
-          <Field label="Đến hết ngày" error={toDate && fromDate && toDate < fromDate ? 'Phải từ ngày bắt đầu trở đi' : null}>
-            <Input type="date" min={fromDate} value={toDate} onChange={(e) => setTo(e.target.value)} />
+          <Field label="Đến hết ngày *" error={tried ? toErr : null}>
+            <Input type="date" min={from || today} value={to} invalid={tried && !!toErr} onChange={(e) => setTo(e.target.value)} className="tabular-nums" />
           </Field>
         </div>
-        <Field label="Ghi chú">
-          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="VD: Thay nhớt, kiểm tra phanh" />
+        <Field label="Ghi chú" hint="Không nhận việc trong các ngày này. Đơn đã gán trùng ngày phải đổi người / xe trước.">
+          <Input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={subject.target === 'VEHICLE' ? 'VD: Thay nhớt, kiểm tra phanh tại garage Q7' : 'VD: Về quê đám cưới'}
+          />
         </Field>
-        <p className="text-xs text-slate-500">Backend từ chối nếu khoảng nghỉ trùng chuyến đã xếp cho {subject.target === 'VEHICLE' ? 'xe' : 'người'} này.</p>
-        {error && <Alert tone="danger" title={error} />}
       </div>
     </Modal>
   );

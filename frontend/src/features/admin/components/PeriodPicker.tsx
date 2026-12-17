@@ -1,11 +1,11 @@
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { cx } from '@/components/ui';
+import { ChevronDown, ChevronLeft, ChevronRight, History } from 'lucide-react';
+import { Alert, cx } from '@/components/ui';
 import { useAdminPeriod } from '@/features/admin/hooks';
 import { type Period, type PeriodKind, periodKey, periodLabel } from '@/features/admin/period';
 
 /**
- * Bộ chọn kỳ gọn một hàng: [Tháng | Năm]  [‹ Tháng 12/2026 ⌄ ›].
- * Mũi tên lùi / tiến một kỳ; bấm tên kỳ để chọn từ danh sách.
+ * Bộ chọn kỳ gọn một hàng, cùng chiều cao nút (h-10):
+ * [Tháng | Năm]  [‹ Tháng 11/2026 ⌄ ›]. Mũi tên lùi / tiến một kỳ; bấm tên kỳ để chọn từ danh sách.
  */
 export const PeriodPicker = ({
   kind,
@@ -25,8 +25,7 @@ export const PeriodPicker = ({
   const older = idx >= 0 ? options[idx + 1] : undefined;
   const newer = idx > 0 ? options[idx - 1] : undefined;
   const unit = kind === 'month' ? 'tháng' : 'năm';
-  const arrow =
-    'grid w-9 shrink-0 place-items-center text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent';
+  const arrow = 'grid w-9 shrink-0 place-items-center text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent';
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -59,9 +58,7 @@ export const PeriodPicker = ({
             className="h-full cursor-pointer appearance-none bg-transparent py-0 pr-8 pl-3 text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus-visible:bg-slate-50"
           >
             {options.map((p) => (
-              <option key={periodKey(p)} value={periodKey(p)}>
-                {periodLabel(p)}
-              </option>
+              <option key={periodKey(p)} value={periodKey(p)}>{periodLabel(p)}</option>
             ))}
           </select>
           <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-slate-400" />
@@ -74,8 +71,19 @@ export const PeriodPicker = ({
   );
 };
 
-/** Bộ chọn kỳ gắn với kỳ chọn chung của khu vực Admin (giữ khi chuyển trang) — đặt vào `actions` của PageHeader. */
+/** Bộ chọn kỳ gắn với kỳ chọn chung của khu vực Admin — đặt vào `actions` của PageHeader. */
 export const AdminPeriodPicker = () => {
   const { period, setPeriod, changeKind, options } = useAdminPeriod();
   return <PeriodPicker kind={period.kind} onKindChange={changeKind} period={period} options={options} onChange={setPeriod} />;
 };
+
+/**
+ * Nhắc việc còn chờ xử lý nằm ngoài kỳ đang xem — lọc theo kỳ không được làm khuất việc tồn đọng.
+ * Không hiện gì khi count = 0.
+ */
+export const OutOfPeriodNotice = ({ count, what }: { count: number; what: string }) =>
+  count > 0 ? (
+    <Alert tone="warning" icon={History} className="mb-4">
+      Còn <b className="tabular-nums">{count}</b> {what} ở kỳ khác — chọn kỳ tương ứng để xử lý.
+    </Alert>
+  ) : null;

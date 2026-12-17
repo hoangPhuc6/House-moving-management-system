@@ -1,13 +1,13 @@
-import { Navigate, useParams } from 'react-router-dom';
-import { OrderDetail } from '@/features/coordinator/components/OrderDetail';
-import { useCoordinatorContext } from '@/features/coordinator/hooks';
-import { ROUTES } from '@/routes/paths';
+import { useParams } from 'react-router-dom';
+import { CoordinatorOrderDetail } from '@/features/coordinator/components/CoordinatorOrderDetail';
+import { NoOrdersState } from '@/features/coordinator/components/NoOrdersState';
+import { useApp } from '@/services/store/AppStore';
 
-/** /coordinator/orders/:bookingId?tab=… — chi tiết một đơn. */
+/** /coordinator/orders/:orderId?tab=… — chi tiết & xử lý một đơn. */
 export const CoordinatorOrderDetailPage = () => {
-  const { bookingId } = useParams();
-  const { reloadIncidents } = useCoordinatorContext();
-  const id = Number(bookingId);
-  if (!Number.isInteger(id) || id <= 0) return <Navigate to={ROUTES.coordinator.orders} replace />;
-  return <OrderDetail key={id} id={id} onIncidentsChanged={reloadIncidents} />;
+  const { orderId } = useParams();
+  const { state } = useApp();
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return <NoOrdersState />;
+  return <CoordinatorOrderDetail order={order} />;
 };

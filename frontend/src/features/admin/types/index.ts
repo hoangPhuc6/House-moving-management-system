@@ -1,15 +1,5 @@
 import type { Period } from '@/features/admin/period';
 
-export type Range = '7' | '30' | '90' | 'all';
-
-export type Group = 'day' | 'week' | 'month';
-
-export interface RevenueRow {
-  date: string;
-  revenue: number;
-  services: string[];
-}
-
 export interface Draft {
   id: string | null;
   plateNumber: string;
@@ -19,9 +9,7 @@ export interface Draft {
 /** Dữ liệu chia sẻ giữa layout Admin và các trang con (qua <Outlet context>). */
 export interface AdminOutletContext {
   query: string;
-  /** Kỳ báo cáo chọn chung (tháng / năm). */
+  /** Kỳ báo cáo chọn chung cho các tab Admin (Dashboard, Quyết toán, Thanh toán, Hoàn tiền, Khiếu nại). */
   period: Period;
   setPeriod: (p: Period) => void;
-  /** Ngày tạo đơn sớm nhất (yyyy-mm-dd) — mốc đầu danh sách kỳ; null khi chưa tải. */
-  earliest: string | null;
 }

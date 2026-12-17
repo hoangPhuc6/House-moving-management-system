@@ -2,25 +2,25 @@ import { useState } from 'react';
 import { Alert, Button, cx, Field, Input, Modal, Select } from '@/components/ui';
 import {
   LICENSE_LABEL,
-  type LicenseClass,
   licenseExpiringSoon,
   SKILL_LABEL,
   SKILL_ORDER,
-  type StaffProfile,
-  type StaffSkill,
-  type StaffWorkStatus,
-  todayISO,
+  staffChangeBlocker,
   validateStaffProfile,
   WORK_STATUS_META,
-} from '@/features/admin/staff';
+} from '@/services/staff';
+import { useApp } from '@/services/store/AppStore';
+import type { LicenseClass, StaffMember, StaffSkill, StaffWorkStatus } from '@/types';
+
+const todayISO = () => new Date().toISOString().slice(0, 10);
 
 /** Kỹ năng gọn một dòng, VD "Lái xe · Bốc xếp". */
-export const StaffSkillsCell = ({ staff }: { staff: StaffProfile }) => (
+export const StaffSkillsCell = ({ staff }: { staff: StaffMember }) => (
   <span className="text-slate-700">{SKILL_ORDER.filter((k) => staff.skills.includes(k)).map((k) => SKILL_LABEL[k]).join(' · ')}</span>
 );
 
 /** Bằng lái gọn một dòng; hết hạn tô đỏ, sắp hết hạn (30 ngày) tô vàng. */
-export const LicenseCell = ({ staff }: { staff: StaffProfile }) => {
+export const LicenseCell = ({ staff }: { staff: StaffMember }) => {
   if (!staff.license) return <span className="text-slate-400">—</span>;
   const today = todayISO();
   const expired = staff.license.expiresAt < today;
@@ -40,7 +40,7 @@ export interface StaffProfileDraft {
   status: StaffWorkStatus;
 }
 
-export const draftOf = (s: StaffProfile): StaffProfileDraft => ({
+export const draftOf = (s: StaffMember): StaffProfileDraft => ({
   code: s.code,
   skills: s.skills,
   licenseClass: s.license?.licenseClass ?? '',
@@ -48,7 +48,7 @@ export const draftOf = (s: StaffProfile): StaffProfileDraft => ({
   status: s.status,
 });
 
-export const applyDraft = (base: StaffProfile, d: StaffProfileDraft): StaffProfile => ({
+export const applyDraft = (base: StaffMember, d: StaffProfileDraft): StaffMember => ({
   ...base,
   code: d.code.trim().toUpperCase(),
   skills: SKILL_ORDER.filter((k) => d.skills.includes(k)),
@@ -71,9 +71,7 @@ export const StaffProfileFields = ({ value, onChange, showStatus = true }: { val
           <Field label="Tình trạng" hint="Nghỉ phép / nghỉ việc thì không được gán vào chuyến">
             <Select value={value.status} onChange={(e) => set('status', e.target.value as StaffWorkStatus)}>
               {(Object.keys(WORK_STATUS_META) as StaffWorkStatus[]).map((s) => (
-                <option key={s} value={s}>
-                  {WORK_STATUS_META[s].label}
-                </option>
+                <option key={s} value={s}>{WORK_STATUS_META[s].label}</option>
               ))}
             </Select>
           </Field>
@@ -107,9 +105,7 @@ export const StaffProfileFields = ({ value, onChange, showStatus = true }: { val
           <Select value={value.licenseClass} onChange={(e) => set('licenseClass', e.target.value as LicenseClass | '')}>
             <option value="">Không có</option>
             {(Object.keys(LICENSE_LABEL) as LicenseClass[]).map((c) => (
-              <option key={c} value={c}>
-                {LICENSE_LABEL[c]}
-              </option>
+              <option key={c} value={c}>{LICENSE_LABEL[c]}</option>
             ))}
           </Select>
         </Field>
@@ -123,11 +119,12 @@ export const StaffProfileFields = ({ value, onChange, showStatus = true }: { val
   );
 };
 
-/** Admin sửa hồ sơ một nhân viên. */
-export const StaffProfileModal = ({ staff, all, onSave, onClose }: { staff: StaffProfile; all: StaffProfile[]; onSave: (s: StaffProfile) => void; onClose: () => void }) => {
+/** Admin sửa hồ sơ nhân viên của một tài khoản STAFF. */
+export const StaffProfileModal = ({ staff, onClose }: { staff: StaffMember; onClose: () => void }) => {
+  const { state, dispatch } = useApp();
   const [draft, setDraft] = useState<StaffProfileDraft>(() => draftOf(staff));
   const next = applyDraft(staff, draft);
-  const error = validateStaffProfile(next, all);
+  const error = validateStaffProfile(next, state.resources.staff) ?? staffChangeBlocker(next, state.orders);
 
   return (
     <Modal
@@ -136,13 +133,11 @@ export const StaffProfileModal = ({ staff, all, onSave, onClose }: { staff: Staf
       title={`Hồ sơ nhân viên — ${staff.name}`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            Hủy
-          </Button>
+          <Button variant="secondary" onClick={onClose}>Hủy</Button>
           <Button
             disabled={!!error}
             onClick={() => {
-              onSave(next);
+              dispatch({ type: 'UPSERT_STAFF', staff: next });
               onClose();
             }}
           >
@@ -152,11 +147,7 @@ export const StaffProfileModal = ({ staff, all, onSave, onClose }: { staff: Staf
       }
     >
       <StaffProfileFields value={draft} onChange={setDraft} />
-      {error && (
-        <Alert tone="warning" className="mt-4">
-          {error}
-        </Alert>
-      )}
+      {error && <Alert tone="warning" className="mt-4">{error}</Alert>}
     </Modal>
   );
 };

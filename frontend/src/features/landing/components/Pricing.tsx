@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 import { cx } from '@/components/ui';
-import { INCLUDED_KM, VEHICLE_PRICING } from '@/constants/pricing';
+import { INCLUDED_KM, LABOR_PER_PERSON, VEHICLE_PRICING } from '@/constants/pricing';
 import { SERVICE_MODES } from '@/features/customer/booking/constants';
 import { formatVND } from '@/services/format';
 import type { ServiceMode } from '@/types';
@@ -68,7 +68,7 @@ export const Pricing = ({ onBook }: { onBook: () => void }) => (
                   <td className="px-6 py-3 font-semibold">{v.label}</td>
                   <td className="px-6 py-3 text-right tabular-nums">{formatVND(v.perTrip)}</td>
                   <td className="px-6 py-3 text-right tabular-nums">{formatVND(v.perKm)} / km</td>
-                  <td className="px-6 py-3 text-right tabular-nums">{formatVND(v.laborPerPerson)} <span className="text-slate-400">(tối đa {v.maxLabor})</span></td>
+                  <td className="px-6 py-3 text-right tabular-nums">{formatVND(LABOR_PER_PERSON)} <span className="text-slate-400">(tối đa {v.maxLabor})</span></td>
                 </tr>
               ))}
             </tbody>

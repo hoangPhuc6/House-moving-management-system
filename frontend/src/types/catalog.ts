@@ -116,7 +116,10 @@ export type CatalogAction =
   | { type: 'TOGGLE_USER_LOCK'; id: string }
   /** id tùy chọn: truyền sẵn khi cần gắn hồ sơ khác (VD hồ sơ nhân viên) vào tài khoản vừa tạo. */
   | { type: 'ADD_USER'; user: Omit<UserAccount, 'id' | 'locked' | 'emailVerified'> & { id?: string } }
-  | { type: 'ADD_INVENTORY_ITEM'; item: Omit<InventoryItem, 'id'> }
+  /** serviceId: dịch vụ đóng gói (PACKING) gắn với vật tư tiêu hao — chỉ dùng khi chạy dữ liệu thật. */
+  | { type: 'ADD_INVENTORY_ITEM'; item: Omit<InventoryItem, 'id'>; serviceId?: number }
+  /** Nạp tồn kho & giao dịch thật từ backend (thay dữ liệu demo). */
+  | { type: 'HYDRATE_INVENTORY'; inventory: InventoryItem[]; txns: InventoryTxn[] }
   | { type: 'INVENTORY_TXN'; itemId: string; txnType: InventoryTxnType; quantity: number; orderId: string | null; note: string }
   | { type: 'RECORD_PAYMENT'; payment: Pick<PaymentRecord, 'orderId' | 'kind' | 'method' | 'amount' | 'receivedBy'> }
   | { type: 'SET_PAYMENT_STATUS'; id: string; status: PaymentStatus; by: string }

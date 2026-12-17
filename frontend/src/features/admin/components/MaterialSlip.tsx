@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ArrowUpFromLine, PackageCheck, Plus, X } from 'lucide-react';
 import { Alert, Badge, Button, cx, Field, Input, Modal, Select } from '@/components/ui';
 import {
+  canIssueFor,
   canReturnMaterials,
   discrepancyOf,
   expectedReturnOf,
@@ -17,6 +18,7 @@ import {
 } from '@/services/materials';
 import { useApp } from '@/services/store/AppStore';
 import { useCatalog } from '@/services/store/CatalogStore';
+import { bridgeRole } from '@/services/store/apiBridge';
 import type { MaterialLine, MaterialQuantities, MaterialSlip, Order } from '@/types';
 
 const KIND_LABEL = { CONSUMABLE: 'Tiêu hao', TOOL: 'Dụng cụ' } as const;
@@ -24,6 +26,34 @@ const KIND_LABEL = { CONSUMABLE: 'Tiêu hao', TOOL: 'Dụng cụ' } as const;
 const dash = (n: number | null) => (n === null ? '—' : n);
 
 const toQty = (raw: string, max: number) => Math.min(max, Math.max(0, Math.floor(Number(raw) || 0)));
+
+/** Đang dùng dữ liệu thật (Admin / Điều phối): tồn kho do backend trừ / cộng, không ghi giao dịch cục bộ. */
+const isLive = () => bridgeRole() === 'MANAGE';
+
+/**
+ * create: phiếu nháp → lập phiếu & trừ tồn. Chỉ có ở dữ liệu thật:
+ * edit: phiếu đã lập, đội chưa nhận → sửa số từng dòng; additional: đội đang giữ / chờ kiểm nhận → xuất thêm.
+ */
+type IssueMode = 'create' | 'edit' | 'additional';
+const issueModeOf = (slip: MaterialSlip): IssueMode =>
+  slip.status === 'ISSUED' ? 'edit' : slip.status === 'RECEIVED' || slip.status === 'USAGE_REPORTED' ? 'additional' : 'create';
+const ISSUE_TEXT: Record<IssueMode, { title: string; action: string; intro: string }> = {
+  create: {
+    title: 'Xuất kho vật tư',
+    action: 'Xuất kho',
+    intro: 'Kế hoạch: vật tư tiêu hao theo báo giá, dụng cụ bốc xếp theo số người bốc vác. Dòng xuất 0 sẽ bỏ khỏi phiếu. Trang bị theo xe như dây chằng, bạt không xuất theo đơn.',
+  },
+  edit: {
+    title: 'Sửa phiếu vật tư',
+    action: 'Lưu phiếu',
+    intro: 'Đội chưa nhận hàng: sửa số từng dòng, dòng để 0 sẽ bỏ khỏi phiếu. Phần tăng trừ tồn, phần giảm nhập lại kho.',
+  },
+  additional: {
+    title: 'Xuất thêm vật tư',
+    action: 'Xuất thêm',
+    intro: 'Đội đang giữ phiếu: nhập số xuất THÊM cho từng dòng (0 = không thêm). Tồn trừ ngay khi xuất.',
+  },
+};
 
 export const MaterialStatusBadge = ({ slip }: { slip: MaterialSlip }) => {
   const meta = MATERIAL_STATUS_META[slip.status];
@@ -95,16 +125,30 @@ export const MaterialLinesTable = ({ slip }: { slip: MaterialSlip }) => {
 export const IssueMaterialsModal = ({ order, onClose }: { order: Order; onClose: () => void }) => {
   const { dispatch } = useApp();
   const { catalog, dispatchCatalog } = useCatalog();
+  const live = isLive();
+  const mode = live ? issueModeOf(order.materials) : 'create';
+  const text = ISSUE_TEXT[mode];
   const [added, setAdded] = useState<MaterialLine[]>([]);
   const [pick, setPick] = useState('');
   const slip = withAddedLines(order.materials, added);
-  const [issued, setIssued] = useState<MaterialQuantities>(() => Object.fromEntries(order.materials.lines.map((l) => [l.id, l.planned])));
+  const [issued, setIssued] = useState<MaterialQuantities>(() =>
+    Object.fromEntries(order.materials.lines.map((l) => [l.id, mode === 'create' ? l.planned : mode === 'edit' ? l.issued : 0])),
+  );
   const addable = catalog.inventory.filter((i) => !slip.lines.some((l) => l.inventoryItemId === i.id));
   const isAdded = (l: MaterialLine) => added.some((a) => a.id === l.id);
+  /** Sửa phiếu chỉ trừ tồn phần tăng thêm so với số đã xuất. */
+  const editStockError = (): string | null => {
+    for (const l of slip.lines) {
+      const item = catalog.inventory.find((i) => i.id === l.inventoryItemId);
+      const more = (issued[l.id] ?? 0) - (isAdded(l) ? 0 : l.issued);
+      if (item && more > item.stock) return `Không đủ tồn: ${l.name} còn ${item.stock} ${item.unit}, cần thêm ${more}.`;
+    }
+    return null;
+  };
   const error =
-    (order.status !== 'ASSIGNED' ? 'Đơn không còn ở trạng thái chờ thực hiện.' : null) ??
-    validateIssue(slip, issued) ??
-    issueStockError(slip, issued, catalog.inventory);
+    (mode !== 'additional' && !(live ? canIssueFor(order) : order.status === 'ASSIGNED') ? 'Đơn không còn ở trạng thái chờ thực hiện.' : null) ??
+    validateIssue({ ...slip, status: 'DRAFT' }, issued) ??
+    (mode === 'edit' ? editStockError() : issueStockError(slip, issued, catalog.inventory));
 
   const addLine = () => {
     const item = catalog.inventory.find((i) => i.id === pick);
@@ -122,6 +166,12 @@ export const IssueMaterialsModal = ({ order, onClose }: { order: Order; onClose:
 
   const submit = () => {
     if (error) return;
+    if (live) {
+      // Backend lập / sửa / xuất thêm và trừ tồn trong cùng một giao dịch.
+      dispatch({ type: 'ISSUE_MATERIALS', orderId: order.id, issued, addedLines: added });
+      onClose();
+      return;
+    }
     slip.lines
       .filter((l) => (issued[l.id] ?? 0) > 0)
       .forEach((l) =>
@@ -143,18 +193,15 @@ export const IssueMaterialsModal = ({ order, onClose }: { order: Order; onClose:
       open
       size="lg"
       onClose={onClose}
-      title={`Xuất kho vật tư — #${order.id}`}
+      title={`${text.title} — #${order.id}`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Hủy</Button>
-          <Button icon={ArrowUpFromLine} disabled={!!error} onClick={submit}>Xuất kho</Button>
+          <Button icon={ArrowUpFromLine} disabled={!!error} onClick={submit}>{text.action}</Button>
         </>
       }
     >
-      <p className="mb-3 text-sm text-slate-500">
-        Kế hoạch: vật tư tiêu hao theo báo giá, dụng cụ bốc xếp theo số người bốc vác. Dòng xuất 0 sẽ bỏ khỏi phiếu.
-        Trang bị theo xe như dây chằng, bạt không xuất theo đơn.
-      </p>
+      <p className="mb-3 text-sm text-slate-500">{text.intro}</p>
       <ul className="divide-y divide-slate-100">
         {slip.lines.map((l) => {
           const stock = catalog.inventory.find((i) => i.id === l.inventoryItemId)?.stock ?? 0;
@@ -166,7 +213,7 @@ export const IssueMaterialsModal = ({ order, onClose }: { order: Order; onClose:
                   {isAdded(l) && <Badge tone="brand">Thêm tay</Badge>}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {KIND_LABEL[l.kind]} · {isAdded(l) ? 'ngoài kế hoạch' : `kế hoạch ${l.planned}`} · tồn {stock} {l.unit}
+                  {KIND_LABEL[l.kind]} · {isAdded(l) ? 'ngoài kế hoạch' : mode === 'create' ? `kế hoạch ${l.planned}` : `đã xuất ${l.issued}`} · tồn {stock} {l.unit}
                 </p>
               </div>
               {isAdded(l) && (
@@ -224,13 +271,20 @@ export const ReturnMaterialsModal = ({ order, onClose }: { order: Order; onClose
   const { dispatchCatalog } = useCatalog();
   const slip = order.materials;
   const cancelled = order.status === 'CANCELLED_EXPIRED';
-  const [returned, setReturned] = useState<MaterialQuantities>(() => Object.fromEntries(slip.lines.map((l) => [l.id, expectedReturnOf(l)])));
+  // Dữ liệu thật: mặc định là số Leader đã khai trả (Admin đếm lại khác thì sửa).
+  const [returned, setReturned] = useState<MaterialQuantities>(() => Object.fromEntries(slip.lines.map((l) => [l.id, l.returned ?? expectedReturnOf(l)])));
   const [note, setNote] = useState('');
   const lostTotal = slip.lines.reduce((s, l) => s + Math.max(0, discrepancyOf(l, returned[l.id] ?? 0)), 0);
   const error = validateReturn(order, returned, note);
 
   const submit = () => {
     if (error) return;
+    if (isLive()) {
+      // Backend nhập lại kho phần trả và chốt phiếu RETURNED.
+      dispatch({ type: 'RETURN_MATERIALS', orderId: order.id, returned, note });
+      onClose();
+      return;
+    }
     slip.lines
       .filter((l) => (returned[l.id] ?? 0) > 0)
       .forEach((l) =>
@@ -290,7 +344,7 @@ export const ReturnMaterialsModal = ({ order, onClose }: { order: Order; onClose
                   <td className="px-2 py-2 text-right tabular-nums">{l.issued}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{dash(l.received)}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{l.kind === 'TOOL' ? '—' : usedOf(l)}</td>
-                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{expectedReturnOf(l)}</td>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{l.returned ?? expectedReturnOf(l)}</td>
                   <td className="px-2 py-2 text-right">
                     <div className="ml-auto w-20">
                       <Input
@@ -331,12 +385,21 @@ export const ReturnMaterialsModal = ({ order, onClose }: { order: Order; onClose
   );
 };
 
-/** Nút thao tác theo trạng thái phiếu — dùng chung cho Kho và Quyết toán. */
-export const MaterialSlipActions = ({ order, onIssue, onReturn }: { order: Order; onIssue: () => void; onReturn: () => void }) => {
+/** Nút thao tác theo trạng thái phiếu — dùng chung cho Kho và Quyết toán (không truyền onIssue thì ẩn lập / sửa / xuất thêm). */
+export const MaterialSlipActions = ({ order, onIssue, onReturn }: { order: Order; onIssue?: () => void; onReturn: () => void }) => {
   const s = order.materials.status;
-  if (s === 'DRAFT' && order.status === 'ASSIGNED') return <Button size="sm" icon={ArrowUpFromLine} onClick={onIssue}>Xuất kho</Button>;
-  if (canReturnMaterials(order)) return <Button size="sm" icon={PackageCheck} onClick={onReturn}>{order.status === 'CANCELLED_EXPIRED' ? 'Thu hồi vật tư' : 'Kiểm nhận trả'}</Button>;
-  if (s === 'RECEIVED') return <span className="text-xs text-slate-500">Chờ đội xe khai vật tư đã dùng</span>;
-  if (s === 'ISSUED') return <span className="text-xs text-slate-500">Chờ đội xe xác nhận nhận</span>;
+  const live = isLive();
+  // Dữ liệu thật: phiếu đã lập chưa nhận thì sửa được; đội đang giữ thì xuất thêm được.
+  const extra =
+    live && onIssue && (s === 'ISSUED' || s === 'RECEIVED' || s === 'USAGE_REPORTED') && order.status !== 'CANCELLED_EXPIRED' ? (
+      <Button size="sm" variant="secondary" icon={s === 'ISSUED' ? undefined : Plus} onClick={onIssue}>
+        {s === 'ISSUED' ? 'Sửa phiếu' : 'Xuất thêm'}
+      </Button>
+    ) : null;
+  const wrap = (main: ReactNode) => (extra ? <div className="flex flex-wrap items-center gap-2">{main}{extra}</div> : main);
+  if (s === 'DRAFT' && onIssue && (live ? canIssueFor(order) : order.status === 'ASSIGNED')) return <Button size="sm" icon={ArrowUpFromLine} onClick={onIssue}>Xuất kho</Button>;
+  if (canReturnMaterials(order)) return wrap(<Button size="sm" icon={PackageCheck} onClick={onReturn}>{order.status === 'CANCELLED_EXPIRED' ? 'Thu hồi vật tư' : 'Kiểm nhận trả'}</Button>);
+  if (s === 'RECEIVED') return wrap(<span className="text-xs text-slate-500">Chờ đội xe khai vật tư đã dùng</span>);
+  if (s === 'ISSUED') return wrap(<span className="text-xs text-slate-500">Chờ đội xe xác nhận nhận</span>);
   return null;
 };

@@ -105,8 +105,11 @@ export const withAddedLines = (slip: MaterialSlip, added: MaterialLine[]): Mater
   return extra.length ? { ...slip, lines: [...slip.lines, ...extra] } : slip;
 };
 
-/** Phiếu nháp của đơn đã gán đội — thủ kho cần duyệt & xuất (dùng cho badge menu và tab Kho). */
-export const isAwaitingIssue = (order: Order): boolean => order.materials.status === 'DRAFT' && order.status === 'ASSIGNED';
+/** Đơn được lập / xuất phiếu: đã gán đội, hoặc (dữ liệu thật) đã cọc chờ xếp đội. */
+export const canIssueFor = (order: Order): boolean => order.status === 'ASSIGNED' || order.status === 'QUOTED_PENDING_SCHEDULE';
+
+/** Phiếu nháp chờ thủ kho duyệt & xuất (dùng cho badge menu và tab Kho). */
+export const isAwaitingIssue = (order: Order): boolean => order.materials.status === 'DRAFT' && canIssueFor(order);
 
 /** Phiếu tính là đã quyết toán khi đã kiểm nhận trả, hoặc đơn không có dòng vật tư nào. */
 export const isMaterialsSettled = (slip: MaterialSlip): boolean => slip.lines.length === 0 || slip.status === 'RETURNED';

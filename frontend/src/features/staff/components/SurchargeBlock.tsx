@@ -16,6 +16,7 @@ import { Block } from '@/features/staff/components/Block';
 import { formatTime, formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import { useCatalog } from '@/services/store/CatalogStore';
+import { liveFieldOf } from '@/services/store/fieldBridge';
 import type { EvidencePhoto, Order, ServiceItem, SurchargeDraft, SurchargeType, Vehicle } from '@/types';
 
 /** Danh sách phát sinh của lệnh (gom theo lần báo) + nút báo sai lệch. */
@@ -141,6 +142,8 @@ const hasLineError = (e: ReturnType<typeof lineErrors>) => Object.values(e).some
 const SurchargeForm = ({ order, onClose }: { order: Order; onClose: () => void }) => {
   const { state, dispatch } = useApp();
   const { catalog } = useCatalog();
+  // Dữ liệu thật: lập bản phát sinh = version báo giá mới gửi thẳng khách, không qua Điều phối duyệt.
+  const live = !!liveFieldOf(order.id);
   const [note, setNote] = useState('');
   // "Khảo sát ghi" điền sẵn từ biên bản khảo sát của đơn — NV chỉ cần ghi thực tế.
   const [lines, setLines] = useState<LineState[]>(() => [newLine('LONG_CARRY', surveyedFromRecord('LONG_CARRY', order))]);
@@ -219,7 +222,7 @@ const SurchargeForm = ({ order, onClose }: { order: Order; onClose: () => void }
             Hủy
           </Button>
           <Button icon={Send} className="flex-1 sm:flex-none" onClick={submit}>
-            Gửi Điều phối ({lines.length})
+            {live ? `Gửi khách xác nhận (${lines.length})` : `Gửi Điều phối (${lines.length})`}
           </Button>
         </div>
       }
@@ -372,8 +375,9 @@ const SurchargeForm = ({ order, onClose }: { order: Order; onClose: () => void }
             <span className="text-base font-bold tabular-nums">+{formatVND(total)}</span>
           </div>
           <p className="mt-1 text-xs leading-snug text-blue-800">
-            Đơn giá theo bảng giá (loại "Khác" là giá đề xuất). Điều phối duyệt từng dòng rồi gửi khách xác nhận một lần — đội tạm dừng bước bắt đầu
-            làm / di chuyển tới khi có kết quả.
+            {live
+              ? 'Hệ thống lập báo giá phiên bản mới (giữ giá dòng cũ, giảm giá và cọc) và gửi khách chấp nhận — chưa bắt đầu làm được tới khi khách đồng ý. Dòng "Đồ đạc nhiều hơn khai báo": ô Thực tế là tên món, ô Mô tả là tình trạng lúc bốc.'
+              : 'Đơn giá theo bảng giá (loại "Khác" là giá đề xuất). Điều phối duyệt từng dòng rồi gửi khách xác nhận một lần — đội tạm dừng bước bắt đầu làm / di chuyển tới khi có kết quả.'}
           </p>
         </div>
       </div>

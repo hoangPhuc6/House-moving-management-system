@@ -1,7 +1,7 @@
 /**
  * Cầu nối API cho tab Khảo sát của nhân viên (F-08): nạp lịch khảo sát được phân cho người đang đăng nhập
  * thành Order của giao diện cũ, và gửi kết quả khảo sát (đồ đạc, ảnh, đề xuất) thành báo giá qua API người khảo sát.
- * Lệnh việc vận chuyển và hiện trường (F-04) chưa nối nên không có trong dữ liệu này.
+ * Lệnh việc vận chuyển và hiện trường (F-04) nạp từ API chuyến của đội (fieldBridge) rồi gộp vào cùng danh sách.
  */
 import { MIN_SURVEY_INPUT } from '@/constants/pricing';
 import { authApi } from '@/features/auth/services/authApi';
@@ -11,8 +11,9 @@ import { surveyorApi } from '@/features/staff/services/surveyorApi';
 import type { FieldSurvey, SurveySummary } from '@/features/staff/services/types';
 import { setLiveStaffId } from '@/features/staff/session';
 import { emptyMaterialSlip } from '@/services/materials';
-import type { AppAction, Order, OrderStatus, ReferenceQuote, SurveyInput } from '@/types';
+import type { AppAction, Order, OrderStatus, ReferenceQuote, StaffMember, SurveyInput } from '@/types';
 import type { Snapshot } from '@/services/store/apiBridge';
+import { loadFieldJobs, type FieldJobsSnapshot } from '@/services/store/fieldBridge';
 
 interface SurveyRefs {
   surveyId: number;
@@ -133,7 +134,12 @@ export const loadStaffSnapshot = async (): Promise<Snapshot> => {
   for (let start = now - 62 * 86_400_000; start < now + 62 * 86_400_000; start += 31 * 86_400_000) {
     windows.push({ from: isoDate(new Date(start)), to: isoDate(new Date(start + 30 * 86_400_000)) });
   }
-  const [work, ...chunks] = await Promise.all([surveyorApi.myWork(), ...windows.map((w) => surveyorApi.list(w).catch(() => [] as SurveySummary[]))]);
+  const [jobs, work, ...chunks] = await Promise.all([
+    // Nhân viên không có chuyến nào / lỗi riêng phần chuyến thì vẫn xem được lịch khảo sát.
+    loadFieldJobs().catch((): FieldJobsSnapshot => ({ orders: [], vehicles: [], staff: [] })),
+    surveyorApi.myWork(),
+    ...windows.map((w) => surveyorApi.list(w).catch(() => [] as SurveySummary[])),
+  ]);
   const history = chunks.flat();
   const byId = new Map<number, SurveySummary>();
   for (const s of [...history, ...work]) byId.set(s.id, s);
@@ -144,13 +150,20 @@ export const loadStaffSnapshot = async (): Promise<Snapshot> => {
     if (!prev || s.id > prev.id) latest.set(s.bookingCode, s);
   }
   surveyRefs.clear();
-  const orders = await Promise.all([...latest.values()].map(async (s) => toOrder(s, await surveyorApi.get(s.id))));
+  const surveys = await Promise.all([...latest.values()].map(async (s) => toOrder(s, await surveyorApi.get(s.id))));
+  // Cùng một đơn vừa khảo sát vừa đi chuyến: lấy lệnh việc, giữ phần khảo sát để tab Khảo sát vẫn thấy.
+  const byCode = new Map(surveys.map((o) => [o.id, o]));
+  for (const j of jobs.orders) {
+    const sv = byCode.get(j.id);
+    byCode.set(j.id, sv ? { ...j, surveyAssignment: sv.surveyAssignment, surveyReport: sv.surveyReport, surveyMethod: sv.surveyMethod } : j);
+  }
+  const self: StaffMember = { id: key, code: me.staffCode ?? '', name: me.fullName ?? me.email, phone: me.phoneNumber ?? '', userId: key, skills: ['DRIVE', 'LOAD'], license: null, status: 'ACTIVE' };
   return {
-    orders,
+    orders: [...byCode.values()],
     claims: [],
     resources: {
-      vehicles: [],
-      staff: [{ id: key, code: me.staffCode ?? '', name: me.fullName ?? me.email, phone: me.phoneNumber ?? '', userId: key, skills: ['DRIVE', 'LOAD'], license: null, status: 'ACTIVE' }],
+      vehicles: jobs.vehicles,
+      staff: [self, ...jobs.staff.filter((s) => s.id !== key)],
       downtimes: [],
     },
   };

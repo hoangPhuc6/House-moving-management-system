@@ -37,6 +37,8 @@ export const catalogReducer = (state: CatalogState, action: CatalogAction): Cata
       return { ...state, users: [...state.users, { ...action.user, id: action.user.id ?? uid('u'), locked: false, emailVerified: false }] };
     case 'ADD_INVENTORY_ITEM':
       return { ...state, inventory: [...state.inventory, { ...action.item, id: uid('inv') }] };
+    case 'HYDRATE_INVENTORY':
+      return { ...state, inventory: action.inventory, txns: action.txns };
     case 'INVENTORY_TXN': {
       const item = state.inventory.find((i) => i.id === action.itemId);
       if (inventoryError(item, action.txnType, action.quantity) || !item) return state;

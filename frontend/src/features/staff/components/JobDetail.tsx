@@ -18,6 +18,7 @@ import { VEHICLE_INCIDENT_KINDS } from '@/constants/resources';
 import { isSurchargeBlocking, surchargesWithStatus } from '@/constants/surcharge';
 import { Block } from '@/features/staff/components/Block';
 import { CustomerInfo } from '@/features/staff/components/CustomerInfo';
+import { HandoverModal } from '@/features/staff/components/HandoverModal';
 import { SurchargeBlock } from '@/features/staff/components/SurchargeBlock';
 import { MaterialsBlock, useMaterialReceipt } from '@/features/staff/components/MaterialsBlock';
 import { needsToolReturn, RUNNING, STAGE_ICONS } from '@/features/staff/constants';
@@ -28,6 +29,7 @@ import { VEHICLE_STANDARD_EQUIPMENT } from '@/services/materials';
 import { TRIP_ROLE_LABEL } from '@/services/staff';
 import { waitFee } from '@/services/pricing';
 import { useApp } from '@/services/store/AppStore';
+import { liveFieldOf } from '@/services/store/fieldBridge';
 import type { FieldStage, Order, VehicleIncidentKind } from '@/types';
 
 /** Lý do đang khóa theo trạng thái các khoản phát sinh. */
@@ -67,8 +69,17 @@ export const JobDetail = ({ order }: { order: Order }) => {
   // Chỉ khóa khi kho chưa xuất phiếu; phiếu đã xuất thì nút luôn bấm được, thiếu điều kiện sẽ báo đỏ ở phiếu.
   const materialBlock = receivingStep && !receipt.active;
   const blocked = nextLocked || incidentBlock || materialBlock;
+  // Dữ liệu thật: phí chờ do backend tính; bàn giao = ghi tình trạng lúc giao rồi gửi quyết toán cho khách.
+  const live = liveFieldOf(order.id);
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const settlementSent = !!live?.settlementSent && next?.stage === "HANDED_OVER";
+  const waitFeeText = formatVND(live ? Number(live.wait?.estimatedFee ?? 0) : waitFee(order.flags.waitingMinutes));
   const advance = () => {
     if (!next) return;
+    if (live && next.stage === "HANDED_OVER") {
+      setHandoverOpen(true);
+      return;
+    }
     if (receivingStep) {
       if (!receipt.submit()) materialsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
@@ -295,8 +306,7 @@ export const JobDetail = ({ order }: { order: Order }) => {
                 >
                   Dừng chờ ·{" "}
                   <span className="tabular-nums">
-                    {order.flags.waitingMinutes}′ ·{" "}
-                    {formatVND(waitFee(order.flags.waitingMinutes))}
+                    {order.flags.waitingMinutes}′ · {waitFeeText}
                   </span>
                 </Button>
               ) : (
@@ -351,6 +361,15 @@ export const JobDetail = ({ order }: { order: Order }) => {
         </ul>
       </Block>
 
+      {settlementSent && live?.settlementSent && (
+        <div className="flex items-start gap-3 rounded-2xl bg-sky-50 p-4 text-sm text-sky-900">
+          <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-sky-600" />
+          <p>
+            <span className="font-semibold">Đã gửi quyết toán, chờ khách xác nhận</span> (báo giá v{live.settlementSent.version} ·{" "}
+            <span className="tabular-nums">{formatVND(live.settlementSent.finalAmount)}</span>). Khách từ chối thì sửa lại và gửi lại.
+          </p>
+        </div>
+      )}
       {/* Primary progress action */}
       {active && next && (
         <StickyActionBar className="md:!sticky md:bottom-4">
@@ -378,7 +397,11 @@ export const JobDetail = ({ order }: { order: Order }) => {
                   : "Khóa: chờ xe thay thế"
               : receivingStep && receipt.shortage
                 ? "Nhận vật tư (nhận thiếu)"
-                : next.label}
+                : settlementSent
+                  ? "Gửi lại quyết toán"
+                  : live && next.stage === "HANDED_OVER"
+                    ? "Bàn giao & gửi quyết toán"
+                    : next.label}
           </button>
         </StickyActionBar>
       )}
@@ -397,6 +420,7 @@ export const JobDetail = ({ order }: { order: Order }) => {
           {FIELD_STAGE_LABEL[order.fieldStage]} — lệnh đã kết thúc.
         </div>
       )}
+      {handoverOpen && <HandoverModal order={order} onClose={() => setHandoverOpen(false)} />}
       <Modal
         open={incidentOpen}
         onClose={() => setIncidentOpen(false)}

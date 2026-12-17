@@ -9,6 +9,7 @@ import { emptyMaterialSlip } from '@/services/materials';
 import { primaryRole } from '@/features/auth/session';
 import { setLiveStaffId } from '@/features/staff/session';
 import { loadStaffSnapshot, submitSurveyReport } from '@/services/store/staffBridge';
+import { CUSTOMER_ACTIONS, loadCustomerSnapshot } from '@/services/store/customerBridge';
 import { catalogApi } from '@/features/customer/services/catalogApi';
 import type {
   BookingDetailResponse,
@@ -77,12 +78,13 @@ const vehicleKey = (id: number) => `v${id}`;
 const staffKey = (userId: number) => `u${userId}`;
 const numOf = (key: string) => Number(key.replace(/^[a-z]+/, ''));
 
-/** MANAGE: Điều phối / Admin; STAFF: nhân viên (tab Khảo sát). null = chưa đăng nhập / khách → dữ liệu demo. */
-export const bridgeRole = (): 'MANAGE' | 'STAFF' | null => {
+/** MANAGE: Điều phối / Admin; STAFF: nhân viên (tab Khảo sát); CUSTOMER: khách hàng. null = chưa đăng nhập → dữ liệu demo. */
+export const bridgeRole = (): 'MANAGE' | 'STAFF' | 'CUSTOMER' | null => {
   if (!tokenStorage.get()) return null;
   const role = primaryRole(tokenStorage.getRoles());
   if (role === 'COORDINATOR' || role === 'ADMIN') return 'MANAGE';
   if (role === 'STAFF') return 'STAFF';
+  if (role === 'CUSTOMER') return 'CUSTOMER';
   return null;
 };
 export const bridgeEnabled = (): boolean => bridgeRole() !== null;
@@ -334,6 +336,7 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
   if (bridgeRole() === 'STAFF') return loadStaffSnapshot();
   setLiveStaffId(null);
   [vehicleTypes, services] = await Promise.all([safe(catalogApi.vehicleTypes(), vehicleTypes), safe(catalogApi.services().then((g) => g.flatMap((t) => t.services)), services)]);
+  if (bridgeRole() === 'CUSTOMER') return loadCustomerSnapshot();
   const now = new Date();
   const soon = new Date(now.getTime() + 3_600_000);
 
@@ -598,6 +601,13 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     await downtimeApi.remove(id);
     return 'Đã kết thúc lịch nghỉ.';
   },
+};
+
+/** Bộ thao tác → API theo vai trò đang đăng nhập; undefined = chạy trên store cục bộ. */
+export const actionHandler = (type: AppAction['type']) => {
+  const role = bridgeRole();
+  if (!role) return undefined;
+  return (role === 'CUSTOMER' ? CUSTOMER_ACTIONS : API_ACTIONS)[type];
 };
 
 const claimId = (key: string) => {

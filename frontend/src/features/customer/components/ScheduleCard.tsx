@@ -6,10 +6,13 @@ import { isValidStartTime, toStartTime } from '@/constants/resources';
 import { StartTimePicker } from '@/features/customer/components/StartTimePicker';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
+import { liveRefsOf } from '@/services/store/customerBridge';
 import type { Order } from '@/types';
 
 export const ScheduleCard = ({ order }: { order: Order }) => {
   const { dispatch } = useApp();
+  // Đơn thật: khách chưa có API dời ngày chuyển (chỉ Điều phối dời được) → hướng dẫn gọi tổng đài.
+  const live = liveRefsOf(order.id);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
@@ -66,6 +69,14 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
         </span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
+        {live ? (
+          <a
+            href="tel:19006868"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:border-slate-300"
+          >
+            <CalendarClock className="size-4" /> Dời lịch: gọi 1900 6868
+          </a>
+        ) : (
         <Button
           variant="secondary"
           icon={late ? Lock : CalendarClock}
@@ -74,6 +85,7 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
         >
           Dời lịch
         </Button>
+        )}
         <Button
           variant="secondary"
           icon={XCircle}
@@ -166,6 +178,7 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
               <Button variant="secondary" onClick={() => setCancelOpen(false)}>
                 Giữ đơn
               </Button>
+              {!live && (
               <Button
                 icon={ShieldCheck}
                 disabled={!reasonOk}
@@ -182,6 +195,7 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
               >
                 Bảo lưu cọc 3 tháng
               </Button>
+              )}
             </>
           }
         >
@@ -193,11 +207,13 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
             </b>{" "}
             sẽ <b>không được hoàn lại</b> theo chính sách.
           </p>
+          {!live && (
           <p className="mt-3">
             Bạn có muốn chuyển sang phương án{" "}
             <b className="text-brand">Bảo lưu cọc 3 tháng</b> không? Khoản cọc
             sẽ được trừ vào lần đặt lịch tiếp theo.
           </p>
+          )}
           <Field
             label="Lý do hủy đơn (bắt buộc)"
             className="mt-4"

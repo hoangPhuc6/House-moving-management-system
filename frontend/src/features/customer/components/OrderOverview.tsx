@@ -22,10 +22,13 @@ import { ProcessStepper } from '@/features/order/components/ProcessStepper';
 import { ReferenceQuoteCard } from '@/features/order/components/ReferenceQuoteCard';
 import { formatDateVN } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
+import { liveRefsOf } from '@/services/store/customerBridge';
+import { QuotationPanel } from '@/features/customer/bookings/QuotationPanel';
 import type { Order } from '@/types';
 
 export const OrderOverview = ({ order }: { order: Order }) => {
-  const { state } = useApp();
+  const { state, reload } = useApp();
+  const live = liveRefsOf(order.id);
   const inSurveyStage = order.status === "NEW_PENDING_SURVEY";
   // Đã bàn giao & trả đủ → với khách là Hoàn tất (không chờ Admin đóng hồ sơ nội bộ).
   const viewStatus = customerViewStatus(order);
@@ -50,6 +53,10 @@ export const OrderOverview = ({ order }: { order: Order }) => {
   return (
     <div className="space-y-4">
       <FieldAdjustmentBanner order={order} />
+      {/* Đơn thật: báo giá phát sinh (sau cọc) chờ khách chấp nhận / từ chối. */}
+      {live?.pendingRevision && (
+        <QuotationPanel bookingId={live.bookingId} bookingStatus={live.apiStatus} onChanged={() => void reload?.()} />
+      )}
       {order.flags.isVehicleIncident && (
         <Alert
           tone="info"

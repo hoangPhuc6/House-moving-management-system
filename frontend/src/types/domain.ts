@@ -46,6 +46,8 @@ export interface ReferenceInput {
 export interface AppContextValue {
   state: AppState;
   dispatch: Dispatch<AppAction>;
+  /** Nạp lại dữ liệu thật từ backend (khi đã đăng nhập); không làm gì ở chế độ demo. */
+  reload?: () => Promise<void>;
 }
 
 export type RoleType = 'LANDING' | 'AUTH' | 'CUSTOMER' | 'STAFF' | 'COORDINATOR' | 'ADMIN';

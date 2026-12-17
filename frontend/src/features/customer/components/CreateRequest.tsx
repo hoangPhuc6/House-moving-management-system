@@ -26,7 +26,7 @@ const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
 /** Wizard đặt lịch chuyển nhà 3 bước: Địa điểm → Dịch vụ & Khảo sát → Xác nhận. Danh mục đồ & ảnh được chốt ở giai đoạn khảo sát. */
 export const CreateRequest = () => {
-  const { dispatch } = useApp();
+  const { dispatch, reload } = useApp();
   const navigate = useNavigate();
   const wizard = useBookingWizard();
   const [step, setStep] = useState(0);
@@ -62,7 +62,9 @@ export const CreateRequest = () => {
       const booking = await bookingApi.create(request);
       wizard.clearDraft();
       dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã gửi yêu cầu ${booking.bookingCode}` });
-      navigate(ROUTES.customer.order(String(booking.id)));
+      // Nạp lại đơn từ backend trước khi mở chi tiết đơn mới (trang chi tiết đọc theo mã đơn).
+      await reload?.();
+      navigate(ROUTES.customer.order(booking.bookingCode));
     } catch (e) {
       // Lỗi từng trường (vd SĐT sai định dạng) gộp vào thông điệp để khách biết sửa ô nào
       const fields = e instanceof ApiError ? Object.values(e.fieldErrors) : [];

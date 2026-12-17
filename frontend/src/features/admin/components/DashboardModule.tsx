@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, CircleDollarSign, ClipboardList, FileWarning, Hourglass, Loader2, RefreshCw, Star, Undo2, Wallet } from 'lucide-react';
-import { Alert, Button, Card, CardHeader, cx, EmptyState, PageHeader, Select, Stat, Tabs } from '@/components/ui';
+import { Alert, Button, Card, CardHeader, cx, EmptyState, PageHeader, Stat, Tabs } from '@/components/ui';
+import { AdminPeriodPicker } from '@/features/admin/components/PeriodPicker';
+import { useAdminPeriod } from '@/features/admin/hooks';
 import type { Group } from '@/features/admin/types';
 import { bucketKey, bucketLabel } from '@/features/admin/utils';
 import { dashboardApi } from '@/features/admin/services/dashboardApi';
@@ -9,8 +11,6 @@ import type { BookingStatus } from '@/features/customer/services/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { errorMessage } from '@/services/httpClient';
 import { formatVND } from '@/services/format';
-
-type RangeDays = '7' | '30' | '90' | '365';
 
 const STATUS_ORDER: BookingStatus[] = [
   'NEW_PENDING_SURVEY',
@@ -25,14 +25,11 @@ const STATUS_ORDER: BookingStatus[] = [
   'EXPIRED',
 ];
 
-/** yyyy-MM-dd theo giờ máy (backend so theo ngày VN). */
-const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-const rangeOf = (days: RangeDays) => {
-  const to = new Date();
-  const from = new Date(to);
-  from.setDate(to.getDate() - Number(days) + 1);
-  return { from: localDate(from), to: localDate(to) };
+/** "+12%" / "−5%" so với kỳ trước; kỳ trước bằng 0 thì không so được. */
+const delta = (cur: number, prev: number | undefined): string | null => {
+  if (prev == null || prev === 0) return null;
+  const pct = Math.round(((cur - prev) / Math.abs(prev)) * 100);
+  return `${pct > 0 ? '+' : pct < 0 ? '−' : '±'}${Math.abs(pct)}%`;
 };
 
 const millions = (v: number) => `${(v / 1_000_000).toFixed(1).replace('.', ',')}tr`;
@@ -58,21 +55,27 @@ const Bars = ({ rows, color }: { rows: { key: string; label: string; value: numb
 
 /** Dashboard Admin (F-05, T-07): số liệu từ GET /api/v1/admin/dashboard. */
 export const DashboardModule = () => {
-  const [range, setRange] = useState<RangeDays>('30');
-  const [group, setGroup] = useState<Group>('day');
-  const [{ from, to }, setPeriod] = useState(() => rangeOf('30'));
+  const { period, windows } = useAdminPeriod();
+  const { start: from, end: to } = windows.current;
+  const prevW = windows.previous;
+  // Kỳ tháng xem theo ngày, kỳ năm xem theo tháng; vẫn đổi được bằng tab
+  const [group, setGroup] = useState<Group>(period.kind === 'year' ? 'month' : 'day');
+  useEffect(() => setGroup(period.kind === 'year' ? 'month' : 'day'), [period.kind]);
   const dash = useApiQuery((s) => dashboardApi.get({ from, to, top: 6 }, s), [from, to]);
+  // Kỳ so sánh — chỉ dùng tổng, top=1 cho nhẹ
+  const prev = useApiQuery((s) => dashboardApi.get({ from: prevW.start, to: prevW.end, top: 1 }, s), [prevW.start, prevW.end]);
   const feedback = useApiQuery((s) => dashboardApi.recentFeedback(5, s), []);
   const d = dash.data;
+  const p = prev.data;
 
-  const changeRange = (r: RangeDays) => {
-    setRange(r);
-    setPeriod(rangeOf(r));
-  };
   const reload = () => {
-    setPeriod(rangeOf(range));
     dash.reload();
+    prev.reload();
     feedback.reload();
+  };
+  const vs = (cur: number, before: number | undefined) => {
+    const x = delta(cur, before);
+    return x ? `${x} ${windows.compareLabel}` : null;
   };
 
   const series = useMemo(() => {
@@ -95,12 +98,7 @@ export const DashboardModule = () => {
         subtitle="Doanh thu tính theo các khoản thu đã xác nhận (cọc, thanh toán cuối) trừ tiền hoàn; không gồm khoản đang chờ xác nhận."
         actions={
           <>
-            <Select value={range} onChange={(e) => changeRange(e.target.value as RangeDays)} className="h-10 w-40" aria-label="Khoảng thời gian">
-              <option value="7">7 ngày qua</option>
-              <option value="30">30 ngày qua</option>
-              <option value="90">90 ngày qua</option>
-              <option value="365">12 tháng qua</option>
-            </Select>
+            <AdminPeriodPicker />
             <Button variant="secondary" icon={RefreshCw} onClick={reload} disabled={dash.loading}>
               Làm mới
             </Button>
@@ -119,10 +117,11 @@ export const DashboardModule = () => {
       ) : (
         <div className={cx('space-y-4 transition-opacity', dash.loading && 'opacity-60')}>
           <p className="text-xs text-slate-500">
-            Từ {d.from.split('-').reverse().join('/')} đến {d.to.split('-').reverse().join('/')}
+            <b className="font-semibold text-slate-700">{windows.label}</b> · từ {d.from.split('-').reverse().join('/')} đến {d.to.split('-').reverse().join('/')}
+            {p && <> · {windows.compareLabel}</>}
           </p>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Doanh thu thực thu" value={formatVND(d.revenue.net)} icon={CircleDollarSign} tone="success" hint={`Đã thu ${formatVND(d.revenue.collected)}`} />
+            <Stat label="Doanh thu thực thu" value={formatVND(d.revenue.net)} icon={CircleDollarSign} tone="success" hint={[vs(d.revenue.net, p?.revenue.net), `Đã thu ${formatVND(d.revenue.collected)}`].filter(Boolean).join(' · ')} />
             <Stat
               label="Cọc / thanh toán cuối"
               value={formatVND(d.revenue.depositCollected)}
@@ -143,7 +142,12 @@ export const DashboardModule = () => {
               value={d.bookings.createdInRange}
               icon={ClipboardList}
               tone="brand"
-              hint={`${d.bookings.createdByStatus.COMPLETED ?? 0} đã hoàn tất • ${(d.bookings.createdByStatus.CANCELLED ?? 0) + (d.bookings.createdByStatus.EXPIRED ?? 0)} hủy / hết hạn`}
+              hint={[
+                vs(d.bookings.createdInRange, p?.bookings.createdInRange),
+                `${d.bookings.createdByStatus.COMPLETED ?? 0} đã hoàn tất • ${(d.bookings.createdByStatus.CANCELLED ?? 0) + (d.bookings.createdByStatus.EXPIRED ?? 0)} hủy / hết hạn`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             />
             <Stat
               label="Điểm đánh giá TB"

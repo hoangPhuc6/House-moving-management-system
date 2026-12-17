@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Banknote, BarChart3, Boxes, FileSearch, FileWarning, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
+import { initialAdminPeriod } from '@/features/admin/hooks';
+import type { Period } from '@/features/admin/period';
 import type { AdminOutletContext } from '@/features/admin/types';
+import { managementBookingApi } from '@/features/coordinator/services/coordinatorApi';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { useCurrentUser } from '@/features/auth/hooks';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
@@ -11,6 +15,10 @@ import { useApp } from '@/services/store/AppStore';
 export const AdminLayout = () => {
   const { state } = useApp();
   const [query, setQuery] = useState('');
+  const [period, setPeriod] = useState<Period>(initialAdminPeriod);
+  // Đơn tạo sớm nhất làm mốc đầu cho danh sách tháng / năm chọn được
+  const first = useApiQuery((s) => managementBookingApi.list({ size: 1, sort: 'createdAt,asc' }, s), []);
+  const earliest = first.data?.items[0]?.createdAt.slice(0, 10) ?? null;
   const user = useCurrentUser('ADMIN');
 
   const nav: NavItem[] = [
@@ -42,7 +50,7 @@ export const AdminLayout = () => {
     { to: ROUTES.admin.vouchers, label: 'Voucher khuyến mãi', icon: Ticket },
     { to: ROUTES.admin.users, label: 'Tài khoản & phân quyền', icon: Users },
   ];
-  const context: AdminOutletContext = { query };
+  const context: AdminOutletContext = { query, period, setPeriod, earliest };
 
   return (
     <AppShell

@@ -5,7 +5,7 @@ import type { BookingStatus, CancelMode, SurveyMethod, SurveyStatus } from '@/fe
 export const BOOKING_STATUS: Record<BookingStatus, { label: string; tone: Tone; hint: string }> = {
   NEW_PENDING_SURVEY: { label: 'Chờ khảo sát', tone: 'info', hint: 'Điều phối viên sẽ phân chuyên viên khảo sát theo lịch bạn chọn.' },
   PENDING_REVIEW: { label: 'Chờ duyệt xe', tone: 'info', hint: 'Điều phối viên đang kiểm tra còn xe & người cho khung giờ bạn chọn.' },
-  SURVEYED_PENDING_CONFIRM: { label: 'Đã có báo giá', tone: 'brand', hint: 'Báo giá đã gửi, chờ bạn xác nhận và đặt cọc.' },
+  SURVEYED_PENDING_CONFIRM: { label: 'Đã có báo giá', tone: 'brand', hint: 'Báo giá đã gửi. Chuyển cọc qua QR là chấp nhận báo giá.' },
   QUOTED_PENDING_SCHEDULE: { label: 'Đã cọc, chờ xếp xe', tone: 'info', hint: 'Đã nhận cọc. Điều phối viên đang xếp xe và người.' },
   ASSIGNED: { label: 'Đã xếp xe', tone: 'success', hint: 'Xe và đội ngũ đã sẵn sàng cho ngày chuyển.' },
   IN_TRANSIT: { label: 'Đang vận chuyển', tone: 'brand', hint: 'Đội ngũ đang thực hiện chuyến chuyển nhà.' },

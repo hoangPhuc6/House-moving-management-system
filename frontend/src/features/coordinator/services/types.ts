@@ -193,6 +193,9 @@ export interface BookingListFilter {
   bookingCode?: string;
   customerName?: string;
   customerPhone?: string;
+  /** Giờ đi trong khoảng (LocalDateTime). */
+  startFrom?: string;
+  startTo?: string;
   page?: number;
   size?: number;
   /** Mặc định desiredStartAt,asc. */

@@ -9,7 +9,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { errorMessage } from '@/services/httpClient';
 import { useApp } from '@/services/store/AppStore';
 
-const KIND_LABEL: Record<VehicleIncidentKind, string> = {
+export const KIND_LABEL: Record<VehicleIncidentKind, string> = {
   ENGINE: 'Hỏng máy',
   TIRE: 'Thủng / nổ lốp',
   ELECTRIC: 'Hỏng điện',
@@ -140,7 +140,7 @@ const ResolveModal = ({ incident, schedule, onClose, onDone }: { incident: Vehic
   );
 };
 
-const IncidentDetail = ({ id, onDone }: { id: number; onDone: () => void }) => {
+export const IncidentDetail = ({ id, onDone }: { id: number; onDone: () => void }) => {
   const incident = useApiQuery((s) => incidentApi.get(id, s), [id]);
   const bookingId = incident.data?.bookingId;
   const schedule = useApiQuery((s) => scheduleApi.ofBooking(bookingId!, s), [bookingId], bookingId != null);

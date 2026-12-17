@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarRange, ClipboardCheck, KanbanSquare, ReceiptText, Siren, Truck } from 'lucide-react';
+import { CalendarRange, ClipboardCheck, ClipboardList, ListTodo, Siren, Truck } from 'lucide-react';
 import { Alert, Button } from '@/components/ui';
 import { useCurrentUser } from '@/features/auth/hooks';
 import { incidentApi } from '@/features/coordinator/services/coordinatorApi';
@@ -26,8 +26,8 @@ export const CoordinatorLayout = () => {
   }, [reload]);
 
   const nav: NavItem[] = [
-    { to: ROUTES.coordinator.queue, label: 'Hàng đợi & Kanban', icon: KanbanSquare },
-    { to: ROUTES.coordinator.editor, label: 'Báo giá & Audit Log', icon: ReceiptText },
+    { to: ROUTES.coordinator.queue, label: 'Việc cần làm', icon: ListTodo },
+    { to: ROUTES.coordinator.orders, label: 'Đơn hàng', icon: ClipboardList },
     { to: ROUTES.coordinator.surveys, label: 'Phân khảo sát', icon: ClipboardCheck },
     { to: ROUTES.coordinator.truckReview, label: 'Duyệt đơn thuê xe', icon: Truck },
     { to: ROUTES.coordinator.dispatch, label: 'Xếp xe & người', icon: CalendarRange },
@@ -45,7 +45,7 @@ export const CoordinatorLayout = () => {
         value: query,
         onChange: (v) => {
           setQuery(v);
-          if (pathname !== ROUTES.coordinator.queue && pathname !== ROUTES.coordinator.editor) navigate(ROUTES.coordinator.queue);
+          if (pathname !== ROUTES.coordinator.orders) navigate(ROUTES.coordinator.orders);
         },
         placeholder: 'Tìm mã đơn, tên hoặc số điện thoại người liên hệ…',
       }}

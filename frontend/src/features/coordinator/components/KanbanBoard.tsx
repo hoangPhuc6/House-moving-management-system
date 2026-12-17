@@ -1,12 +1,10 @@
-import { useNavigate } from 'react-router-dom';
-import { Clock, KanbanSquare, Loader2, RefreshCw, Siren, Truck } from 'lucide-react';
-import { Alert, Badge, Button, cx, PageHeader, Stat } from '@/components/ui';
+import { Clock, Loader2 } from 'lucide-react';
+import { Badge, cx } from '@/components/ui';
 import { searchFilter } from '@/features/coordinator/components/search';
 import { managementBookingApi } from '@/features/coordinator/services/coordinatorApi';
 import { BOOKING_STATUS, formatDateTime } from '@/features/customer/bookings/status';
 import type { BookingStatus, BookingSummaryResponse } from '@/features/customer/services/types';
-import { type ApiQuery, useApiQuery, useDebounced } from '@/hooks/useApiQuery';
-import { ROUTES } from '@/routes/paths';
+import { type ApiQuery, useApiQuery } from '@/hooks/useApiQuery';
 import { errorMessage, type PageResponse } from '@/services/httpClient';
 import { formatVND } from '@/services/format';
 
@@ -21,21 +19,6 @@ const COLUMNS: { title: string; statuses: BookingStatus[]; accent: string; close
   { title: 'Chờ thanh toán', statuses: ['PENDING_PAYMENT_OR_CLAIM'], accent: 'bg-amber-600' },
   { title: 'Đã đóng', statuses: ['COMPLETED', 'CANCELLED', 'EXPIRED'], accent: 'bg-slate-400', closed: true },
 ];
-
-/** Đơn đang ở bước nào thì mở đúng màn xử lý bước đó; còn lại mở trang báo giá & nhật ký. */
-const targetOf = (b: BookingSummaryResponse): string => {
-  switch (b.status) {
-    case 'NEW_PENDING_SURVEY':
-      return ROUTES.coordinator.surveys;
-    case 'PENDING_REVIEW':
-      return ROUTES.coordinator.truckReview;
-    case 'QUOTED_PENDING_SCHEDULE':
-    case 'ASSIGNED':
-      return ROUTES.coordinator.dispatch;
-    default:
-      return `${ROUTES.coordinator.editor}?booking=${b.id}`;
-  }
-};
 
 const useStatus = (status: BookingStatus, closed: boolean, search: string): ApiQuery<PageResponse<BookingSummaryResponse>> =>
   useApiQuery(
@@ -100,47 +83,17 @@ const Column = ({ col, queries, onOpen }: { col: (typeof COLUMNS)[number]; queri
   );
 };
 
-/** Hàng đợi Điều phối: mọi đơn chia cột theo trạng thái, bấm vào đơn để mở đúng màn xử lý. */
-export const QueueModule = ({ query, openIncidents }: { query: string; openIncidents: number }) => {
-  const navigate = useNavigate();
-  const search = useDebounced(query, 400);
+/** Bảng Kanban: mọi đơn chia cột theo trạng thái (dùng trong trang Đơn hàng). */
+export const KanbanBoard = ({ search, onOpen }: { search: string; onOpen: (b: BookingSummaryResponse) => void }) => {
   // Số cột và trạng thái cố định nên gọi hook theo vòng lặp vẫn giữ đúng thứ tự.
-  const columns = COLUMNS.map((col) => ({ col, queries: col.statuses.map((st) => ({ st, q: useStatus(st, !!col.closed, search) })) })); // eslint-disable-line react-hooks/rules-of-hooks
-  const all = columns.flatMap((c) => c.queries);
-  const reloadAll = () => all.forEach(({ q }) => q.reload());
-  const count = (st: BookingStatus) => all.find((x) => x.st === st)?.q.data?.totalElements ?? 0;
-  const open = COLUMNS.filter((c) => !c.closed).flatMap((c) => c.statuses).reduce((n, st) => n + count(st), 0);
-
+  const columns = COLUMNS.map((col) => ({ col, queries: col.statuses.map((st) => useStatus(st, !!col.closed, search)) })); // eslint-disable-line react-hooks/rules-of-hooks
   return (
-    <>
-      <PageHeader
-        eyebrow="Điều phối"
-        title="Hàng đợi đơn hàng"
-        subtitle="Mọi đơn theo trạng thái. Bấm vào đơn để mở màn xử lý bước đó."
-        actions={
-          <Button variant="secondary" icon={RefreshCw} onClick={reloadAll} disabled={all.some(({ q }) => q.loading)}>
-            Làm mới
-          </Button>
-        }
-      />
-      {search.trim() && (
-        <Alert tone="info" className="mb-4" title={`Đang lọc theo "${search.trim()}"`}>
-          Mã bắt đầu bằng BK tìm theo mã đơn, toàn chữ số tìm theo số điện thoại, còn lại tìm theo tên người liên hệ.
-        </Alert>
-      )}
-      <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Stat label="Đơn đang mở" value={open} icon={KanbanSquare} tone="info" hint="Chưa hoàn tất, chưa hủy" />
-        <Stat label="Cần duyệt / phân khảo sát" value={count('PENDING_REVIEW') + count('NEW_PENDING_SURVEY')} icon={Truck} tone="warning" hint="Đơn thuê xe chờ duyệt và đơn chờ khảo sát" />
-        <Stat label="Chờ xếp xe" value={count('QUOTED_PENDING_SCHEDULE')} icon={Clock} tone="success" hint="Khách đã cọc" />
-        <Stat label="Sự cố xe" value={openIncidents} icon={Siren} tone={openIncidents > 0 ? 'danger' : 'neutral'} hint="Đang chờ xử lý" />
+    <div className="scrollbar-none -mx-2 overflow-x-auto px-2 pb-2">
+      <div className="grid min-w-[1260px] grid-cols-7 gap-3">
+        {columns.map(({ col, queries }) => (
+          <Column key={col.title} col={col} queries={queries} onOpen={onOpen} />
+        ))}
       </div>
-      <div className="scrollbar-none -mx-2 overflow-x-auto px-2 pb-2">
-        <div className="grid min-w-[1260px] grid-cols-7 gap-3">
-          {columns.map(({ col, queries }) => (
-            <Column key={col.title} col={col} queries={queries.map((x) => x.q)} onOpen={(b) => navigate(targetOf(b))} />
-          ))}
-        </div>
-      </div>
-    </>
+    </div>
   );
 };

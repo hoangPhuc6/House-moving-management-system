@@ -22,6 +22,8 @@ export const ROUTES = {
   coordinator: {
     root: '/coordinator',
     queue: '/coordinator/queue',
+    orders: '/coordinator/orders',
+    orderDetail: (bookingId: number | string) => `/coordinator/orders/${bookingId}`,
     editor: '/coordinator/editor',
     surveys: '/coordinator/surveys',
     truckReview: '/coordinator/truck-review',

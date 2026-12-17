@@ -10,12 +10,6 @@ import type { FieldStage } from '@/types';
 
 export const STAFF_ID = "st-1";
 
-export const STAFF_USER = {
-  name: "Trần Văn Hùng",
-  title: "Trưởng nhóm · NV-014 · Ca sáng 07:00 – 15:00",
-  initials: "TH",
-};
-
 export const JOB_STATUSES = [
   "ASSIGNED",
   "IN_TRANSIT",

@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -12,48 +12,50 @@ import {
   Phone,
 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { Alert, Button, Field, Input, Modal, Tabs } from '@/components/ui';
+import { Alert, Button, Field, Input, Tabs } from '@/components/ui';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, EMPTY_FORM, MIN_PASSWORD } from '@/features/auth/constants';
-import type { AuthTab, FormErrors, RegisterForm } from '@/features/auth/types';
-import { accounts, normalizeEmail, validateEmail, validateRegister } from '@/features/auth/utils';
-import { ROLE_HOME } from '@/routes/paths';
-import type { RoleType } from '@/types';
 import { authApi } from '@/features/auth/services/authApi';
-
-/** Vai trò backend theo thứ tự ưu tiên khi tài khoản có nhiều vai trò. */
-const BACKEND_ROLES: RoleType[] = ['ADMIN', 'COORDINATOR', 'STAFF', 'CUSTOMER'];
+import { primaryRole } from '@/features/auth/session';
+import type { AuthTab, FormErrors, RegisterForm } from '@/features/auth/types';
+import { mapRegisterFieldErrors, normalizePhone, validateEmail, validateRegister } from '@/features/auth/utils';
+import { ROLE_HOME } from '@/routes/paths';
+import type { LoginRedirectState } from '@/routes/RequireRole';
+import { ApiError, errorMessage } from '@/services/httpClient';
+import type { RoleType } from '@/types';
 
 export const AuthPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirect = (location.state as LoginRedirectState | null) ?? {};
   const [tab, setTab] = useState<AuthTab>("login");
   const [form, setForm] = useState<RegisterForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
   const [loginError, setLoginError] = useState<string | null>(null);
   const [showPw, setShowPw] = useState(false);
-  const [forgotOpen, setForgotOpen] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotSent, setForgotSent] = useState(false);
-  const forgotError = forgotEmail ? validateEmail(forgotEmail) : undefined;
-
   const [signingIn, setSigningIn] = useState(false);
+
   const enter = (r: RoleType) => navigate(ROLE_HOME[r]);
 
-  /** Lấy token thật từ backend; backend tắt thì vẫn vào được các màn còn chạy dữ liệu giả. */
-  const signInBackend = async (email: string, password: string): Promise<RoleType | null> => {
+  /** Đăng nhập backend rồi vào khu vực của vai trò chính; nếu bị đá ra từ một trang cùng khu vực thì quay lại trang đó. */
+  const signIn = async (email: string, password: string) => {
+    setSigningIn(true);
+    setLoginError(null);
     try {
       const res = await authApi.login(email, password);
-      return BACKEND_ROLES.find((r) => res.roles.includes(r)) ?? null;
-    } catch {
-      return null;
+      const role = primaryRole(res.roles ?? []);
+      if (!role) {
+        authApi.logout();
+        setLoginError("Tài khoản chưa được gán vai trò, vui lòng liên hệ quản trị viên.");
+        return;
+      }
+      const area = `/${ROLE_HOME[role].split("/")[1]}`;
+      const target = redirect.from?.startsWith(area) ? redirect.from : ROLE_HOME[role];
+      navigate(target, { replace: true });
+    } catch (e) {
+      setLoginError(errorMessage(e));
+    } finally {
+      setSigningIn(false);
     }
-  };
-
-  const enterDemo = async (email: string, role: RoleType) => {
-    if (signingIn) return;
-    setSigningIn(true);
-    await signInBackend(email, DEMO_PASSWORD);
-    setSigningIn(false);
-    enter(role);
   };
 
   const switchTab = (t: AuthTab) => {
@@ -68,36 +70,43 @@ export const AuthPage = () => {
   };
 
   const submit = async () => {
+    if (signingIn) return;
     if (tab === "login") {
       const errs: FormErrors = {
         email: validateEmail(form.email),
         password: form.password ? undefined : "Vui lòng nhập mật khẩu",
       };
       setErrors(errs);
-      if (errs.email || errs.password || signingIn) return;
-      setSigningIn(true);
-      const backendRole = await signInBackend(form.email, form.password);
-      setSigningIn(false);
-      if (backendRole) {
-        enter(backendRole);
-        return;
-      }
-      const found = accounts.get(normalizeEmail(form.email));
-      if (!found || found.password !== form.password) {
-        setLoginError("Email hoặc mật khẩu không đúng.");
-        return;
-      }
-      enter(found.role);
+      if (errs.email || errs.password) return;
+      await signIn(form.email, form.password);
       return;
     }
+
     const errs = validateRegister(form);
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    accounts.set(normalizeEmail(form.email), {
-      password: form.password,
-      role: "CUSTOMER",
-    });
-    enter("CUSTOMER");
+    setSigningIn(true);
+    setLoginError(null);
+    try {
+      const phone = normalizePhone(form.phone);
+      await authApi.register({
+        email: form.email.trim(),
+        password: form.password,
+        fullName: form.fullName.trim(),
+        phoneNumber: phone || undefined,
+        birthday: form.birthDate || undefined,
+      });
+    } catch (e) {
+      setSigningIn(false);
+      const fieldErrs = e instanceof ApiError ? mapRegisterFieldErrors(e.fieldErrors) : {};
+      if (Object.keys(fieldErrs).length) setErrors(fieldErrs);
+      // Email trùng: backend chỉ trả thông điệp chung, gắn vào ô email cho dễ thấy
+      else if (e instanceof ApiError && /email/i.test(e.message)) setErrors({ email: e.message });
+      else setLoginError(errorMessage(e));
+      return;
+    }
+    // Backend đăng ký không trả token: đăng nhập luôn bằng tài khoản vừa tạo
+    await signIn(form.email, form.password);
   };
 
   return (
@@ -195,11 +204,12 @@ export const AuthPage = () => {
               void submit();
             }}
           >
-            {loginError && (
-              <Alert tone="danger" title={loginError}>
-                Dùng tài khoản dùng thử bên dưới nếu bạn chỉ muốn xem thử.
+            {redirect.expired && !loginError && tab === "login" && (
+              <Alert tone="warning" title="Phiên đăng nhập đã hết hạn">
+                Vui lòng đăng nhập lại để tiếp tục.
               </Alert>
             )}
+            {loginError && <Alert tone="danger" title={loginError} />}
             {tab === "register" && (
               <Field label="Họ và tên *" error={errors.fullName}>
                 <Input
@@ -312,30 +322,8 @@ export const AuthPage = () => {
                 </div>
               </>
             )}
-            {tab === "login" && (
-              <div className="flex items-center justify-between text-sm">
-                <label className="flex items-center gap-2 text-slate-600">
-                  <input
-                    type="checkbox"
-                    defaultChecked
-                    className="size-4 rounded accent-[#FF5A1F]"
-                  />{" "}
-                  Ghi nhớ đăng nhập
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForgotSent(false);
-                    setForgotOpen(true);
-                  }}
-                  className="font-semibold text-brand hover:underline"
-                >
-                  Quên mật khẩu?
-                </button>
-              </div>
-            )}
             <Button type="submit" size="lg" block disabled={signingIn}>
-              {tab === "login" ? "Đăng nhập" : "Tạo tài khoản"}{" "}
+              {signingIn ? "Đang xử lý…" : tab === "login" ? "Đăng nhập" : "Tạo tài khoản"}{" "}
               <ArrowRight className="size-4" />
             </Button>
           </form>
@@ -356,7 +344,7 @@ export const AuthPage = () => {
                 key={a.role}
                 type="button"
                 disabled={signingIn}
-                onClick={() => void enterDemo(a.email, a.role)}
+                onClick={() => void signIn(a.email, DEMO_PASSWORD)}
                 className="group flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-slate-900 hover:bg-slate-900 hover:text-white"
               >
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-700 group-hover:bg-white/10 group-hover:text-brand">
@@ -373,35 +361,6 @@ export const AuthPage = () => {
           </div>
         </div>
       </div>
-      <Modal
-        open={forgotOpen}
-        onClose={() => setForgotOpen(false)}
-        title="Đặt lại mật khẩu"
-        footer={
-          forgotSent ? (
-            <Button onClick={() => setForgotOpen(false)}>Đóng</Button>
-          ) : (
-            <>
-              <Button variant="secondary" onClick={() => setForgotOpen(false)}>
-                Hủy
-              </Button>
-              <Button disabled={!forgotEmail || !!forgotError} onClick={() => setForgotSent(true)}>
-                Gửi liên kết
-              </Button>
-            </>
-          )
-        }
-      >
-        {forgotSent ? (
-          <Alert tone="success" title="Đã gửi hướng dẫn">
-            Nếu email {forgotEmail.trim()} tồn tại trong hệ thống, liên kết đặt lại mật khẩu (hiệu lực 15 phút) đã được gửi.
-          </Alert>
-        ) : (
-          <Field label="Email đăng ký" error={forgotError}>
-            <Input type="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} placeholder="ban@email.com" invalid={!!forgotError} />
-          </Field>
-        )}
-      </Modal>
     </div>
   );
 };

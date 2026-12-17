@@ -1,6 +1,5 @@
 import { AlertTriangle, type LucideIcon, QrCode, ReceiptText, Star } from 'lucide-react';
 import type { Tone } from '@/components/ui';
-import { CUSTOMER } from '@/features/customer/constants';
 import { isMediaSubmitted, surveyStageOf } from '@/features/order/surveyStage';
 import { formatVND } from '@/services/format';
 import { computeTotals } from '@/services/pricing';
@@ -20,10 +19,12 @@ export const scrollToSection = (id: string) =>
     .getElementById(id)
     ?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-/** Đơn của khách đang đăng nhập — kèm đơn đang chọn trên DevToolbar để demo các trạng thái. */
-export const selectMyOrders = (orders: Order[], activeOrderId: string): Order[] =>
+const digits = (v: string): string => v.replace(/\D/g, '');
+
+/** Đơn của khách đang đăng nhập (khớp theo số điện thoại) — kèm đơn đang chọn trên DevToolbar để demo các trạng thái. */
+export const selectMyOrders = (orders: Order[], activeOrderId: string, phone: string | null): Order[] =>
   orders
-    .filter((o) => o.phone === CUSTOMER.phone || o.id === activeOrderId)
+    .filter((o) => (!!phone && digits(o.phone) === digits(phone)) || o.id === activeOrderId)
     .sort((a, b) => b.createdAt - a.createdAt);
 
 /** Đơn đang mở theo thứ tự hiển thị: cần khách xử lý lên trước, sau đó theo ngày chuyển gần nhất. */

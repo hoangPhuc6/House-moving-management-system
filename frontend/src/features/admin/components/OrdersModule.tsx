@@ -281,7 +281,7 @@ export const OrdersModule = ({ query }: { query: string }) => {
             {group === 'DEBT'
               ? 'Đơn chờ thanh toán đã có giá chốt mà còn phải thu; nợ lâu nhất lên trước. Chỉ lọc theo từ khóa.'
               : group === 'CLAIM'
-                ? `Gom theo đơn từ ${CLAIM_FETCH} khiếu nại mới nhất. Chỉ lọc theo từ khóa.`
+                ? `Gom theo đơn từ ${CLAIM_FETCH} khiếu nại mới nhất. Chỉ tìm theo mã đơn.`
                 : 'Ngày lọc theo giờ xe bắt đầu.'}
           </p>
           {filtered && (

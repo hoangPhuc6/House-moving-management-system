@@ -59,7 +59,7 @@ const AttachmentTile = ({ a, onDelete, deleting }: { a: SurveyAttachment; onDele
 );
 
 /** Khách gửi ảnh / video khảo sát (PHOTO, VIDEO_CALL khi còn mở) và xem tệp của lần khảo sát. */
-const Attachments = ({ bookingId, survey, onChanged }: { bookingId: number; survey: CustomerSurvey; onChanged: () => void }) => {
+export const Attachments = ({ bookingId, survey, onChanged }: { bookingId: number; survey: CustomerSurvey; onChanged: () => void }) => {
   const { dispatch } = useApp();
   const files = useApiQuery((s) => surveyApi.listAttachments(bookingId, survey.id, s), [bookingId, survey.id]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -169,7 +169,7 @@ const Attachments = ({ bookingId, survey, onChanged }: { bookingId: number; surv
 };
 
 /** Khách tự đổi ngày + khung giờ khi khảo sát chưa phân người (canReschedule). */
-const RescheduleModal = ({ bookingId, survey, maxDate, open, onClose, onDone }: { bookingId: number; survey: CustomerSurvey; maxDate: string; open: boolean; onClose: () => void; onDone: () => void }) => {
+export const RescheduleModal = ({ bookingId, survey, maxDate, open, onClose, onDone }: { bookingId: number; survey: CustomerSurvey; maxDate: string; open: boolean; onClose: () => void; onDone: () => void }) => {
   const slots = useApiQuery((s) => catalogApi.surveyTimeSlots(s), [], open);
   const [date, setDate] = useState(survey.surveyDate ?? '');
   const [slotId, setSlotId] = useState<number | null>(null);

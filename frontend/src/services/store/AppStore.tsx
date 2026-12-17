@@ -2,13 +2,13 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { useLocation } from 'react-router-dom';
 import { appReducer } from '@/services/store/appReducer';
 import { createInitialState } from '@/services/store/initialState';
-import { API_ACTIONS, bridgeEnabled, bridgeRole, loadSnapshot, rememberSnapshot } from '@/services/store/apiBridge';
+import { actionHandler, bridgeEnabled, bridgeRole, loadSnapshot, rememberSnapshot } from '@/services/store/apiBridge';
 import { setLiveStaffId } from '@/features/staff/session';
 import type { AppAction, AppContextValue, Order } from '@/types';
 
 export const AppContext = createContext<AppContextValue | null>(null);
 
-/** Chu kỳ nạp lại dữ liệu thật khi đang ở khu Điều phối / Admin. */
+/** Chu kỳ nạp lại dữ liệu thật khi đã đăng nhập (Khách hàng, Nhân viên, Điều phối, Admin). */
 const REFRESH_MS = 30_000;
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
@@ -53,7 +53,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   /** Thao tác có API thì gọi backend rồi nạp lại; còn lại chạy trên store như bản cũ. */
   const dispatch = useCallback(
     (action: AppAction) => {
-      const handler = bridgeEnabled() ? API_ACTIONS[action.type] : undefined;
+      const handler = actionHandler(action.type);
       if (!handler) {
         rawDispatch(action);
         return;
@@ -75,7 +75,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     return () => window.clearInterval(t);
   }, [hasPaused]);
 
-  const value = useMemo(() => ({ state, dispatch }), [state, dispatch]);
+  const value = useMemo(() => ({ state, dispatch, reload }), [state, dispatch, reload]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };
 

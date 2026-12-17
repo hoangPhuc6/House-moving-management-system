@@ -16,10 +16,14 @@ import { StickyActionBar } from '@/layouts/MobileShell';
 import { formatTime, formatVND } from '@/services/format';
 import { computeTotals, lineTotal } from '@/services/pricing';
 import { useApp } from '@/services/store/AppStore';
+import { liveRefsOf } from '@/services/store/customerBridge';
+import { DepositBox } from '@/features/customer/bookings/QuotationPanel';
 import type { Order } from '@/types';
 
 export const QuoteSection = ({ order }: { order: Order }) => {
-  const { dispatch } = useApp();
+  const { dispatch, reload } = useApp();
+  // Đơn thật: cọc qua QR thật (chuyển cọc = chấp nhận báo giá); demo: QR giả như bản cũ.
+  const live = liveRefsOf(order.id);
   const [qrOpen, setQrOpen] = useState(false);
   const [negotiateOpen, setNegotiateOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -60,10 +64,10 @@ export const QuoteSection = ({ order }: { order: Order }) => {
           <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-900">
             <MessageSquare className="mt-0.5 size-4 shrink-0 text-amber-600" />
             <span>
-              <b>Đã gửi yêu cầu thương lượng</b> lúc{" "}
+              <b>{live ? 'Đã từ chối báo giá' : 'Đã gửi yêu cầu thương lượng'}</b> lúc{" "}
               <span className="tabular-nums">{formatTime(order.negotiation.requestedAt)}</span>: “{order.negotiation.message}”
               <span className="mt-0.5 block text-amber-800/80">
-                Điều phối viên đang xem xét và sẽ gửi lại báo giá. Thời hạn 24h tạm dừng trong lúc chờ.
+                {live ? 'Nhân viên sẽ liên hệ và gửi báo giá mới để bạn đặt cọc.' : 'Điều phối viên đang xem xét và sẽ gửi lại báo giá. Thời hạn 24h tạm dừng trong lúc chờ.'}
               </span>
             </span>
           </div>
@@ -262,6 +266,20 @@ export const QuoteSection = ({ order }: { order: Order }) => {
         )}
       </div>
 
+      {live ? (
+        <Modal
+          open={qrOpen}
+          onClose={() => setQrOpen(false)}
+          title="Đặt cọc qua VietQR"
+          footer={
+            <Button variant="secondary" onClick={() => setQrOpen(false)}>
+              Đóng
+            </Button>
+          }
+        >
+          {qrOpen && <DepositBox bookingId={live.bookingId} onRefresh={() => void reload?.()} />}
+        </Modal>
+      ) : (
       <Modal
         open={qrOpen}
         onClose={() => setQrOpen(false)}
@@ -305,6 +323,7 @@ export const QuoteSection = ({ order }: { order: Order }) => {
           </div>
         </div>
       </Modal>
+      )}
 
       <Modal
         open={negotiateOpen}
@@ -318,6 +337,7 @@ export const QuoteSection = ({ order }: { order: Order }) => {
             >
               <Phone className="size-4" /> Gọi 1900 6868
             </a>
+            {(canDeposit || !live) && (
             <Button
               icon={MessageSquare}
               disabled={!message.trim()}
@@ -333,14 +353,19 @@ export const QuoteSection = ({ order }: { order: Order }) => {
             >
               Gửi yêu cầu
             </Button>
+            )}
           </>
         }
       >
         {canDeposit && (
           <p className="mb-3 text-sm text-slate-600">
-            Cho điều phối viên biết bạn muốn điều chỉnh gì — VD bớt nhân viên, tự đóng gói, bỏ một dịch vụ. Báo giá mới sẽ được gửi lại để bạn xác nhận.
+            Cho điều phối viên biết bạn muốn điều chỉnh gì — VD bớt nhân viên, tự đóng gói, bỏ một dịch vụ.{' '}
+            {live ? 'Gửi yêu cầu nghĩa là từ chối báo giá này; nhân viên sẽ lập và gửi lại báo giá mới để bạn đặt cọc.' : 'Báo giá mới sẽ được gửi lại để bạn xác nhận.'}
           </p>
         )}
+        {!canDeposit && live ? (
+          <p className="text-sm text-slate-600">Gọi tổng đài 1900 6868 (24/7) để được hỗ trợ về báo giá và đơn hàng.</p>
+        ) : (
         <Field label={canDeposit ? "Bạn muốn điều chỉnh điều gì?" : "Bạn muốn trao đổi điều gì?"}>
           <textarea
             value={message}
@@ -350,6 +375,7 @@ export const QuoteSection = ({ order }: { order: Order }) => {
             className="w-full rounded-xl border border-slate-200 p-3 text-base focus:border-brand focus:ring-4 focus:ring-brand/10 focus:outline-none sm:text-sm"
           />
         </Field>
+        )}
       </Modal>
     </section>
   );

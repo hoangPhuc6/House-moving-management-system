@@ -99,7 +99,7 @@ export const QuoteMeta = ({ q }: { q: Quotation }) => (
 );
 
 /** Khung chuyển cọc qua QR cho bản lập trước khi cọc: chuyển cọc = chấp nhận báo giá. */
-const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefresh: () => void }) => {
+export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefresh: () => void }) => {
   const info = useApiQuery((s) => paymentApi.depositInfo(bookingId, s), [bookingId]);
   const payments = useApiQuery((s) => paymentApi.listByBooking(bookingId, s), [bookingId]);
   const pendingDeposit = payments.data?.find((p) => p.paymentType === 'DEPOSIT' && p.status === 'PENDING');

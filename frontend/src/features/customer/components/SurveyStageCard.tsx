@@ -15,6 +15,10 @@ import {
 import { parseCapacityTons } from '@/services/dispatch';
 import { formatDateVN, formatTime } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
+import { liveRefsOf } from '@/services/store/customerBridge';
+import { Attachments, RescheduleModal } from '@/features/customer/bookings/SurveyPanel';
+import { surveyApi } from '@/features/customer/services/surveyApi';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import type { Order, SurveyMediaKey, SurveyPreference } from '@/types';
 
 const HOTLINE_TEL = 'tel:19006868';
@@ -185,10 +189,23 @@ const SurveyScheduleModal = ({ order, open, onClose, initial }: { order: Order; 
 
 /** Thẻ chính của bước 2 trên trang đơn hàng của khách — nội dung theo hình thức khảo sát / gói dịch vụ. */
 export const SurveyStageCard = ({ order }: { order: Order }) => {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, reload } = useApp();
   const [modal, setModal] = useState<{ open: boolean; initial?: SurveyPreference }>({ open: false });
   const kind = surveyStageOf(order);
   const d = order.bookingDetails;
+  // Đơn thật: ảnh / video và đổi lịch đi qua API khảo sát (phiếu mới nhất); demo: như bản cũ.
+  const live = liveRefsOf(order.id);
+  const surveys = useApiQuery((sig) => surveyApi.list(live!.bookingId, sig), [live?.bookingId, order.surveyMediaSubmittedAt], Boolean(live));
+  const liveSurvey = live ? (surveys.data?.[0] ?? null) : null;
+  const [rescheduling, setRescheduling] = useState(false);
+  const liveChanged = () => {
+    surveys.reload();
+    void reload?.();
+  };
+  const liveAttachments =
+    live && liveSurvey && (liveSurvey.canUploadPhotos || liveSurvey.attachmentCount > 0) ? (
+      <Attachments bookingId={live.bookingId} survey={liveSurvey} onChanged={liveChanged} />
+    ) : null;
   // Đổi hình thức / lịch hẹn được cho tới khi khảo sát xong.
   const surveyed = Boolean(order.surveyReport);
   const canChange = Boolean(d) && !surveyed;
@@ -249,9 +266,11 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
             <p className="text-[15px] font-semibold text-slate-900">Gửi ảnh / video để nhận báo giá</p>
             <p className="text-sm text-slate-500">Chụp đủ các mục cần thiết bên dưới giúp chuyên viên báo giá chính xác, hạn chế phát sinh ngày chuyển.</p>
           </div>
-          <Badge tone={filled === needed.length ? 'success' : 'neutral'}>
-            {filled}/{needed.length} mục cần thiết
-          </Badge>
+          {!live && (
+            <Badge tone={filled === needed.length ? 'success' : 'neutral'}>
+              {filled}/{needed.length} mục cần thiết
+            </Badge>
+          )}
         </div>
 
         {submitted && (
@@ -270,6 +289,10 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
           </p>
         )}
 
+        {live ? (
+          (liveAttachments ?? (surveys.loading ? <p className="text-sm text-slate-500">Đang tải phiếu khảo sát…</p> : <p className="text-sm text-slate-500">Hồ sơ khảo sát đang được tạo, vui lòng tải lại sau ít phút.</p>))
+        ) : (
+        <>
         <MediaUploader order={order} />
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -284,6 +307,8 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
             {submitted ? 'Gửi bổ sung' : 'Gửi cho chuyên viên'}
           </Button>
         </div>
+        </>
+        )}
         {modal.open && <SurveyScheduleModal order={order} open onClose={() => setModal({ open: false })} initial={modal.initial} />}
       </Card>
     );
@@ -324,7 +349,7 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
           {surveyor ? <UserCheck className="size-4 text-emerald-600" /> : <Headphones className="size-4 text-slate-500" />}
           <div className="text-sm">
             <p className="text-xs text-slate-500">Chuyên viên phụ trách</p>
-            <p className="font-semibold text-slate-900">{surveyor ? `${surveyor.name} (${surveyor.code})` : 'Đang phân công'}</p>
+            <p className="font-semibold text-slate-900">{surveyor ? (surveyor.code ? `${surveyor.name} (${surveyor.code})` : surveyor.name) : 'Đang phân công'}</p>
           </div>
         </div>
       </div>
@@ -342,8 +367,20 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
         </ul>
       </div>
 
+      {liveAttachments}
+
       <div className="flex flex-wrap gap-2">
-        {canChange ? (
+        {live ? (
+          liveSurvey?.canReschedule ? (
+            <Button variant="secondary" icon={CalendarClock} onClick={() => setRescheduling(true)}>
+              Đổi lịch hẹn
+            </Button>
+          ) : (
+            <a href={HOTLINE_TEL} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-slate-300">
+              <Phone className="size-4" /> Cần đổi lịch? Gọi 1900 6868
+            </a>
+          )
+        ) : canChange ? (
           <>
             <Button variant="secondary" icon={CalendarClock} onClick={() => openModal()}>
               Đổi lịch hẹn
@@ -359,6 +396,17 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
         )}
       </div>
       {modal.open && <SurveyScheduleModal order={order} open onClose={() => setModal({ open: false })} initial={modal.initial} />}
+      {live && liveSurvey?.canReschedule && (
+        <RescheduleModal
+          key={String(rescheduling)}
+          bookingId={live.bookingId}
+          survey={liveSurvey}
+          maxDate={prevDay(order.scheduledDate)}
+          open={rescheduling}
+          onClose={() => setRescheduling(false)}
+          onDone={liveChanged}
+        />
+      )}
     </Card>
   );
 };

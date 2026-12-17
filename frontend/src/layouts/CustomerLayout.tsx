@@ -1,22 +1,20 @@
 import { matchPath, Outlet, useLocation } from 'react-router-dom';
 import { CircleHelp, CreditCard, History, Home, LogOut, MapPin, Plus, ShieldCheck, UserRound } from 'lucide-react';
-import { useCurrentUser, useProfileModal, useSessionUser } from '@/features/auth/hooks';
+import { useCurrentUser, useProfileModal } from '@/features/auth/hooks';
 import { useLogout } from '@/features/auth/session';
-import { isOpenOrder, needsAction, selectMyOrders } from '@/features/customer/utils';
+import { useMyOrders } from '@/features/customer/useMyOrders';
+import { isOpenOrder, needsAction } from '@/features/customer/utils';
 import { type MobileNavItem, MobileShell } from '@/layouts/MobileShell';
 import type { UserMenuItem } from '@/layouts/shell';
 import { ROUTES } from '@/routes/paths';
-import { useApp } from '@/services/store/AppStore';
 
 /** Khung của khu vực Khách hàng: thanh điều hướng + <Outlet /> cho các trang con. */
 export const CustomerLayout = () => {
-  const { state } = useApp();
   const logout = useLogout();
   const { openProfile, profileModal } = useProfileModal();
   const { pathname } = useLocation();
   const user = useCurrentUser('CUSTOMER');
-  const phone = useSessionUser()?.phoneNumber ?? null;
-  const myOrders = selectMyOrders(state.orders, state.activeOrderId, phone);
+  const { orders: myOrders } = useMyOrders();
   const actionCount = myOrders.filter(isOpenOrder).filter(needsAction).length;
 
   const nav: MobileNavItem[] = [

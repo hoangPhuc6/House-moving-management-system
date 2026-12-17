@@ -1,16 +1,24 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Banknote, BarChart3, Boxes, FileSearch, FileWarning, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
+import { initialAdminPeriod } from '@/features/admin/hooks';
+import type { Period } from '@/features/admin/period';
 import type { AdminOutletContext } from '@/features/admin/types';
 import { useCurrentUser } from '@/features/auth/hooks';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
+import { isAwaitingIssue } from '@/services/materials';
 import { useApp } from '@/services/store/AppStore';
+import { claimsAwaiting } from '@/features/admin/components/ClaimsModule';
 
 /** Khung của khu vực Admin: sidebar + ô tìm kiếm chung, các trang con hiển thị qua <Outlet />. */
 export const AdminLayout = () => {
   const { state } = useApp();
   const [query, setQuery] = useState('');
+  // Kỳ báo cáo dùng chung cho các tab (giữ nguyên khi chuyển tab) — mặc định tháng hiện tại.
+  const [period, setPeriod] = useState<Period>(initialAdminPeriod);
+  // Phiếu vật tư nháp của đơn đã gán đội: thủ kho cần duyệt & xuất trước giờ đội xe tới nhận.
+  const slipsToIssue = state.orders.filter(isAwaitingIssue).length;
   const user = useCurrentUser('ADMIN');
 
   const nav: NavItem[] = [
@@ -18,7 +26,7 @@ export const AdminLayout = () => {
     { to: ROUTES.admin.orders, label: 'Tra cứu đơn hàng', icon: FileSearch },
     {
       to: ROUTES.admin.settlement,
-      label: 'Vật tư & Đóng hồ sơ',
+      label: 'Theo dõi quyết toán',
       icon: Warehouse,
       badge: state.orders.filter((o) => o.status === 'PENDING_PAYMENT_OR_CLAIM').length || undefined,
     },
@@ -31,18 +39,23 @@ export const AdminLayout = () => {
     },
     {
       to: ROUTES.admin.claims,
-      label: 'Quản lý khiếu nại',
+      label: 'Duyệt chi bồi thường',
       icon: FileWarning,
-      badge: state.claims.filter((c) => c.status === 'OPEN' || c.status === 'INVESTIGATING').length || undefined,
+      badge: claimsAwaiting(state.claims, 'ADMIN') || undefined,
       badgeTone: 'danger',
     },
-    { to: ROUTES.admin.inventory, label: 'Kho & dụng cụ', icon: Boxes },
+    {
+      to: ROUTES.admin.inventory,
+      label: 'Kho & dụng cụ',
+      icon: Boxes,
+      badge: slipsToIssue || undefined,
+    },
     { to: ROUTES.admin.vehicles, label: 'Quản lý xe', icon: Truck },
     { to: ROUTES.admin.services, label: 'Dịch vụ & bảng giá', icon: Tags },
     { to: ROUTES.admin.vouchers, label: 'Voucher khuyến mãi', icon: Ticket },
     { to: ROUTES.admin.users, label: 'Tài khoản & phân quyền', icon: Users },
   ];
-  const context: AdminOutletContext = { query };
+  const context: AdminOutletContext = { query, period, setPeriod };
 
   return (
     <AppShell

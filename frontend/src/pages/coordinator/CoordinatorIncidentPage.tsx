@@ -1,8 +1,8 @@
-import { IncidentModule } from '@/features/coordinator/components/IncidentModule';
+import { IncidentList } from '@/features/coordinator/components/IncidentList';
 import { useCoordinatorContext } from '@/features/coordinator/hooks';
 
-/** /coordinator/incident — xử lý sự cố xe. */
+/** /coordinator/incident — sự cố & đơn đang chạy. */
 export const CoordinatorIncidentPage = () => {
-  const { reloadIncidents } = useCoordinatorContext();
-  return <IncidentModule onChanged={reloadIncidents} />;
+  const { open } = useCoordinatorContext();
+  return <IncidentList onOpen={open} />;
 };

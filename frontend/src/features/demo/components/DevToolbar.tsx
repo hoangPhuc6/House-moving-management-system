@@ -6,6 +6,7 @@ import {
   Headset,
   KeyRound,
   type LucideIcon,
+  PlayCircle,
   RotateCcw,
   ShieldCheck,
   Truck,
@@ -14,6 +15,8 @@ import {
 } from 'lucide-react';
 import { cx, Toggle } from '@/components/ui';
 import { STATUS_META, STATUS_ORDER } from '@/constants/order';
+import { isSurchargeBlocking } from '@/constants/surcharge';
+import { pendingSurveysOf, setCurrentStaffId, useCurrentStaffId } from '@/features/staff/session';
 import { ROLE_HOME, roleFromPath } from '@/routes/paths';
 import { useClickOutside } from '@/layouts/shell';
 import { formatVND } from '@/services/format';
@@ -30,8 +33,7 @@ export const ROLES: { id: RoleType; label: string; icon: LucideIcon }[] = [
   { id: 'ADMIN', label: 'Admin', icon: ShieldCheck },
 ];
 
-export const FLAG_ROWS: { key: keyof Pick<ExceptionFlags, 'hasFieldDiscrepancyLock' | 'isVehicleIncident'>; code: string; label: string }[] = [
-  { key: 'hasFieldDiscrepancyLock', code: '1.1.1', label: 'Sai lệch hiện trường' },
+export const FLAG_ROWS: { key: keyof Pick<ExceptionFlags, 'isVehicleIncident'>; code: string; label: string }[] = [
   { key: 'isVehicleIncident', code: '1.1.2', label: 'Sự cố xe hỏng' },
 ];
 
@@ -41,14 +43,17 @@ export const DevToolbar = () => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const order = useActiveOrder();
+  const staffId = useCurrentStaffId();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useClickOutside(ref, open, () => setOpen(false));
 
   const setFlags = (patch: Partial<ExceptionFlags>) => order && dispatch({ type: 'SET_FLAGS', orderId: order.id, patch });
   const activeCount = order
-    ? Number(order.flags.hasFieldDiscrepancyLock) + Number(order.flags.isVehicleIncident) + Number(order.flags.waitingMinutes > 30) + Number(order.flags.hoursUntilDeparture < 12)
+    ? Number(isSurchargeBlocking(order)) + Number(order.flags.isVehicleIncident) + Number(order.flags.waitingMinutes > 30) + Number(order.flags.hoursUntilDeparture < 12)
     : 0;
+  // Mô phỏng cron tự hủy đơn chưa chốt sau 24h (Mã 1.1.3).
+  const expiredCount = state.orders.filter((o) => o.status === 'SURVEYED_PENDING_CONFIRM' && o.autoCancelDeadline !== null && o.autoCancelDeadline <= Date.now()).length;
   const currentRole = roleFromPath(pathname);
   const current = ROLES.find((r) => r.id === currentRole);
   const tag = (code: string) => <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-white/60">{code}</span>;
@@ -78,6 +83,29 @@ export const DevToolbar = () => {
             ))}
           </div>
 
+          {currentRole === 'STAFF' && (
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <p className="text-xs text-white/50">Đăng nhập với nhân viên</p>
+              <select
+                value={staffId}
+                onChange={(e) => setCurrentStaffId(e.target.value)}
+                className="h-8 max-w-[60%] rounded-lg border border-white/10 bg-white/5 px-2 text-xs font-semibold text-white focus:outline-none"
+              >
+                {state.resources.staff
+                  .filter((m) => m.status !== 'RESIGNED')
+                  .map((m) => {
+                    const surveys = pendingSurveysOf(state.orders, m.id).length;
+                    return (
+                      <option key={m.id} value={m.id} className="text-slate-900">
+                        {m.name} · {m.code}
+                        {surveys > 0 ? ` · ${surveys} khảo sát` : ''}
+                      </option>
+                    );
+                  })}
+              </select>
+            </div>
+          )}
+
           {order ? (
           <>
           <div className="mt-4 flex items-center justify-between gap-2">
@@ -93,6 +121,10 @@ export const DevToolbar = () => {
             </select>
           </div>
           <div className="mt-2 space-y-2.5 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[13px] text-white/80">{tag('1.1.1')}Sai lệch hiện trường (đề xuất mẫu)</span>
+              <Toggle checked={isSurchargeBlocking(order)} onChange={(v) => dispatch({ type: 'DEMO_SURCHARGE', orderId: order.id, on: v })} tone="danger" />
+            </div>
             {FLAG_ROWS.map((f) => (
               <div key={f.key} className="flex items-center justify-between gap-3">
                 <span className="text-[13px] text-white/80">{tag(f.code)}{f.label}</span>
@@ -130,6 +162,14 @@ export const DevToolbar = () => {
           ) : (
             <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-white/60">Chưa có đơn hàng. Hãy tạo đơn bằng tài khoản khách hàng để mô phỏng ngoại lệ.</p>
           )}
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'RUN_AUTO_CANCEL_CRON' })}
+            className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-white/10 text-[13px] font-semibold text-white/70 hover:bg-white/5 hover:text-white"
+          >
+            <PlayCircle className="size-4" /> {tag('1.1.3')}Quét đơn quá hạn 24h
+            {expiredCount > 0 && <span className="rounded-full bg-rose-500 px-1.5 text-[11px] text-white tabular-nums">{expiredCount}</span>}
+          </button>
           <button type="button" onClick={() => dispatch({ type: 'RESET_DEMO' })} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-white/10 text-[13px] font-semibold text-white/70 hover:bg-white/5 hover:text-white">
             <RotateCcw className="size-4" /> Xóa toàn bộ dữ liệu phiên
           </button>

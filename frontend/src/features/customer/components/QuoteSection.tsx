@@ -9,7 +9,9 @@ import {
   QrCode,
 } from 'lucide-react';
 import { Button, Card, cx, Field, KeyValue, Modal, QrMock } from '@/components/ui';
+import { surchargeAmount, surchargesWithStatus } from '@/constants/surcharge';
 import { AutoCancelCountdown } from '@/features/order/components/AutoCancelCountdown';
+import { SurveyRecordCard } from '@/features/order/components/SurveyRecordCard';
 import { StickyActionBar } from '@/layouts/MobileShell';
 import { formatTime, formatVND } from '@/services/format';
 import { computeTotals, lineTotal } from '@/services/pricing';
@@ -31,7 +33,10 @@ export const QuoteSection = ({ order }: { order: Order }) => {
         (l.action === "Chỉnh sửa báo giá" ||
           l.action === "Cập nhật giảm giá toàn đơn"),
     );
-  const canDeposit = order.status === "SURVEYED_PENDING_CONFIRM";
+  const awaitingConfirm = order.status === "SURVEYED_PENDING_CONFIRM";
+  // Đang chờ Điều phối phản hồi thương lượng → tạm khóa đặt cọc cho tới khi có báo giá mới.
+  const negotiating = awaitingConfirm && Boolean(order.negotiation);
+  const canDeposit = awaitingConfirm && !negotiating;
 
   return (
     <section
@@ -50,6 +55,19 @@ export const QuoteSection = ({ order }: { order: Order }) => {
             <AutoCancelCountdown deadline={order.autoCancelDeadline} />
           )}
         </div>
+
+        {negotiating && order.negotiation && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-900">
+            <MessageSquare className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <span>
+              <b>Đã gửi yêu cầu thương lượng</b> lúc{" "}
+              <span className="tabular-nums">{formatTime(order.negotiation.requestedAt)}</span>: “{order.negotiation.message}”
+              <span className="mt-0.5 block text-amber-800/80">
+                Điều phối viên đang xem xét và sẽ gửi lại báo giá. Thời hạn 24h tạm dừng trong lúc chờ.
+              </span>
+            </span>
+          </div>
+        )}
 
         {discountLog && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-sm text-blue-900">
@@ -73,6 +91,11 @@ export const QuoteSection = ({ order }: { order: Order }) => {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-slate-900">
                     {it.name}
+                    {it.offCatalog && (
+                      <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-amber-800">
+                        Ngoài bảng giá
+                      </span>
+                    )}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
                     {it.quantity} {it.unit} × {formatVND(it.unitPrice)}
@@ -82,6 +105,9 @@ export const QuoteSection = ({ order }: { order: Order }) => {
                       </span>
                     )}
                   </p>
+                  {it.offCatalog && it.note && (
+                    <p className="mt-0.5 text-xs text-amber-800">{it.note}</p>
+                  )}
                 </div>
                 <div className="text-right">
                   <p className="text-sm font-semibold tabular-nums">
@@ -90,21 +116,22 @@ export const QuoteSection = ({ order }: { order: Order }) => {
                 </div>
               </li>
             ))}
-            {order.pendingAdjustment && (
-              <li className="flex items-start gap-3 bg-rose-50/60 px-4 py-3.5 sm:px-5">
+            {surchargesWithStatus(order, 'WAITING_CUSTOMER', 'REJECTED_BY_CUSTOMER').map((s) => (
+              <li key={s.id} className="flex items-start gap-3 bg-rose-50/60 px-4 py-3.5 sm:px-5">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-slate-900">
-                    {order.pendingAdjustment.name}
+                    Phát sinh: {s.name}
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-rose-600">
-                    <Lock className="size-3" /> Chờ bạn xác nhận
+                  <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-rose-600 tabular-nums">
+                    <Lock className="size-3" /> {s.quantity} {s.unit} × {formatVND(s.unitPrice)} ·{" "}
+                    {s.status === 'WAITING_CUSTOMER' ? 'Chờ bạn xác nhận' : 'Bạn đã từ chối'}
                   </p>
                 </div>
                 <p className="text-sm font-semibold text-rose-600 tabular-nums">
-                  +{formatVND(order.pendingAdjustment.unitPrice)}
+                  +{formatVND(surchargeAmount(s))}
                 </p>
               </li>
-            )}
+            ))}
           </ul>
           <div className="border-t border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-5">
             <KeyValue label="Tạm tính" value={formatVND(totals.baseQuote)} />
@@ -131,6 +158,8 @@ export const QuoteSection = ({ order }: { order: Order }) => {
             />
           </div>
         </Card>
+
+        {order.surveyRecord && <SurveyRecordCard record={order.surveyRecord} />}
 
         <Card padded={false}>
           <button
@@ -170,7 +199,18 @@ export const QuoteSection = ({ order }: { order: Order }) => {
 
       {/* Action panel */}
       <div className="lg:sticky lg:top-24">
-        {canDeposit ? (
+        {negotiating ? (
+          <Card>
+            <p className="text-sm font-semibold text-slate-900">Chờ báo giá mới</p>
+            <p className="mt-1 text-xs text-slate-500">Bạn có thể đặt cọc sau khi nhận báo giá đã điều chỉnh.</p>
+            <a
+              href="tel:19006868"
+              className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:border-slate-300"
+            >
+              <Phone className="size-4" /> Gọi 1900 6868
+            </a>
+          </Card>
+        ) : canDeposit ? (
           <StickyActionBar className="lg:mt-0">
             <div className="flex items-center gap-3 md:flex-col md:items-stretch">
               <div className="min-w-0 flex-1 md:mb-1">
@@ -185,9 +225,9 @@ export const QuoteSection = ({ order }: { order: Order }) => {
                 icon={MessageSquare}
                 onClick={() => setNegotiateOpen(true)}
                 className="px-3 md:order-last"
-                aria-label="Liên hệ thương lượng"
+                aria-label="Thương lượng báo giá"
               >
-                <span className="hidden md:inline">Liên hệ thương lượng</span>
+                <span className="hidden md:inline">Thương lượng báo giá</span>
               </Button>
               <Button size="lg" icon={QrCode} onClick={() => setQrOpen(true)}>
                 Đồng ý & Đặt cọc
@@ -269,7 +309,7 @@ export const QuoteSection = ({ order }: { order: Order }) => {
       <Modal
         open={negotiateOpen}
         onClose={() => setNegotiateOpen(false)}
-        title="Liên hệ thương lượng"
+        title={canDeposit ? "Thương lượng báo giá" : "Liên hệ CSKH"}
         footer={
           <>
             <a
@@ -282,11 +322,11 @@ export const QuoteSection = ({ order }: { order: Order }) => {
               icon={MessageSquare}
               disabled={!message.trim()}
               onClick={() => {
-                dispatch({
-                  type: "PUSH_TOAST",
-                  tone: "success",
-                  message: "Đã gửi yêu cầu. CSKH sẽ phản hồi trong 30 phút.",
-                });
+                dispatch(
+                  canDeposit
+                    ? { type: "CUSTOMER_REQUEST_NEGOTIATION", orderId: order.id, message }
+                    : { type: "PUSH_TOAST", tone: "success", message: "Đã gửi yêu cầu. CSKH sẽ phản hồi trong 30 phút." },
+                );
                 setMessage("");
                 setNegotiateOpen(false);
               }}
@@ -296,7 +336,12 @@ export const QuoteSection = ({ order }: { order: Order }) => {
           </>
         }
       >
-        <Field label="Bạn muốn trao đổi điều gì?">
+        {canDeposit && (
+          <p className="mb-3 text-sm text-slate-600">
+            Cho điều phối viên biết bạn muốn điều chỉnh gì — VD bớt nhân viên, tự đóng gói, bỏ một dịch vụ. Báo giá mới sẽ được gửi lại để bạn xác nhận.
+          </p>
+        )}
+        <Field label={canDeposit ? "Bạn muốn điều chỉnh điều gì?" : "Bạn muốn trao đổi điều gì?"}>
           <textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}

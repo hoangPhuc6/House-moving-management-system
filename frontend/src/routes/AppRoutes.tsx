@@ -16,17 +16,14 @@ import { AdminUsersPage } from '@/pages/admin/AdminUsersPage';
 import { AdminVehiclesPage } from '@/pages/admin/AdminVehiclesPage';
 import { AdminVouchersPage } from '@/pages/admin/AdminVouchersPage';
 import { AuthPage } from '@/pages/AuthPage';
-import { RequireRole } from '@/routes/RequireRole';
 import { CoordinatorClaimsPage } from '@/pages/coordinator/CoordinatorClaimsPage';
-import { CoordinatorDispatchPage } from '@/pages/coordinator/CoordinatorDispatchPage';
-import { CoordinatorEditorPage } from '@/pages/coordinator/CoordinatorEditorPage';
+import { RequireRole } from '@/routes/RequireRole';
 import { CoordinatorIncidentPage } from '@/pages/coordinator/CoordinatorIncidentPage';
 import { CoordinatorOrderDetailPage } from '@/pages/coordinator/CoordinatorOrderDetailPage';
 import { CoordinatorOrdersPage } from '@/pages/coordinator/CoordinatorOrdersPage';
 import { CoordinatorQueuePage } from '@/pages/coordinator/CoordinatorQueuePage';
 import { CoordinatorSchedulePage } from '@/pages/coordinator/CoordinatorSchedulePage';
-import { CoordinatorSurveysPage } from '@/pages/coordinator/CoordinatorSurveysPage';
-import { CoordinatorTruckReviewPage } from '@/pages/coordinator/CoordinatorTruckReviewPage';
+import { CoordinatorSurchargePage } from '@/pages/coordinator/CoordinatorSurchargePage';
 import { CustomerCreatePage } from '@/pages/customer/CustomerCreatePage';
 import { CustomerHistoryPage } from '@/pages/customer/CustomerHistoryPage';
 import { CustomerOrderDetailPage } from '@/pages/customer/CustomerOrderDetailPage';
@@ -34,7 +31,6 @@ import { CustomerOrdersPage } from '@/pages/customer/CustomerOrdersPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { StaffJobDetailPage } from '@/pages/staff/StaffJobDetailPage';
 import { StaffJobsPage } from '@/pages/staff/StaffJobsPage';
-import { StaffSurveyDetailPage } from '@/pages/staff/StaffSurveyDetailPage';
 import { StaffSurveyPage } from '@/pages/staff/StaffSurveyPage';
 
 /**
@@ -64,7 +60,6 @@ export const AppRoutes = () => (
           <Route path="jobs" element={<StaffJobsPage />} />
           <Route path="jobs/:orderId" element={<StaffJobDetailPage />} />
           <Route path="survey" element={<StaffSurveyPage />} />
-          <Route path="survey/:surveyId" element={<StaffSurveyDetailPage />} />
         </Route>
       </Route>
 
@@ -73,14 +68,14 @@ export const AppRoutes = () => (
           <Route index element={<Navigate to="queue" replace />} />
           <Route path="queue" element={<CoordinatorQueuePage />} />
           <Route path="orders" element={<CoordinatorOrdersPage />} />
-          <Route path="orders/:bookingId" element={<CoordinatorOrderDetailPage />} />
-          <Route path="editor" element={<CoordinatorEditorPage />} />
-          <Route path="surveys" element={<CoordinatorSurveysPage />} />
-          <Route path="truck-review" element={<CoordinatorTruckReviewPage />} />
-          <Route path="dispatch" element={<CoordinatorDispatchPage />} />
+          <Route path="orders/:orderId" element={<CoordinatorOrderDetailPage />} />
           <Route path="schedule" element={<CoordinatorSchedulePage />} />
           <Route path="incident" element={<CoordinatorIncidentPage />} />
           <Route path="claims" element={<CoordinatorClaimsPage />} />
+          {/* Đường dẫn cũ — chuyển về danh sách đơn. */}
+          <Route path="editor" element={<Navigate to="../orders" replace />} />
+          <Route path="dispatch" element={<Navigate to="../schedule" replace />} />
+          <Route path="surcharge" element={<CoordinatorSurchargePage />} />
         </Route>
       </Route>
 

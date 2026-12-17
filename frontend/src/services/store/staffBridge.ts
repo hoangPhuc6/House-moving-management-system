@@ -1,0 +1,225 @@
+/**
+ * Cầu nối API cho tab Khảo sát của nhân viên (F-08): nạp lịch khảo sát được phân cho người đang đăng nhập
+ * thành Order của giao diện cũ, và gửi kết quả khảo sát (đồ đạc, ảnh, đề xuất) thành báo giá qua API người khảo sát.
+ * Lệnh việc vận chuyển và hiện trường (F-04) chưa nối nên không có trong dữ liệu này.
+ */
+import { MIN_SURVEY_INPUT } from '@/constants/pricing';
+import { authApi } from '@/features/auth/services/authApi';
+import { catalogApi } from '@/features/customer/services/catalogApi';
+import type { CatalogService, VehicleTypeCatalog } from '@/features/customer/services/types';
+import { surveyorApi } from '@/features/staff/services/surveyorApi';
+import type { FieldSurvey, SurveySummary } from '@/features/staff/services/types';
+import { setLiveStaffId } from '@/features/staff/session';
+import { emptyMaterialSlip } from '@/services/materials';
+import type { AppAction, Order, OrderStatus, ReferenceQuote, SurveyInput } from '@/types';
+import type { Snapshot } from '@/services/store/apiBridge';
+
+interface SurveyRefs {
+  surveyId: number;
+  bookingId: number;
+  itemIds: number[];
+}
+const surveyRefs = new Map<string, SurveyRefs>();
+let services: CatalogService[] = [];
+let vehicleTypes: VehicleTypeCatalog[] = [];
+
+const ms = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : Date.now());
+const staffKey = (userId: number) => `u${userId}`;
+const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const STATUS: Record<SurveySummary['status'], OrderStatus> = {
+  PENDING: 'NEW_PENDING_SURVEY',
+  ASSIGNED: 'NEW_PENDING_SURVEY',
+  // Người khảo sát gửi báo giá thẳng cho khách → đơn chờ khách cọc.
+  SUBMITTED: 'SURVEYED_PENDING_CONFIRM',
+  CANCELLED: 'CANCELLED_EXPIRED',
+};
+const PREF = { PHOTO: 'PHOTOS_ONLY', VIDEO_CALL: 'VIDEO_CALL', ON_SITE: 'ON_SITE' } as const;
+
+/** Chỉ dùng quãng đường để khóa ô km như bản cũ; các số tiền để 0 (API không trả báo giá tham khảo cho người khảo sát). */
+const distanceOnly = (km: number): ReferenceQuote => ({
+  currency: 'VND',
+  distanceKm: km,
+  includedKm: 0,
+  chargeableExtraKm: 0,
+  disclaimer: '',
+  financialSummary: { subtotal: 0, discountAmount: 0, totalEstimated: 0, depositRequired: 0 },
+  categoryFees: { transportFee: 0, serviceFee: 0, surchargeFee: 0 },
+  breakdownItems: [],
+  appliedVoucher: null,
+});
+
+const toOrder = (s: SurveySummary, f: FieldSurvey): Order => {
+  const route = f.route;
+  const surveyorId = s.staff ? staffKey(s.staff.userId) : '';
+  surveyRefs.set(s.bookingCode, { surveyId: s.id, bookingId: s.bookingId, itemIds: f.items.map((i) => i.id) });
+  const slot = f.timeSlot ? `${f.timeSlot.label} ${f.timeSlot.startTime.slice(0, 5)} – ${f.timeSlot.endTime.slice(0, 5)}` : '';
+  const items = f.items.map((i) => ({ name: i.itemName, qty: i.quantity, fragile: i.isFragile, disassemble: i.disassemblyRequired, note: i.note ?? undefined }));
+  const km = Number(route?.estimatedDistanceKm ?? 0);
+  return {
+    id: s.bookingCode,
+    customerName: s.contactName,
+    phone: s.contactPhone,
+    fromAddress: route?.pickupAddress ?? s.pickupAddress,
+    toAddress: route?.dropoffAddress ?? '',
+    houseType: route?.pickupHouseType ?? 'GROUND_FLOOR',
+    scheduledDate: s.desiredStartAt.slice(0, 10),
+    timeSlot: s.desiredStartAt.slice(11, 16),
+    status: STATUS[s.status],
+    customerPhotos: Array.from({ length: s.attachmentCount }, (_, i) => ({ category: 'OTHER' as const, name: `Tệp khách gửi ${i + 1}` })),
+    items: [],
+    requestedServices: [],
+    referenceQuote: km > 0 ? distanceOnly(Math.round(km)) : null,
+    surveyAssignment: s.staff ? { assignedAt: ms(s.assignedAt), note: f.assignNote ?? '', surveyorId } : null,
+    surveyReport:
+      s.status === 'SUBMITTED'
+        ? { submittedAt: ms(s.assignedAt), surveyorId, items, note: '', photos: [], proposal: { ...MIN_SURVEY_INPUT, distanceKm: Math.round(km) } }
+        : null,
+    estimatedHours: null,
+    vehicleIncident: null,
+    negotiation: null,
+    surveyMethod: s.status === 'SUBMITTED' ? s.surveyMethod : null,
+    quoteItems: [],
+    discountPercent: 0,
+    surcharges: [],
+    surveyRecord: null,
+    depositRequired: 0,
+    depositPaid: 0,
+    balancePaid: 0,
+    materials: emptyMaterialSlip(),
+    finalRevenue: null,
+    flags: { isVehicleIncident: false, waitingMinutes: 0, hoursUntilDeparture: Math.round((ms(s.desiredStartAt) - Date.now()) / 360_000) / 10 },
+    fieldStage: 'NOT_STARTED',
+    vehicleId: null,
+    vehicleIds: [],
+    crewIds: [],
+    crew: [],
+    leaderId: null,
+    auditLog: [],
+    autoCancelDeadline: null,
+    depositReservedUntil: null,
+    createdAt: ms(s.bookingCreatedAt),
+    bookingDetails: {
+      from: { province: route?.pickupProvince ?? '', ward: route?.pickupWard ?? '', street: route?.pickupStreet ?? '', propertyType: '', floor: '', note: route?.pickupNote ?? '' },
+      to: { province: route?.dropoffProvince ?? '', ward: route?.dropoffWard ?? '', street: route?.dropoffStreet ?? '', propertyType: '', floor: '', note: route?.dropoffNote ?? '' },
+      serviceMode: 'FULL_PACKAGE',
+      surveyPreference: PREF[s.surveyMethod],
+      laborCount: 0,
+      surveyDate: f.surveyDate ?? '',
+      surveyContactSlot: slot,
+      flexibleTime: false,
+      scheduleNote: '',
+      email: '',
+      customerNote: f.booking.note ?? '',
+    },
+    surveyMediaSubmittedAt: s.attachmentCount > 0 ? ms(s.createdAt) : null,
+  };
+};
+
+export const loadStaffSnapshot = async (): Promise<Snapshot> => {
+  const [me, groups, types] = await Promise.all([
+    authApi.me(),
+    catalogApi.services().catch(() => []),
+    catalogApi.vehicleTypes().catch(() => vehicleTypes),
+  ]);
+  services = groups.flatMap((g) => g.services);
+  vehicleTypes = types;
+  const key = staffKey(me.id);
+  setLiveStaffId(key);
+
+  // API chỉ cho xem tối đa 31 ngày mỗi lần: lấy 2 tháng trước → 2 tháng sau theo từng khúc 31 ngày.
+  const now = Date.now();
+  const windows: { from: string; to: string }[] = [];
+  for (let start = now - 62 * 86_400_000; start < now + 62 * 86_400_000; start += 31 * 86_400_000) {
+    windows.push({ from: isoDate(new Date(start)), to: isoDate(new Date(start + 30 * 86_400_000)) });
+  }
+  const [work, ...chunks] = await Promise.all([surveyorApi.myWork(), ...windows.map((w) => surveyorApi.list(w).catch(() => [] as SurveySummary[]))]);
+  const history = chunks.flat();
+  const byId = new Map<number, SurveySummary>();
+  for (const s of [...history, ...work]) byId.set(s.id, s);
+  // Mỗi đơn lấy lần khảo sát mới nhất.
+  const latest = new Map<string, SurveySummary>();
+  for (const s of byId.values()) {
+    const prev = latest.get(s.bookingCode);
+    if (!prev || s.id > prev.id) latest.set(s.bookingCode, s);
+  }
+  surveyRefs.clear();
+  const orders = await Promise.all([...latest.values()].map(async (s) => toOrder(s, await surveyorApi.get(s.id))));
+  return {
+    orders,
+    claims: [],
+    resources: {
+      vehicles: [],
+      staff: [{ id: key, code: me.staffCode ?? '', name: me.fullName ?? me.email, phone: me.phoneNumber ?? '', userId: key, skills: ['DRIVE', 'LOAD'], license: null, status: 'ACTIVE' }],
+      downtimes: [],
+    },
+  };
+};
+
+// ---------- Gửi kết quả khảo sát ----------
+
+const findService = (re: RegExp) => services.find((s) => re.test(s.name.normalize('NFC')));
+
+/** Vật tư đóng gói của đề xuất → dòng vật tư theo bảng giá backend. */
+const materialLines = (p: SurveyInput) =>
+  [
+    [findService(/carton.*lớn/i), p.cartons.L],
+    [findService(/carton.*vừa/i), p.cartons.M],
+    [findService(/carton.*nhỏ/i), p.cartons.S],
+    [findService(/băng keo/i), p.tapeRolls],
+    [findService(/màng pe/i), p.peFilmRolls],
+  ]
+    .filter((x): x is [CatalogService, number] => !!x[0] && Number(x[1]) > 0)
+    .map(([s, q]) => ({ serviceId: s.id, quantity: q }));
+
+const fileOf = async (url: string, name: string) => {
+  const blob = await (await fetch(url)).blob();
+  return new File([blob], name || 'anh-khao-sat.jpg', { type: blob.type || 'image/jpeg' });
+};
+
+export const submitSurveyReport = async (a: Extract<AppAction, { type: 'SUBMIT_SURVEY_REPORT' }>): Promise<string> => {
+  const r = surveyRefs.get(a.orderId);
+  if (!r) throw new Error(`Không tìm thấy lịch khảo sát của ${a.orderId}.`);
+  // Danh sách đồ: thay toàn bộ bản đã lưu trên hệ thống bằng danh sách vừa ghi.
+  await Promise.all(r.itemIds.map((id) => surveyorApi.deleteItem(r.surveyId, id)));
+  const created = [];
+  for (const it of a.items) {
+    created.push(
+      await surveyorApi.addItem(r.surveyId, {
+        itemName: it.name.trim(),
+        quantity: it.qty,
+        isFragile: it.fragile,
+        disassemblyRequired: it.disassemble,
+        note: it.note?.trim() || undefined,
+      }),
+    );
+  }
+  for (const ph of a.photos) {
+    const item = created.find((c) => ph.subject && c.itemName === ph.subject);
+    await surveyorApi.uploadAttachment(r.surveyId, await fileOf(ph.url, ph.name), { category: ph.category, subject: ph.subject, surveyItemId: item?.id });
+  }
+  const p = a.proposal;
+  const extras = (p.extras ?? [])
+    .map((x) => ({ x, svc: services.find((s) => s.name.trim().toLowerCase() === x.name.trim().toLowerCase()) }))
+    .filter((e) => e.svc)
+    .map((e) => ({ serviceId: e.svc!.id, quantity: e.x.qty, note: e.x.note || undefined }));
+  const offCatalog = (p.extras ?? []).filter((x) => !services.some((s) => s.name.trim().toLowerCase() === x.name.trim().toLowerCase()));
+  const note = [a.note, ...offCatalog.map((x) => `Đề xuất thêm: ${x.name} × ${x.qty} ${x.unit}${x.note ? ` (${x.note})` : ''}`)].filter(Boolean).join('\n');
+  const vehicles = p.vehicles
+    .map((v) => ({ vehicleTypeId: vehicleTypes.find((t) => Number(t.capacityTons) === v.capacity)?.id ?? 0, quantity: v.qty }))
+    .filter((v) => v.vehicleTypeId > 0 && v.quantity > 0);
+  if (vehicles.length === 0) throw new Error('Loại xe đề xuất không có trong danh mục xe của hệ thống.');
+  await surveyorApi.sendQuote(r.bookingId, {
+    vehicles,
+    workers: p.workers,
+    estimatedHours: p.estimatedHours,
+    floorsFrom: p.floorsFrom,
+    floorsTo: p.floorsTo,
+    alleyFromM: p.alleyFrom,
+    alleyToM: p.alleyTo,
+    materials: materialLines(p),
+    extras,
+    note: note || undefined,
+  });
+  return `Đã gửi kết quả khảo sát và báo giá ${a.orderId} cho khách.`;
+};

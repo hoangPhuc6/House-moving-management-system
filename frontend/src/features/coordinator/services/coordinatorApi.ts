@@ -34,6 +34,8 @@ export const managementBookingApi = {
         bookingCode: f.bookingCode?.trim() || undefined,
         customerName: f.customerName?.trim() || undefined,
         customerPhone: f.customerPhone?.trim() || undefined,
+        startFrom: f.startFrom,
+        startTo: f.startTo,
       },
       signal,
     }),

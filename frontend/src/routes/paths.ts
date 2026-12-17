@@ -26,6 +26,7 @@ export const ROUTES = {
     orderDetail: (bookingId: number | string) => `/coordinator/orders/${bookingId}`,
     editor: '/coordinator/editor',
     surveys: '/coordinator/surveys',
+    schedule: '/coordinator/schedule',
     truckReview: '/coordinator/truck-review',
     dispatch: '/coordinator/dispatch',
     incident: '/coordinator/incident',

@@ -7,6 +7,10 @@ import type {
   AvailableVehicle,
   BookingListFilter,
   CancelCause,
+  DowntimeRequest,
+  DowntimeTarget,
+  ResourceDowntime,
+  ScheduleSummary,
   IncidentStatus,
   ResolveIncidentRequest,
   ScheduleDetail,
@@ -114,4 +118,22 @@ export const scheduleApi = {
 
   reschedule: (scheduleId: number, body: { scheduledStartAt: string; scheduledEndAt: string; reason: string }) =>
     http.patch<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/reschedule`, body),
+
+  /** Chuyến giao với khoảng ngày (yyyy-MM-dd), sắp theo giờ bắt đầu. */
+  list: (f: { from: string; to: string; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<ScheduleSummary>>(`${M}/moving-schedules`, { params: { from: f.from, to: f.to, size: f.size ?? 100 }, signal }),
+
+  get: (scheduleId: number, signal?: AbortSignal) => http.get<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}`, { signal }),
+};
+
+/** Lịch nghỉ xe (bảo dưỡng, sửa, đăng kiểm) và nhân viên (nghỉ phép, ốm): xếp xe / khảo sát tự chặn những ngày này. */
+export const downtimeApi = {
+  list: (f: { from?: string; to?: string; target?: DowntimeTarget; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<ResourceDowntime>>(`${M}/resource-downtimes`, { params: { from: f.from, to: f.to, target: f.target, size: f.size ?? 100 }, signal }),
+
+  create: (body: DowntimeRequest) => http.post<ResourceDowntime>(`${M}/resource-downtimes`, body),
+
+  update: (id: number, body: Pick<DowntimeRequest, 'reason' | 'fromDate' | 'toDate' | 'note'>) => http.put<ResourceDowntime>(`${M}/resource-downtimes/${id}`, body),
+
+  remove: (id: number) => http.delete<void>(`${M}/resource-downtimes/${id}`),
 };

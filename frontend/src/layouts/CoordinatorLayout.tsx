@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarRange, ClipboardCheck, ClipboardList, ListTodo, Siren, Truck } from 'lucide-react';
+import { CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, ListTodo, Siren, Truck } from 'lucide-react';
 import { Alert, Button } from '@/components/ui';
 import { useCurrentUser } from '@/features/auth/hooks';
 import { incidentApi } from '@/features/coordinator/services/coordinatorApi';
@@ -31,6 +31,7 @@ export const CoordinatorLayout = () => {
     { to: ROUTES.coordinator.surveys, label: 'Phân khảo sát', icon: ClipboardCheck },
     { to: ROUTES.coordinator.truckReview, label: 'Duyệt đơn thuê xe', icon: Truck },
     { to: ROUTES.coordinator.dispatch, label: 'Xếp xe & người', icon: CalendarRange },
+    { to: ROUTES.coordinator.schedule, label: 'Lịch xe & nhân sự', icon: CalendarDays },
     { to: ROUTES.coordinator.incident, label: 'Sự cố khẩn cấp', icon: Siren, badge: incidents || undefined, badgeTone: 'danger' },
   ];
 

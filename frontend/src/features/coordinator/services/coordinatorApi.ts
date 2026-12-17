@@ -1,5 +1,17 @@
 import { http, type PageResponse } from '@/services/httpClient';
-import type { BookingDetailResponse, BookingSummaryResponse, Claim, ClaimStatus, CustomerPayment, Quotation, SurveyTimeSlot } from '@/features/customer/services/types';
+import type {
+  BookingDetailResponse,
+  BookingSummaryResponse,
+  Claim,
+  ClaimStatus,
+  CustomerPayment,
+  FinalPaymentInfo,
+  PaymentMethod,
+  PaymentStatus,
+  PaymentType,
+  Quotation,
+  SurveyTimeSlot,
+} from '@/features/customer/services/types';
 import type { FieldQuoteRequest } from '@/features/staff/services/types';
 import type {
   AssignStaffItem,
@@ -195,4 +207,37 @@ export const managementPaymentApi = {
       signal,
     }),
   collected: (bookingId: number, signal?: AbortSignal) => http.get<BookingCollection>(`${M}/payments/bookings/${bookingId}/collected`, { signal }),
+
+  /** Sổ giao dịch, mới nhất trước. */
+  search: (f: { status?: PaymentStatus; paymentType?: PaymentType; bookingCode?: string; page?: number; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<ManagedPayment>>(`${M}/payments`, {
+      params: { page: f.page ?? 0, size: f.size ?? 100, sort: 'createdAt,desc', status: f.status, paymentType: f.paymentType, bookingCode: f.bookingCode?.trim() || undefined },
+      signal,
+    }),
+  detail: (id: number, signal?: AbortSignal) => http.get<CustomerPayment>(`${M}/payments/${id}`, { signal }),
+  finalInfo: (bookingId: number, signal?: AbortSignal) => http.get<FinalPaymentInfo>(`${M}/payments/bookings/${bookingId}/final-info`, { signal }),
+
+  /** Ghi nhận tiền đã nhận (chuyển khoản SePay chưa báo, hoặc tiền mặt). DEPOSIT: báo giá ACCEPTED, đơn → QUOTED_PENDING_SCHEDULE ngay. */
+  recordManual: (body: { bookingId: number; paymentMethod: PaymentMethod; paymentType: 'DEPOSIT' | 'FINAL'; amount: number; note?: string }) =>
+    http.post<CustomerPayment>(`${M}/payments/manual`, { ...body, note: body.note?.trim() || undefined }),
+
+  /** Nhận phiếu PENDING (ví dụ khách chuyển thiếu); phiếu cọc thì chốt báo giá luôn. */
+  confirm: (id: number, note?: string) => http.post<CustomerPayment>(`${M}/payments/${id}/confirm`, { note: note?.trim() || undefined }),
+
+  reject: (id: number, reason?: string) => http.post<CustomerPayment>(`${M}/payments/${id}/reject`, undefined, { params: { reason: reason?.trim() || undefined } }),
 };
+
+/** Một dòng sổ giao dịch — payment/dto/response/PaymentSummaryResponse. */
+export interface ManagedPayment {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  paymentMethod: PaymentMethod;
+  paymentType: PaymentType;
+  amount: number;
+  status: PaymentStatus;
+  transactionCode: string | null;
+  confirmedBy: number | null;
+  confirmedAt: string | null;
+  createdAt: string;
+}

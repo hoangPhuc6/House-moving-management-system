@@ -270,6 +270,11 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
       customerNote: b.note ?? '',
     },
     surveyMediaSubmittedAt: survey && survey.attachmentCount > 0 ? ms(survey.createdAt) : null,
+    // Backend: basis.workers là tổng số người gồm tài xế (mỗi xe 1 tài xế). Dòng LABOR còn có "Ngoài giờ bốc xếp"
+    // (người·giờ) nên không cộng dồn được — số người bốc xếp = workers − số xe.
+    requiredLoaders: q?.basis?.workers != null
+      ? Math.max(0, Number(q.basis.workers) - q.items.filter((i) => i.category === 'VEHICLE').reduce((n, i) => n + Number(i.quantity), 0))
+      : null,
   };
 };
 

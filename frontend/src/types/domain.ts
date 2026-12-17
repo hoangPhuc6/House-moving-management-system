@@ -557,6 +557,8 @@ export interface Order {
   bookingDetails?: BookingDetails | null;
   /** Epoch ms — lúc khách bấm gửi ảnh / video khảo sát cho chuyên viên (null khi chưa gửi). */
   surveyMediaSubmittedAt?: number | null;
+  /** Số người bốc xếp (không gồm tài xế) theo báo giá backend; có thì dùng thay cho tổng dòng LABOR. */
+  requiredLoaders?: number | null;
 }
 
 /**

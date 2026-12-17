@@ -16,7 +16,7 @@ export const getAssignmentRequirement = (order: Order): AssignmentRequirement =>
   return {
     vehicles,
     vehicleTotal: vehicles.reduce((s, v) => s + v.qty, 0),
-    workers: order.quoteItems.filter((i) => i.category === 'LABOR').reduce((s, i) => s + i.quantity, 0),
+    workers: order.requiredLoaders ?? order.quoteItems.filter((i) => i.category === 'LABOR').reduce((s, i) => s + i.quantity, 0),
     needsAssembly: [...order.requestedServices, ...order.quoteItems.map((i) => i.name)].some((n) => ASSEMBLY_PATTERN.test(n)),
   };
 };

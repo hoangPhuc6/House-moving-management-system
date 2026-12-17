@@ -22,6 +22,7 @@ import { CoordinatorIncidentPage } from '@/pages/coordinator/CoordinatorIncident
 import { CoordinatorOrderDetailPage } from '@/pages/coordinator/CoordinatorOrderDetailPage';
 import { CoordinatorOrdersPage } from '@/pages/coordinator/CoordinatorOrdersPage';
 import { CoordinatorQueuePage } from '@/pages/coordinator/CoordinatorQueuePage';
+import { CoordinatorSchedulePage } from '@/pages/coordinator/CoordinatorSchedulePage';
 import { CoordinatorSurveysPage } from '@/pages/coordinator/CoordinatorSurveysPage';
 import { CoordinatorTruckReviewPage } from '@/pages/coordinator/CoordinatorTruckReviewPage';
 import { CustomerCreatePage } from '@/pages/customer/CustomerCreatePage';
@@ -75,6 +76,7 @@ export const AppRoutes = () => (
           <Route path="surveys" element={<CoordinatorSurveysPage />} />
           <Route path="truck-review" element={<CoordinatorTruckReviewPage />} />
           <Route path="dispatch" element={<CoordinatorDispatchPage />} />
+          <Route path="schedule" element={<CoordinatorSchedulePage />} />
           <Route path="incident" element={<CoordinatorIncidentPage />} />
         </Route>
       </Route>

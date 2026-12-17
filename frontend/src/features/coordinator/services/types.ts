@@ -193,8 +193,57 @@ export interface BookingListFilter {
   bookingCode?: string;
   customerName?: string;
   customerPhone?: string;
+  /** Giờ đi trong khoảng (LocalDateTime). */
+  startFrom?: string;
+  startTo?: string;
   page?: number;
   size?: number;
   /** Mặc định desiredStartAt,asc. */
   sort?: string;
+}
+
+// ---------- Lịch chuyến theo ngày, lịch nghỉ (scheduling) ----------
+
+export interface ScheduleSummary {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  bookingStatus: BookingStatus;
+  fieldStage: FieldStage;
+  scheduledStartAt: string;
+  scheduledEndAt: string;
+  actualStartAt: string | null;
+  actualEndAt: string | null;
+  leaderName: string | null;
+  staffCount: number;
+  licensePlates: string[];
+}
+
+export type DowntimeTarget = 'VEHICLE' | 'STAFF';
+export type DowntimeReason = 'MAINTENANCE' | 'REPAIR' | 'INSPECTION' | 'LEAVE' | 'SICK' | 'OTHER';
+
+export interface ResourceDowntime {
+  id: number;
+  target: DowntimeTarget;
+  vehicleId?: number | null;
+  licensePlate?: string | null;
+  staffId?: number | null;
+  staffUserId?: number | null;
+  staffName?: string | null;
+  reason: DowntimeReason;
+  /** yyyy-MM-dd, tính cả hai đầu. */
+  fromDate: string;
+  toDate: string;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface DowntimeRequest {
+  target: DowntimeTarget;
+  vehicleId?: number;
+  staffUserId?: number;
+  reason: DowntimeReason;
+  fromDate: string;
+  toDate: string;
+  note?: string;
 }

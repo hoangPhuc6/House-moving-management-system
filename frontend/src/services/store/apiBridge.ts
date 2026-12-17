@@ -3,6 +3,7 @@
  * Giao diện giữ nguyên, đọc state.orders / state.claims / state.resources như bản cũ;
  * dữ liệu được nạp từ backend, các thao tác có API được gọi thật rồi nạp lại.
  * Phần bản cũ có mà API chưa trả (thương lượng, phát sinh hiện trường, danh sách đồ khai báo…) để trống.
+ * Phiếu vật tư & kho (F-04) nạp / thao tác qua materialBridge; lệnh việc hiện trường của đội qua fieldBridge.
  */
 import { http, tokenStorage, type PageResponse } from '@/services/httpClient';
 import { emptyMaterialSlip } from '@/services/materials';
@@ -10,6 +11,8 @@ import { primaryRole } from '@/features/auth/session';
 import { setLiveStaffId } from '@/features/staff/session';
 import { loadStaffSnapshot, submitSurveyReport } from '@/services/store/staffBridge';
 import { CUSTOMER_ACTIONS, loadCustomerSnapshot } from '@/services/store/customerBridge';
+import { FIELD_ACTIONS } from '@/services/store/fieldBridge';
+import { loadMaterialSlips, MATERIAL_ACTIONS } from '@/services/store/materialBridge';
 import { catalogApi } from '@/features/customer/services/catalogApi';
 import type {
   BookingDetailResponse,
@@ -374,7 +377,13 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
   );
 
   orderRefs.clear();
-  const mapped = orders.map(toOrder);
+  const codeOf = new Map(orders.map((o) => [o.booking.id, o.booking.bookingCode]));
+  const slips = await loadMaterialSlips((id) => codeOf.get(id));
+  const mapped = orders.map((o) => {
+    const order = toOrder(o);
+    const slip = slips.get(o.booking.id);
+    return slip ? { ...order, materials: slip } : order;
+  });
 
   // ---- Nguồn lực: gộp danh sách xe / người từ các nguồn có quyền đọc ----
   const vehicleMap = new Map<string, Vehicle>();
@@ -480,7 +489,7 @@ const quoteBody = (input: SurveyInput, items: QuoteItem[], estimatedHours: numbe
 
 /**
  * Các thao tác có API. Trả về thông báo thành công; ném lỗi khi backend từ chối.
- * Thao tác không có ở đây chạy trên store cục bộ như bản cũ (chưa có API).
+ * Thao tác không có ở đây (và không có trong MATERIAL_ACTIONS / FIELD_ACTIONS) chạy trên store cục bộ như bản cũ (chưa có API).
  */
 export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: Order[]) => Promise<string>>> = {
   SUBMIT_SURVEY_REPORT: (a: Extract<AppAction, { type: 'SUBMIT_SURVEY_REPORT' }>) => submitSurveyReport(a),
@@ -603,11 +612,17 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
   },
 };
 
+type ActionMap = Partial<Record<AppAction['type'], (a: never, orders: Order[]) => Promise<string>>>;
+/** Điều phối / Admin: thao tác đơn + phiếu vật tư (Admin). */
+const MANAGE_ACTIONS: ActionMap = { ...API_ACTIONS, ...MATERIAL_ACTIONS };
+/** Nhân viên: gửi khảo sát + thao tác hiện trường của Leader. */
+const STAFF_ACTIONS: ActionMap = { SUBMIT_SURVEY_REPORT: API_ACTIONS.SUBMIT_SURVEY_REPORT, ...FIELD_ACTIONS };
+
 /** Bộ thao tác → API theo vai trò đang đăng nhập; undefined = chạy trên store cục bộ. */
 export const actionHandler = (type: AppAction['type']) => {
   const role = bridgeRole();
   if (!role) return undefined;
-  return (role === 'CUSTOMER' ? CUSTOMER_ACTIONS : API_ACTIONS)[type];
+  return (role === 'CUSTOMER' ? CUSTOMER_ACTIONS : role === 'STAFF' ? STAFF_ACTIONS : MANAGE_ACTIONS)[type];
 };
 
 const claimId = (key: string) => {

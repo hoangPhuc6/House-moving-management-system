@@ -23,6 +23,7 @@ import {
   ReturnMaterialsModal,
   slipSummary,
 } from '@/features/admin/components/MaterialSlip';
+import { useLiveInventory } from '@/features/admin/useLiveInventory';
 import { matches } from '@/features/admin/utils';
 import { formatDateVN, formatTime } from '@/services/format';
 import { hasMaterialsOutside, isAwaitingIssue } from '@/services/materials';
@@ -39,6 +40,9 @@ const SLIP_PRIORITY: Record<MaterialSlipStatus, number> = { DRAFT: 0, USAGE_REPO
 export const InventoryModule = ({ query }: { query: string }) => {
   const { state, dispatch } = useApp();
   const { catalog, dispatchCatalog } = useCatalog();
+  // Dữ liệu thật: tồn / giao dịch từ backend, thao tác kho qua API (useLiveInventory); demo: store cục bộ.
+  const { live, run, isLow, packing } = useLiveInventory();
+  const [serviceId, setServiceId] = useState<number | ''>('');
   const [tab, setTab] = useState<'stock' | 'history' | 'slips'>('stock');
   const [txn, setTxn] = useState<{ item: InventoryItem; type: InventoryTxnType } | null>(null);
   const [qty, setQty] = useState(1);
@@ -58,10 +62,11 @@ export const InventoryModule = ({ query }: { query: string }) => {
     });
 
   const items = catalog.inventory.filter((i) => !query.trim() || i.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const low = catalog.inventory.filter((i) => i.stock <= i.minStock);
+  const low = catalog.inventory.filter(isLow);
   const itemName = (id: string) => catalog.inventory.find((i) => i.id === id)?.name ?? id;
   // Xuất / hoàn kho theo đơn đi qua phiếu vật tư; ở đây chỉ còn giao dịch nội bộ, bắt buộc ghi lý do.
-  const needsReason = txn?.type === 'OUT' || txn?.type === 'RETURN';
+  // Backend bắt buộc lý do khi xuất hủy và kiểm kê.
+  const needsReason = txn?.type === 'OUT' || txn?.type === 'RETURN' || (live && txn?.type === 'ADJUST');
   const error = txn ? inventoryError(txn.item, txn.type, qty) : null;
 
   const slips = useMemo(
@@ -85,6 +90,10 @@ export const InventoryModule = ({ query }: { query: string }) => {
 
   const submit = () => {
     if (!txn || error || (needsReason && !note.trim())) return;
+    if (live) {
+      void run({ type: 'INVENTORY_TXN', itemId: txn.item.id, txnType: txn.type, quantity: qty, orderId: null, note: note.trim() }).then((ok) => ok && setTxn(null));
+      return;
+    }
     dispatchCatalog({ type: 'INVENTORY_TXN', itemId: txn.item.id, txnType: txn.type, quantity: qty, orderId: null, note: note.trim() });
     dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `${TXN_META[txn.type].label}: ${txn.item.name}.` });
     setTxn(null);
@@ -136,7 +145,7 @@ export const InventoryModule = ({ query }: { query: string }) => {
                     <td className="px-3 py-3.5"><Badge tone={i.kind === 'TOOL' ? 'info' : 'neutral'}>{KIND_LABEL[i.kind]}</Badge></td>
                     <td className="px-3 py-3.5 text-right font-semibold tabular-nums">{i.stock} <span className="text-xs font-normal text-slate-400">{i.unit}</span></td>
                     <td className="px-3 py-3.5 text-right tabular-nums text-slate-500">{i.minStock}</td>
-                    <td className="px-3 py-3.5">{i.stock <= i.minStock ? <Badge tone="warning" dot>Sắp hết</Badge> : <Badge tone="success" dot>Đủ hàng</Badge>}</td>
+                    <td className="px-3 py-3.5">{isLow(i) ? <Badge tone="warning" dot>Sắp hết</Badge> : <Badge tone="success" dot>Đủ hàng</Badge>}</td>
                     <td className="px-6 py-3.5">
                       <div className="flex justify-end gap-1.5">
                         {(Object.keys(TXN_META) as InventoryTxnType[]).map((t) => (
@@ -183,7 +192,7 @@ export const InventoryModule = ({ query }: { query: string }) => {
           {slips.length === 0 && (
             <Card>
               <EmptyState icon={ClipboardList} title="Chưa có phiếu vật tư nào">
-                Phiếu được lập tự động khi Điều phối gán đội xe cho đơn.
+                {live ? 'Đơn trọn gói đã cọc / đã xếp đội sẽ hiện ở đây để lập phiếu theo báo giá.' : 'Phiếu được lập tự động khi Điều phối gán đội xe cho đơn.'}
               </EmptyState>
             </Card>
           )}
@@ -291,7 +300,19 @@ export const InventoryModule = ({ query }: { query: string }) => {
         footer={
           <>
             <Button variant="secondary" onClick={() => setAdding(false)}>Hủy</Button>
-            <Button disabled={!draft.name.trim() || !draft.unit.trim() || draft.stock < 0} onClick={() => { dispatchCatalog({ type: 'ADD_INVENTORY_ITEM', item: { ...draft, name: draft.name.trim(), unit: draft.unit.trim() } }); setAdding(false); setDraft({ name: '', unit: '', kind: 'CONSUMABLE', stock: 0, minStock: 0 }); }}>Thêm</Button>
+            <Button
+              disabled={!draft.name.trim() || !draft.unit.trim() || draft.stock < 0 || (live && draft.kind === 'CONSUMABLE' && !serviceId)}
+              onClick={() => {
+                void run({ type: 'ADD_INVENTORY_ITEM', item: { ...draft, name: draft.name.trim(), unit: draft.unit.trim() }, serviceId: serviceId || undefined }).then((ok) => {
+                  if (!ok) return;
+                  setAdding(false);
+                  setDraft({ name: '', unit: '', kind: 'CONSUMABLE', stock: 0, minStock: 0 });
+                  setServiceId('');
+                });
+              }}
+            >
+              Thêm
+            </Button>
           </>
         }
       >
@@ -303,6 +324,18 @@ export const InventoryModule = ({ query }: { query: string }) => {
               <option value="TOOL">Dụng cụ dùng lại</option>
             </Select>
           </Field>
+          {live && draft.kind === 'CONSUMABLE' && (
+            <Field label="Dịch vụ đóng gói trong bảng giá *" hint="Giá bán của vật tư lấy theo dịch vụ này; mỗi dịch vụ chỉ gắn một hàng kho.">
+              <Select value={serviceId} onChange={(e) => setServiceId(e.target.value ? Number(e.target.value) : '')}>
+                <option value="">Chọn dịch vụ…</option>
+                {packing.map((sv) => (
+                  <option key={sv.id} value={sv.id}>
+                    {sv.name} · {sv.unit}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <div className="grid grid-cols-3 gap-3">
             <Field label="Đơn vị"><Input value={draft.unit} onChange={(e) => setDraft({ ...draft, unit: e.target.value })} /></Field>
             <Field label="Tồn ban đầu"><Input type="number" min={0} value={draft.stock} onChange={(e) => setDraft({ ...draft, stock: Math.max(0, Number(e.target.value)) })} /></Field>

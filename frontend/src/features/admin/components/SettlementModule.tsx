@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -32,10 +32,57 @@ import { matches } from '@/features/admin/utils';
 import { ROUTES } from '@/routes/paths';
 import { formatVND } from '@/services/format';
 import { canCloseOrder, computeTotals, selectSettlement } from '@/services/pricing';
+import { managementPaymentApi } from '@/features/coordinator/services/coordinatorApi';
+import type { FinalPaymentInfo } from '@/features/customer/services/types';
 import { useApp } from '@/services/store/AppStore';
+import { bridgeRole, orderRefs } from '@/services/store/apiBridge';
+import type { Order } from '@/types';
+
+/**
+ * Dữ liệu thật: số phải thu / đã thu / phiếu vật tư theo final-info của backend.
+ * Backend tự chuyển đơn sang COMPLETED khi FINAL đã SUCCESS và phiếu vật tư RETURNED (chỉ thuê xe: chỉ cần thu đủ).
+ */
+const useFinalInfos = (orders: Order[]) => {
+  const live = bridgeRole() === 'MANAGE';
+  const [infos, setInfos] = useState<Map<string, FinalPaymentInfo>>(() => new Map());
+  useEffect(() => {
+    if (!live) return undefined;
+    let cancelled = false;
+    const targets = orders
+      .filter((o) => o.status === 'PENDING_PAYMENT_OR_CLAIM')
+      .map((o) => ({ id: o.id, bookingId: orderRefs.get(o.id)?.bookingId }))
+      .filter((x): x is { id: string; bookingId: number } => x.bookingId != null);
+    void Promise.all(
+      targets.map((x) =>
+        managementPaymentApi
+          .finalInfo(x.bookingId)
+          .then((i) => [x.id, i] as const)
+          .catch(() => null),
+      ),
+    ).then((rows) => {
+      if (!cancelled) setInfos(new Map(rows.filter((r): r is readonly [string, FinalPaymentInfo] => r !== null)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [live, orders]);
+  return { live, infos };
+};
 
 export const SettlementModule = ({ query }: { query: string }) => {
   const { state, dispatch } = useApp();
+  const { live, infos } = useFinalInfos(state.orders);
+  /** Trạng thái quyết toán: dữ liệu thật đọc final-info; demo tính như bản cũ. */
+  const settlementOf = (o: Order) => {
+    const i = infos.get(o.id);
+    if (!live || !i) return { ...selectSettlement(o), total: computeTotals(o).grandTotal, info: null };
+    return {
+      remainingBalance: Number(i.remaining),
+      materialsSettled: !i.slipRequired || i.slipReturned,
+      total: Number(i.finalAmount) + Number(i.waitFee),
+      info: i,
+    };
+  };
   const [expanded, setExpanded] = useState<string | null>(null);
   const [returning, setReturning] = useState<string | null>(null);
   const returningOrder = state.orders.find((o) => o.id === returning);
@@ -50,7 +97,7 @@ export const SettlementModule = ({ query }: { query: string }) => {
   const completed = state.orders.filter((o) => o.status === "COMPLETED" && inPeriod(o.scheduledDate));
   const revenue = completed.reduce((s, o) => s + (o.finalRevenue ?? 0), 0);
   const receivable = pending.reduce(
-    (s, o) => s + computeTotals(o).remaining,
+    (s, o) => s + settlementOf(o).remainingBalance,
     0,
   );
 
@@ -85,7 +132,7 @@ export const SettlementModule = ({ query }: { query: string }) => {
         />
         <Stat
           label="Vật tư chưa quyết toán"
-          value={pending.filter((o) => !selectSettlement(o).materialsSettled).length}
+          value={pending.filter((o) => !settlementOf(o).materialsSettled).length}
           icon={Warehouse}
           tone="info"
           hint="Đơn còn vật tư / dụng cụ chưa kiểm nhận trả"
@@ -97,7 +144,7 @@ export const SettlementModule = ({ query }: { query: string }) => {
           <CardHeader
             title="Hồ sơ chờ đóng"
             icon={Scale}
-            subtitle="Cần đủ 2 điều kiện: công nợ = 0đ và đã quyết toán phiếu vật tư"
+            subtitle={live ? "Hệ thống tự hoàn tất khi đủ 2 điều kiện: đã thu đủ (FINAL thành công) và phiếu vật tư đã kiểm nhận" : "Cần đủ 2 điều kiện: công nợ = 0đ và đã quyết toán phiếu vật tư"}
           />
         </div>
         {pending.length === 0 ? (
@@ -122,7 +169,7 @@ export const SettlementModule = ({ query }: { query: string }) => {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {pending.map((o) => {
-                  const s = selectSettlement(o);
+                  const s = settlementOf(o);
                   const ok = canCloseOrder(s);
                   const hasLines = o.materials.lines.length > 0;
                   const open = expanded === o.id;
@@ -136,7 +183,7 @@ export const SettlementModule = ({ query }: { query: string }) => {
                         </p>
                       </td>
                       <td className="px-3 py-4 text-right font-semibold whitespace-nowrap tabular-nums">
-                        {formatVND(computeTotals(o).grandTotal)}
+                        {formatVND(s.total)}
                       </td>
                       <td className="px-3 py-4">
                         <Badge
@@ -166,7 +213,7 @@ export const SettlementModule = ({ query }: { query: string }) => {
                                 <ChevronDown className={cx("size-3.5 transition-transform", open && "rotate-180")} />
                               </button>
                             </div>
-                            <MaterialSlipActions order={o} onIssue={() => undefined} onReturn={() => setReturning(o.id)} />
+                            <MaterialSlipActions order={o} onReturn={() => setReturning(o.id)} />
                           </div>
                         ) : (
                           <Badge tone="neutral" icon={PackageCheck}>
@@ -175,6 +222,20 @@ export const SettlementModule = ({ query }: { query: string }) => {
                         )}
                       </td>
                       <td className="px-6 py-4 text-right">
+                        {live ? (
+                          <div className="flex flex-col items-end gap-1 text-xs">
+                            {ok ? (
+                              <Badge tone="success" icon={CheckCircle2}>Đủ điều kiện · hệ thống đang hoàn tất</Badge>
+                            ) : (
+                              <>
+                                <span className="font-semibold text-slate-600">Tự hoàn tất khi đủ điều kiện</span>
+                                {s.remainingBalance > 0 && <span className="text-rose-600 tabular-nums">Chưa thu đủ · còn {formatVND(s.remainingBalance)}</span>}
+                                {!s.materialsSettled && <span className="text-amber-700">Phiếu vật tư chưa kiểm nhận (RETURNED)</span>}
+                                {s.info && !s.info.open && s.info.closedReason && <span className="text-slate-500">{s.info.closedReason}</span>}
+                              </>
+                            )}
+                          </div>
+                        ) : (
                         <Tooltip
                           enabled={!ok}
                           content={`Chưa thể đóng: ${[
@@ -194,6 +255,7 @@ export const SettlementModule = ({ query }: { query: string }) => {
                             Đóng hồ sơ
                           </Button>
                         </Tooltip>
+                        )}
                       </td>
                     </tr>
                     {open && hasLines && (

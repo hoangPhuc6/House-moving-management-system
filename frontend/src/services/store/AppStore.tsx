@@ -68,7 +68,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     [reload],
   );
 
-  const hasPaused = state.orders.some((o) => o.status === 'PAUSED_WAITING_CUSTOMER');
+  // Dữ liệu thật: số phút & phí chờ do backend tính, nạp lại theo chu kỳ; không tự đếm trên trình duyệt.
+  const hasPaused = !live && state.orders.some((o) => o.status === 'PAUSED_WAITING_CUSTOMER');
   useEffect(() => {
     if (!hasPaused) return undefined;
     const t = window.setInterval(() => rawDispatch({ type: 'TICK_WAIT_TIMERS' }), 1000);

@@ -18,6 +18,9 @@ public class SurveyTimeSlotResponse {
 
     private Integer id;
 
+    // Tên buổi, ví dụ "Sáng"
+    private String label;
+
     @JsonFormat(pattern = "HH:mm")
     private LocalTime startTime;
 
@@ -25,7 +28,4 @@ public class SurveyTimeSlotResponse {
     private LocalTime endTime;
 
     private Boolean isActive;
-
-    // Chuỗi hiển thị sẵn cho FE, ví dụ "08:00 - 10:00"
-    private String label;
 }

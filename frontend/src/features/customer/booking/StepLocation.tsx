@@ -1,7 +1,8 @@
 import { type ReactNode, useState } from 'react';
-import { ArrowDown, Bookmark, CalendarDays, CheckCircle2, CircleDot, Home, LocateFixed, MapPin, Plus, Route } from 'lucide-react';
-import { Badge, Field, Input, Select, cx } from '@/components/ui';
+import { ArrowDown, Bookmark, CalendarDays, CheckCircle2, CircleDot, Home, Loader2, LocateFixed, MapPin, Plus, Route } from 'lucide-react';
+import { Alert, Badge, Field, Input, Select, cx } from '@/components/ui';
 import { TIME_SLOTS } from '@/constants/resources';
+import { errorMessage } from '@/services/httpClient';
 import { formatDateVN } from '@/services/format';
 import type { AddressDetail } from '@/types';
 import { ADMIN_AREAS, FLOOR_OPTIONS, PROPERTY_TYPES, SAVED_ADDRESSES } from './constants';
@@ -144,36 +145,71 @@ const AddressSection = ({
   );
 };
 
+/** Kết quả kiểm lộ trình: km thật từ backend, cờ ngoài vùng phục vụ, được khảo sát tận nơi không. */
+const RouteBanner = ({ wizard }: { wizard: BookingWizard }) => {
+  const { route, routeInfo } = wizard;
+  if (route.loading) {
+    return (
+      <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
+        <Loader2 className="size-5 shrink-0 animate-spin text-slate-400" /> Đang tính quãng đường…
+      </div>
+    );
+  }
+  if (route.error) {
+    return (
+      <Alert tone="warning" title="Chưa kiểm được lộ trình">
+        {errorMessage(route.error)}{' '}
+        <button type="button" onClick={route.reload} className="font-semibold underline">
+          Thử lại
+        </button>
+      </Alert>
+    );
+  }
+  if (!routeInfo) {
+    return (
+      <div className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-500">
+        <Route className="size-5 shrink-0 text-slate-400" /> Nhập đủ hai địa chỉ để hệ thống tính quãng đường.
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand text-white">
+          <Route className="size-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="font-semibold text-slate-900">
+            Quãng đường: <span className="text-brand tabular-nums">{routeInfo.distanceKm} km</span>
+          </p>
+          <p className="mt-0.5 text-slate-600">
+            Tính theo tâm phường đã chọn; số chính xác được chốt khi lập báo giá.
+          </p>
+        </div>
+        <Badge tone="brand" icon={CheckCircle2}>Đã định vị</Badge>
+      </div>
+      {routeInfo.outOfServiceArea && (
+        <Alert tone="warning" title="Ngoài bán kính phục vụ">
+          Điểm đi hoặc điểm đến cách bãi xe hơn {routeInfo.serviceRadiusKm} km nên báo giá sẽ có phí ngoài vùng.
+        </Alert>
+      )}
+    </div>
+  );
+};
+
 export const StepLocation = ({ wizard, errors }: { wizard: BookingWizard; errors: StepErrors }) => {
-  const { draft, update, updateAddress, distanceKm } = wizard;
+  const { draft, update, updateAddress, routeInfo } = wizard;
 
   return (
     <div className="space-y-4">
-      {distanceKm !== null ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand text-white">
-            <Route className="size-[18px]" />
-          </span>
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="font-semibold text-slate-900">
-              Khoảng cách ước tính: <span className="text-brand tabular-nums">{distanceKm} km</span> (~{Math.round(distanceKm * 2.4)} phút di chuyển)
-            </p>
-            <p className="mt-0.5 text-slate-600">Lộ trình được tối ưu theo giờ cao điểm & quy định cấm tải nội đô.</p>
-          </div>
-          <Badge tone="brand" icon={CheckCircle2}>Đã định vị</Badge>
-        </div>
-      ) : (
-        <div className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-500">
-          <Route className="size-5 shrink-0 text-slate-400" /> Nhập đủ hai địa chỉ để hệ thống ước tính quãng đường & lộ trình.
-        </div>
-      )}
+      <RouteBanner wizard={wizard} />
 
       <AddressSection side="from" value={draft.from} errors={errors} onChange={(p) => updateAddress('from', p)} />
 
       <div className="flex justify-center" aria-hidden>
         <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-500 shadow-sm">
           <ArrowDown className="size-3.5 text-brand" />
-          Hành trình{distanceKm !== null && <span className="tabular-nums text-slate-900">{distanceKm} km</span>}
+          Hành trình{routeInfo && <span className="tabular-nums text-slate-900">{routeInfo.distanceKm} km</span>}
           <ArrowDown className="size-3.5 text-brand" />
         </span>
       </div>

@@ -1,0 +1,108 @@
+package com.example.house_moving_service.modules.scheduling.service.impl;
+
+import com.example.house_moving_service.common.exception.AppException;
+import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.pricing.engine.model.QuoteChanges;
+import com.example.house_moving_service.modules.quotation.dto.response.QuotationResponse;
+import com.example.house_moving_service.modules.quotation.service.QuoteRevisionService;
+import com.example.house_moving_service.modules.scheduling.dto.request.CreateRevisionRequest;
+import com.example.house_moving_service.modules.scheduling.dto.request.RecordItemConditionRequest;
+import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
+import com.example.house_moving_service.modules.scheduling.mapper.QuoteChangesMapper;
+import com.example.house_moving_service.modules.scheduling.service.FieldRevisionService;
+import com.example.house_moving_service.modules.survey.dto.request.SurveyItemRequest;
+import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyAttachmentResponse;
+import com.example.house_moving_service.modules.survey.dto.response.SurveyItemResponse;
+import com.example.house_moving_service.modules.survey.enums.AttachmentStage;
+import com.example.house_moving_service.modules.survey.service.SurveyCrewService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class FieldRevisionServiceImpl implements FieldRevisionService {
+
+    private final FieldLeaderGuard leaderGuard;
+    private final SurveyCrewService surveyCrewService;
+    private final QuoteRevisionService quoteRevisionService;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SurveyItemResponse> getItems(Integer scheduleId, Long userId) {
+        return surveyCrewService.getItemsForMoving(leaderGuard.requireLeaderBooking(scheduleId, userId));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SurveyItemResponse recordCondition(Integer scheduleId, Integer itemId, RecordItemConditionRequest request,
+                                              Long userId) {
+        Integer bookingId = leaderGuard.requireLeaderBooking(scheduleId, userId);
+        return surveyCrewService.recordCondition(bookingId, itemId, request.getStage(), request.getCondition(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QuotationResponse createRevision(Integer scheduleId, CreateRevisionRequest request, Long userId) {
+        Integer bookingId = leaderGuard.requireLeaderBooking(scheduleId, userId);
+        // Khóa dòng chuyến trước khi xét giai đoạn: bắt đầu chuyến / chuyển field_stage chờ tới khi bản phát sinh lưu
+        // xong. Thứ tự khóa chuyến → đơn (revise khóa đơn), giống bắt đầu chuyến
+        FieldStage stage = leaderGuard.lockFieldStage(scheduleId);
+        if (!FieldStage.AT_PICKUP_BEFORE_WORK.contains(stage)) {
+            log.warn("Reject revision for booking id: {}, field stage is {}", bookingId, stage);
+            throw new AppException(ErrorCode.ERR_MOVING_INVALID_STATUS);
+        }
+        QuoteChanges changes = QuoteChangesMapper.fromRevision(request);
+        if (!hasPriceChange(changes)) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "bản phát sinh phải có ít nhất một thay đổi về giá");
+        }
+
+        // Lập bản phát sinh trước (khóa đơn), rồi mới thêm đồ: cùng thứ tự khóa với các luồng khác của đơn
+        List<CreateRevisionRequest.NewItem> newItems = request.getNewItems() == null ? List.of() : request.getNewItems();
+        QuotationResponse revision = quoteRevisionService.revise(bookingId, changes, userId,
+                noteWithItems(request.getNote(), newItems));
+        newItems.forEach(item -> surveyCrewService.addExtraItem(bookingId, SurveyItemRequest.builder()
+                .itemName(item.getItemName())
+                .quantity(item.getQuantity())
+                .isFragile(item.getIsFragile())
+                .disassemblyRequired(item.getDisassemblyRequired())
+                .note(item.getNote())
+                .build(), item.getPickupCondition(), userId));
+
+        log.info("Leader id: {} created revision version {} for booking id: {} (schedule id: {}, {} new items)",
+                userId, revision.getVersion(), bookingId, scheduleId, newItems.size());
+        return revision;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SurveyAttachmentResponse uploadPhoto(Integer scheduleId, MultipartFile file, AttachmentStage stage,
+                                                AttachmentUploadInfo info, Long userId) {
+        Integer bookingId = leaderGuard.requireLeaderBooking(scheduleId, userId);
+        return surveyCrewService.uploadPhoto(bookingId, file, stage, info, userId);
+    }
+
+    private static boolean hasPriceChange(QuoteChanges changes) {
+        return changes.hours() != null || changes.workers() != null || !changes.quantityChanges().isEmpty()
+                || !changes.materials().isEmpty() || !changes.extras().isEmpty() || !changes.offCatalog().isEmpty();
+    }
+
+    // Lý do + liệt kê đồ phát sinh, để khách thấy vì sao giá đổi
+    private static String noteWithItems(String note, List<CreateRevisionRequest.NewItem> newItems) {
+        String reason = QuoteChangesMapper.trimToNull(note);
+        if (newItems.isEmpty()) {
+            return reason;
+        }
+        String items = newItems.stream()
+                .map(i -> i.getItemName().trim() + " x" + i.getQuantity())
+                .collect(Collectors.joining(", "));
+        return (reason != null ? reason + ". " : "") + "Đồ phát sinh: " + items;
+    }
+}

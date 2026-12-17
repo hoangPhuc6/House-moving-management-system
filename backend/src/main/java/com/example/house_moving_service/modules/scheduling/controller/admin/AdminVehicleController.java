@@ -41,8 +41,8 @@ public class AdminVehicleController {
     private final VehicleService vehicleService;
 
     @PostMapping
-    @Operation(summary = "Thêm xe", description = "Biển số được chuẩn hóa viết hoa. Không truyền capacityM3 thì lấy theo loại xe; "
-            + "không truyền status thì AVAILABLE.")
+    @Operation(summary = "Thêm xe", description = "Biển số được chuẩn hóa viết hoa. Tải trọng lấy theo loại xe; "
+            + "không truyền status thì ACTIVE.")
     public ResponseEntity<ApiResponse<VehicleResponse>> create(@Valid @RequestBody CreateVehicleRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Thêm xe thành công", vehicleService.create(request)));
@@ -72,8 +72,8 @@ public class AdminVehicleController {
     }
 
     @PatchMapping("/{id}/status")
-    @Operation(summary = "Đổi trạng thái xe", description = "AVAILABLE / MAINTENANCE / INACTIVE. Không đặt tay IN_USE; "
-            + "không đổi khi xe đang chạy chuyến; không chuyển MAINTENANCE/INACTIVE khi xe còn chuyến chưa hoàn thành.")
+    @Operation(summary = "Đổi trạng thái xe", description = "ACTIVE / INACTIVE. Không ngừng dùng được khi xe còn nằm trong "
+            + "chuyến chưa bàn giao (409, mã 8206). Bảo dưỡng có thời hạn: tạo lịch nghỉ ở /api/v1/management/resource-downtimes.")
     public ResponseEntity<ApiResponse<VehicleResponse>> updateStatus(
             @PathVariable Integer id,
             @Valid @RequestBody UpdateVehicleStatusRequest request) {

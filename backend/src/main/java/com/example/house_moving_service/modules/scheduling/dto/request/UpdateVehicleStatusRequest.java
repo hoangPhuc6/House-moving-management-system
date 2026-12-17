@@ -9,7 +9,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Đổi trạng thái xe: AVAILABLE / MAINTENANCE / INACTIVE. IN_USE do hệ thống tự đặt khi chuyến bắt đầu. */
+/**
+ * Đổi trạng thái xe: ACTIVE / INACTIVE (ngừng dùng hẳn). Bảo dưỡng, sửa chữa có thời hạn thì tạo lịch nghỉ
+ * (resource-downtimes) thay vì đổi trạng thái.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -20,7 +23,7 @@ public class UpdateVehicleStatusRequest {
     @NotNull(message = "Trạng thái xe không được để trống")
     private VehicleStatus status;
 
-    // Ghi đè ghi chú của xe nếu có truyền (vd: lý do bảo dưỡng)
+    // Ghi đè ghi chú của xe nếu có truyền (vd: lý do ngừng dùng)
     @Size(max = 5000, message = "Ghi chú tối đa 5000 ký tự")
     private String note;
 }

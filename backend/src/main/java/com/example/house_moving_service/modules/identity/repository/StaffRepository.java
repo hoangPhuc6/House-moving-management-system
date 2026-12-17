@@ -8,21 +8,26 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface StaffRepository extends JpaRepository<Staff, Long> {
 
-    // Nhân viên hợp lệ = hồ sơ staff ACTIVE + tài khoản đang hoạt động + có role cần kiểm tra
+    Optional<Staff> findByUserId(Long userId);
+
+    // Nhân viên hợp lệ = hồ sơ staff ACTIVE + tài khoản đang hoạt động + có role cần kiểm tra (tra theo users.id)
     @Query("""
             SELECT COUNT(s) > 0 FROM Staff s JOIN s.user u JOIN u.roles r
-            WHERE s.id = :userId AND s.employmentStatus = 'ACTIVE'
+            WHERE s.userId = :userId
+              AND s.workStatus = com.example.house_moving_service.modules.identity.enums.StaffWorkStatus.ACTIVE
               AND u.isActive = true AND r.code = :roleCode
             """)
-    boolean existsActiveByIdAndRole(@Param("userId") Long userId, @Param("roleCode") RoleCode roleCode);
+    boolean existsActiveByUserIdAndRole(@Param("userId") Long userId, @Param("roleCode") RoleCode roleCode);
 
     @Query("""
             SELECT s FROM Staff s JOIN FETCH s.user u JOIN u.roles r
-            WHERE s.employmentStatus = 'ACTIVE' AND u.isActive = true AND r.code = :roleCode
+            WHERE s.workStatus = com.example.house_moving_service.modules.identity.enums.StaffWorkStatus.ACTIVE
+              AND u.isActive = true AND r.code = :roleCode
             ORDER BY s.fullName
             """)
     List<Staff> findAllActiveByRole(@Param("roleCode") RoleCode roleCode);

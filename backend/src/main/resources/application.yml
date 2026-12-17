@@ -47,24 +47,16 @@ app:
     refresh-expiration: ${JWT_REFRESH_EXPIRATION_MS:86400000}
   pricing:
     min-lead-hours: 2
-    base-transport-included-km: 10.0
-    # Cự ly đi bộ (m) từ chỗ đậu xe vượt mốc này thì tính phụ phí hẻm sâu
-    deep-alley-meters: 50
     haversine-winding-factor: 1.3
-    quote-valid-days: 7
     quote-expiry-cron: "0 */10 * * * *"
   survey:
-    early-start-minutes: 60
     max-attachments: 50
     max-video-attachments: 5
+    departure-soon-hours: 48
   moving:
     early-start-minutes: 60
     incident-report-window-hours: 24
     customer-incident-report-window-days: 7
-  surcharge:
-    # Giới hạn của một khoản phụ phí phát sinh (quantity là phần chênh lệch so với lúc khách khai)
-    max-quantity: 100
-    max-unit-price: 50000000
   storage:
     # Để trống = chưa cấu hình lưu trữ: app vẫn chạy, API upload báo ERR_FILE_STORAGE. Dùng MinIO: STORAGE_PROVIDER=MINIO
     provider: ${STORAGE_PROVIDER:}
@@ -74,6 +66,15 @@ app:
       access-key: ${MINIO_ACCESS_KEY:}
       secret-key: ${MINIO_SECRET_KEY:}
       bucket: ${MINIO_BUCKET:house-moving}
+  payment:
+    sepay:
+      # Tài khoản nhận cọc hiện trên QR; mã ngân hàng theo SePay / VietQR, ví dụ MBBank
+      bank-code: ${SEPAY_BANK_CODE:}
+      account-number: ${SEPAY_ACCOUNT_NUMBER:}
+      account-name: ${SEPAY_ACCOUNT_NAME:}
+      # Key đặt ở webhook SePay (header Authorization: Apikey <key>); để trống = từ chối mọi webhook
+      webhook-api-key: ${SEPAY_WEBHOOK_API_KEY:}
+      qr-base-url: https://qr.sepay.vn/img
   map:
     enabled: true
     provider: GOONG

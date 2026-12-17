@@ -49,12 +49,13 @@ class VehicleServiceImplTest {
         vehicleService = new VehicleServiceImpl(vehicleRepository, vehicleTypeRepository,
                 vehicleAssignmentRepository, new VehicleMapper());
         truck = VehicleType.builder().id(1).name("Xe tải 1.25 tấn")
-                .maxLoadKg(new BigDecimal("1250")).maxVolumeM3(new BigDecimal("8.00")).isActive(true).build();
+                .capacityTons(new BigDecimal("1.25")).minFare(new BigDecimal("100000.00"))
+                .outOfAreaPricePerKm(new BigDecimal("5000.00")).maxWorkers(2).isActive(true).build();
     }
 
     private Vehicle vehicle(VehicleStatus status) {
         return Vehicle.builder().id(10).licensePlate("51C-123.45").vehicleType(truck)
-                .capacityM3(new BigDecimal("8.00")).status(status).build();
+                .status(status).build();
     }
 
     private void saveReturnsArgument() {
@@ -68,7 +69,7 @@ class VehicleServiceImplTest {
     }
 
     @Test
-    @DisplayName("create: chuẩn hóa biển số, lấy thể tích theo loại xe, mặc định AVAILABLE")
+    @DisplayName("create: chuẩn hóa biển số, tải trọng lấy theo loại xe, mặc định ACTIVE")
     void create_success() {
         when(vehicleRepository.existsByLicensePlateIgnoreCase("51C-123.45")).thenReturn(false);
         when(vehicleTypeRepository.findById(1)).thenReturn(Optional.of(truck));
@@ -78,8 +79,8 @@ class VehicleServiceImplTest {
                 .licensePlate("  51c-123.45 ").vehicleTypeId(1).build());
 
         assertEquals("51C-123.45", res.licensePlate());
-        assertEquals(new BigDecimal("8.00"), res.capacityM3());
-        assertEquals(VehicleStatus.AVAILABLE, res.status());
+        assertEquals(new BigDecimal("1.25"), res.capacityTons());
+        assertEquals(VehicleStatus.ACTIVE, res.status());
         assertEquals("Xe tải 1.25 tấn", res.vehicleTypeName());
     }
 
@@ -109,22 +110,22 @@ class VehicleServiceImplTest {
     }
 
     @Test
-    @DisplayName("create: không cho tạo xe ở trạng thái IN_USE")
-    void create_inUseRejected() {
+    @DisplayName("create: tạo xe INACTIVE (chưa đưa vào dùng) được")
+    void create_inactiveAllowed() {
         when(vehicleRepository.existsByLicensePlateIgnoreCase(any())).thenReturn(false);
         when(vehicleTypeRepository.findById(1)).thenReturn(Optional.of(truck));
+        saveReturnsArgument();
 
-        AppException ex = assertThrows(AppException.class, () -> vehicleService.create(
-                CreateVehicleRequest.builder().licensePlate("51C-123.45").vehicleTypeId(1)
-                        .status(VehicleStatus.IN_USE).build()));
+        VehicleResponse res = vehicleService.create(CreateVehicleRequest.builder().licensePlate("51C-123.45")
+                .vehicleTypeId(1).status(VehicleStatus.INACTIVE).build());
 
-        assertEquals(ErrorCode.ERR_VEHICLE_INVALID_STATUS, ex.getErrorCode());
+        assertEquals(VehicleStatus.INACTIVE, res.status());
     }
 
     @Test
     @DisplayName("update: biển số trùng với xe khác → ERR_DUPLICATE_LICENSE_PLATE")
     void update_duplicatePlate() {
-        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.AVAILABLE)));
+        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.ACTIVE)));
         when(vehicleRepository.existsByLicensePlateIgnoreCaseAndIdNot("30A-999.99", 10)).thenReturn(true);
 
         AppException ex = assertThrows(AppException.class, () -> vehicleService.update(10,
@@ -137,77 +138,63 @@ class VehicleServiceImplTest {
     @DisplayName("update: giữ nguyên loại xe đã ngừng hoạt động vẫn cập nhật được")
     void update_keepInactiveType() {
         truck.setIsActive(false);
-        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.AVAILABLE)));
+        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.ACTIVE)));
         when(vehicleRepository.existsByLicensePlateIgnoreCaseAndIdNot("51C-123.45", 10)).thenReturn(false);
         saveReturnsArgument();
 
         VehicleResponse res = vehicleService.update(10, UpdateVehicleRequest.builder()
-                .licensePlate("51C-123.45").vehicleTypeId(1).capacityM3(new BigDecimal("7.5")).note("Thùng kín").build());
+                .licensePlate("51C-123.45").vehicleTypeId(1).note("Thùng kín").build());
 
-        assertEquals(new BigDecimal("7.5"), res.capacityM3());
         assertEquals("Thùng kín", res.note());
         verify(vehicleTypeRepository, never()).findById(any());
     }
 
     @Test
-    @DisplayName("updateStatus: không đặt tay IN_USE")
-    void updateStatus_inUseRejected() {
-        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.AVAILABLE)));
+    @DisplayName("updateStatus: ngừng dùng xe còn ở chuyến chưa bàn giao → ERR_VEHICLE_BUSY")
+    void updateStatus_inactiveWithActiveTrip() {
+        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.ACTIVE)));
+        when(vehicleAssignmentRepository.hasActiveTrip(10)).thenReturn(true);
 
         AppException ex = assertThrows(AppException.class, () -> vehicleService.updateStatus(10,
-                UpdateVehicleStatusRequest.builder().status(VehicleStatus.IN_USE).build()));
-
-        assertEquals(ErrorCode.ERR_VEHICLE_INVALID_STATUS, ex.getErrorCode());
-    }
-
-    @Test
-    @DisplayName("updateStatus: xe đang chạy chuyến → ERR_VEHICLE_BUSY")
-    void updateStatus_onTrip() {
-        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.IN_USE)));
-        when(vehicleAssignmentRepository.isOnTripInProgress(10)).thenReturn(true);
-
-        AppException ex = assertThrows(AppException.class, () -> vehicleService.updateStatus(10,
-                UpdateVehicleStatusRequest.builder().status(VehicleStatus.AVAILABLE).build()));
-
-        assertEquals(ErrorCode.ERR_VEHICLE_BUSY, ex.getErrorCode());
-    }
-
-    @Test
-    @DisplayName("updateStatus: chuyển MAINTENANCE khi còn chuyến chưa xong → ERR_VEHICLE_BUSY")
-    void updateStatus_maintenanceWithUpcomingTrip() {
-        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.AVAILABLE)));
-        when(vehicleAssignmentRepository.isOnTripInProgress(10)).thenReturn(false);
-        when(vehicleAssignmentRepository.hasUnfinishedAssignment(10)).thenReturn(true);
-
-        AppException ex = assertThrows(AppException.class, () -> vehicleService.updateStatus(10,
-                UpdateVehicleStatusRequest.builder().status(VehicleStatus.MAINTENANCE).build()));
+                UpdateVehicleStatusRequest.builder().status(VehicleStatus.INACTIVE).build()));
 
         assertEquals(ErrorCode.ERR_VEHICLE_BUSY, ex.getErrorCode());
         verify(vehicleRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("updateStatus: xe rảnh chuyển MAINTENANCE thành công, ghi đè ghi chú")
-    void updateStatus_maintenanceSuccess() {
-        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.AVAILABLE)));
-        when(vehicleAssignmentRepository.isOnTripInProgress(10)).thenReturn(false);
-        when(vehicleAssignmentRepository.hasUnfinishedAssignment(10)).thenReturn(false);
+    @DisplayName("updateStatus: xe rảnh ngừng dùng thành công, ghi đè ghi chú")
+    void updateStatus_inactiveSuccess() {
+        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.ACTIVE)));
+        when(vehicleAssignmentRepository.hasActiveTrip(10)).thenReturn(false);
         saveReturnsArgument();
 
         VehicleResponse res = vehicleService.updateStatus(10, UpdateVehicleStatusRequest.builder()
-                .status(VehicleStatus.MAINTENANCE).note("Thay lốp").build());
+                .status(VehicleStatus.INACTIVE).note("Thanh lý").build());
 
-        assertEquals(VehicleStatus.MAINTENANCE, res.status());
-        assertEquals("Thay lốp", res.note());
+        assertEquals(VehicleStatus.INACTIVE, res.status());
+        assertEquals("Thanh lý", res.note());
+    }
+
+    @Test
+    @DisplayName("updateStatus: đưa xe INACTIVE dùng lại không cần kiểm tra chuyến")
+    void updateStatus_reactivate() {
+        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.INACTIVE)));
+        saveReturnsArgument();
+
+        VehicleResponse res = vehicleService.updateStatus(10, UpdateVehicleStatusRequest.builder()
+                .status(VehicleStatus.ACTIVE).build());
+
+        assertEquals(VehicleStatus.ACTIVE, res.status());
+        verify(vehicleAssignmentRepository, never()).hasActiveTrip(any());
     }
 
     @Test
     @DisplayName("softDelete: chuyển xe sang INACTIVE")
     void softDelete_success() {
-        Vehicle v = vehicle(VehicleStatus.AVAILABLE);
+        Vehicle v = vehicle(VehicleStatus.ACTIVE);
         when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(v));
-        when(vehicleAssignmentRepository.isOnTripInProgress(10)).thenReturn(false);
-        when(vehicleAssignmentRepository.hasUnfinishedAssignment(10)).thenReturn(false);
+        when(vehicleAssignmentRepository.hasActiveTrip(10)).thenReturn(false);
 
         vehicleService.softDelete(10);
 

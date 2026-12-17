@@ -1,6 +1,7 @@
-import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { CircleHelp, CreditCard, History, Home, LogOut, MapPin, Plus, ShieldCheck } from 'lucide-react';
-import { CUSTOMER } from '@/features/customer/constants';
+import { matchPath, Outlet, useLocation } from 'react-router-dom';
+import { CircleHelp, CreditCard, History, Home, LogOut, MapPin, Plus, ShieldCheck, UserRound } from 'lucide-react';
+import { useCurrentUser, useProfileModal, useSessionUser } from '@/features/auth/hooks';
+import { useLogout } from '@/features/auth/session';
 import { isOpenOrder, needsAction, selectMyOrders } from '@/features/customer/utils';
 import { type MobileNavItem, MobileShell } from '@/layouts/MobileShell';
 import type { UserMenuItem } from '@/layouts/shell';
@@ -10,9 +11,12 @@ import { useApp } from '@/services/store/AppStore';
 /** Khung của khu vực Khách hàng: thanh điều hướng + <Outlet /> cho các trang con. */
 export const CustomerLayout = () => {
   const { state } = useApp();
-  const navigate = useNavigate();
+  const logout = useLogout();
+  const { openProfile, profileModal } = useProfileModal();
   const { pathname } = useLocation();
-  const myOrders = selectMyOrders(state.orders, state.activeOrderId);
+  const user = useCurrentUser('CUSTOMER');
+  const phone = useSessionUser()?.phoneNumber ?? null;
+  const myOrders = selectMyOrders(state.orders, state.activeOrderId, phone);
   const actionCount = myOrders.filter(isOpenOrder).filter(needsAction).length;
 
   const nav: MobileNavItem[] = [
@@ -21,11 +25,12 @@ export const CustomerLayout = () => {
     { to: ROUTES.customer.history, label: 'Lịch sử', icon: History },
   ];
   const accountMenu: UserMenuItem[] = [
+    { label: 'Hồ sơ cá nhân', icon: UserRound, onClick: openProfile },
     { label: 'Địa chỉ đã lưu', icon: MapPin },
     { label: 'Phương thức thanh toán', icon: CreditCard },
     { label: 'Chính sách bảo hiểm', icon: ShieldCheck },
     { label: 'Trung tâm trợ giúp', icon: CircleHelp },
-    { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: () => navigate(ROUTES.login) },
+    { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: logout },
   ];
 
   // Trang tạo đơn và chi tiết đơn (có thể kèm cột danh sách bên trái) cần vùng nội dung rộng hơn.
@@ -37,15 +42,18 @@ export const CustomerLayout = () => {
   };
 
   return (
-    <MobileShell
-      nav={nav}
-      user={CUSTOMER}
-      userMenuItems={accountMenu}
-      notificationOrderIds={myOrders.map((o) => o.id)}
-      notificationHref={orderHref}
-      maxWidth={wide ? 'max-w-6xl' : 'max-w-5xl'}
-    >
-      <Outlet />
-    </MobileShell>
+    <>
+      <MobileShell
+        nav={nav}
+        user={user}
+        userMenuItems={accountMenu}
+        notificationOrderIds={myOrders.map((o) => o.id)}
+        notificationHref={orderHref}
+        maxWidth={wide ? 'max-w-6xl' : 'max-w-5xl'}
+      >
+        <Outlet />
+      </MobileShell>
+      {profileModal}
+    </>
   );
 };

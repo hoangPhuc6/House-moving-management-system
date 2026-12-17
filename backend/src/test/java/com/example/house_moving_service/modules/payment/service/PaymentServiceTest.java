@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
+import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.entity.Payment;
 import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -50,6 +52,9 @@ class PaymentServiceTest {
     @Mock
     private PaymentMapper paymentMapper;
 
+    @Mock
+    private FinalPaymentService finalPaymentService;
+
     @InjectMocks
     private PaymentServiceImpl paymentService;
 
@@ -61,18 +66,18 @@ class PaymentServiceTest {
     @BeforeEach
     void setUp() {
         customerUserId = 10L;
+        // customers.id (500) khác users.id: quyền sở hữu so bằng userId
         customer = Customer.builder()
-                .id(customerUserId)
-                .fullName("Nguyen Van A")
-                .phoneNumber("0901234567")
+                .id(500L)
+                .userId(customerUserId)
                 .build();
 
         booking = Booking.builder()
                 .id(100)
                 .bookingCode("BK-20261103-001")
                 .customer(customer)
-                .status(BookingStatus.APPROVED)
-                .totalAmount(BigDecimal.valueOf(2_000_000))
+                .status(BookingStatus.SURVEYED_PENDING_CONFIRM)
+                .finalAmount(BigDecimal.valueOf(2_000_000))
                 .build();
 
         pendingPayment = Payment.builder()
@@ -192,7 +197,7 @@ class PaymentServiceTest {
         @Test
         @DisplayName("createPayment: Throws ERR_BOOKING_INVALID_STATUS when deposit attempted on PENDING_SURVEY")
         void createPayment_DepositBeforeApproved_ThrowsException() {
-            booking.setStatus(BookingStatus.PENDING_SURVEY);
+            booking.setStatus(BookingStatus.NEW_PENDING_SURVEY);
             CreatePaymentRequest request = CreatePaymentRequest.builder()
                     .bookingId(100)
                     .paymentMethod(PaymentMethod.BANK_TRANSFER)
@@ -238,7 +243,7 @@ class PaymentServiceTest {
             CreatePaymentRequest request = CreatePaymentRequest.builder()
                     .bookingId(100)
                     .paymentMethod(PaymentMethod.BANK_TRANSFER)
-                    .paymentType(PaymentType.FINAL)
+                    .paymentType(PaymentType.DEPOSIT)
                     .amount(BigDecimal.valueOf(3_000_000)) // > totalAmount 2_000_000
                     .build();
 
@@ -248,6 +253,62 @@ class PaymentServiceTest {
             assertThatThrownBy(() -> paymentService.createPayment(request, customerUserId))
                     .isInstanceOf(AppException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_INVALID_INPUT);
+        }
+    }
+
+    @Nested
+    @DisplayName("Tests for createPayment FINAL (P-07)")
+    class CreateFinalPaymentTests {
+
+        private CreatePaymentRequest finalRequest(long amount) {
+            return CreatePaymentRequest.builder()
+                    .bookingId(100)
+                    .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                    .paymentType(PaymentType.FINAL)
+                    .amount(BigDecimal.valueOf(amount))
+                    .build();
+        }
+
+        private void givenInfo(boolean open, long remaining) {
+            booking.setStatus(BookingStatus.PENDING_PAYMENT_OR_CLAIM);
+            when(bookingRepository.findById(100)).thenReturn(Optional.of(booking));
+            when(paymentRepository.findAllByBookingId(100)).thenReturn(Collections.emptyList());
+            when(finalPaymentService.getInfo(100)).thenReturn(FinalPaymentInfoResponse.builder()
+                    .open(open).closedReason(open ? null : "khách chưa xác nhận quyết toán")
+                    .remaining(BigDecimal.valueOf(remaining)).build());
+        }
+
+        @Test
+        @DisplayName("FINAL chưa mở (chưa xác nhận quyết toán) → ERR_FINAL_PAYMENT_NOT_OPEN")
+        void final_notOpen() {
+            givenInfo(false, 1_500_000);
+            assertThatThrownBy(() -> paymentService.createPayment(finalRequest(1_500_000), customerUserId))
+                    .isInstanceOf(AppException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_FINAL_PAYMENT_NOT_OPEN);
+        }
+
+        @Test
+        @DisplayName("FINAL vượt số còn lại → ERR_FINAL_PAYMENT_EXCEEDED")
+        void final_exceeded() {
+            givenInfo(true, 1_500_000);
+            assertThatThrownBy(() -> paymentService.createPayment(finalRequest(1_500_001), customerUserId))
+                    .isInstanceOf(AppException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_FINAL_PAYMENT_EXCEEDED);
+        }
+
+        @Test
+        @DisplayName("FINAL hợp lệ → phiếu PENDING chờ Admin xác nhận")
+        void final_pending() {
+            givenInfo(true, 1_500_000);
+            when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> i.getArgument(0));
+            when(paymentMapper.toResponse(any(Payment.class), any())).thenReturn(PaymentResponse.builder().build());
+
+            paymentService.createPayment(finalRequest(1_500_000), customerUserId);
+
+            ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
+            verify(paymentRepository).save(captor.capture());
+            assertThat(captor.getValue().getPaymentType()).isEqualTo(PaymentType.FINAL);
+            assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.PENDING);
         }
     }
 

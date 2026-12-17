@@ -1,6 +1,8 @@
 package com.example.house_moving_service.modules.payment.service;
 
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
+import com.example.house_moving_service.modules.payment.dto.response.DepositInfoResponse;
+import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 
 import java.util.List;
@@ -45,5 +47,18 @@ public interface PaymentService {
      * @return Chi tiết giao dịch thanh toán sau khi hủy
      */
     PaymentResponse cancelPayment(Integer id, Long userId);
+
+    /**
+     * Thông tin chuyển cọc qua QR cho chủ đơn (P-06): số cọc của báo giá chờ cọc, nội dung chuyển khoản (mã đơn bỏ
+     * dấu gạch), link ảnh QR. Khách chuyển tiền là chấp nhận báo giá, SePay báo về thì hệ thống tự xác nhận.
+     * Đơn không ở SURVEYED_PENDING_CONFIRM hoặc không có báo giá chờ cọc → ERR_DEPOSIT_NOT_AVAILABLE.
+     */
+    DepositInfoResponse getDepositInfo(Integer bookingId, Long userId);
+
+    /**
+     * Thanh toán cuối của chủ đơn (P-07): số còn phải trả = final_amount + wait_fee − cọc đã thu − đã thanh toán cuối,
+     * kèm QR khi đã mở (khách đã xác nhận quyết toán). Tiền SePay báo về được ghi chờ Admin xác nhận.
+     */
+    FinalPaymentInfoResponse getFinalPaymentInfo(Integer bookingId, Long userId);
 }
 

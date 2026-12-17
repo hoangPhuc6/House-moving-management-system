@@ -35,6 +35,7 @@ export const ROUTES = {
     inventory: '/admin/inventory',
     vehicles: '/admin/vehicles',
     services: '/admin/services',
+    vouchers: '/admin/vouchers',
     users: '/admin/users',
   },
 } as const;

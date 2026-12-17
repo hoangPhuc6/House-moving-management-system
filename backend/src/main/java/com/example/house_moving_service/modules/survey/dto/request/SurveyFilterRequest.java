@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.dto.request;
 
+import com.example.house_moving_service.modules.survey.enums.SurveyQueue;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import lombok.AllArgsConstructor;
@@ -34,4 +35,7 @@ public class SurveyFilterRequest {
     private String bookingCode;
 
     private String customerPhone;
+
+    // Bộ lọc nhanh của Điều phối; có thì không cần truyền status / method
+    private SurveyQueue queue;
 }

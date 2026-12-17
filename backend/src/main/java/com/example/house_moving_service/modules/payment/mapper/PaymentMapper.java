@@ -48,7 +48,8 @@ public class PaymentMapper {
                 .amount(payment.getAmount())
                 .status(payment.getStatus())
                 .transactionCode(payment.getTransactionCode())
-                .paymentTime(payment.getPaymentTime())
+                .confirmedBy(payment.getConfirmedBy())
+                .confirmedAt(payment.getConfirmedAt())
                 .note(payment.getNote())
                 .createdAt(payment.getCreatedAt())
                 .paymentUrl(paymentUrl)
@@ -83,7 +84,8 @@ public class PaymentMapper {
                 .amount(payment.getAmount())
                 .status(payment.getStatus())
                 .transactionCode(payment.getTransactionCode())
-                .paymentTime(payment.getPaymentTime())
+                .confirmedBy(payment.getConfirmedBy())
+                .confirmedAt(payment.getConfirmedAt())
                 .createdAt(payment.getCreatedAt())
                 .build();
     }

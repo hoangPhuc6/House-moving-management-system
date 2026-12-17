@@ -21,9 +21,9 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/** Xe của công ty. Bận / bảo dưỡng không lưu ở đây mà suy từ lịch gán và resource_downtimes. */
 @Entity
 @Table(name = "vehicles")
 @Getter
@@ -44,11 +44,8 @@ public class Vehicle {
     @JoinColumn(name = "vehicle_type_id", nullable = false)
     private VehicleType vehicleType;
 
-    @Column(name = "capacity_m3", precision = 10, scale = 2)
-    private BigDecimal capacityM3;
-
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20)
+    @Column(name = "status", nullable = false, length = 50)
     private VehicleStatus status;
 
     @Column(name = "note", columnDefinition = "text")
@@ -65,7 +62,7 @@ public class Vehicle {
     @PrePersist
     public void prePersist() {
         if (this.status == null) {
-            this.status = VehicleStatus.AVAILABLE;
+            this.status = VehicleStatus.ACTIVE;
         }
     }
 }

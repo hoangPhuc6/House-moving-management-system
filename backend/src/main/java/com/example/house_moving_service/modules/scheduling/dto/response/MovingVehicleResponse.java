@@ -1,7 +1,6 @@
 package com.example.house_moving_service.modules.scheduling.dto.response;
 
 import com.example.house_moving_service.modules.scheduling.enums.AssignmentStatus;
-import com.example.house_moving_service.modules.scheduling.enums.VehicleStatus;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 
@@ -13,9 +12,9 @@ public record MovingVehicleResponse(
         Integer assignmentId,
         Integer vehicleId,
         String licensePlate,
+        Integer vehicleTypeId,
         String vehicleTypeName,
-        BigDecimal capacityM3,
-        VehicleStatus vehicleStatus,
+        BigDecimal capacityTons,
         AssignmentStatus status
 ) {
 }

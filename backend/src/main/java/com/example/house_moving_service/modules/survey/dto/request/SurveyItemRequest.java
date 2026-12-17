@@ -1,6 +1,5 @@
 package com.example.house_moving_service.modules.survey.dto.request;
 
-import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -11,9 +10,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
-
-/** Một món đồ MOVER ghi khi khảo sát. Không có giá: giá do bên báo giá điền sau. */
+/** Một món đồ người khảo sát ghi vào danh sách đồ (survey_items). Không có giá: giá do phần báo giá lập. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,15 +26,8 @@ public class SurveyItemRequest {
     @Min(value = 1, message = "Số lượng phải từ 1 trở lên")
     private Integer quantity;
 
-    @Size(max = 50, message = "Đơn vị tối đa 50 ký tự")
-    private String unit;
-
-    @DecimalMin(value = "0.0", message = "Thể tích ước tính không được âm")
-    private BigDecimal estimatedVolumeM3;
-
     // null → false
     private Boolean isFragile;
-    private Boolean packingRequired;
     private Boolean disassemblyRequired;
 
     @Size(max = 1000, message = "Ghi chú tối đa 1000 ký tự")

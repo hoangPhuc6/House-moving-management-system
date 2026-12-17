@@ -1,8 +1,6 @@
 package com.example.house_moving_service.modules.survey.dto.response;
 
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationDraftDto;
-import com.example.house_moving_service.modules.quotation.dto.response.QuotationItemDto;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import lombok.AllArgsConstructor;
@@ -16,8 +14,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Chi tiết một lịch khảo sát cho quản lý: các field của SurveySummaryResponse + thời gian thực tế, ghi chú,
- * tuyến đường (kèm điều kiện ra vào), bản nháp báo giá hiện tại và các lần khảo sát khác của cùng booking.
+ * Chi tiết một lần khảo sát cho quản lý: các field của SurveySummaryResponse + người phân, giờ phân, ghi chú phân
+ * công, lộ trình, danh sách đồ của lần này và các lần khảo sát khác của cùng đơn.
  */
 @Getter
 @Setter
@@ -39,14 +37,14 @@ public class SurveyDetailResponse {
     private SurveyStatus status;
     private LocalDateTime createdAt;
 
-    private LocalDateTime actualStartAt;
-    private LocalDateTime actualEndAt;
-    private String note;
+    // users.id người phân; lịch sử thao tác xem ở nhật ký đơn
+    private Long assignedBy;
+    private LocalDateTime assignedAt;
+    private String assignNote;
     private BookingRouteResponse route;
 
-    // Chỉ có khi đây là lần khảo sát mới nhất của booking và booking đang có báo giá DRAFT
-    private QuotationDraftDto currentDraft;
-    private List<QuotationItemDto> draftItems;
+    // Danh sách đồ của lần khảo sát này (survey_items), theo thứ tự ghi
+    private List<SurveyItemResponse> items;
 
     // Các lần khảo sát khác của cùng booking, mới nhất trước
     private List<SurveySummaryResponse> previousSurveys;

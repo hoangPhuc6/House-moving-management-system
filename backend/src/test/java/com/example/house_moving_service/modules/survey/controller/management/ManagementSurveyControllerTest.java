@@ -1,9 +1,9 @@
 package com.example.house_moving_service.modules.survey.controller.management;
 
+import com.example.house_moving_service.modules.survey.dto.response.SurveyorOptionResponse;
 import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
 import com.example.house_moving_service.modules.identity.entity.Role;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
@@ -82,7 +82,7 @@ class ManagementSurveyControllerTest {
     }
 
     private static SurveySummaryResponse summary(int id) {
-        return SurveySummaryResponse.builder().id(id).bookingId(7).bookingCode("BK-0007").status(SurveyStatus.CONFIRMED).build();
+        return SurveySummaryResponse.builder().id(id).bookingId(7).bookingCode("BK-0007").status(SurveyStatus.ASSIGNED).build();
     }
 
     private static PageResponse<SurveySummaryResponse> page(SurveySummaryResponse... items) {
@@ -96,10 +96,10 @@ class ManagementSurveyControllerTest {
     void testSearch_AdminAndDispatcher() throws Exception {
         when(surveyQueryService.search(any(), any())).thenReturn(page(summary(1)));
 
-        for (String role : List.of("ADMIN", "DISPATCHER")) {
+        for (String role : List.of("ADMIN", "COORDINATOR")) {
             mockMvc.perform(get(SURVEYS_URL)
                             .param("dateFrom", "2026-11-01")
-                            .param("status", "CONFIRMED")
+                            .param("status", "ASSIGNED")
                             .param("bookingCode", "BK")
                             .with(user(role.toLowerCase() + "@housemoving.vn").roles(role)))
                     .andExpect(status().isOk())
@@ -111,7 +111,7 @@ class ManagementSurveyControllerTest {
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(surveyQueryService, times(2)).search(filter.capture(), pageable.capture());
         assertThat(filter.getValue().getDateFrom()).isEqualTo(LocalDate.of(2026, 11, 1));
-        assertThat(filter.getValue().getStatus()).isEqualTo(SurveyStatus.CONFIRMED);
+        assertThat(filter.getValue().getStatus()).isEqualTo(SurveyStatus.ASSIGNED);
         assertThat(filter.getValue().getBookingCode()).isEqualTo("BK");
         assertThat(pageable.getValue().getPageNumber()).isZero();
         assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
@@ -121,7 +121,7 @@ class ManagementSurveyControllerTest {
     @Test
     @DisplayName("GET danh sách - MOVER / CUSTOMER → 403")
     void testSearch_Forbidden() throws Exception {
-        for (String role : List.of("MOVER", "CUSTOMER")) {
+        for (String role : List.of("STAFF", "CUSTOMER")) {
             mockMvc.perform(get(SURVEYS_URL).with(user(role.toLowerCase() + "@test.vn").roles(role)))
                     .andExpect(status().isForbidden());
         }
@@ -138,9 +138,9 @@ class ManagementSurveyControllerTest {
     @DisplayName("GET chi tiết - DISPATCHER → 200")
     void testGetDetail_Dispatcher() throws Exception {
         when(surveyQueryService.getDetail(5)).thenReturn(SurveyDetailResponse.builder()
-                .id(5).bookingCode("BK-0007").status(SurveyStatus.PENDING).note("[2026-10-27 09:00][CREATE][user#3] Gọi trước").build());
+                .id(5).bookingCode("BK-0007").status(SurveyStatus.PENDING).assignNote("Gọi trước").build());
 
-        mockMvc.perform(get(SURVEYS_URL + "/5").with(user("dispatcher@housemoving.vn").roles("DISPATCHER")))
+        mockMvc.perform(get(SURVEYS_URL + "/5").with(user("dispatcher@housemoving.vn").roles("COORDINATOR")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(5))
                 .andExpect(jsonPath("$.data.status").value("PENDING"));
@@ -179,22 +179,22 @@ class ManagementSurveyControllerTest {
     @Test
     @DisplayName("GET theo booking - MOVER → 403")
     void testGetByBooking_Forbidden() throws Exception {
-        mockMvc.perform(get("/api/v1/management/bookings/7/surveys").with(user("mover@test.vn").roles("MOVER")))
+        mockMvc.perform(get("/api/v1/management/bookings/7/surveys").with(user("mover@test.vn").roles("STAFF")))
                 .andExpect(status().isForbidden());
     }
 
     // ---------- Tạo lịch ----------
 
-    private static final String CREATE_BODY = "{\"bookingId\":7,\"surveyMethod\":\"ONSITE\","
+    private static final String CREATE_BODY = "{\"bookingId\":7,\"surveyMethod\":\"ON_SITE\","
             + "\"surveyDate\":\"2026-11-03\",\"timeSlotId\":2,\"staffId\":8}";
 
     @Test
     @DisplayName("POST - ADMIN và DISPATCHER tạo lịch → 201; id người tạo lấy từ token, body bind đúng")
     void testCreate_AdminAndDispatcher() throws Exception {
         when(surveyManagementService.create(any(CreateSurveyRequest.class), any()))
-                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CONFIRMED).build());
+                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
-        for (RoleCode role : List.of(RoleCode.ADMIN, RoleCode.DISPATCHER)) {
+        for (RoleCode role : List.of(RoleCode.ADMIN, RoleCode.COORDINATOR)) {
             mockMvc.perform(post(SURVEYS_URL)
                             .with(user(principal(role == RoleCode.ADMIN ? 1L : 3L, role)))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -202,7 +202,7 @@ class ManagementSurveyControllerTest {
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.message").value("Tạo lịch khảo sát thành công"))
                     .andExpect(jsonPath("$.data.id").value(40))
-                    .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+                    .andExpect(jsonPath("$.data.status").value("ASSIGNED"));
         }
 
         ArgumentCaptor<CreateSurveyRequest> request = ArgumentCaptor.forClass(CreateSurveyRequest.class);
@@ -216,7 +216,7 @@ class ManagementSurveyControllerTest {
     @DisplayName("POST - MOVER → 403, không gọi service")
     void testCreate_Mover_Forbidden() throws Exception {
         mockMvc.perform(post(SURVEYS_URL)
-                        .with(user(principal(8L, RoleCode.MOVER)))
+                        .with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE_BODY))
                 .andExpect(status().isForbidden());
@@ -254,15 +254,16 @@ class ManagementSurveyControllerTest {
     // ---------- MOVER và lịch rảnh / bận ----------
 
     @Test
-    @DisplayName("GET /surveys/movers - trả danh sách MOVER, không bị hiểu là /surveys/{id}")
+    @DisplayName("GET /surveys/movers - trả danh sách người chọn được kèm số khảo sát qua ảnh đang giữ, không bị hiểu là /surveys/{id}")
     void testListMovers() throws Exception {
-        when(surveyQueryService.listAvailableMovers())
-                .thenReturn(List.of(StaffSummary.builder().userId(8L).fullName("Trần Mover").build()));
+        when(surveyQueryService.listSurveyors()).thenReturn(List.of(
+                SurveyorOptionResponse.builder().userId(8L).fullName("Trần Mover").photoSurveysHeld(2).build()));
 
-        mockMvc.perform(get(SURVEYS_URL + "/movers").with(user("dispatcher@housemoving.vn").roles("DISPATCHER")))
+        mockMvc.perform(get(SURVEYS_URL + "/movers").with(user("dispatcher@housemoving.vn").roles("COORDINATOR")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].userId").value(8))
-                .andExpect(jsonPath("$.data[0].fullName").value("Trần Mover"));
+                .andExpect(jsonPath("$.data[0].fullName").value("Trần Mover"))
+                .andExpect(jsonPath("$.data[0].photoSurveysHeld").value(2));
         verify(surveyQueryService, never()).getDetail(any());
     }
 
@@ -296,9 +297,9 @@ class ManagementSurveyControllerTest {
     @Test
     @DisplayName("GET movers / availability - MOVER → 403")
     void testMoverEndpoints_Forbidden() throws Exception {
-        mockMvc.perform(get(SURVEYS_URL + "/movers").with(user("mover@test.vn").roles("MOVER")))
+        mockMvc.perform(get(SURVEYS_URL + "/movers").with(user("mover@test.vn").roles("STAFF")))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get(SURVEYS_URL + "/movers/8/availability").with(user("mover@test.vn").roles("MOVER")))
+        mockMvc.perform(get(SURVEYS_URL + "/movers/8/availability").with(user("mover@test.vn").roles("STAFF")))
                 .andExpect(status().isForbidden());
     }
 
@@ -308,15 +309,15 @@ class ManagementSurveyControllerTest {
     @DisplayName("PATCH assign - DISPATCHER → 200, id người thao tác lấy từ token")
     void testAssign_Dispatcher() throws Exception {
         when(surveyManagementService.assign(eq(40), any(AssignSurveyStaffRequest.class), eq(3L)))
-                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CONFIRMED).build());
+                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
         mockMvc.perform(patch(SURVEYS_URL + "/40/assign")
-                        .with(user(principal(3L, RoleCode.DISPATCHER)))
+                        .with(user(principal(3L, RoleCode.COORDINATOR)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"staffId\":8}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Phân công nhân viên khảo sát thành công"))
-                .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+                .andExpect(jsonPath("$.data.status").value("ASSIGNED"));
     }
 
     @Test
@@ -329,7 +330,7 @@ class ManagementSurveyControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.staffId").exists());
         mockMvc.perform(patch(SURVEYS_URL + "/40/assign")
-                        .with(user(principal(8L, RoleCode.MOVER)))
+                        .with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"staffId\":8}"))
                 .andExpect(status().isForbidden());
@@ -340,7 +341,7 @@ class ManagementSurveyControllerTest {
     @DisplayName("PATCH reschedule - ADMIN → 200")
     void testReschedule_Admin() throws Exception {
         when(surveyManagementService.reschedule(eq(40), any(RescheduleSurveyRequest.class), eq(1L)))
-                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CONFIRMED).build());
+                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.ASSIGNED).build());
 
         mockMvc.perform(patch(SURVEYS_URL + "/40/reschedule")
                         .with(user(principal(1L, RoleCode.ADMIN)))
@@ -351,7 +352,7 @@ class ManagementSurveyControllerTest {
     }
 
     @Test
-    @DisplayName("PATCH reschedule - thiếu lý do / ngày / khung giờ → 400, báo đúng field")
+    @DisplayName("PATCH reschedule - thiếu lý do → 400, báo đúng field; ngày / khung giờ không bắt buộc ở request (qua ảnh không có lịch)")
     void testReschedule_MissingFields() throws Exception {
         mockMvc.perform(patch(SURVEYS_URL + "/40/reschedule")
                         .with(user(principal(1L, RoleCode.ADMIN)))
@@ -359,8 +360,8 @@ class ManagementSurveyControllerTest {
                         .content("{\"reason\":\"   \"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.reason").exists())
-                .andExpect(jsonPath("$.errors.surveyDate").exists())
-                .andExpect(jsonPath("$.errors.timeSlotId").exists());
+                .andExpect(jsonPath("$.errors.surveyDate").doesNotExist())
+                .andExpect(jsonPath("$.errors.timeSlotId").doesNotExist());
         verify(surveyManagementService, never()).reschedule(any(), any(), any());
     }
 
@@ -387,20 +388,20 @@ class ManagementSurveyControllerTest {
                 .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CANCELLED).build());
 
         mockMvc.perform(patch(SURVEYS_URL + "/40/cancel")
-                        .with(user(principal(3L, RoleCode.DISPATCHER)))
+                        .with(user(principal(3L, RoleCode.COORDINATOR)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Xếp nhầm\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Hủy lịch khảo sát thành công"))
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
         mockMvc.perform(patch(SURVEYS_URL + "/40/cancel")
-                        .with(user(principal(3L, RoleCode.DISPATCHER)))
+                        .with(user(principal(3L, RoleCode.COORDINATOR)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.reason").exists());
         mockMvc.perform(patch(SURVEYS_URL + "/40/cancel")
-                        .with(user(principal(8L, RoleCode.MOVER)))
+                        .with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Xếp nhầm\"}"))
                 .andExpect(status().isForbidden());
@@ -410,7 +411,7 @@ class ManagementSurveyControllerTest {
     @DisplayName("PATCH fail - ADMIN → 200; lịch PENDING → 400 ERR_SURVEY_INVALID_STATUS")
     void testFail() throws Exception {
         when(surveyManagementService.fail(eq(40), any(FailSurveyRequest.class), eq(1L)))
-                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.RESURVEY_REQUIRED).build());
+                .thenReturn(SurveyDetailResponse.builder().id(40).status(SurveyStatus.CANCELLED).build());
         when(surveyManagementService.fail(eq(41), any(FailSurveyRequest.class), any()))
                 .thenThrow(new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS));
 
@@ -420,7 +421,7 @@ class ManagementSurveyControllerTest {
                         .content("{\"reason\":\"Khách vắng nhà\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Đã ghi nhận khảo sát thất bại"))
-                .andExpect(jsonPath("$.data.status").value("RESURVEY_REQUIRED"));
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
         mockMvc.perform(patch(SURVEYS_URL + "/41/fail")
                         .with(user(principal(1L, RoleCode.ADMIN)))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -438,20 +439,20 @@ class ManagementSurveyControllerTest {
                 .thenReturn(SurveyDetailResponse.builder().id(41).status(SurveyStatus.PENDING).build());
 
         mockMvc.perform(post(SURVEYS_URL + "/40/resurvey")
-                        .with(user(principal(3L, RoleCode.DISPATCHER)))
+                        .with(user(principal(3L, RoleCode.COORDINATOR)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Khách mua thêm sofa\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").value("Tạo lịch khảo sát lại thành công"))
                 .andExpect(jsonPath("$.data.id").value(41));
         mockMvc.perform(post(SURVEYS_URL + "/40/resurvey")
-                        .with(user(principal(3L, RoleCode.DISPATCHER)))
+                        .with(user(principal(3L, RoleCode.COORDINATOR)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.reason").exists());
         mockMvc.perform(post(SURVEYS_URL + "/40/resurvey")
-                        .with(user(principal(8L, RoleCode.MOVER)))
+                        .with(user(principal(8L, RoleCode.STAFF)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"x\"}"))
                 .andExpect(status().isForbidden());
@@ -476,14 +477,14 @@ class ManagementSurveyControllerTest {
     @Test
     @DisplayName("POST attachments - DISPATCHER → 201, gọi service với isManagement = true; MOVER gọi vùng MANAGEMENT → 403")
     void testUploadAttachment() throws Exception {
-        MockMultipartFile pdf = new MockMultipartFile("file", "ban_ve.pdf", "application/pdf", "%PDF-1.7".getBytes());
-        when(surveyAttachmentService.upload(eq(40), any(), eq(3L), eq(true)))
+        MockMultipartFile pdf = new MockMultipartFile("file", "phong_khach.jpg", "image/jpeg", new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
+        when(surveyAttachmentService.upload(eq(40), any(), any(), eq(3L), eq(true)))
                 .thenReturn(SurveyAttachmentResponse.builder().id(101).build());
 
-        mockMvc.perform(multipart(SURVEYS_URL + "/40/attachments").file(pdf).with(user(principal(3L, RoleCode.DISPATCHER))))
+        mockMvc.perform(multipart(SURVEYS_URL + "/40/attachments").file(pdf).with(user(principal(3L, RoleCode.COORDINATOR))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.id").value(101));
-        mockMvc.perform(multipart(SURVEYS_URL + "/40/attachments").file(pdf).with(user(principal(8L, RoleCode.MOVER))))
+        mockMvc.perform(multipart(SURVEYS_URL + "/40/attachments").file(pdf).with(user(principal(8L, RoleCode.STAFF))))
                 .andExpect(status().isForbidden());
     }
 

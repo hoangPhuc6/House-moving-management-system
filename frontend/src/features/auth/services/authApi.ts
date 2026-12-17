@@ -1,0 +1,26 @@
+import { http, tokenStorage } from '@/services/httpClient';
+import type { AuthResponse, RegisterPayload, UpdateProfilePayload, UserProfile } from './types';
+
+export const authApi = {
+  /** Đăng nhập, lưu access token, refresh token và vai trò cho các lời gọi sau. Lỗi được ném cho nơi gọi hiển thị. */
+  login: async (email: string, password: string): Promise<AuthResponse> => {
+    // Token cũ hết hạn có thể làm backend từ chối cả API công khai
+    tokenStorage.clear();
+    const res = await http.post<AuthResponse>('/api/auth/login', { email: email.trim(), password });
+    tokenStorage.setSession(res.accessToken, res.refreshToken, res.roles ?? []);
+    tokenStorage.setUser({ email: res.email, fullName: res.fullName });
+    return res;
+  },
+
+  /** Khách tự đăng ký. Backend không trả token, nên đăng ký xong phải gọi login. */
+  register: (payload: RegisterPayload) => http.post<UserProfile>('/api/auth/register', payload),
+
+  /** Hồ sơ người đang đăng nhập. */
+  me: (signal?: AbortSignal) => http.get<UserProfile>('/api/users/me', { signal }),
+
+  /** Sửa họ tên, số điện thoại; ngày sinh chỉ áp dụng cho khách. */
+  updateMe: (payload: UpdateProfilePayload) => http.put<UserProfile>('/api/users/me', payload),
+
+  /** Backend chưa có API thu hồi refresh token, nên đăng xuất chỉ xóa phiên phía trình duyệt. */
+  logout: (): void => tokenStorage.clear(),
+};

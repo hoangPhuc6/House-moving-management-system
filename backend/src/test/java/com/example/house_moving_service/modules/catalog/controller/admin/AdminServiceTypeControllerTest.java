@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.catalog.controller.admin;
 import com.example.house_moving_service.modules.catalog.dto.request.CreateServiceTypeRequest;
 import com.example.house_moving_service.modules.catalog.dto.request.UpdateServiceTypeRequest;
 import com.example.house_moving_service.modules.catalog.dto.response.ServiceTypeResponse;
+import com.example.house_moving_service.modules.catalog.enums.ServiceTypeCode;
 import com.example.house_moving_service.modules.catalog.service.ServiceTypeService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -43,12 +44,14 @@ class AdminServiceTypeControllerTest {
     @DisplayName("POST /api/v1/admin/service-types - Success with ADMIN role returns 201")
     void createServiceType_Success() throws Exception {
         CreateServiceTypeRequest request = CreateServiceTypeRequest.builder()
+                .code(ServiceTypeCode.LABOR)
                 .name("Xe tải vận chuyển")
                 .description("Dịch vụ phương tiện chuyển nhà")
                 .build();
 
         ServiceTypeResponse response = ServiceTypeResponse.builder()
                 .id(1)
+                .code(ServiceTypeCode.LABOR)
                 .name("Xe tải vận chuyển")
                 .description("Dịch vụ phương tiện chuyển nhà")
                 .isActive(true)
@@ -64,13 +67,42 @@ class AdminServiceTypeControllerTest {
                 .andExpect(jsonPath("$.code").value(1000))
                 .andExpect(jsonPath("$.message").value("Tạo loại dịch vụ thành công"))
                 .andExpect(jsonPath("$.data.id").value(1))
-                .andExpect(jsonPath("$.data.name").value("Xe tải vận chuyển"));
+                .andExpect(jsonPath("$.data.name").value("Xe tải vận chuyển"))
+                .andExpect(jsonPath("$.data.code").value("LABOR"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/service-types - Thiếu code thì trả 400 kèm lỗi ở trường code")
+    void createServiceType_MissingCode() throws Exception {
+        CreateServiceTypeRequest request = CreateServiceTypeRequest.builder()
+                .name("Nhóm mới")
+                .build();
+
+        mockMvc.perform(post("/api/v1/admin/service-types")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(1001))
+                .andExpect(jsonPath("$.errors.code").exists());
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/service-types - code ngoài 4 giá trị cho phép thì trả 400")
+    void createServiceType_InvalidCode() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/service-types")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"TRANSPORT\",\"name\":\"Nhóm mới\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(1001));
     }
 
     @Test
     @DisplayName("POST /api/v1/admin/service-types - Validation failure (blank name) returns 400")
     void createServiceType_ValidationFailure() throws Exception {
         CreateServiceTypeRequest request = CreateServiceTypeRequest.builder()
+                .code(ServiceTypeCode.LABOR)
                 .name("")
                 .description("Mô tả")
                 .build();
@@ -88,6 +120,7 @@ class AdminServiceTypeControllerTest {
     @DisplayName("POST /api/v1/admin/service-types - Non-admin role (CUSTOMER) returns 403 Forbidden")
     void createServiceType_ForbiddenForCustomer() throws Exception {
         CreateServiceTypeRequest request = CreateServiceTypeRequest.builder()
+                .code(ServiceTypeCode.LABOR)
                 .name("Dịch vụ test")
                 .build();
 
@@ -103,6 +136,7 @@ class AdminServiceTypeControllerTest {
     @DisplayName("POST /api/v1/admin/service-types - Unauthenticated returns 401 Unauthorized")
     void createServiceType_Unauthorized() throws Exception {
         CreateServiceTypeRequest request = CreateServiceTypeRequest.builder()
+                .code(ServiceTypeCode.LABOR)
                 .name("Dịch vụ test")
                 .build();
 

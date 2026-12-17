@@ -25,6 +25,9 @@ public class UserMapper {
                 .phoneNumber(getPhoneNumber(user))
                 .isActive(user.getIsActive())
                 .roles(getRoleCodes(user))
+                .customerCode(user.getCustomer() != null ? user.getCustomer().getCustomerCode() : null)
+                .birthday(user.getCustomer() != null ? user.getCustomer().getBirthday() : null)
+                .staffCode(user.getStaff() != null ? user.getStaff().getStaffCode() : null)
                 .createdAt(user.getCreatedAt())
                 .build();
     }
@@ -49,11 +52,11 @@ public class UserMapper {
     }
 
     /**
-     * Lấy họ tên hiển thị từ Customer hoặc Staff profile
+     * Họ tên hiển thị: schema v4 lưu ở users.full_name; tài khoản cũ thiếu tên thì lấy từ hồ sơ nhân viên, cuối cùng là email.
      */
     public String getFullName(User user) {
-        if (user.getCustomer() != null && user.getCustomer().getFullName() != null) {
-            return user.getCustomer().getFullName();
+        if (user.getFullName() != null && !user.getFullName().isBlank()) {
+            return user.getFullName();
         }
         if (user.getStaff() != null && user.getStaff().getFullName() != null) {
             return user.getStaff().getFullName();
@@ -62,11 +65,14 @@ public class UserMapper {
     }
 
     /**
-     * Lấy số điện thoại từ Customer profile
+     * Số điện thoại: users.phone_number, nhân viên chưa có thì lấy staff.phone_number.
      */
     public String getPhoneNumber(User user) {
-        if (user.getCustomer() != null) {
-            return user.getCustomer().getPhoneNumber();
+        if (user.getPhoneNumber() != null) {
+            return user.getPhoneNumber();
+        }
+        if (user.getStaff() != null) {
+            return user.getStaff().getPhoneNumber();
         }
         return null;
     }

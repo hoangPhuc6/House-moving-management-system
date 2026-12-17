@@ -6,6 +6,8 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
+import com.example.house_moving_service.modules.payment.dto.response.DepositInfoResponse;
+import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.entity.Payment;
 import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
@@ -13,7 +15,13 @@ import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
 import com.example.house_moving_service.modules.payment.enums.PaymentType;
 import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
+import com.example.house_moving_service.modules.payment.service.FinalPaymentService;
+import com.example.house_moving_service.modules.payment.service.PaymentQrService;
 import com.example.house_moving_service.modules.payment.service.PaymentService;
+import com.example.house_moving_service.modules.payment.util.PaymentCode;
+import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
+import com.example.house_moving_service.modules.quotation.dto.response.DepositQuote;
+import com.example.house_moving_service.modules.quotation.service.QuoteDepositService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,6 +39,9 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
     private final PaymentMapper paymentMapper;
+    private final QuoteDepositService quoteDepositService;
+    private final PaymentQrService paymentQrService;
+    private final FinalPaymentService finalPaymentService;
 
     @Override
     @Transactional
@@ -45,13 +56,15 @@ public class PaymentServiceImpl implements PaymentService {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
 
-        // 2. Ràng buộc theo loại thanh toán (DEPOSIT, FINAL, PARTIAL)
+        // 2. Ràng buộc theo loại thanh toán (DEPOSIT, FINAL)
         List<Payment> existingPayments = paymentRepository.findAllByBookingId(booking.getId());
 
         if (request.getPaymentType() == PaymentType.DEPOSIT) {
-            // Không được cọc nếu đơn chưa được duyệt báo giá (phải từ APPROVED trở đi)
-            if (booking.getStatus() != BookingStatus.APPROVED && booking.getStatus() != BookingStatus.CONFIRMED) {
-                log.warn("Booking id: {} is not in APPROVED/CONFIRMED status for deposit, current status: {}",
+            // Không được cọc nếu đơn chưa có báo giá (phải từ SURVEYED_PENDING_CONFIRM trở đi)
+            // TODO(M9): trạng thái đơn không còn phân biệt đã gửi / đã chấp nhận báo giá, nên kiểm báo giá ACCEPTED
+            if (booking.getStatus() != BookingStatus.SURVEYED_PENDING_CONFIRM
+                    && booking.getStatus() != BookingStatus.QUOTED_PENDING_SCHEDULE) {
+                log.warn("Booking id: {} is not in SURVEYED_PENDING_CONFIRM/QUOTED_PENDING_SCHEDULE status for deposit, current status: {}",
                         booking.getId(), booking.getStatus());
                 throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
             }
@@ -65,9 +78,23 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
 
-        // 3. Kiểm tra số tiền thanh toán không được vượt quá tổng giá trị đơn hàng
-        if (booking.getTotalAmount() != null && request.getAmount().compareTo(booking.getTotalAmount()) > 0) {
-            log.warn("Payment amount {} exceeds total booking amount {}", request.getAmount(), booking.getTotalAmount());
+        // Thanh toán cuối: chỉ mở khi khách đã xác nhận quyết toán, không vượt số còn phải trả; phiếu chờ Admin xác nhận
+        if (request.getPaymentType() == PaymentType.FINAL) {
+            FinalPaymentInfoResponse info = finalPaymentService.getInfo(booking.getId());
+            if (!info.isOpen()) {
+                throw new AppException(ErrorCode.ERR_FINAL_PAYMENT_NOT_OPEN, info.getClosedReason());
+            }
+            if (info.getRemaining().signum() <= 0) {
+                throw new AppException(ErrorCode.ERR_FINAL_PAYMENT_ALREADY_PAID);
+            }
+            if (request.getAmount().compareTo(info.getRemaining()) > 0) {
+                throw new AppException(ErrorCode.ERR_FINAL_PAYMENT_EXCEEDED, NoteFormat.money(info.getRemaining()));
+            }
+        }
+
+        // 3. Kiểm tra số tiền thanh toán không được vượt quá giá đã chốt của đơn (FINAL đã kiểm số còn lại ở trên)
+        if (request.getPaymentType() != PaymentType.FINAL && booking.getFinalAmount() != null && request.getAmount().compareTo(booking.getFinalAmount()) > 0) {
+            log.warn("Payment amount {} exceeds final booking amount {}", request.getAmount(), booking.getFinalAmount());
             throw new AppException(ErrorCode.ERR_INVALID_INPUT, "Số tiền thanh toán vượt quá tổng giá trị đơn hàng");
         }
 
@@ -151,6 +178,40 @@ public class PaymentServiceImpl implements PaymentService {
         return paymentMapper.toResponse(updatedPayment);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public DepositInfoResponse getDepositInfo(Integer bookingId, Long userId) {
+        Booking booking = findOwnedBooking(bookingId, userId);
+        if (booking.getStatus() != BookingStatus.SURVEYED_PENDING_CONFIRM) {
+            throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE);
+        }
+        DepositQuote quote = quoteDepositService.findDepositQuote(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE));
+
+        String paymentCode = PaymentCode.fromBookingCode(booking.getBookingCode());
+        return DepositInfoResponse.builder()
+                .bookingId(booking.getId())
+                .bookingCode(booking.getBookingCode())
+                .quotationId(quote.quotationId())
+                .quotationVersion(quote.version())
+                .finalAmount(quote.finalAmount())
+                .depositAmount(quote.depositRequired())
+                .paymentCode(paymentCode)
+                .bankCode(paymentQrService.bankCode())
+                .accountNumber(paymentQrService.accountNumber())
+                .accountName(paymentQrService.accountName())
+                .qrUrl(paymentQrService.buildQrUrl(quote.depositRequired(), paymentCode))
+                .validUntil(quote.validUntil())
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public FinalPaymentInfoResponse getFinalPaymentInfo(Integer bookingId, Long userId) {
+        findOwnedBooking(bookingId, userId);
+        return finalPaymentService.getInfo(bookingId);
+    }
+
     /**
      * Tra cứu đơn hàng và xác thực quyền sở hữu của khách hàng hiện tại (Chống IDOR).
      */
@@ -158,7 +219,7 @@ public class PaymentServiceImpl implements PaymentService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
 
-        if (booking.getCustomer() == null || !booking.getCustomer().getId().equals(currentUserId)) {
+        if (booking.getCustomer() == null || !booking.getCustomer().getUserId().equals(currentUserId)) {
             log.warn("IDOR check failed: User {} does not own booking {}", currentUserId, bookingId);
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }
@@ -171,7 +232,7 @@ public class PaymentServiceImpl implements PaymentService {
      */
     private void validatePaymentOwnership(Payment payment, Long currentUserId) {
         if (payment.getBooking() == null || payment.getBooking().getCustomer() == null
-                || !payment.getBooking().getCustomer().getId().equals(currentUserId)) {
+                || !payment.getBooking().getCustomer().getUserId().equals(currentUserId)) {
             log.warn("IDOR check failed: User {} does not own payment {}", currentUserId, payment.getId());
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }

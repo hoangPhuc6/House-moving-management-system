@@ -16,6 +16,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -38,12 +39,17 @@ public class VehicleTypeServiceImpl implements VehicleTypeService {
         if (vehicleTypeRepository.existsByNameIgnoreCase(name)) {
             throw new AppException(ErrorCode.ERR_DUPLICATE_NAME, name);
         }
+        if (vehicleTypeRepository.existsByCapacityTons(request.getCapacityTons())) {
+            throw new AppException(ErrorCode.ERR_VEHICLE_TYPE_CAPACITY_DUPLICATE, plain(request.getCapacityTons()));
+        }
 
         VehicleType type = VehicleType.builder()
                 .name(name)
                 .description(trimToNull(request.getDescription()))
-                .maxLoadKg(request.getMaxLoadKg())
-                .maxVolumeM3(request.getMaxVolumeM3())
+                .capacityTons(request.getCapacityTons())
+                .minFare(request.getMinFare())
+                .outOfAreaPricePerKm(request.getOutOfAreaPricePerKm())
+                .maxWorkers(request.getMaxWorkers())
                 .isActive(request.getIsActive() == null || request.getIsActive())
                 .build();
 
@@ -85,11 +91,16 @@ public class VehicleTypeServiceImpl implements VehicleTypeService {
         if (vehicleTypeRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
             throw new AppException(ErrorCode.ERR_DUPLICATE_NAME, name);
         }
+        if (vehicleTypeRepository.existsByCapacityTonsAndIdNot(request.getCapacityTons(), id)) {
+            throw new AppException(ErrorCode.ERR_VEHICLE_TYPE_CAPACITY_DUPLICATE, plain(request.getCapacityTons()));
+        }
 
         type.setName(name);
         type.setDescription(trimToNull(request.getDescription()));
-        type.setMaxLoadKg(request.getMaxLoadKg());
-        type.setMaxVolumeM3(request.getMaxVolumeM3());
+        type.setCapacityTons(request.getCapacityTons());
+        type.setMinFare(request.getMinFare());
+        type.setOutOfAreaPricePerKm(request.getOutOfAreaPricePerKm());
+        type.setMaxWorkers(request.getMaxWorkers());
         if (request.getIsActive() != null) {
             type.setIsActive(request.getIsActive());
         }
@@ -124,6 +135,11 @@ public class VehicleTypeServiceImpl implements VehicleTypeService {
     private VehicleType findOrThrow(Integer id) {
         return vehicleTypeRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_VEHICLE_TYPE_NOT_FOUND, id));
+    }
+
+    // 2.00 -> "2", 1.25 -> "1.25" cho câu báo lỗi dễ đọc
+    private static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
     }
 
     private static String trimToNull(String value) {

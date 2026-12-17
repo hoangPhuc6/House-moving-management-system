@@ -1,0 +1,20 @@
+# Chỉ gửi vào Docker những gì cần để build: pom.xml và src/
+target/
+.mvn/
+mvnw
+mvnw.cmd
+.idea/
+.vscode/
+*.iml
+*.log
+
+# Không bao giờ đưa bí mật vào image
+.env
+.env.*
+
+# Tài liệu, script phụ, file compose
+scripts/
+*.md
+docker-compose.yml
+Dockerfile
+.dockerignore

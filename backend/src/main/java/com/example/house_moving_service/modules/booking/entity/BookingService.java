@@ -10,16 +10,21 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
 
+/**
+ * Dịch vụ khách yêu cầu lúc đặt (booking_services). Không lưu giá: giá nằm ở quotation_items.
+ * Mỗi đơn mỗi dịch vụ một dòng (duy nhất theo đơn và dịch vụ).
+ */
 @Entity
-@Table(name = "booking_services")
+@Table(name = "booking_services",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"booking_id", "service_id"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -39,9 +44,7 @@ public class BookingService {
     @JoinColumn(name = "service_id", nullable = false)
     private Service service;
 
-    @Column(name = "price_applied", nullable = false, precision = 12, scale = 2)
-    private BigDecimal priceApplied;
-
+    // Số lượng khách yêu cầu, mặc định 1. Đơn chỉ thuê xe: dòng LABOR = số người bốc vác (gồm tài xế)
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 

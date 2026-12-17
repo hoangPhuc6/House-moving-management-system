@@ -2,57 +2,48 @@ package com.example.house_moving_service.modules.booking.util;
 
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 
+/**
+ * Cấp mã đơn dạng {@code BK-YYYY-NNNN} (ví dụ {@code BK-2026-0001}): năm theo giờ Việt Nam, số thứ tự tăng dần
+ * trong năm, sang năm mới đếm lại từ 0001; quá 9999 đơn / năm thì số dài thêm (BK-2026-10000), cột 30 ký tự vẫn đủ.
+ *
+ * <p>Phải gọi trong transaction đặt đơn: khóa tư vấn giữ đến khi transaction đó kết thúc nên hai khách đặt cùng lúc
+ * không lấy trùng số; đơn đặt lỗi (rollback) thì số đó được dùng lại cho đơn sau.
+ */
 @Component
 @RequiredArgsConstructor
-@Slf4j
 public class BookingCodeGenerator {
 
+    public static final String PREFIX = "BK-";
+    // Khóa số riêng cho việc cấp mã đơn (chữ "BKCODE" theo mã ASCII), không trùng khóa tư vấn nơi khác
+    static final long LOCK_KEY = 0x424B434F4445L;
+
     private final BookingRepository bookingRepository;
+    private final Clock clock;
 
-    private static final String CHARACTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // Bỏ 0, 1, I, O để tránh nhầm lẫn
-    private static final int RANDOM_LENGTH = 4;
-    private static final int MAX_RETRIES = 5;
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyMMdd");
-    private static final SecureRandom RANDOM = new SecureRandom();
-
-    /**
-     * Sinh mã đơn hàng ngẫu nhiên với định dạng: BKG + yyMMdd + 4 ký tự ngẫu nhiên
-     * Ví dụ: BKG261018A7K2
-     */
-    public static String generateRawCode() {
-        String datePart = LocalDate.now().format(DATE_FORMATTER);
-        StringBuilder sb = new StringBuilder("BKG").append(datePart);
-        for (int i = 0; i < RANDOM_LENGTH; i++) {
-            int index = RANDOM.nextInt(CHARACTERS.length());
-            sb.append(CHARACTERS.charAt(index));
-        }
-        return sb.toString();
+    /** Prefix của năm, ví dụ "BK-2026-". */
+    public static String yearPrefix(int year) {
+        return PREFIX + year + "-";
     }
 
-    /**
-     * Sinh mã đơn hàng duy nhất, tự động kiểm tra đối soát với cơ sở dữ liệu và thử lại nếu va chạm
-     */
+    /** Ghép mã từ năm và số thứ tự, tối thiểu 4 chữ số: (2026, 7) → "BK-2026-0007". */
+    public static String format(int year, int sequence) {
+        return yearPrefix(year) + String.format("%04d", sequence);
+    }
+
+    /** Mã đơn kế tiếp của năm hiện tại. */
+    @Transactional(propagation = Propagation.MANDATORY)
     public String generateUniqueBookingCode() {
-        for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-            String candidateCode = generateRawCode();
-            if (!bookingRepository.existsByBookingCode(candidateCode)) {
-                return candidateCode;
-            }
-            log.warn("Collision detected for booking code: {}. Retrying attempt {}/{}", candidateCode, attempt, MAX_RETRIES);
-        }
-        // Fallback khẩn cấp nếu sau 5 lần vẫn trùng (kết hợp nanotime)
-        String fallbackCode = "BKG" + LocalDate.now().format(DATE_FORMATTER) + Long.toHexString(System.nanoTime()).toUpperCase();
-        if (fallbackCode.length() > 30) {
-            fallbackCode = fallbackCode.substring(0, 30);
-        }
-        return fallbackCode;
+        int year = LocalDate.now(clock).getYear();
+        String prefix = yearPrefix(year);
+        bookingRepository.lockAdvisory(LOCK_KEY);
+        int next = bookingRepository.findMaxCodeSequence(prefix, prefix.length()) + 1;
+        return format(year, next);
     }
 }
-

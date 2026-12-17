@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { Banknote, BarChart3, Boxes, FileWarning, Tags, Truck, Users, Wallet, Warehouse } from 'lucide-react';
+import { Banknote, BarChart3, Boxes, FileWarning, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
 import type { AdminOutletContext } from '@/features/admin/types';
+import { useCurrentUser } from '@/features/auth/hooks';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
 import { useApp } from '@/services/store/AppStore';
@@ -10,6 +11,7 @@ import { useApp } from '@/services/store/AppStore';
 export const AdminLayout = () => {
   const { state } = useApp();
   const [query, setQuery] = useState('');
+  const user = useCurrentUser('ADMIN');
 
   const nav: NavItem[] = [
     { to: ROUTES.admin.dashboard, label: 'Dashboard & báo cáo', icon: BarChart3 },
@@ -36,6 +38,7 @@ export const AdminLayout = () => {
     { to: ROUTES.admin.inventory, label: 'Kho & dụng cụ', icon: Boxes },
     { to: ROUTES.admin.vehicles, label: 'Quản lý xe', icon: Truck },
     { to: ROUTES.admin.services, label: 'Dịch vụ & bảng giá', icon: Tags },
+    { to: ROUTES.admin.vouchers, label: 'Voucher khuyến mãi', icon: Ticket },
     { to: ROUTES.admin.users, label: 'Tài khoản & phân quyền', icon: Users },
   ];
   const context: AdminOutletContext = { query };
@@ -44,7 +47,7 @@ export const AdminLayout = () => {
     <AppShell
       nav={nav}
       workspaceLabel="Quản trị Kho & Tài chính"
-      user={{ name: 'Phạm Thu Trang', title: 'Admin Kho & Tài chính', initials: 'TT' }}
+      user={user}
       search={{ value: query, onChange: setQuery, placeholder: 'Tìm mã đơn, mã phiếu, tên khách…' }}
     >
       <Outlet context={context} />

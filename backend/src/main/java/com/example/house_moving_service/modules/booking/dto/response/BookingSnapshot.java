@@ -16,6 +16,8 @@ public record BookingSnapshot(
         String contactName,
         String contactPhone,
         LocalDateTime desiredStartAt,
-        String note
+        String note,
+        // Voucher khách giữ trên đơn; null = không dùng
+        Integer voucherId
 ) {
 }

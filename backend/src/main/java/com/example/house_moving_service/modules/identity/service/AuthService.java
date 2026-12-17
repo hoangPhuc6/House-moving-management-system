@@ -45,25 +45,37 @@ public class AuthService {
                                 .orElseThrow(() -> new IllegalStateException(
                                                 "Role CUSTOMER chưa được khởi tạo trong hệ thống!"));
 
-                // Tạo User
+                // Schema v4: họ tên, số điện thoại lưu ở users
                 User user = User.builder()
                                 .email(request.getEmail())
                                 .password(passwordEncoder.encode(request.getPassword()))
+                                .fullName(request.getFullName().trim())
+                                .phoneNumber(blankToNull(request.getPhoneNumber()))
                                 .isActive(true)
                                 .build();
                 user.addRole(customerRole);
                 user = userRepository.save(user);
 
-                Customer customer = Customer.builder()
-                                .user(user)
-                                .fullName(request.getFullName())
-                                .phoneNumber(request.getPhoneNumber())
+                // customers có id riêng, user_id là khóa ngoại; mã khách sinh từ customers.id sau khi insert
+                Customer customer = customerRepository.saveAndFlush(Customer.builder()
+                                .userId(user.getId())
                                 .birthday(request.getBirthday())
-                                .build();
-                customerRepository.save(customer);
+                                .build());
+                customer.setCustomerCode(customerCode(customer.getId()));
+                // Ghi mã khách ngay, không đợi tới lúc commit (truy vấn SQL trong cùng transaction mới thấy)
+                customer = customerRepository.saveAndFlush(customer);
                 user.setCustomer(customer);
 
                 return userMapper.toUserResponse(user);
+        }
+
+        // KH-000123: cùng dạng với dữ liệu mẫu trong V2__seed.sql
+        static String customerCode(Long customerId) {
+                return String.format("KH-%06d", customerId);
+        }
+
+        private static String blankToNull(String value) {
+                return value == null || value.isBlank() ? null : value.trim();
         }
 
         @Transactional

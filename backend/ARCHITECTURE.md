@@ -28,11 +28,14 @@ com.example.house_moving_service/
 └── modules/
     ├── identity/           # Tài khoản, đăng nhập, role, refresh token        (29 file)
     ├── catalog/            # Danh mục dịch vụ và nhóm dịch vụ, giá niêm yết   (23 file)
-    ├── voucher/            # Mã giảm giá                                      (5 file)
-    ├── pricing/            # Bộ tính giá: dịch vụ, phụ phí tự động, voucher   (18 file)
+    ├── voucher/            # Mã giảm giá: bảng vouchers (V4), cách tính số giảm (8 file)
+    ├── pricing/            # Bộ tính giá: dịch vụ, phụ phí tự động, giảm giá  (18 file)
     ├── booking/            # Đơn hàng: khách đặt/hủy, nhân viên quản lý       (40 file)
-    ├── quotation/          # Báo giá: bản nháp khảo sát, báo giá chính thức, chấp thuận/từ chối, hết hạn
-    └── survey/             # Khảo sát: lịch, phân công, hiện trường, tệp      (60 file)
+    ├── quotation/          # Báo giá (M5): gửi báo giá trọn gói, báo giá hệ thống thuê xe, chấp nhận/từ chối, bản phát sinh/quyết toán, hết hạn
+    ├── survey/             # Khảo sát: lịch, phân công, hiện trường, tệp      (60 file)
+    ├── claim/              # Khiếu nại sau bàn giao (M10, T-05): claims, claim_attachments
+    ├── feedback/           # Đánh giá đơn (M10, T-06): booking_feedback
+    └── report/             # Dashboard Admin (M11, T-07): chỉ tổng hợp, không có entity
 ```
 
 Test nằm trong `src/test/java` và **dùng cùng package với class được test**, ví dụ `modules/booking/service/BookingServiceTest`.
@@ -61,11 +64,15 @@ Hiện trạng từng module:
 |---|---|
 | identity | controller, dto, entity, enums, mapper, repository, seeder, service |
 | catalog | controller/{admin,client}, dto, entity, enums, repository, service(+impl) |
-| voucher | entity, enums, repository, service(+impl) |
+| voucher | dto (`VoucherDiscountRule`), entity, enums, repository, service(+impl: `VoucherServiceImpl`, `VoucherLookupServiceImpl`) |
 | pricing | config, controller, dto, engine, helper, service(+impl) |
 | booking | controller/{client,management}, dto, entity, enums, event, mapper, repository(+specification), service(+impl), util |
 | quotation | controller, dto, entity, enums, mapper, repository, scheduler, service(+impl) |
 | survey | config, controller/{admin,client,field,management}, dto, entity, enums, mapper, repository(+specification), service(+impl) |
+| claim (M10) | controller/{admin,client,management}, dto, entity (`Claim`, `ClaimAttachment`), enums, repository(+specification), service(+impl: `ClaimServiceImpl` phía khách, `ClaimManagementServiceImpl` phía công ty, `ClaimLookupServiceImpl`; `ClaimAttachmentPolicy` / `ClaimAttachmentStorage` kiểm và lưu tệp), util |
+| feedback (M10) | controller/{admin,client}, dto, entity (`BookingFeedback`), enums, repository(+specification), service(+impl) |
+| report (M11) | controller/admin, dto, service(+impl): chỉ gọi service tra cứu của booking, payment, claim, feedback |
+| inventory (M8) | controller/{admin,field,management}, dto, entity (`InventoryItem`, `InventoryTransaction`, `MaterialSlip`, `MaterialSlipLine`), enums, event (`MaterialSlipReturnedEvent`), mapper, repository(+specification), service(+impl: `InventoryLedger` là nơi duy nhất đổi `inventory_items.stock`; `BookingCancelledInventoryListener`; `MaterialSlipServiceImpl`, `FieldMaterialSlipServiceImpl`, `MaterialSlipLookupServiceImpl`) |
 
 ---
 
@@ -111,7 +118,7 @@ Các controller hiện có:
 | `booking/client/BookingController` | `/api/v1/bookings` | `@CustomerOnly` |
 | `booking/management/ManagementBookingController` | `/api/v1/management/bookings` | `@StaffOnly` |
 | `quotation/client/QuotationController` | `/api/v1/bookings/{bookingId}/quotations` | `@CustomerOnly` |
-| `quotation/management/ManagementQuotationController` | `/api/v1/management/pricing/bookings/{id}/quote`, `.../quotations` | `@StaffOnly` |
+| `quotation/management/ManagementQuotationController` | `/api/v1/management/bookings/{bookingId}/quotations` (POST gửi, GET danh sách, GET `/{quotationId}`) | `@PreAuthorize(STAFF, COORDINATOR, ADMIN)` |
 | `survey/admin/AdminSurveyTimeSlotController` | `/api/v1/admin/survey-time-slots` | `@AdminOnly` |
 | `survey/management/ManagementSurveyTimeSlotController` | `/api/v1/management/survey-time-slots` | `@StaffOnly` |
 | `survey/management/ManagementSurveyController` | `/api/v1/management/surveys`, `/api/v1/management/bookings/{id}/surveys` | `@StaffOnly` |
@@ -119,7 +126,28 @@ Các controller hiện có:
 | `survey/client/CustomerSurveyController` | `/api/v1/bookings/{bookingId}/surveys` | `@CustomerOnly` |
 | `scheduling/admin/AdminVehicleTypeController` | `/api/v1/admin/vehicle-types` | `@AdminOnly` |
 | `scheduling/admin/AdminVehicleController` | `/api/v1/admin/vehicles` | `@AdminOnly` |
-| `scheduling/management/ManagementMovingScheduleController` | `/api/v1/management/bookings/{id}/moving-schedules`, `/api/v1/management/moving-schedules` (danh sách, `available-vehicles`, `available-staff`, `{id}/...`) | `@StaffOnly` |
+| `scheduling/field/FieldRevisionController` | `/api/v1/field/moving-schedules/{scheduleId}` (GET `/items`, PATCH `/items/{itemId}/condition`, POST `/revisions`, POST `/photos` ảnh PICKUP / DROPOFF) | `@MoverOnly` + chỉ Leader của chuyến (kiểm ở service bằng native SQL `is_leader`) |
+| `scheduling/field/FieldWaitController` | `/api/v1/field/moving-schedules/{scheduleId}/wait` (GET, POST `/start`, POST `/stop`) | `@MoverOnly` + chỉ Leader của chuyến (`FieldLeaderGuard`, dùng chung với `FieldRevisionServiceImpl`) |
+| `scheduling/field/FieldStageController` | `/api/v1/field/moving-schedules/{scheduleId}` (PATCH `/stage` chuyển field_stage WORKING / MOVING / ARRIVED, POST `/settlement` gửi quyết toán) | `@MoverOnly` + chỉ Leader của chuyến (`FieldLeaderGuard`) |
+| `scheduling/field/FieldMovingScheduleController` | `/api/v1/field/moving-schedules` (GET chuyến của tôi, GET `/{id}` chi tiết) | `@MoverOnly` + có phân công ASSIGNED trên chuyến (kiểm ở service) |
+| `scheduling/field/FieldVehicleIncidentController` | `/api/v1/field/moving-schedules/{scheduleId}/vehicle-incidents` (POST báo sự cố xe, GET danh sách) | `@MoverOnly` + có phân công ASSIGNED trên chuyến |
+| `scheduling/client/CustomerMovingScheduleController` | `/api/v1/bookings/{bookingId}/moving-history` | `@CustomerOnly` + chủ đơn (kiểm ở service) |
+| `scheduling/client/CustomerSettlementController` | `/api/v1/bookings/{bookingId}/settlement` (GET, POST `/confirm`) | `@CustomerOnly` + chủ đơn (kiểm ở service) |
+| `scheduling/management/ManagementMovingScheduleController` | POST `/api/v1/management/bookings/{id}/moving-schedules`, GET `/api/v1/management/bookings/{id}/moving-schedule`, `/api/v1/management/moving-schedules` (danh sách, `available-vehicles`, `available-staff`, GET `/{id}`, PUT `/{id}/vehicles`, PUT `/{id}/staff`, PATCH `/{id}/reschedule`) | `@StaffOnly` |
+| `scheduling/management/ManagementMovingHistoryController` | `/api/v1/management/bookings/{bookingId}/moving-history` | `@StaffOnly` |
+| `scheduling/management/ManagementResourceDowntimeController` | `/api/v1/management/resource-downtimes` (CRUD lịch nghỉ xe / nhân viên) | `@StaffOnly` |
+| `scheduling/management/ManagementVehicleIncidentController` | `/api/v1/management/vehicle-incidents` (danh sách, `/{id}`, PATCH `/{id}/resolve`) | `@StaffOnly` |
+| `claim/client/CustomerClaimController` | `/api/v1/bookings/{bookingId}/claims` (GET `/eligibility`, POST gửi multipart, GET danh sách, GET `/{claimId}`, POST `/{claimId}/attachments`) | `@CustomerOnly` + chủ đơn (kiểm ở service) |
+| `claim/management/ManagementClaimController` | `/api/v1/management/claims` (danh sách, `/{id}`, PATCH `/{id}/investigate`, `/{id}/propose`, `/{id}/reject`) | `@StaffOnly` |
+| `claim/admin/AdminClaimController` | `/api/v1/admin/claims/{id}` (PATCH `/approve`, `/return`, `/reject`) | `@AdminOnly` |
+| `feedback/client/CustomerFeedbackController` | `/api/v1/bookings/{bookingId}/feedback` (POST, GET) | `@CustomerOnly` + chủ đơn |
+| `feedback/client/FeedbackController` | `/api/v1/feedback` (danh sách công khai, `/summary`) | `@AuthenticatedUser` |
+| `feedback/admin/AdminFeedbackController` | `/api/v1/admin/feedback` (danh sách, PATCH `/{id}/status`) | `@AdminOnly` |
+| `report/admin/AdminDashboardController` | `/api/v1/admin/dashboard?from&to&top` | `@AdminOnly` |
+| `inventory/admin/AdminMaterialController` | `/api/v1/admin/materials` | `@AdminOnly` |
+| `inventory/management/ManagementInventoryController` | `/api/v1/management/materials` (+ `/{id}/transactions`), `/api/v1/management/inventory/{imports,damages,adjustments,low-stock,transactions}` | `@StaffOnly` |
+| `inventory/management/ManagementMaterialSlipController` | `/api/v1/management/bookings/{bookingId}/material-slip` (POST lập, GET xem, GET `/suggestion`), `/api/v1/management/material-slips` (danh sách, `pending-bookings`, `/{id}`, PUT `/{id}/lines`, POST `/{id}/additional-issues`, PATCH `/{id}/confirm-return`) | `@StaffOnly` cho API xem; `@AdminOnly` cho lập phiếu, sửa dòng, xuất thêm, kiểm nhận |
+| `inventory/field/FieldMaterialSlipController` | `/api/v1/field/moving-schedules/{scheduleId}/material-slip`, `/api/v1/field/material-slips/{id}/{receive,return}` | `@MoverOnly` + chỉ Leader của chuyến (kiểm ở service qua `MovingTripAccess`) |
 
 ### Quyền sở hữu dữ liệu (chống IDOR)
 
@@ -133,20 +161,28 @@ Annotation chỉ trả lời câu hỏi *"role này có được gọi API khôn
 
 ```
 survey ────► booking, quotation, identity, common.storage
-scheduling ► booking, identity, survey (SurveyStaffScheduleService; cài đặt StaffExternalScheduleChecker)
-quotation ─► booking, pricing, voucher, catalog, identity
+scheduling ► booking, identity, survey (SurveyStaffScheduleService, SurveyCrewService; cài đặt StaffExternalScheduleChecker), quotation (QuoteRevisionService, QuotationLookupService, QuoteService), inventory (cài đặt MovingTripAccess; MaterialSlipLookupService), pricing (PricingSettingsProvider, PriceBookLoader)
+inventory ─► catalog (ServiceLookupService), booking (BookingWorkflowService, BookingCancelledEvent), quotation (QuotationLookupService), pricing (enum QuoteItemCategory), identity
+quotation ─► booking (BookingWorkflowService, BookingAuditLogger, TruckOnlyBookingApprovedEvent), pricing (QuotePricingService, TruckOnlyEstimateService, PricingSettingsProvider), voucher (VoucherLookupService), identity
 booking ──► pricing ──► catalog
-   │           │
-   │           └──────► voucher
-   ├──────────────────► catalog, voucher
-   └──────────────────► identity
+   ├──────────────────► catalog
+   ├──────────────────► identity
+   └──────────────────► survey (chỉ đọc: SurveyRadiusPolicy lúc đặt đơn, SurveyLookupService khi Điều phối hủy CUSTOMER_FAULT)
+voucher ──► booking (enum ServiceMode), identity     (pricing không phụ thuộc voucher)
+claim ────► booking (BookingWorkflowService, BookingAuditLogger), scheduling (MovingScheduleLookupService.findClaimDeadline), identity, common.storage
+feedback ─► booking (BookingWorkflowService, BookingAuditLogger), identity
+report ───► booking (BookingStatisticsService), payment (PaymentStatisticsService), claim (ClaimLookupService), feedback (FeedbackLookupService)
 
 mọi module ──► common, security
 security ◄──► identity        (ngoại lệ được chấp nhận)
 ```
 
 - **Đảo phụ thuộc quotation / survey:** quotation cần biết "khảo sát mới nhất đã hoàn tất chưa" nhưng không được phụ thuộc survey (survey đã phụ thuộc quotation). Interface `SurveyCompletionChecker` đặt ở `quotation/service`, survey cài đặt (`SurveyCompletionCheckerImpl`).
-- **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá **trong cùng transaction**.
+- **Duyệt đơn thuê xe → báo giá hệ thống:** booking không gọi quotation. Điều phối duyệt đơn thuê xe thì booking phát `TruckOnlyBookingApprovedEvent` (kèm xe, số người, giờ thuê, lầu, vật tư, km đã lưu); `TruckOnlyApprovedQuotationListener` (quotation) lập báo giá hệ thống **trong cùng transaction**, lỗi tính giá làm thao tác duyệt rollback.
+- **booking đọc survey, không ghi:** booking chỉ gọi hàm đọc của survey (`SurveyRadiusPolicy`, `SurveyLookupService`), các bean đó không phụ thuộc bean nào của booking nên không tạo vòng bean. Hủy CUSTOMER_FAULT (khách khai sai) chỉ được khi lần khảo sát đã chốt là PHOTO / VIDEO_CALL; ON_SITE (công ty đo sai) hoặc đơn không có khảo sát đã chốt (thuê xe) → 4009.
+- **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey để dọn dữ liệu. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) xử lý phiếu vật tư của đơn: phiếu PREPARED thì hoàn kho toàn bộ `issued` (RETURN) và chuyển CANCELLED; RECEIVED / RETURN_PENDING thì giữ phiếu (hàng đang ở chỗ Leader, `log.warn`), `BookingCancelledMovingListener` (scheduling) trả xe và người: mọi phân công chưa CANCELLED → CANCELLED, ghi dòng `[CANCEL]` vào note chuyến, bằng native SQL (không khóa dòng chuyến), **trong cùng transaction**.
+- **Khiếu nại (claim, T-05):** chỉ đơn FULL_PACKAGE, khách gửi sau khi xác nhận quyết toán và trước hạn `claim_window_hours`; mỗi đơn chỉ một khiếu nại chưa có kết quả. Điều phối nhận xử lý → đề xuất tiền đền (`agreed_amount` + căn cứ) → Admin duyệt (`approved_by`), trả lại hoặc từ chối. Tiền đền không trừ vào `final_amount` và không chặn đơn COMPLETED. Mọi bước ghi `booking_audit_logs` (`CLAIM_*`).
+- **Lịch vận chuyển (scheduling, schema v4):** mỗi đơn tối đa một chuyến; chuyến không có trạng thái riêng (trạng thái = `bookings.status` + `field_stage`). Mọi truy vấn trùng lịch dùng chung quy ước trong `helper/TripActivity`: chuyến còn giữ xe và người khi phân công ASSIGNED, đơn ở QUOTED_PENDING_SCHEDULE / ASSIGNED / IN_TRANSIT và `field_stage` chưa HANDED_OVER; lịch nghỉ (`resource_downtimes`) tính theo ngày. Thứ tự khóa: chuyến → đơn → xe → người (`ResourceLocks`, advisory lock theo id đã sắp). Đội đủ theo báo giá (`TeamRequirementEvaluator`: số xe từng loại, tổng số người, mỗi xe 1 tài xế, đúng 1 Leader) thì đơn QUOTED_PENDING_SCHEDULE → ASSIGNED; thiếu lại thì quay về. API nhận nhân viên theo `users.id` (`userId`, `staffUserId`), bảng phân công / lịch nghỉ lưu `staff.id`.
 
 ### Quy tắc
 
@@ -161,17 +197,34 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 
 | Module cung cấp | Interface | Dùng bởi | Method |
 |---|---|---|---|
-| catalog | `ServiceLookupService` | pricing, booking | `findAllByIds`, `findByCode`, `getReference` |
-| voucher | `VoucherService` | pricing, booking | `getValidVoucher`, `lockValidVoucher`, `getReference`, `increaseUsage`, `releaseUsage` |
+| catalog | `ServiceLookupService` | pricing, booking, inventory (`findAllByIds` kiểm dịch vụ gắn hàng kho) | `findAllByIds`, `findByCode`, `getReference` |
+| voucher | `VoucherService` | (sắp tới) Q-09 nhận mã lúc đặt đơn | `getValidVoucher`, `lockValidVoucher`, `getReference`. Không có hàm tăng / trả lượt: lượt đã dùng đếm từ `bookings.voucher_id` |
+| voucher | `VoucherLookupService` | quotation (D-08: mọi version báo giá tính lại `discount_amount`) | `findRule(voucherId)` → `VoucherDiscountRule`; `discountFor(rule, amount)` hàm thuần: PERCENTAGE → min(amount × % , trần), FIXED_AMOUNT → min(số giảm, amount), làm tròn theo đồng, chưa đạt `min_order_value` → 0. Không kiểm lại hạn / is_active / lượt |
 | pricing | `PricingService` | booking, quotation | `calculatePrice` (giá tham khảo), `calculate(PricingInput)` (báo giá chính thức) |
 | identity | `StaffLookupService` | survey | `findActiveByRole`, `findSummary`, `getReference`, `isActiveStaffWithRole` |
-| identity | `UserLookupService` | booking, quotation, survey | `getUserReference` |
-| booking | `BookingWorkflowService` | survey, quotation | `getSnapshot`, `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference` |
-| quotation | `QuotationDraftService` | survey | Mở / sửa / hết hạn bản nháp báo giá trong lúc khảo sát |
+| identity | `UserLookupService` | booking, quotation, survey, inventory | `getUserReference` |
+| booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference` gắn đơn vào giao dịch kho) | `getSnapshot` (có `voucherId`), `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference`; quotation dùng `lockForUpdate`, `transitionStatus`, `recordAcceptedQuote`, `expire` |
+| quotation | `QuotationDraftService` | survey | `expireOpenQuotations`, `expireDraft` (@Deprecated), `hasAcceptedQuotation`; các hàm bản nháp cũ còn giữ chữ ký, xóa khi M4 bản mới merge |
+| quotation | `QuoteService` | booking (qua `TruckOnlyBookingApprovedEvent`) | `createSystemQuoteForTruckOnly` |
+| quotation | `QuoteRevisionService` | scheduling (`FieldRevisionServiceImpl`: Leader lập bản phát sinh; `FieldSettlementServiceImpl`: quyết toán, settlement = true), (sắp tới) M8 vật tư thực dùng | `revise(bookingId, QuoteChanges, actor, note[, settlement])` |
+| quotation | `QuotationLookupService` | inventory, scheduling (chặn bắt đầu chuyến), (sắp tới) M6, M9, M11 | `findEffective(bookingId)`: bản ACCEPTED mới nhất kèm dòng; `hasPendingRevision(bookingId)`: còn bản phát sinh SENT (không hạn) chờ khách; `findPendingRevisionId(bookingId)`: id bản đó (khách xác nhận quyết toán thì chấp nhận luôn); `isLatestRejected(bookingId)`: version mới nhất đang REJECTED (chặn khách xác nhận quyết toán, 8020) |
 | quotation (survey cài đặt) | `SurveyCompletionChecker` | quotation | `isLatestSurveyCompleted` |
+| quotation (survey cài đặt) | `SurveyQuoteGateway` | quotation | `isLatestSurveyor` (STAFF chỉ gửi báo giá đơn mình khảo sát); `submitLatestSurvey` (gửi báo giá: chốt khảo sát SUBMITTED, trả id ghi `quotations.survey_id`) |
+| survey | `SurveyCrewService` | scheduling (API Leader) | `getItemsForMoving`, `recordCondition`, `addExtraItem` (đồ phát sinh kèm `pickup_condition`), `uploadPhoto` |
 | survey | `SurveyStaffScheduleService` | (sau này) điều phối vận chuyển | `hasSurveyBetween`: MOVER có lịch khảo sát trong khoảng giờ không |
-| survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` |
-| booking | sự kiện `BookingCancelledEvent` | survey | Phát khi đơn bị hủy (khách hoặc nhân viên) |
+| survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` (bận khi có chuyến còn giữ người trùng giờ hoặc có lịch nghỉ trong `resource_downtimes`) |
+| scheduling | `MovingScheduleLookupService` | (sắp tới) P-07 thanh toán cuối, T-05 khiếu nại | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (nhân viên có phân công ASSIGNED); snapshot trả `fieldStage` (schema v4 không có trạng thái chuyến); `findWaitFee(bookingId)` cho P-07 (phí chờ `moving_schedules.wait_fee`, chưa có chuyến → 0; quyết toán và xác nhận đều chặn khi đồng hồ còn chạy nên sau xác nhận số này đã đủ); `isHandoverConfirmed(bookingId)`: khách đã xác nhận quyết toán (P-07 chỉ mở thanh toán FINAL khi true); `isWithinClaimWindow(bookingId)`: còn trong `handover_confirmed_at` + `claim_window_hours` (T-05) |
+| booking | sự kiện `BookingCancelledEvent` | survey, inventory, scheduling, (sắp tới) P-08 hoàn tiền theo `cancelMode` | Phát khi đơn bị hủy (khách hoặc nhân viên) |
+| inventory | `MaterialSlipLookupService` | (sắp tới) P-07 xét đơn COMPLETED | `isSlipReturned(bookingId)`, `hasSlip(bookingId)` |
+| inventory | sự kiện `MaterialSlipReturnedEvent` | (sắp tới) P-07 | Phát khi Admin kiểm nhận phiếu (RETURN_PENDING → RETURNED), trong cùng transaction |
+| inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Cài đặt: `scheduling/MovingTripAccessImpl` (native SQL trên `field_stage`, `is_leader`; entity `MovingSchedule` map các cột này chỉ-đọc). Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |
+| booking | sự kiện `TruckOnlyBookingApprovedEvent` | quotation | Phát khi Điều phối duyệt đơn thuê xe |
+| scheduling | `MovingScheduleLookupService.findClaimDeadline` | claim (T-05) | Hạn khiếu nại = `handover_confirmed_at` + `claim_window_hours`; chưa xác nhận quyết toán → rỗng |
+| booking | `BookingStatisticsService` | report (T-07) | `countByStatus()`, `countCreatedByStatus(from, to)`, `topServices(from, to, limit)` (JPQL tổng hợp, bỏ đơn CANCELLED / EXPIRED) |
+| payment | `PaymentStatisticsService` | report (T-07) | `summarizeRevenue(from, to)`: phiếu SUCCESS theo ngày xác nhận, cọc + cuối − hoàn, kèm từng ngày; `summarizeReceivables()`: dùng lại truy vấn công nợ P-09 |
+| claim | `ClaimLookupService` | report (T-07) | `summarize(from, to)`: số khiếu nại theo trạng thái, số đang chờ xử lý, tổng tiền đền đã duyệt |
+| feedback | `FeedbackLookupService` | report (T-07) | `summarize(from, to)`: số đánh giá, điểm trung bình, phân bố 1–5, số đang ẩn |
+| payment | `PaymentLookupService` | (sắp tới) M11 khiếu nại | `getCollection(bookingId)`, `getCollections(ids)` (một truy vấn) → `BookingCollection`: `depositPaid`, `finalPaid`, `refunded`, `totalPaid()`, `netCollected()`; chỉ phiếu SUCCESS, đơn không có phiếu trả 0. Công nợ (P-09, `PaymentRepository.findReceivables`) đọc `wait_fee` / `handover_confirmed_at` qua entity `MovingSchedule` (chỉ đọc, JPQL) để lọc và phân trang trong DB |
 
 `ServiceLookupService` tách riêng khỏi `ServiceCatalogService` (API cho controller), nên module khác chỉ phụ thuộc đúng phần cần dùng. Interface này do một bean riêng (`ServiceLookupServiceImpl`) cài đặt, không dùng chung bean với `ServiceCatalogServiceImpl`: mock hay thay đổi một bên không ảnh hưởng bên kia.
 
@@ -198,10 +251,13 @@ Code mới **không được** thêm vào danh sách này.
 
 ## 6. Database và migration
 
-- Schema do **Flyway** quản lý (`src/main/resources/db/migration`). Hibernate chạy với `ddl-auto: validate`, nên entity lệch với schema thì **app không khởi động**.
-- Migration hiện có: `V1` … `V13` (`V10` bảng thanh toán, `V11` bảng báo giá, `V12` bảng khảo sát + 4 khung giờ mặc định, `V13` `service_types.fee_category` + `services.code` + dịch vụ phụ phí vượt km). **Migration tiếp theo là `V14__<mô_tả>.sql`.**
+- Schema do **Flyway** quản lý (`src/main/resources/db/migration`). Hibernate chạy với `ddl-auto: none`: entity lệch với schema thì app vẫn khởi động, nhưng truy vấn vào cột/bảng lệch sẽ lỗi lúc chạy.
+- Migration hiện có (DB v3, làm lại từ đầu):
+  - `V1__schema.sql`: toàn bộ schema, sinh từ file của leader `SE100_DB_Final.sql` bằng `scripts/convert-leader-schema.js`. Đừng sửa tay. Báo cáo so sánh và danh sách giá trị enum ở `scripts/convert-leader-schema.report.md`.
+  - `V2__seed.sql`: dữ liệu mẫu.
+- **Enum định nghĩa trong Java**, DB lưu `varchar(50)`, không có CHECK constraint. Đổi giá trị enum thì chỉ sửa enum Java, không cần migration.
 - **Không sửa migration đã chạy**, vì Flyway sẽ báo lỗi checksum trên mọi máy đã chạy migration đó. Muốn thay đổi thì tạo migration mới.
-- Nhiều nhánh cùng tạo migration thì thống nhất số version trước khi merge để tránh trùng.
+- Migration mới đánh số tăng dần, tên kèm module: pull bản mới nhất, lấy số lớn nhất + 1, ví dụ `V3__m2_add_xxx.sql`. Merge mà trùng số thì đổi số file của mình lên số tiếp theo.
 
 ---
 
@@ -213,7 +269,7 @@ Code mới **không được** thêm vào danh sách này.
 | Prefix | Class đọc | Nội dung |
 |---|---|---|
 | `app.jwt.*` | `JwtTokenProvider`, `RefreshTokenService` | Secret, thời hạn access token (mặc định 15 phút), refresh token (mặc định 1 ngày) |
-| `app.pricing.*` | `pricing/config/PricingProperties` | Lead time tối thiểu, số km đã gồm trong giá xe, hệ số đường vòng Haversine, mốc hẻm sâu (`deep-alley-meters`), số ngày hiệu lực báo giá (`quote-valid-days`), lịch quét báo giá quá hạn (`quote-expiry-cron`) |
+| `app.pricing.*` | `pricing/config/PricingProperties` | Lead time tối thiểu, số km đã gồm trong giá xe, hệ số đường vòng Haversine, mốc hẻm sâu (`deep-alley-meters`), lịch quét báo giá quá hạn (`quote-expiry-cron`). Hạn báo giá lấy từ `pricing_settings.quote_valid_hours` (Admin sửa được) |
 | `app.map.*` | `pricing/config/MapApiProperties` | Bật/tắt, nhà cung cấp (Goong), API key, timeout |
 | `app.survey.*` | `survey/config/SurveyProperties` | Số phút được bắt đầu sớm, số tệp đính kèm tối đa, số video tối đa |
 | `app.storage.*` | `common/storage/StorageProperties` | Nhà cung cấp (`MINIO` hoặc để trống), thời hạn link tải, thông tin MinIO |

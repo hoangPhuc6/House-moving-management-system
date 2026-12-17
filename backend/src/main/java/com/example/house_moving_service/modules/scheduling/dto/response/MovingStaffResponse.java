@@ -9,11 +9,17 @@ import lombok.Builder;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MovingStaffResponse(
         Integer assignmentId,
+        // staff.id và users.id
+        Long staffId,
         Long userId,
         String staffCode,
         String fullName,
         String phoneNumber,
         StaffAssignmentRole role,
+        // Xe người này lái (chỉ DRIVER)
+        Integer vehicleId,
+        String licensePlate,
+        boolean leader,
         AssignmentStatus status
 ) {
 }

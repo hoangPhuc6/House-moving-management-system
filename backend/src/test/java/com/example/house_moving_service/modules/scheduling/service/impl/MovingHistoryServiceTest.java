@@ -7,31 +7,23 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.entity.Staff;
-import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerMovingHistoryResponse;
-import com.example.house_moving_service.modules.scheduling.dto.response.CustomerMovingTripResponse;
 import com.example.house_moving_service.modules.scheduling.dto.response.ManagementMovingHistoryResponse;
-import com.example.house_moving_service.modules.scheduling.dto.response.MovingTimelineEntry;
-import com.example.house_moving_service.modules.scheduling.dto.response.SupervisorContact;
-import com.example.house_moving_service.modules.scheduling.entity.Incident;
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
 import com.example.house_moving_service.modules.scheduling.entity.ScheduleStaffAssignment;
 import com.example.house_moving_service.modules.scheduling.entity.ScheduleVehicleAssignment;
 import com.example.house_moving_service.modules.scheduling.entity.Vehicle;
+import com.example.house_moving_service.modules.scheduling.entity.VehicleIncident;
 import com.example.house_moving_service.modules.scheduling.enums.AssignmentStatus;
+import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
 import com.example.house_moving_service.modules.scheduling.enums.IncidentStatus;
-import com.example.house_moving_service.modules.scheduling.enums.IncidentType;
-import com.example.house_moving_service.modules.scheduling.enums.MovingScheduleStatus;
 import com.example.house_moving_service.modules.scheduling.enums.StaffAssignmentRole;
-import com.example.house_moving_service.modules.scheduling.enums.VehicleStatus;
-import com.example.house_moving_service.modules.scheduling.mapper.IncidentMapper;
+import com.example.house_moving_service.modules.scheduling.enums.VehicleIncidentKind;
 import com.example.house_moving_service.modules.scheduling.mapper.MovingScheduleMapper;
-import com.example.house_moving_service.modules.scheduling.mapper.SurchargeMapper;
-import com.example.house_moving_service.modules.scheduling.repository.BookingSurchargeRepository;
-import com.example.house_moving_service.modules.scheduling.repository.IncidentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleStaffAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleVehicleAssignmentRepository;
+import com.example.house_moving_service.modules.scheduling.repository.VehicleIncidentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,16 +35,18 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MovingHistoryServiceTest {
 
-    private static final long CUSTOMER_ID = 20L;
     private static final int BOOKING_ID = 7;
-    private static final LocalDateTime T0 = LocalDateTime.of(2026, 11, 2, 8, 0);
+    private static final int SCHEDULE_ID = 50;
+    private static final long CUSTOMER_ID = 20L;
 
     @Mock
     private MovingScheduleRepository movingScheduleRepository;
@@ -61,145 +55,97 @@ class MovingHistoryServiceTest {
     @Mock
     private ScheduleVehicleAssignmentRepository vehicleAssignmentRepository;
     @Mock
+    private VehicleIncidentRepository incidentRepository;
+    @Mock
     private BookingWorkflowService bookingWorkflowService;
-    @Mock
-    private IncidentRepository incidentRepository;
-    @Mock
-    private BookingSurchargeRepository surchargeRepository;
 
     private MovingHistoryServiceImpl service;
+    private MovingSchedule schedule;
+    private Vehicle truck;
 
     @BeforeEach
     void setUp() {
-        service = new MovingHistoryServiceImpl(movingScheduleRepository, staffAssignmentRepository, vehicleAssignmentRepository,
-                bookingWorkflowService, new MovingScheduleMapper(), incidentRepository, new IncidentMapper(),
-                surchargeRepository, new SurchargeMapper());
-    }
-
-    private static MovingSchedule schedule(int id, MovingScheduleStatus status) {
-        return MovingSchedule.builder()
-                .id(id).booking(Booking.builder().id(BOOKING_ID).build())
-                .scheduledStartAt(T0).scheduledEndAt(T0.plusHours(4)).status(status).build();
-    }
-
-    private static ScheduleStaffAssignment staff(MovingSchedule s, long userId, StaffAssignmentRole role, AssignmentStatus status) {
-        Staff staff = Staff.builder().id(userId).fullName("NV " + userId)
-                .user(User.builder().id(userId).phoneNumber("090" + userId).build()).build();
-        return ScheduleStaffAssignment.builder().id((int) userId).movingSchedule(s).staff(staff).role(role).status(status).build();
-    }
-
-    private static ScheduleVehicleAssignment vehicle(MovingSchedule s, int vehicleId, AssignmentStatus status) {
-        return ScheduleVehicleAssignment.builder().id(vehicleId).movingSchedule(s).status(status)
-                .vehicle(Vehicle.builder().id(vehicleId).licensePlate("51C-" + vehicleId).status(VehicleStatus.IN_USE).build())
+        service = new MovingHistoryServiceImpl(movingScheduleRepository, staffAssignmentRepository,
+                vehicleAssignmentRepository, incidentRepository, bookingWorkflowService, new MovingScheduleMapper());
+        schedule = MovingSchedule.builder().id(SCHEDULE_ID)
+                .booking(Booking.builder().id(BOOKING_ID).build())
+                .scheduledStartAt(LocalDateTime.of(2026, 11, 20, 8, 0))
+                .scheduledEndAt(LocalDateTime.of(2026, 11, 20, 13, 0))
+                .fieldStage(FieldStage.MOVING)
+                .note("[2026-11-02 09:00][CREATE][user#2] Lập lịch")
                 .build();
+        truck = Vehicle.builder().id(1).licensePlate("51C-001").build();
     }
 
-    private static Incident incident(int id, IncidentStatus status) {
-        return Incident.builder().id(id).booking(Booking.builder().id(BOOKING_ID).bookingCode("BK-0007").build())
-                .incidentType(IncidentType.ITEM_DAMAGED).description("Vỡ bình").status(status)
-                .reportedBy(User.builder().id(8L).build()).reportedAt(T0).build();
+    private void booking(Long owner) {
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder().id(BOOKING_ID)
+                .bookingCode("BK-0007").status(BookingStatus.IN_TRANSIT).customerUserId(owner).build());
     }
 
-    private void givenBookingOwnedBy(Long ownerId) {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder()
-                .id(BOOKING_ID).bookingCode("BK-0007").status(BookingStatus.IN_PROGRESS).customerUserId(ownerId).build());
-    }
-
-    private static void assertError(Runnable call, ErrorCode expected) {
-        assertThatThrownBy(call::run)
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("errorCode", expected);
-    }
-
-    @Test
-    @DisplayName("Khách xem đơn của người khác → 4004")
-    void testCustomer_Forbidden() {
-        givenBookingOwnedBy(99L);
-
-        assertError(() -> service.getCustomerSchedules(BOOKING_ID, CUSTOMER_ID), ErrorCode.ERR_BOOKING_FORBIDDEN);
-        assertError(() -> service.getCustomerHistory(BOOKING_ID, CUSTOMER_ID), ErrorCode.ERR_BOOKING_FORBIDDEN);
+    private void tripData() {
+        when(movingScheduleRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.of(schedule));
+        Staff leader = Staff.builder().id(101L).userId(11L).fullName("Trưởng nhóm").phoneNumber("0911111111").build();
+        when(staffAssignmentRepository.findAllWithStaffByScheduleIds(List.of(SCHEDULE_ID))).thenReturn(List.of(
+                ScheduleStaffAssignment.builder().movingSchedule(schedule).staff(leader).role(StaffAssignmentRole.DRIVER)
+                        .vehicle(truck).leader(true).status(AssignmentStatus.ASSIGNED).build()));
+        when(vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(List.of(SCHEDULE_ID))).thenReturn(List.of(
+                ScheduleVehicleAssignment.builder().movingSchedule(schedule).vehicle(truck).status(AssignmentStatus.ASSIGNED).build()));
+        when(incidentRepository.findAllOfSchedule(SCHEDULE_ID)).thenReturn(List.of(VehicleIncident.builder().id(3)
+                .movingSchedule(schedule).vehicle(truck).kind(VehicleIncidentKind.TIRE).description("Nổ lốp trên cầu")
+                .status(IncidentStatus.REPORTED).reportedBy(11L).reportedAt(LocalDateTime.of(2026, 11, 20, 10, 0)).build()));
     }
 
     @Test
-    @DisplayName("getCustomerSchedules: bỏ chuyến CANCELLED")
-    void testCustomerSchedules_HidesCancelled() {
-        givenBookingOwnedBy(CUSTOMER_ID);
-        when(movingScheduleRepository.findAllByBookingIdOrderByScheduledStartAtAscIdAsc(BOOKING_ID))
-                .thenReturn(List.of(schedule(1, MovingScheduleStatus.CANCELLED), schedule(2, MovingScheduleStatus.CONFIRMED)));
+    @DisplayName("Khách: đơn không phải của mình → ERR_BOOKING_FORBIDDEN")
+    void customer_notOwner() {
+        booking(99L);
 
-        assertThat(service.getCustomerSchedules(BOOKING_ID, CUSTOMER_ID)).extracting("id").containsExactly(2);
+        AppException ex = assertThrows(AppException.class, () -> service.getCustomerHistory(BOOKING_ID, CUSTOMER_ID));
+
+        assertEquals(ErrorCode.ERR_BOOKING_FORBIDDEN, ex.getErrorCode());
     }
 
     @Test
-    @DisplayName("getCustomerSchedule: chuyến thuộc đơn khác / đã hủy → 8001")
-    void testCustomerSchedule_NotVisible() {
-        givenBookingOwnedBy(CUSTOMER_ID);
-        MovingSchedule otherBooking = schedule(3, MovingScheduleStatus.CONFIRMED);
-        otherBooking.setBooking(Booking.builder().id(99).build());
-        when(movingScheduleRepository.findById(3)).thenReturn(Optional.of(otherBooking));
-        when(movingScheduleRepository.findById(4)).thenReturn(Optional.of(schedule(4, MovingScheduleStatus.CANCELLED)));
+    @DisplayName("Khách: đơn chưa xếp lịch → trip null, không có sự cố")
+    void customer_noSchedule() {
+        booking(CUSTOMER_ID);
+        when(movingScheduleRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.empty());
 
-        assertError(() -> service.getCustomerSchedule(BOOKING_ID, 3, CUSTOMER_ID), ErrorCode.ERR_MOVING_SCHEDULE_NOT_FOUND);
-        assertError(() -> service.getCustomerSchedule(BOOKING_ID, 4, CUSTOMER_ID), ErrorCode.ERR_MOVING_SCHEDULE_NOT_FOUND);
+        CustomerMovingHistoryResponse res = service.getCustomerHistory(BOOKING_ID, CUSTOMER_ID);
+
+        assertNull(res.trip());
+        assertTrue(res.vehicleIncidents().isEmpty());
     }
 
     @Test
-    @DisplayName("getCustomerHistory: dòng thời gian chỉ tên mốc + thời điểm; biển số xe chưa hủy; liên hệ giám sát viên")
-    void testCustomerHistory() {
-        givenBookingOwnedBy(CUSTOMER_ID);
-        MovingSchedule trip = schedule(1, MovingScheduleStatus.IN_PROGRESS);
-        trip.setActualStartAt(T0.plusMinutes(15));
-        trip.appendNote("START", 8L, "Bắt đầu chuyến", T0.plusMinutes(15));
-        trip.appendNote("ARRIVED_PICKUP", 8L, "nội dung nội bộ", T0.plusMinutes(40));
-        when(movingScheduleRepository.findAllByBookingIdOrderByScheduledStartAtAscIdAsc(BOOKING_ID)).thenReturn(List.of(trip));
-        when(staffAssignmentRepository.findAllWithStaffByScheduleIds(List.of(1))).thenReturn(List.of(
-                staff(trip, 8L, StaffAssignmentRole.SUPERVISOR, AssignmentStatus.CONFIRMED),
-                staff(trip, 9L, StaffAssignmentRole.MOVER, AssignmentStatus.CONFIRMED)));
-        when(vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(List.of(1))).thenReturn(List.of(
-                vehicle(trip, 1, AssignmentStatus.CONFIRMED), vehicle(trip, 2, AssignmentStatus.CANCELLED)));
-        when(incidentRepository.findAllByBookingIdOrderByReportedAtDescIdDesc(BOOKING_ID))
-                .thenReturn(List.of(incident(1, IncidentStatus.REPORTED), incident(2, IncidentStatus.REJECTED)));
+    @DisplayName("Khách: bước hiện trường, biển số, liên hệ Leader; sự cố không có mô tả nội bộ")
+    void customer_trip() {
+        booking(CUSTOMER_ID);
+        tripData();
 
-        CustomerMovingHistoryResponse history = service.getCustomerHistory(BOOKING_ID, CUSTOMER_ID);
+        CustomerMovingHistoryResponse res = service.getCustomerHistory(BOOKING_ID, CUSTOMER_ID);
 
-        assertThat(history.bookingCode()).isEqualTo("BK-0007");
-        CustomerMovingTripResponse t = history.trips().getFirst();
-        assertThat(t.delayMinutes()).isEqualTo(15L);
-        assertThat(t.timeline()).containsExactly(
-                new MovingTimelineEntry("START", T0.plusMinutes(15)),
-                new MovingTimelineEntry("ARRIVED_PICKUP", T0.plusMinutes(40)));
-        assertThat(t.licensePlates()).containsExactly("51C-1");
-        assertThat(t.supervisor()).isEqualTo(new SupervisorContact("NV 8", "0908"));
-        // Sự cố REJECTED bị ẩn với khách
-        assertThat(history.incidents()).extracting("id").containsExactly(1);
+        assertEquals(FieldStage.MOVING, res.trip().fieldStage());
+        assertEquals(List.of("51C-001"), res.trip().licensePlates());
+        assertEquals("Trưởng nhóm", res.trip().leader().fullName());
+        assertEquals("0911111111", res.trip().leader().phoneNumber());
+        assertEquals(1, res.vehicleIncidents().size());
+        assertEquals(VehicleIncidentKind.TIRE, res.vehicleIncidents().get(0).kind());
+        assertNull(res.vehicleIncidents().get(0).description());
     }
 
     @Test
-    @DisplayName("getManagementHistory: mọi chuyến kể cả đã hủy, nhật ký gốc, mọi phân công")
-    void testManagementHistory() {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder()
-                .id(BOOKING_ID).bookingCode("BK-0007").status(BookingStatus.IN_PROGRESS).build());
-        MovingSchedule cancelled = schedule(1, MovingScheduleStatus.CANCELLED);
-        cancelled.appendNote("CANCEL", 2L, "khách dời", T0);
-        MovingSchedule active = schedule(2, MovingScheduleStatus.CONFIRMED);
-        when(movingScheduleRepository.findAllByBookingIdOrderByScheduledStartAtAscIdAsc(BOOKING_ID))
-                .thenReturn(List.of(cancelled, active));
-        when(staffAssignmentRepository.findAllWithStaffByScheduleIds(List.of(1, 2))).thenReturn(List.of(
-                staff(cancelled, 8L, StaffAssignmentRole.SUPERVISOR, AssignmentStatus.CANCELLED),
-                staff(active, 9L, StaffAssignmentRole.SUPERVISOR, AssignmentStatus.ASSIGNED)));
-        when(vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(List.of(1, 2))).thenReturn(List.of());
-        when(incidentRepository.findAllByBookingIdOrderByReportedAtDescIdDesc(BOOKING_ID))
-                .thenReturn(List.of(incident(1, IncidentStatus.REPORTED), incident(2, IncidentStatus.REJECTED)));
+    @DisplayName("Điều phối: chuyến đầy đủ (nhật ký, đội) và sự cố có mô tả")
+    void management_trip() {
+        booking(CUSTOMER_ID);
+        tripData();
 
-        ManagementMovingHistoryResponse history = service.getManagementHistory(BOOKING_ID);
+        ManagementMovingHistoryResponse res = service.getManagementHistory(BOOKING_ID);
 
-        assertThat(history.trips()).extracting("id").containsExactly(1, 2);
-        assertThat(history.trips().get(0).note()).contains("khách dời");
-        assertThat(history.trips().get(0).staff()).extracting("userId").containsExactly(8L);
-        assertThat(history.trips().get(1).staff()).extracting("userId").containsExactly(9L);
-        assertThat(history.trips().get(1).vehicles()).isEmpty();
-        // Điều phối thấy mọi sự cố, kèm người báo
-        assertThat(history.incidents()).extracting("id").containsExactly(1, 2);
-        assertThat(history.incidents().getFirst().reportedBy()).isEqualTo(8L);
+        assertEquals(SCHEDULE_ID, res.trip().id());
+        assertEquals(1, res.trip().logs().size());
+        assertEquals(1, res.trip().staff().size());
+        assertEquals("Nổ lốp trên cầu", res.vehicleIncidents().get(0).description());
+        assertEquals(BOOKING_ID, res.vehicleIncidents().get(0).bookingId());
     }
 }

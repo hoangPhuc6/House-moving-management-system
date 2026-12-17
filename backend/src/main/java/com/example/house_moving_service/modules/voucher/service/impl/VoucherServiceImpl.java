@@ -2,23 +2,24 @@ package com.example.house_moving_service.modules.voucher.service.impl;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.voucher.entity.Voucher;
 import com.example.house_moving_service.modules.voucher.repository.VoucherRepository;
 import com.example.house_moving_service.modules.voucher.service.VoucherService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+/** Kiểm mã voucher còn hiệu lực; khóa và giữ lượt khi đặt đơn. */
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class VoucherServiceImpl implements VoucherService {
 
     private final VoucherRepository voucherRepository;
+    private final VoucherEligibility voucherEligibility;
 
     @Override
     public Voucher getValidVoucher(String code) {
@@ -31,34 +32,29 @@ public class VoucherServiceImpl implements VoucherService {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Voucher lockValidVoucher(String code) {
+    public Voucher lockForBooking(String code, ServiceMode serviceMode, Long customerUserId) {
         String normalizedCode = normalize(code);
+        // Khóa dòng trước rồi mới đếm lượt: đơn khác đang giữ lượt cuối phải commit / rollback xong mới tới lượt này
         Voucher voucher = voucherRepository.findByCodeWithLock(normalizedCode)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_VOUCHER_NOT_FOUND, normalizedCode));
-        ensureActive(voucher, normalizedCode);
-        return voucher;
+        String voucherCode = voucher.getCode();
+        switch (voucherEligibility.assess(voucher, serviceMode, customerUserId).result()) {
+            case VALID -> {
+                return voucher;
+            }
+            case INACTIVE, NOT_STARTED, ENDED -> throw new AppException(ErrorCode.ERR_VOUCHER_EXPIRED, voucherCode);
+            case WRONG_SERVICE_MODE -> throw new AppException(ErrorCode.ERR_VOUCHER_WRONG_SERVICE_MODE, voucherCode);
+            case TOTAL_LIMIT_REACHED -> throw new AppException(ErrorCode.ERR_VOUCHER_LIMIT_REACHED);
+            case CUSTOMER_LIMIT_REACHED ->
+                    throw new AppException(ErrorCode.ERR_VOUCHER_CUSTOMER_LIMIT_REACHED, voucherCode);
+            case NOT_FOUND -> throw new AppException(ErrorCode.ERR_VOUCHER_NOT_FOUND, voucherCode);
+        }
+        throw new IllegalStateException("Unhandled voucher check result");
     }
 
     @Override
     public Voucher getReference(Integer id) {
         return voucherRepository.getReferenceById(id);
-    }
-
-    @Override
-    public void increaseUsage(Voucher voucher) {
-        int currentUsedCount = voucher.getUsedCount() != null ? voucher.getUsedCount() : 0;
-        voucher.setUsedCount(currentUsedCount + 1);
-        voucherRepository.save(voucher);
-    }
-
-    @Override
-    public void releaseUsage(Integer voucherId) {
-        Voucher voucher = voucherRepository.findById(voucherId).orElse(null);
-        if (voucher != null && voucher.getUsedCount() != null && voucher.getUsedCount() > 0) {
-            voucher.setUsedCount(voucher.getUsedCount() - 1);
-            voucherRepository.save(voucher);
-            log.info("Reverted usedCount for voucher: {}", voucher.getCode());
-        }
     }
 
     private String normalize(String code) {
@@ -69,8 +65,8 @@ public class VoucherServiceImpl implements VoucherService {
     private void ensureActive(Voucher voucher, String code) {
         LocalDateTime now = LocalDateTime.now();
         if (!Boolean.TRUE.equals(voucher.getIsActive())
-                || now.isBefore(voucher.getStartDate())
-                || now.isAfter(voucher.getEndDate())) {
+                || now.isBefore(voucher.getStartsAt())
+                || now.isAfter(voucher.getEndsAt())) {
             throw new AppException(ErrorCode.ERR_VOUCHER_EXPIRED, code);
         }
     }

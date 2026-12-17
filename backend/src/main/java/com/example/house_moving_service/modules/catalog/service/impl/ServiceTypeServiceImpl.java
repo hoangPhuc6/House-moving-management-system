@@ -6,7 +6,7 @@ import com.example.house_moving_service.modules.catalog.dto.response.ServiceType
 import com.example.house_moving_service.modules.catalog.entity.ServiceType;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
-import com.example.house_moving_service.modules.catalog.enums.FeeCategory;
+import com.example.house_moving_service.modules.catalog.mapper.ServiceTypeMapper;
 import com.example.house_moving_service.modules.catalog.repository.ServiceRepository;
 import com.example.house_moving_service.modules.catalog.repository.ServiceTypeRepository;
 import com.example.house_moving_service.modules.catalog.service.ServiceTypeService;
@@ -22,6 +22,7 @@ public class ServiceTypeServiceImpl implements ServiceTypeService {
 
     private final ServiceTypeRepository serviceTypeRepository;
     private final ServiceRepository serviceRepository;
+    private final ServiceTypeMapper serviceTypeMapper;
 
     @Override
     @Transactional
@@ -30,16 +31,19 @@ public class ServiceTypeServiceImpl implements ServiceTypeService {
         if (serviceTypeRepository.existsByName(trimmedName)) {
             throw new AppException(ErrorCode.ERR_DUPLICATE_NAME, trimmedName);
         }
+        if (serviceTypeRepository.existsByCode(req.getCode())) {
+            throw new AppException(ErrorCode.ERR_SERVICE_TYPE_CODE_DUPLICATE, req.getCode());
+        }
 
         ServiceType serviceType = ServiceType.builder()
+                .code(req.getCode())
                 .name(trimmedName)
                 .description(req.getDescription())
                 .isActive(req.getIsActive() != null ? req.getIsActive() : true)
-                .feeCategory(req.getFeeCategory() != null ? req.getFeeCategory() : FeeCategory.TRANSPORT)
                 .build();
 
         ServiceType saved = serviceTypeRepository.save(serviceType);
-        return mapToResponse(saved);
+        return serviceTypeMapper.toResponse(saved);
     }
 
     @Override
@@ -54,23 +58,16 @@ public class ServiceTypeServiceImpl implements ServiceTypeService {
         }
 
         boolean deactivating = Boolean.TRUE.equals(serviceType.getIsActive()) && !Boolean.TRUE.equals(req.getIsActive());
-        boolean changingCategory = req.getFeeCategory() != null && req.getFeeCategory() != serviceType.getFeeCategory();
         if (deactivating) {
             ensureNoSystemService(serviceType, "ngừng kích hoạt loại dịch vụ đang chứa nó");
-        }
-        if (changingCategory) {
-            ensureNoSystemService(serviceType, "đổi nhóm phí của loại dịch vụ đang chứa nó");
         }
 
         serviceType.setName(trimmedName);
         serviceType.setDescription(req.getDescription());
         serviceType.setIsActive(req.getIsActive());
-        if (req.getFeeCategory() != null) {
-            serviceType.setFeeCategory(req.getFeeCategory());
-        }
 
         ServiceType updated = serviceTypeRepository.save(serviceType);
-        return mapToResponse(updated);
+        return serviceTypeMapper.toResponse(updated);
     }
 
     @Override
@@ -84,7 +81,7 @@ public class ServiceTypeServiceImpl implements ServiceTypeService {
         }
         serviceType.setIsActive(!Boolean.TRUE.equals(serviceType.getIsActive()));
         ServiceType updated = serviceTypeRepository.save(serviceType);
-        return mapToResponse(updated);
+        return serviceTypeMapper.toResponse(updated);
     }
 
     @Override
@@ -92,40 +89,25 @@ public class ServiceTypeServiceImpl implements ServiceTypeService {
     public ServiceTypeResponse getById(Integer id) {
         ServiceType serviceType = serviceTypeRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_SERVICE_TYPE_NOT_FOUND, id));
-        return mapToResponse(serviceType);
+        return serviceTypeMapper.toResponse(serviceType);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ServiceTypeResponse> getAll() {
-        return serviceTypeRepository.findAll().stream()
-                .map(this::mapToResponse)
-                .toList();
+        return serviceTypeMapper.toResponses(serviceTypeRepository.findAll());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ServiceTypeResponse> getAllActive() {
-        return serviceTypeRepository.findAllByIsActive(true).stream()
-                .map(this::mapToResponse)
-                .toList();
+        return serviceTypeMapper.toResponses(serviceTypeRepository.findAllByIsActive(true));
     }
 
-    // Tắt loại dịch vụ / đổi nhóm phí làm dịch vụ phụ phí bên trong ngừng tự cộng hoặc cộng sai nhóm
+    // Tắt loại dịch vụ làm dịch vụ hệ thống bên trong ngừng được tự cộng khi tính giá
     private void ensureNoSystemService(ServiceType serviceType, String action) {
         if (serviceRepository.existsByServiceTypeIdAndCodeIsNotNull(serviceType.getId())) {
             throw new AppException(ErrorCode.ERR_SERVICE_SYSTEM_PROTECTED, action);
         }
     }
-
-    private ServiceTypeResponse mapToResponse(ServiceType entity) {
-        return ServiceTypeResponse.builder()
-                .id(entity.getId())
-                .name(entity.getName())
-                .description(entity.getDescription())
-                .isActive(entity.getIsActive())
-                .feeCategory(entity.getFeeCategory())
-                .build();
-    }
 }
-

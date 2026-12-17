@@ -1,7 +1,6 @@
 package com.example.house_moving_service.modules.catalog.repository;
 
 import com.example.house_moving_service.modules.catalog.entity.Service;
-import com.example.house_moving_service.modules.catalog.enums.ServiceStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -15,13 +14,13 @@ public interface ServiceRepository extends JpaRepository<Service, Integer> {
     List<Service> findAllByIdIn(Collection<Integer> ids);
 
     @EntityGraph(attributePaths = { "serviceType" })
-    List<Service> findAllByIdInAndStatus(Collection<Integer> ids, ServiceStatus status);
+    List<Service> findAllByIdInAndIsActive(Collection<Integer> ids, Boolean isActive);
 
     @EntityGraph(attributePaths = { "serviceType" })
-    List<Service> findAllByStatus(ServiceStatus status);
+    List<Service> findAllByIsActive(Boolean isActive);
 
     @EntityGraph(attributePaths = { "serviceType" })
-    List<Service> findAllByServiceTypeIdAndStatus(Integer serviceTypeId, ServiceStatus status);
+    List<Service> findAllByServiceTypeIdAndIsActive(Integer serviceTypeId, Boolean isActive);
 
     @EntityGraph(attributePaths = { "serviceType" })
     List<Service> findAllByServiceTypeId(Integer serviceTypeId);
@@ -31,7 +30,7 @@ public interface ServiceRepository extends JpaRepository<Service, Integer> {
     List<Service> findAll();
 
     @EntityGraph(attributePaths = { "serviceType" })
-    List<Service> findAllByStatusAndServiceType_IsActiveTrue(ServiceStatus status);
+    List<Service> findAllByIsActiveTrueAndServiceType_IsActiveTrue();
 
     Optional<Service> findByName(String name);
 
@@ -45,6 +44,6 @@ public interface ServiceRepository extends JpaRepository<Service, Integer> {
     @EntityGraph(attributePaths = {"serviceType"})
     Optional<Service> findByCode(String code);
 
-    // Loại dịch vụ có chứa dịch vụ hệ thống không (chặn tắt / đổi nhóm phí loại đó)
+    // Loại dịch vụ có chứa dịch vụ hệ thống không (chặn tắt loại đó)
     boolean existsByServiceTypeIdAndCodeIsNotNull(Integer serviceTypeId);
 }

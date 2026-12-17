@@ -46,17 +46,11 @@ public class VehicleServiceImpl implements VehicleService {
 
         VehicleType type = findActiveType(request.getVehicleTypeId());
 
-        VehicleStatus status = request.getStatus() != null ? request.getStatus() : VehicleStatus.AVAILABLE;
-        if (status == VehicleStatus.IN_USE) {
-            throw new AppException(ErrorCode.ERR_VEHICLE_INVALID_STATUS,
-                    "IN_USE do hệ thống tự cập nhật khi chuyến bắt đầu, không thể đặt thủ công");
-        }
+        VehicleStatus status = request.getStatus() != null ? request.getStatus() : VehicleStatus.ACTIVE;
 
         Vehicle vehicle = Vehicle.builder()
                 .licensePlate(plate)
                 .vehicleType(type)
-                // Không nhập thể tích thùng thì lấy theo thể tích tối đa của loại xe
-                .capacityM3(request.getCapacityM3() != null ? request.getCapacityM3() : type.getMaxVolumeM3())
                 .status(status)
                 .note(trimToNull(request.getNote()))
                 .build();
@@ -96,9 +90,6 @@ public class VehicleServiceImpl implements VehicleService {
         }
 
         vehicle.setLicensePlate(plate);
-        vehicle.setCapacityM3(request.getCapacityM3() != null
-                ? request.getCapacityM3()
-                : vehicle.getVehicleType().getMaxVolumeM3());
         vehicle.setNote(trimToNull(request.getNote()));
 
         Vehicle saved = vehicleRepository.save(vehicle);
@@ -126,28 +117,16 @@ public class VehicleServiceImpl implements VehicleService {
     }
 
     /**
-     * Quy tắc đổi trạng thái xe:
-     * <ul>
-     *   <li>IN_USE chỉ do hệ thống đặt khi chuyến bắt đầu (FieldMovingScheduleService), admin không đặt tay.</li>
-     *   <li>Xe đang chạy chuyến IN_PROGRESS thì không đổi được trạng thái.</li>
-     *   <li>Chuyển MAINTENANCE / INACTIVE khi xe còn được phân công cho chuyến chưa xong → phải đổi xe cho chuyến đó trước.</li>
-     * </ul>
+     * Quy tắc đổi trạng thái xe (schema v4 chỉ còn ACTIVE / INACTIVE): ngừng dùng xe khi xe còn nằm trong một chuyến
+     * chưa bàn giao thì từ chối, phải đổi xe khác cho chuyến đó trước. Bảo dưỡng có thời hạn dùng lịch nghỉ.
      */
     private void changeStatus(Vehicle vehicle, VehicleStatus target) {
-        if (target == VehicleStatus.IN_USE) {
-            throw new AppException(ErrorCode.ERR_VEHICLE_INVALID_STATUS,
-                    "IN_USE do hệ thống tự cập nhật khi chuyến bắt đầu, không thể đặt thủ công");
-        }
         if (vehicle.getStatus() == target) {
             return;
         }
-        if (vehicleAssignmentRepository.isOnTripInProgress(vehicle.getId())) {
-            throw new AppException(ErrorCode.ERR_VEHICLE_BUSY, "đổi trạng thái khi xe đang chạy chuyến");
-        }
-        if ((target == VehicleStatus.MAINTENANCE || target == VehicleStatus.INACTIVE)
-                && vehicleAssignmentRepository.hasUnfinishedAssignment(vehicle.getId())) {
+        if (target == VehicleStatus.INACTIVE && vehicleAssignmentRepository.hasActiveTrip(vehicle.getId())) {
             throw new AppException(ErrorCode.ERR_VEHICLE_BUSY,
-                    "chuyển sang " + target + ". Hãy đổi xe khác cho các chuyến đó trước");
+                    "ngừng dùng. Hãy đổi xe khác cho các chuyến đó trước");
         }
 
         log.info("Vehicle id={} status {} -> {}", vehicle.getId(), vehicle.getStatus(), target);

@@ -168,8 +168,30 @@ export interface BookingCollection {
   netCollected: number;
 }
 
+/** Một đơn còn nợ — payment/dto/response/ReceivableResponse (chỉ đơn PENDING_PAYMENT_OR_CLAIM đã có giá chốt). */
+export interface Receivable {
+  bookingId: number;
+  bookingCode: string;
+  contactName: string;
+  contactPhone: string;
+  finalAmount: number;
+  waitFee: number;
+  depositPaid: number;
+  amountDue: number;
+  finalPaid: number;
+  remaining: number;
+  handoverConfirmed: boolean;
+  handoverConfirmedAt: string | null;
+}
+
 /** Thanh toán phía quản lý (Admin & Điều phối): lịch sử phiếu và tổng đã thu theo đơn. */
 export const managementPaymentApi = {
   byBooking: (bookingId: number, signal?: AbortSignal) => http.get<CustomerPayment[]>(`${M}/payments/bookings/${bookingId}`, { signal }),
+  /** Công nợ: nợ lâu nhất lên trước; keyword khớp mã đơn, tên hoặc SĐT liên hệ. */
+  receivables: (f: { keyword?: string; page?: number; size?: number }, signal?: AbortSignal) =>
+    http.get<PageResponse<Receivable>>(`${M}/payments/receivables`, {
+      params: { page: f.page ?? 0, size: f.size ?? 20, keyword: f.keyword?.trim() || undefined },
+      signal,
+    }),
   collected: (bookingId: number, signal?: AbortSignal) => http.get<BookingCollection>(`${M}/payments/bookings/${bookingId}/collected`, { signal }),
 };

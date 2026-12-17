@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DEFAULT_START_TIME, isValidStartTime } from '@/constants/resources';
+import { TIME_SLOTS } from '@/constants/resources';
 import type {
   CatalogService,
   CreateBookingRequest,
@@ -86,7 +86,7 @@ const defaultDraft = (): WizardDraft => {
     from: emptyAddress(),
     to: emptyAddress(),
     scheduledDate: toISODate(d),
-    timeSlot: DEFAULT_START_TIME,
+    timeSlot: TIME_SLOTS[0]!.label,
     flexibleTime: false,
     scheduleNote: '',
     serviceMode: 'FULL_PACKAGE',
@@ -109,16 +109,14 @@ const readDraft = (): WizardDraft | null => {
   try {
     const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
     if (!raw) return null;
-    const saved = { ...defaultDraft(), ...(JSON.parse(raw) as Partial<WizardDraft>), agreed: false };
-    // Nháp cũ lưu khung giờ "07:00 - 09:00" → lấy giờ bắt đầu
-    return { ...saved, timeSlot: saved.timeSlot.split(' - ')[0] ?? DEFAULT_START_TIME };
+    return { ...defaultDraft(), ...(JSON.parse(raw) as Partial<WizardDraft>), agreed: false };
   } catch {
     return null;
   }
 };
 
-/** "07:30" → "07:30:00": giờ xe bắt đầu, ghép với ngày thành desiredStartAt. */
-const slotStart = (time: string): string => `${time.split(' - ')[0] ?? DEFAULT_START_TIME}:00`;
+/** "07:00 - 09:00" → "07:00:00": giờ bắt đầu khung giờ chuyển nhà, ghép với ngày thành desiredStartAt. */
+const slotStart = (label: string): string => `${label.split(' - ')[0] ?? '08:00'}:00`;
 
 const positiveEntries = (m: Record<number, number>) =>
   Object.entries(m)
@@ -180,7 +178,6 @@ export const validateStep = (
     }
     if (!draft.scheduledDate) e.scheduledDate = 'Chọn ngày chuyển nhà';
     else if (draft.scheduledDate < minMoveDate()) e.scheduledDate = 'Ngày chuyển phải từ ngày mai trở đi';
-    if (!isValidStartTime(draft.timeSlot)) e.timeSlot = 'Chọn giờ bắt đầu trong giờ hoạt động';
   }
   if (step === 1 && draft.serviceMode === 'TRUCK_ONLY') {
     if (positiveEntries(draft.vehicleQty).length === 0) e.vehicles = 'Chọn ít nhất 1 xe';
@@ -377,9 +374,9 @@ export const useBookingWizard = () => {
     if (!pickup || !dropoff) return null;
     const fullPackage = draft.serviceMode === 'FULL_PACKAGE';
     const appointment = fullPackage && methodHasAppointment(draft.surveyMethod);
-    // Backend chỉ lưu giờ bắt đầu; giờ linh hoạt và ghi chú lịch ghi vào ghi chú đơn
+    // Backend chỉ lưu giờ bắt đầu; khung giờ, giờ linh hoạt và ghi chú lịch ghi vào ghi chú đơn
     const note = [
-      draft.flexibleTime ? 'Chưa cố định giờ, cần tư vấn thêm' : '',
+      `Khung giờ mong muốn: ${draft.timeSlot}${draft.flexibleTime ? ' (chưa cố định giờ, cần tư vấn thêm)' : ''}`,
       draft.scheduleNote.trim(),
       draft.customerNote.trim(),
     ]

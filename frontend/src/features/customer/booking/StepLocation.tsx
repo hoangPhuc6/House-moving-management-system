@@ -1,12 +1,12 @@
 import { type ReactNode, useState } from 'react';
 import { ArrowDown, Bookmark, CalendarDays, CheckCircle2, CircleDot, Home, Loader2, LocateFixed, MapPin, Plus, Route } from 'lucide-react';
 import { Alert, Badge, Field, Input, Select, cx } from '@/components/ui';
+import { TIME_SLOTS } from '@/constants/resources';
 import { errorMessage } from '@/services/httpClient';
 import { formatDateVN } from '@/services/format';
 import type { AddressDetail } from '@/types';
 import { ADMIN_AREAS, FLOOR_OPTIONS, PROPERTY_TYPES, SAVED_ADDRESSES } from './constants';
 import { SectionCard } from './parts';
-import { StartTimePicker } from './StartTimePicker';
 import { type BookingWizard, type StepErrors, minMoveDate } from './useBookingWizard';
 
 /** Ghi chú tùy chọn — gập sau một nút "+ Thêm ghi chú", tự mở nếu đã có nội dung (VD: nháp khôi phục). */
@@ -216,7 +216,7 @@ export const StepLocation = ({ wizard, errors }: { wizard: BookingWizard; errors
 
       <AddressSection side="to" value={draft.to} errors={errors} onChange={(p) => updateAddress('to', p)} />
 
-      <SectionCard icon={CalendarDays} title="Thời gian vận chuyển dự kiến" subtitle="Chọn ngày và giờ xe bắt đầu để MoveFlow sắp xếp đội xe">
+      <SectionCard icon={CalendarDays} title="Thời gian vận chuyển dự kiến" subtitle="Chọn ngày và khung giờ thuận tiện để MoveFlow sắp xếp đội xe">
         <div className="grid gap-4 sm:grid-cols-[minmax(0,220px)_1fr]">
           <Field label="Ngày thực hiện dọn nhà *" error={errors.scheduledDate ?? null}>
             <Input
@@ -229,13 +229,31 @@ export const StepLocation = ({ wizard, errors }: { wizard: BookingWizard; errors
             />
           </Field>
           <div>
-            <p className="mb-1.5 text-[13px] font-semibold text-slate-700">Giờ xe bắt đầu *</p>
-            <StartTimePicker value={draft.timeSlot} onChange={(v) => update('timeSlot', v)} error={errors.timeSlot ?? null} />
+            <p className="mb-1.5 text-[13px] font-semibold text-slate-700">Khung giờ ưu tiên *</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {TIME_SLOTS.map((s) => {
+                const sel = draft.timeSlot === s.label;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={sel}
+                    onClick={() => update('timeSlot', s.label)}
+                    className={cx(
+                      'h-11 rounded-xl border px-3 text-sm font-semibold tabular-nums transition-colors',
+                      sel ? 'border-brand bg-orange-50/60 text-slate-900 ring-4 ring-brand/10' : 'border-slate-200 text-slate-700 hover:border-slate-300',
+                    )}
+                  >
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
         {draft.scheduledDate && !errors.scheduledDate && (
           <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
-            <CheckCircle2 className="size-4 shrink-0" /> Lịch dự kiến: {formatDateVN(draft.scheduledDate)}, xe bắt đầu lúc {draft.timeSlot}. Điều phối viên sẽ xác nhận xe & nhân sự.
+            <CheckCircle2 className="size-4 shrink-0" /> Lịch dự kiến: {formatDateVN(draft.scheduledDate)}, khung {draft.timeSlot}. Điều phối viên sẽ xác nhận xe & nhân sự.
           </p>
         )}
         <label className="flex items-start gap-2.5 text-sm text-slate-700">

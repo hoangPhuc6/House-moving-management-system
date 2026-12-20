@@ -16,7 +16,9 @@ export const getAssignmentRequirement = (order: Order): AssignmentRequirement =>
   return {
     vehicles,
     vehicleTotal: vehicles.reduce((s, v) => s + v.qty, 0),
-    workers: order.quoteItems.filter((i) => i.category === 'LABOR').reduce((s, i) => s + i.quantity, 0),
+    // Dữ liệu thật: lấy số người ghi trong báo giá, không cộng dòng LABOR vì có cả dòng ngoài giờ (người·giờ).
+    workers:
+      order.quotedWorkers ?? order.quoteItems.filter((i) => i.category === 'LABOR').reduce((s, i) => s + i.quantity, 0),
     needsAssembly: [...order.requestedServices, ...order.quoteItems.map((i) => i.name)].some((n) => ASSEMBLY_PATTERN.test(n)),
   };
 };

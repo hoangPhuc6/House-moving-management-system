@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>số xe từng loại = tổng quantity các dòng VEHICLE của loại đó;</li>
  *   <li>mỗi xe đúng 1 tài xế (DRIVER lái xe đó);</li>
- *   <li>tổng số người = quotations.workers (đã gồm tài xế), nếu báo giá có ghi;</li>
+ *   <li>số người bốc xếp (LOADER, chưa tính tài xế) = quotations.workers, nếu báo giá có ghi;</li>
  *   <li>đúng 1 Leader.</li>
  * </ul>
  * Chỉ tính các dòng phân công chưa CANCELLED.
@@ -48,6 +48,7 @@ class TeamRequirementEvaluator {
                                      List<ScheduleStaffAssignment> staffRows) {
         List<ScheduleVehicleAssignment> vehicles = vehicleRows.stream().filter(ScheduleVehicleAssignment::isActive).toList();
         List<ScheduleStaffAssignment> staff = staffRows.stream().filter(ScheduleStaffAssignment::isActive).toList();
+        int loaders = (int) staff.stream().filter(a -> a.getRole() == StaffAssignmentRole.LOADER).count();
         List<String> missing = new ArrayList<>();
 
         Optional<EffectiveQuotation> quote = quotationLookupService.findEffective(bookingId);
@@ -55,7 +56,7 @@ class TeamRequirementEvaluator {
             missing.add("Đơn chưa có báo giá đã chấp nhận");
             return TeamRequirementResponse.builder()
                     .complete(false)
-                    .assignedWorkers(staff.size())
+                    .assignedWorkers(loaders)
                     .vehicles(List.of())
                     .missing(missing)
                     .build();
@@ -96,8 +97,8 @@ class TeamRequirementEvaluator {
         }
 
         Integer workers = quote.get().workers();
-        if (workers != null && staff.size() != workers) {
-            missing.add("Cần " + workers + " người (gồm tài xế), đã xếp " + staff.size());
+        if (workers != null && loaders != workers) {
+            missing.add("Cần " + workers + " người bốc xếp (chưa tính tài xế), đã xếp " + loaders);
         }
 
         long leaders = staff.stream().filter(ScheduleStaffAssignment::isLeader).count();
@@ -109,7 +110,7 @@ class TeamRequirementEvaluator {
                 .complete(missing.isEmpty())
                 .quotationId(quote.get().id())
                 .requiredWorkers(workers)
-                .assignedWorkers(staff.size())
+                .assignedWorkers(loaders)
                 .vehicles(slots)
                 .missing(missing)
                 .build();

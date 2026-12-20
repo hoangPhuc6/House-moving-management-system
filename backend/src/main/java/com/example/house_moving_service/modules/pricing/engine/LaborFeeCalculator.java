@@ -17,7 +17,7 @@ import java.util.List;
  * Nhân công và ngoài giờ (2 dòng LABOR). Hàm thuần: không đọc DB.
  *
  * <ul>
- *   <li>Nhân công: số người (gồm tài xế) × giá LABOR. Giá này đã gồm labor_included_hours giờ.</li>
+ *   <li>Nhân công: số người bốc xếp (chưa tính tài xế) × giá LABOR. Giá này đã gồm labor_included_hours giờ.</li>
  *   <li>Ngoài giờ: phần giờ dự kiến vượt labor_included_hours, làm tròn lên theo overtime_block_minutes,
  *       × số người × giá LABOR_OVERTIME (đơn vị người·giờ). Không vượt thì không có dòng.</li>
  * </ul>

@@ -420,14 +420,15 @@ class ManagementMovingScheduleServiceImplTest {
     }
 
     @Test
-    @DisplayName("assignStaff: vượt số chỗ của các xe → ERR_MOVING_ASSIGNMENT_INVALID")
+    @DisplayName("assignStaff: vượt số người bốc xếp tối đa của các xe → ERR_MOVING_ASSIGNMENT_INVALID")
     void assignStaff_overSeats() {
         MovingSchedule schedule = schedule(FieldStage.NOT_STARTED);
         tripVehicles(schedule, vehicle(1, small));
-        activeStaff(staff(101L, 11L, "A", true), staff(102L, 12L, "B", false), staff(103L, 13L, "C", false));
+        activeStaff(staff(101L, 11L, "A", true), staff(102L, 12L, "B", false), staff(103L, 13L, "C", false),
+                staff(104L, 14L, "D", false));
 
         AppException ex = assertThrows(AppException.class, () -> service.assignStaff(SCHEDULE_ID,
-                AssignStaffRequest.builder().assignments(List.of(driver(11L, 1), loader(12L), loader(13L))).build(), ACTOR));
+                AssignStaffRequest.builder().assignments(List.of(driver(11L, 1), loader(12L), loader(13L), loader(14L))).build(), ACTOR));
 
         assertEquals(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID, ex.getErrorCode());
     }

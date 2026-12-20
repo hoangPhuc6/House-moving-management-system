@@ -52,7 +52,7 @@ class TeamRequirementEvaluatorTest {
         small = VehicleType.builder().id(1).name("Xe 1 tấn").maxWorkers(3).build();
         truck = Vehicle.builder().id(10).licensePlate("51C-010").vehicleType(small).build();
         when(vehicleTypeRepository.findAllById(any())).thenReturn(List.of(small));
-        // Báo giá: 1 xe loại 1 (dòng VEHICLE), 2 người; dòng LABOR không tính là xe
+        // Báo giá: 1 xe loại 1 (dòng VEHICLE), 2 người bốc xếp; dòng LABOR không tính là xe
         when(quotationLookupService.findEffective(BOOKING_ID)).thenReturn(Optional.of(EffectiveQuotation.builder()
                 .id(30).bookingId(BOOKING_ID).workers(2)
                 .lines(List.of(
@@ -77,14 +77,41 @@ class TeamRequirementEvaluatorTest {
     void complete() {
         TeamRequirementResponse res = evaluator.evaluate(BOOKING_ID, vehicles(), List.of(
                 person(1, StaffAssignmentRole.DRIVER, truck, true),
-                person(2, StaffAssignmentRole.LOADER, null, false)));
+                person(2, StaffAssignmentRole.LOADER, null, false),
+                person(3, StaffAssignmentRole.LOADER, null, false)));
 
         assertTrue(res.complete());
         assertEquals(30, res.quotationId());
         assertEquals(2, res.requiredWorkers());
+        assertEquals(2, res.assignedWorkers());
         assertEquals(1, res.vehicles().get(0).required());
         assertEquals(1, res.vehicles().get(0).assigned());
         assertTrue(res.missing().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Tài xế không tính vào số người bốc xếp → còn thiếu người")
+    void driverIsNotLoader() {
+        TeamRequirementResponse res = evaluator.evaluate(BOOKING_ID, vehicles(), List.of(
+                person(1, StaffAssignmentRole.DRIVER, truck, true),
+                person(2, StaffAssignmentRole.LOADER, null, false)));
+
+        assertFalse(res.complete());
+        assertEquals(1, res.missing().size());
+        assertTrue(res.missing().get(0).contains("người bốc xếp"));
+    }
+
+    @Test
+    @DisplayName("Không thuê bốc xếp (0 người) → chỉ cần tài xế là đủ")
+    void noLoaderNeeded() {
+        when(quotationLookupService.findEffective(BOOKING_ID)).thenReturn(Optional.of(EffectiveQuotation.builder()
+                .id(31).bookingId(BOOKING_ID).workers(0)
+                .lines(List.of(EffectiveQuotation.Line.builder().lineIndex(0).category(QuoteItemCategory.VEHICLE)
+                        .vehicleTypeId(1).quantity(BigDecimal.ONE).build()))
+                .build()));
+
+        assertTrue(evaluator.evaluate(BOOKING_ID, vehicles(),
+                List.of(person(1, StaffAssignmentRole.DRIVER, truck, true))).complete());
     }
 
     @Test

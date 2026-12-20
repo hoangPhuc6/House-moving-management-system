@@ -4,7 +4,7 @@ import lombok.Builder;
 
 import java.math.BigDecimal;
 
-/** Căn cứ báo giá: km đã làm tròn, bán kính phục vụ lúc lập, số người (gồm tài xế), số lầu, số mét hẻm. */
+/** Căn cứ báo giá: km đã làm tròn, bán kính phục vụ lúc lập, số người bốc xếp (chưa tính tài xế), số lầu, số mét hẻm. */
 @Builder
 public record QuotationBasisResponse(
         BigDecimal distanceKm,

@@ -220,6 +220,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
     negotiation: null,
     surveyMethod: q ? (survey?.surveyMethod ?? (b.serviceMode === 'TRUCK_ONLY' ? 'TRUCK_CONFIRM' : null)) : null,
     quoteItems: q ? q.items.map(toQuoteItem) : [],
+    quotedWorkers: q?.basis?.workers ?? null,
     discountPercent: q && Number(q.amount) > 0 ? Math.round((Number(q.discountAmount) / Number(q.amount)) * 100) : 0,
     // API chưa có phát sinh hiện trường cho Điều phối.
     surcharges: [],

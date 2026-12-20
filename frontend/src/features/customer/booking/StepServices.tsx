@@ -18,7 +18,7 @@ const LoadingRow = ({ label }: { label: string }) => (
 
 const formatHours = (h: number) => `${String(h).replace('.', ',')} giờ`;
 
-/** Gói chỉ thuê xe: chọn loại xe + số xe, số người bốc vác (gồm tài xế), số giờ thuê. */
+/** Gói chỉ thuê xe: chọn loại xe + số xe, số người bốc vác (chưa tính tài xế), số giờ thuê. */
 const VehicleSection = ({ wizard, errors }: { wizard: BookingWizard; errors: StepErrors }) => {
   const { draft, update, vehicleTypes, setVehicleQty, maxWorkers } = wizard;
   return (
@@ -68,7 +68,7 @@ const VehicleSection = ({ wizard, errors }: { wizard: BookingWizard; errors: Ste
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-slate-900">Người bốc vác</p>
             <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-              {maxWorkers > 0 ? `Gồm tài xế, tối đa ${maxWorkers} người. 0 = bạn tự khiêng vác.` : 'Chọn xe trước.'}
+              {maxWorkers > 0 ? `Chưa tính tài xế, tối đa ${maxWorkers} người. 0 = bạn tự khiêng vác.` : 'Chọn xe trước.'}
             </p>
           </div>
           <CompactStepper value={draft.workers} onChange={(n) => update('workers', n)} label="người bốc vác" max={maxWorkers} />

@@ -23,7 +23,7 @@ public final class SampleEstimatePresets {
     public static final String ASSEMBLY = "Tháo lắp tủ / giường";
 
     /**
-     * Một bộ giả định: 1 xe, số người (gồm tài xế), số giờ, số thùng carton vừa, số món tháo lắp.
+     * Một bộ giả định: 1 xe, số người bốc xếp (chưa tính tài xế), số giờ, số thùng carton vừa, số món tháo lắp.
      */
     public record Preset(
             String code,

@@ -33,7 +33,7 @@ public enum ErrorCode {
     ERR_PRICE_OFF_CATALOG_INVALID(3013, HttpStatus.BAD_REQUEST, "Khoản ngoài bảng giá không hợp lệ: %s"),
     ERR_PRICE_DISCOUNT_INVALID(3014, HttpStatus.BAD_REQUEST, "Số tiền giảm không hợp lệ: %s"),
     ERR_PRICE_DEPOSIT_INVALID(3015, HttpStatus.BAD_REQUEST, "Số cọc giữ nguyên không hợp lệ: %s"),
-    ERR_PRICE_WORKERS_EXCEED_CAPACITY(3016, HttpStatus.BAD_REQUEST, "Số người (%s) vượt sức chở của các xe đã chọn (tối đa %s người)"),
+    ERR_PRICE_WORKERS_EXCEED_CAPACITY(3016, HttpStatus.BAD_REQUEST, "Số người bốc xếp (%s) vượt mức tối đa của các xe đã chọn (tối đa %s người, chưa tính tài xế)"),
     ERR_PRICE_MATERIAL_NOT_PACKING(3017, HttpStatus.BAD_REQUEST, "\"%s\" không phải vật tư đóng gói, hãy đưa vào dịch vụ thêm"),
     ERR_PRICE_RENTAL_HOURS_INVALID(3018, HttpStatus.BAD_REQUEST, "Số giờ thuê không hợp lệ: %s"),
     ERR_PRICE_HOURS_REASON_REQUIRED(3019, HttpStatus.BAD_REQUEST, "Phải ghi lý do khi sửa số giờ: %s"),

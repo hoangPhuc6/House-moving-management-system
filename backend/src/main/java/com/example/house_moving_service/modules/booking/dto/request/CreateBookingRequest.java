@@ -24,7 +24,7 @@ import java.util.List;
  * <ul>
  *   <li>Trọn gói (FULL_PACKAGE): bắt buộc {@code survey}; {@code services} là tiện ích mong muốn (PACKING, ASSEMBLY);
  *       không có giá lúc đặt, báo giá lập sau khảo sát.</li>
- *   <li>Chỉ thuê xe (TRUCK_ONLY): bắt buộc {@code vehicles}, {@code rentalHours}; {@code workers} gồm tài xế (0 = chỉ
+ *   <li>Chỉ thuê xe (TRUCK_ONLY): bắt buộc {@code vehicles}, {@code rentalHours}; {@code workers} chưa tính tài xế (0 = chỉ
  *       thuê xe); {@code services} là vật tư đóng gói mua kèm (bán đứt, chỉ PACKING); không có khảo sát; giá tính ngay.</li>
  * </ul>
  * {@code voucherCode} không bắt buộc: mã phải còn dùng được cho gói đã chọn, không thì không tạo đơn. Thuê xe trừ ngay
@@ -82,7 +82,7 @@ public class CreateBookingRequest {
     @Builder.Default
     private List<BookingVehicleRequest> vehicles = new ArrayList<>();
 
-    // Số người bốc vác gồm tài xế (mỗi xe 1 tài xế, tiền lái nằm trong tiền xe); 0 hoặc trống = chỉ thuê xe
+    // Số người bốc vác thuê thêm, chưa tính tài xế (mỗi xe 1 tài xế, tiền lái nằm trong tiền xe); 0 hoặc trống = chỉ thuê xe
     @Min(value = 0, message = "Số người bốc vác không được âm")
     @Max(value = 100, message = "Số người bốc vác không được vượt quá 100")
     private Integer workers;

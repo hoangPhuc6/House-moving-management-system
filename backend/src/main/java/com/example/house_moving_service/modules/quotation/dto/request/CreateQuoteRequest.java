@@ -32,7 +32,7 @@ public class CreateQuoteRequest {
     @Valid
     private List<VehicleLine> vehicles;
 
-    /** Tổng số người đi, gồm tài xế. */
+    /** Số người bốc xếp, chưa tính tài xế. */
     @NotNull(message = "Số người không được để trống")
     @Min(value = 0, message = "Số người không được âm")
     private Integer workers;

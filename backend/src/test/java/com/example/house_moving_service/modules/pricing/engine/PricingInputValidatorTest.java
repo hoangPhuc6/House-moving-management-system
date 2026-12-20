@@ -150,7 +150,7 @@ class PricingInputValidatorTest {
     @DisplayName("Số người vượt sức chở: 5 người, 1 xe 2 tấn (tối đa 4) → ERR_PRICE_WORKERS_EXCEED_CAPACITY")
     void workersExceedCapacity() {
         AppException ex = reject(v1().workers(5).build(), ErrorCode.ERR_PRICE_WORKERS_EXCEED_CAPACITY);
-        assertMessage(ex, "Số người (5)");
+        assertMessage(ex, "Số người bốc xếp (5)");
         assertMessage(ex, "tối đa 4 người");
     }
 

@@ -85,6 +85,7 @@ class FieldMaterialSlipServiceTest {
         slip.getLines().add(MaterialSlipLine.builder().id(500).slip(slip).item(box).issued(20).build());
         slip.getLines().add(MaterialSlipLine.builder().id(501).slip(slip).item(trolley).issued(2).build());
         lenient().when(slipRepository.findByIdForUpdate(SLIP_ID)).thenReturn(Optional.of(slip));
+        lenient().when(slipRepository.findWithBookingById(SLIP_ID)).thenReturn(Optional.of(slip));
     }
 
     private static ReturnMaterialSlipRequest returnRequest(int boxReturned, int trolleyReturned, String note) {

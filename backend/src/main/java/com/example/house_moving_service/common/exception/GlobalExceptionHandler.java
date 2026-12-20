@@ -2,6 +2,7 @@ package com.example.house_moving_service.common.exception;
 
 import com.example.house_moving_service.common.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import java.util.HashMap;
 import java.util.Map;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -147,6 +149,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneralException(Exception ex, HttpServletRequest request) {
+        // Client chỉ nhận thông báo chung, nên phải ghi stack trace ở đây để tra nguyên nhân
+        log.error("Unhandled exception at {} {}", request.getMethod(), request.getRequestURI(), ex);
         ApiResponse<Void> body = ApiResponse.error(
                 ErrorCode.ERR_INTERNAL_SERVER.getCode(),
                 ErrorCode.ERR_INTERNAL_SERVER.formatMessage(),

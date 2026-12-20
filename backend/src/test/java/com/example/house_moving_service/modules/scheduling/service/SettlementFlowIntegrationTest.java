@@ -99,7 +99,8 @@ class SettlementFlowIntegrationTest {
         scheduleId = jdbc.queryForObject("""
                 INSERT INTO moving_schedules (booking_id, scheduled_start_at, scheduled_end_at, created_at)
                 VALUES (?, ?, ?, now()) RETURNING id""", Integer.class,
-                bookingId, LocalDateTime.of(2030, 3, 1, 8, 0), LocalDateTime.of(2030, 3, 1, 13, 0));
+                // Giờ hẹn = bây giờ: chỉ được bắt đầu sớm tối đa app.moving.early-start-minutes
+                bookingId, LocalDateTime.now(), LocalDateTime.now().plusHours(5));
         Integer staffId = jdbc.queryForObject("SELECT id FROM staff WHERE staff_code = 'NV-015'", Integer.class);
         jdbc.update("""
                 INSERT INTO schedule_staff_assignments (moving_schedule_id, staff_id, role, is_leader, status, created_at)

@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.booking.service.BookingAuditLogg
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.inventory.service.MaterialSlipLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
+import com.example.house_moving_service.modules.scheduling.config.MovingProperties;
 import com.example.house_moving_service.modules.scheduling.dto.response.FieldStageResponse;
 import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -35,12 +37,15 @@ public class FieldStageServiceImpl implements FieldStageService {
     /** Sang WORKING: đơn đã xếp đội (IN_TRANSIT nếu đã bắt đầu bằng API cũ thì transitionStatus bỏ qua). */
     private static final Set<BookingStatus> START_STATUSES = EnumSet.of(BookingStatus.ASSIGNED, BookingStatus.IN_TRANSIT);
 
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
+
     private final MovingScheduleRepository movingScheduleRepository;
     private final FieldLeaderGuard leaderGuard;
     private final BookingWorkflowService bookingWorkflowService;
     private final BookingAuditLogger bookingAuditLogger;
     private final MaterialSlipLookupService materialSlipLookupService;
     private final QuotationLookupService quotationLookupService;
+    private final MovingProperties movingProperties;
     private final Clock clock;
 
     @Override
@@ -66,6 +71,7 @@ public class FieldStageServiceImpl implements FieldStageService {
 
         LocalDateTime now = LocalDateTime.now(clock);
         if (to == FieldStage.WORKING) {
+            requireNotTooEarly(scheduleId, now);
             // Đơn có phiếu vật tư thì phải nhận vật tư (MATERIALS_PICKED) trước
             if (from == FieldStage.NOT_STARTED && materialSlipLookupService.hasSlip(bookingId)) {
                 log.warn("Reject start of schedule id: {}, booking id: {} has a material slip not picked yet",
@@ -96,5 +102,17 @@ public class FieldStageServiceImpl implements FieldStageService {
                 .fieldStage(to)
                 .bookingStatus(bookingStatus)
                 .build();
+    }
+
+    /** Bắt đầu quá sớm làm sai actual_start_at, là mốc tính giờ làm thực tế lúc quyết toán. */
+    private void requireNotTooEarly(Integer scheduleId, LocalDateTime now) {
+        LocalDateTime scheduledStart = movingScheduleRepository.findScheduledStartAt(scheduleId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_MOVING_SCHEDULE_NOT_FOUND, scheduleId));
+        LocalDateTime earliest = scheduledStart.minusMinutes(movingProperties.getEarlyStartMinutes());
+        if (now.isBefore(earliest)) {
+            log.warn("Reject early start of schedule id: {}, scheduled at {}", scheduleId, scheduledStart);
+            throw new AppException(ErrorCode.ERR_MOVING_INVALID_TIME, "chuyến hẹn lúc " + scheduledStart.format(TIME_FORMAT)
+                    + ", chỉ được bắt đầu từ " + earliest.format(TIME_FORMAT));
+        }
     }
 }

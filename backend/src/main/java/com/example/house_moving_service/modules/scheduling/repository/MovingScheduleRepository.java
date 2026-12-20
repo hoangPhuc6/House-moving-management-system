@@ -177,6 +177,10 @@ public interface MovingScheduleRepository extends JpaRepository<MovingSchedule, 
             nativeQuery = true)
     boolean isWaitRunning(@Param("scheduleId") Integer scheduleId);
 
+    /** Giờ hẹn bắt đầu của chuyến. */
+    @Query("SELECT s.scheduledStartAt FROM MovingSchedule s WHERE s.id = :scheduleId")
+    Optional<LocalDateTime> findScheduledStartAt(@Param("scheduleId") Integer scheduleId);
+
     /** Số giờ hệ thống ghi từ lúc bắt đầu làm tới now, làm tròn 2 số lẻ; chưa bắt đầu làm thì rỗng. */
     @Query(value = """
             SELECT ROUND(CAST(EXTRACT(EPOCH FROM (CAST(:now AS timestamp) - actual_start_at)) / 3600 AS numeric), 2)

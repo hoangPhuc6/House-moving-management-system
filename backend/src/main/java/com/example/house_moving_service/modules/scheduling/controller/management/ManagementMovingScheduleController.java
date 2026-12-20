@@ -99,7 +99,7 @@ public class ManagementMovingScheduleController {
     }
 
     @GetMapping("/bookings/{bookingId}/moving-schedule")
-    @Operation(summary = "Chuyến của đơn", description = "Giống chi tiết chuyến; đơn chưa có chuyến → 404.")
+    @Operation(summary = "Chuyến của đơn", description = "Giống chi tiết chuyến; đơn chưa có chuyến → 200, không có data.")
     public ResponseEntity<ApiResponse<ManagementMovingScheduleResponse>> getByBooking(
             @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId) {
         return ResponseEntity.ok(ApiResponse.success(movingScheduleService.getByBooking(bookingId)));

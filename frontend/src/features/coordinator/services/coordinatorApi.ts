@@ -106,12 +106,9 @@ export const managementSurveyApi = {
 
 /** Lập chuyến, xếp xe và người. */
 export const scheduleApi = {
-  /** Đơn chưa có chuyến → null (backend trả 404). */
+  /** Đơn chưa có chuyến → null (backend trả 200, không có data). */
   ofBooking: (bookingId: number, signal?: AbortSignal) =>
-    http.get<ScheduleDetail>(`${M}/bookings/${bookingId}/moving-schedule`, { signal }).catch((e: unknown) => {
-      if (e && typeof e === 'object' && 'status' in e && (e as { status: number }).status === 404) return null;
-      throw e;
-    }),
+    http.get<ScheduleDetail | undefined>(`${M}/bookings/${bookingId}/moving-schedule`, { signal }).then((d) => d ?? null),
 
   create: (bookingId: number, body: { scheduledStartAt: string; scheduledEndAt: string; note?: string }) =>
     http.post<ScheduleDetail>(`${M}/bookings/${bookingId}/moving-schedules`, body),

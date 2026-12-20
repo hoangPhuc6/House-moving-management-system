@@ -20,7 +20,7 @@ public interface ManagementMovingScheduleService {
 
     ManagementMovingScheduleResponse getDetail(Integer scheduleId);
 
-    /** Chuyến của đơn; đơn chưa có chuyến → ERR_MOVING_SCHEDULE_NOT_FOUND. */
+    /** Chuyến của đơn; đơn chưa có chuyến → null, đơn không tồn tại → lỗi. */
     ManagementMovingScheduleResponse getByBooking(Integer bookingId);
 
     /** Ghi đè danh sách xe; tài xế của xe bị bỏ cũng bị gỡ khỏi chuyến. */

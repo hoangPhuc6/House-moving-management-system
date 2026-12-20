@@ -132,8 +132,9 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
     @Override
     @Transactional(readOnly = true)
     public ManagementMovingScheduleResponse getByBooking(Integer bookingId) {
-        return toResponse(movingScheduleRepository.findByBookingId(bookingId)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_MOVING_SCHEDULE_NOT_FOUND, "đơn " + bookingId)));
+        // Đơn không tồn tại → lỗi; có đơn mà chưa xếp chuyến là bình thường → null
+        bookingWorkflowService.getSnapshot(bookingId);
+        return movingScheduleRepository.findByBookingId(bookingId).map(this::toResponse).orElse(null);
     }
 
     // ===================================================================== xếp xe

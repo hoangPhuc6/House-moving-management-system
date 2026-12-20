@@ -55,6 +55,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -545,10 +546,21 @@ class ManagementMovingScheduleServiceImplTest {
     }
 
     @Test
-    @DisplayName("getByBooking: đơn chưa có chuyến → ERR_MOVING_SCHEDULE_NOT_FOUND")
-    void getByBooking_notFound() {
+    @DisplayName("getByBooking: đơn chưa có chuyến → null (không phải lỗi)")
+    void getByBooking_noSchedule() {
+        when(movingScheduleRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.empty());
+
+        assertNull(service.getByBooking(BOOKING_ID));
+    }
+
+    @Test
+    @DisplayName("getByBooking: đơn không tồn tại → ERR_BOOKING_NOT_FOUND")
+    void getByBooking_bookingNotFound() {
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID))
+                .thenThrow(new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, BOOKING_ID));
+
         AppException ex = assertThrows(AppException.class, () -> service.getByBooking(BOOKING_ID));
 
-        assertEquals(ErrorCode.ERR_MOVING_SCHEDULE_NOT_FOUND, ex.getErrorCode());
+        assertEquals(ErrorCode.ERR_BOOKING_NOT_FOUND, ex.getErrorCode());
     }
 }

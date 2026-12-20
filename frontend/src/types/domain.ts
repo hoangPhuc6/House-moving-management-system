@@ -206,6 +206,8 @@ export type MaterialSlipStatus = 'NONE' | 'DRAFT' | 'ISSUED' | 'RECEIVED' | 'USA
 export interface MaterialLine {
   id: string;
   inventoryItemId: string;
+  /** Dịch vụ trong bảng giá của vật tư (dữ liệu thật); không có với dụng cụ và bản demo. */
+  serviceId?: number | null;
   name: string;
   unit: string;
   kind: MaterialKind;

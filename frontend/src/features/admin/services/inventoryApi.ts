@@ -56,6 +56,8 @@ export interface MaterialHistory {
 export interface MaterialSlipLineDetail {
   id: number;
   inventoryItemId: number;
+  /** Dịch vụ bán cho khách của vật tư; null = dụng cụ. */
+  serviceId: number | null;
   itemName: string;
   unit: string;
   kind: InventoryItemKind;

@@ -10,6 +10,7 @@ import {
   validateUsage,
 } from '@/services/materials';
 import { useApp } from '@/services/store/AppStore';
+import { declaredUsageOf } from '@/services/store/fieldBridge';
 import type { MaterialLine, MaterialQuantities, Order } from '@/types';
 
 const KIND_LABEL = { CONSUMABLE: 'Tiêu hao', TOOL: 'Dụng cụ' } as const;
@@ -90,7 +91,10 @@ export type MaterialReceipt = ReturnType<typeof useMaterialReceipt>;
 export const MaterialsBlock = ({ order, receipt }: { order: Order; receipt: MaterialReceipt }) => {
   const { dispatch } = useApp();
   const slip = order.materials;
-  const [used, setUsed] = useState<MaterialQuantities>(() => fill(slip.lines, (l) => (l.kind === 'TOOL' ? 0 : (l.received ?? 0))));
+  // Mặc định = số đã khai lúc gửi quyết toán (số khách trả tiền), chưa khai thì coi như dùng hết.
+  const declared = declaredUsageOf(order.id);
+  const [overrides, setOverrides] = useState<MaterialQuantities>({});
+  const used = fill(slip.lines, (l) => (l.kind === 'TOOL' ? 0 : (overrides[l.id] ?? declared[l.id] ?? l.received ?? 0)));
 
   if (slip.lines.length === 0) return null;
 
@@ -186,7 +190,7 @@ export const MaterialsBlock = ({ order, receipt }: { order: Order; receipt: Mate
 
       {canReport && (
         <>
-          <p className="mb-2 text-xs text-slate-500">Khai số vật tư tiêu hao đã dùng cho khách. Dụng cụ phải mang về đủ.</p>
+          <p className="mb-2 text-xs text-slate-500">Khai số vật tư tiêu hao đã dùng cho khách (khớp số đã tính tiền lúc quyết toán). Dụng cụ phải mang về đủ.</p>
           <ul className="divide-y divide-slate-100">
             {slip.lines.map((l) => (
               <li key={l.id} className="flex items-center gap-3 py-2.5">
@@ -198,7 +202,7 @@ export const MaterialsBlock = ({ order, receipt }: { order: Order; receipt: Mate
                       min={0}
                       max={l.received ?? 0}
                       suffix={`/${l.received ?? 0}`}
-                      onChange={(n) => setUsed((u) => ({ ...u, [l.id]: n }))}
+                      onChange={(n) => setOverrides((u) => ({ ...u, [l.id]: n }))}
                     />
                   </div>
                 ) : (

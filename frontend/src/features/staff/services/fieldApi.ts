@@ -147,12 +147,14 @@ export interface CreateRevisionBody {
 /**
  * scheduling/dto/request/CreateSettlementRequest — gửi rỗng = giữ số đang hiệu lực.
  * hours: giờ làm thực tế (tính = max(giờ này, giờ bản trước)); khác giờ hệ thống ghi thì bắt buộc hoursReason.
- * quantityChanges cần vị trí dòng báo giá — Leader không đọc được báo giá nên FE chưa dùng.
+ * materialUsage: số vật tư đã dùng theo dịch vụ, ít hơn báo giá thì khách chỉ trả phần đã dùng.
+ * quantityChanges cần vị trí dòng báo giá — Leader không đọc được báo giá nên FE không dùng.
  */
 export interface SettlementBody {
   note?: string;
   hours?: number;
   hoursReason?: string;
+  materialUsage?: { serviceId: number; quantity: number }[];
   quantityChanges?: { lineIndex: number; quantity: number }[];
   materials?: RevisionServiceLine[];
   extras?: RevisionServiceLine[];

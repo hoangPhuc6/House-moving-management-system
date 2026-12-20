@@ -16,6 +16,8 @@ import java.util.List;
  * @param hoursReason     lý do; bắt buộc khi giờ mới không lấy từ hệ thống hoặc khác giờ hệ thống ghi
  * @param workers         số người mới, gồm tài xế (khách khai sai cần thêm người)
  * @param quantityChanges đổi số lượng dòng cũ (vật tư, dịch vụ, khoản ngoài bảng giá); số mới = 0 thì bỏ dòng
+ * @param materialUsage   vật tư thực dùng theo dịch vụ: dùng ít hơn báo giá thì giảm dòng vật tư, dùng nhiều hơn thì giữ
+ *                        nguyên (phần thêm phải khai ở materials để khách thấy)
  * @param materials       vật tư thêm
  * @param extras          dịch vụ thêm
  * @param offCatalog      khoản ngoài bảng giá thêm (ví dụ thêm chuyến, thêm xe), bắt buộc ghi chú
@@ -27,6 +29,7 @@ public record QuoteChanges(
         String hoursReason,
         Integer workers,
         List<QuantityChange> quantityChanges,
+        List<ServiceItem> materialUsage,
         List<ServiceItem> materials,
         List<ServiceItem> extras,
         List<OffCatalogItem> offCatalog
@@ -34,6 +37,7 @@ public record QuoteChanges(
 
     public QuoteChanges {
         quantityChanges = quantityChanges == null ? List.of() : List.copyOf(quantityChanges);
+        materialUsage = materialUsage == null ? List.of() : List.copyOf(materialUsage);
         materials = materials == null ? List.of() : List.copyOf(materials);
         extras = extras == null ? List.of() : List.copyOf(extras);
         offCatalog = offCatalog == null ? List.of() : List.copyOf(offCatalog);

@@ -66,6 +66,51 @@ class QuoteRepricerTest {
                 .build(), route, BOOK.settings()), BOOK);
     }
 
+    private static BigDecimal quantityOf(PricingResult r, int serviceId) {
+        return r.lines().stream().filter(l -> Integer.valueOf(serviceId).equals(l.serviceId()))
+                .map(Line::quantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static PricingResult withUsage(PricingResult previous, int serviceId, String used) {
+        return QuoteRepricer.reprice(previous, QuoteChanges.builder()
+                .materialUsage(List.of(new ServiceItem(serviceId, new BigDecimal(used)))).build(), BOOK);
+    }
+
+    @Test
+    @DisplayName("Dùng 8 / 10 thùng → dòng vật tư còn 8, tổng giảm 2 × 25.000; dùng 0 → bỏ dòng")
+    void materialUsageReducesLine() {
+        PricingResult r = withUsage(V1, SampleOrder.CARTON_MEDIUM_ID, "8");
+        assertEquals(0, new BigDecimal("8").compareTo(quantityOf(r, SampleOrder.CARTON_MEDIUM_ID)));
+        assertEquals(0, V1.amount().subtract(new BigDecimal("50000")).compareTo(r.amount()));
+
+        assertEquals(V1.lines().size() - 1, withUsage(V1, SampleOrder.CARTON_MEDIUM_ID, "0").lines().size());
+    }
+
+    @Test
+    @DisplayName("Dùng nhiều hơn báo giá, hoặc vật tư không có trên báo giá → không đổi tiền")
+    void materialUsageNeverIncreases() {
+        assertEquals(0, V1.amount().compareTo(withUsage(V1, SampleOrder.CARTON_MEDIUM_ID, "12").amount()));
+        assertEquals(0, V1.amount().compareTo(withUsage(V1, 999, "0").amount()));
+    }
+
+    @Test
+    @DisplayName("Vật tư có 2 dòng (gốc 10 + phát sinh 3), dùng 9 → bỏ dòng phát sinh, dòng gốc còn 9")
+    void materialUsageAcrossLines() {
+        PricingResult v2 = QuoteRepricer.reprice(V1, QuoteChanges.builder()
+                .materials(List.of(new ServiceItem(SampleOrder.CARTON_MEDIUM_ID, new BigDecimal("3")))).build(), BOOK);
+        PricingResult r = withUsage(v2, SampleOrder.CARTON_MEDIUM_ID, "9");
+
+        assertEquals(V1.lines().size(), r.lines().size());
+        assertEquals(0, new BigDecimal("9").compareTo(quantityOf(r, SampleOrder.CARTON_MEDIUM_ID)));
+    }
+
+    @Test
+    @DisplayName("Số đã dùng âm → ERR_PRICE_INVALID_INPUT")
+    void materialUsageNegative() {
+        assertEquals(ErrorCode.ERR_PRICE_INVALID_INPUT, error(V1, QuoteChanges.builder()
+                .materialUsage(List.of(new ServiceItem(SampleOrder.CARTON_MEDIUM_ID, new BigDecimal("-1")))).build()));
+    }
+
     @Test
     @DisplayName("Đơn mẫu: v1 + tủ lạnh ngoài bảng giá = v2 (8 dòng, tổng 2.308.000, giữ cọc 437.600)")
     void sampleOrderV2() {

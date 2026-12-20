@@ -32,7 +32,7 @@ public final class QuoteChangesMapper {
 
     /**
      * Bản quyết toán: giờ làm thực tế (Leader nhập), giờ hệ thống ghi (recordedHours, từ actual_start_at), vật tư thực
-     * dùng qua quantityChanges. Không đổi số người.
+     * dùng qua materialUsage (theo dịch vụ) hoặc quantityChanges (theo dòng). Không đổi số người.
      */
     public static QuoteChanges fromSettlement(CreateSettlementRequest request, BigDecimal recordedHours) {
         return QuoteChanges.builder()
@@ -40,6 +40,7 @@ public final class QuoteChangesMapper {
                 .recordedHours(recordedHours)
                 .hoursReason(trimToNull(request.getHoursReason()))
                 .quantityChanges(toQuantityChanges(request.getQuantityChanges()))
+                .materialUsage(toServiceItems(request.getMaterialUsage()))
                 .materials(toServiceItems(request.getMaterials()))
                 .extras(toServiceItems(request.getExtras()))
                 .offCatalog(toOffCatalog(request.getOffCatalog()))

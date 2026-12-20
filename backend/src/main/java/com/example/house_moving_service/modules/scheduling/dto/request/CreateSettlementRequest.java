@@ -41,6 +41,13 @@ public class CreateSettlementRequest {
     @Valid
     private List<CreateRevisionRequest.QuantityChangeLine> quantityChanges;
 
+    /**
+     * Số vật tư đã dùng theo dịch vụ (Leader không đọc được báo giá nên không gửi lineIndex). Ít hơn báo giá thì khách
+     * chỉ trả phần đã dùng; nhiều hơn thì không đổi, phần thêm khai ở materials.
+     */
+    @Valid
+    private List<CreateRevisionRequest.ServiceLine> materialUsage;
+
     @Valid
     private List<CreateRevisionRequest.ServiceLine> materials;
 

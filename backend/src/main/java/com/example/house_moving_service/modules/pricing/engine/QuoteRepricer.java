@@ -5,6 +5,7 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.pricing.engine.model.PriceBook;
 import com.example.house_moving_service.modules.pricing.engine.model.PriceBook.ServicePrice;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult.Basis;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult.Line;
@@ -27,6 +28,7 @@ import java.util.function.UnaryOperator;
  * <ul>
  *   <li>Giữ nguyên các dòng cũ, kể cả đơn giá: khách đã đồng ý giá đó, Admin đổi bảng giá sau cũng không ảnh hưởng.</li>
  *   <li>Đổi số lượng dòng vật tư, dịch vụ, khoản ngoài bảng giá (tăng hoặc giảm, 0 = bỏ dòng), giữ đơn giá cũ.</li>
+ *   <li>Vật tư thực dùng ít hơn báo giá: giảm dòng vật tư cùng dịch vụ xuống số đã dùng.</li>
  *   <li>Giờ chỉ tăng: giờ mới ≤ giờ bản trước thì không đổi (làm ít vẫn tính đủ giờ đã thuê); lớn hơn thì phần lố
  *       làm tròn lên theo block, cộng vào giờ thêm của mỗi người.</li>
  *   <li>Số người mới: tính lại dòng nhân công và giờ thêm, giữ đơn giá cũ; không vượt sức chở các xe trên bản trước.</li>
@@ -59,6 +61,7 @@ public final class QuoteRepricer {
         // Dòng bị bỏ để null cho tới cuối, để vị trí các dòng cũ không đổi khi áp nhiều thay đổi
         List<Line> lines = new ArrayList<>(previous.lines());
         applyQuantityChanges(lines, changes.quantityChanges());
+        applyMaterialUsage(lines, changes.materialUsage());
 
         int workers = changes.workers() == null ? basis.workers() : changes.workers();
         BigDecimal hours = resolveHours(basis.estimatedHours(), changes);
@@ -134,6 +137,36 @@ public final class QuoteRepricer {
             lines.set(change.lineIndex(), change.quantity().signum() == 0 ? null
                     : withQuantity(line, change.quantity(), line.unitPrice(), line.note()));
         }
+    }
+
+    /**
+     * Giảm các dòng vật tư của từng dịch vụ xuống tổng số đã dùng, trừ từ dòng cuối (dòng phát sinh trước, dòng gốc sau).
+     * Vật tư không có trên báo giá hoặc dùng nhiều hơn báo giá thì không đổi gì.
+     */
+    private static void applyMaterialUsage(List<Line> lines, List<ServiceItem> usage) {
+        for (ServiceItem used : usage) {
+            if (used.quantity() == null || used.quantity().signum() < 0) {
+                throw invalid("số vật tư đã dùng không được âm");
+            }
+            BigDecimal quoted = lines.stream().filter(line -> isMaterialOf(line, used.serviceId()))
+                    .map(Line::quantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal unused = quoted.subtract(used.quantity());
+            for (int i = lines.size() - 1; i >= 0 && unused.signum() > 0; i--) {
+                Line line = lines.get(i);
+                if (!isMaterialOf(line, used.serviceId())) {
+                    continue;
+                }
+                BigDecimal cut = unused.min(line.quantity());
+                BigDecimal left = line.quantity().subtract(cut);
+                lines.set(i, left.signum() == 0 ? null : withQuantity(line, left, line.unitPrice(), line.note()));
+                unused = unused.subtract(cut);
+            }
+        }
+    }
+
+    private static boolean isMaterialOf(Line line, Integer serviceId) {
+        return line != null && serviceId != null && line.category() == QuoteItemCategory.MATERIAL
+                && serviceId.equals(line.serviceId());
     }
 
     // ---------- Giờ và số người ----------

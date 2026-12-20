@@ -1,12 +1,12 @@
 import { type ChangeEvent, useMemo, useState } from 'react';
 import { Camera, ClipboardCheck, Plus, Trash2, X } from 'lucide-react';
-import { Alert, Button, Field, Input, Modal, Select } from '@/components/ui';
+import { Alert, Button, Field, Input, Modal, NumberStepper, Select } from '@/components/ui';
 import type { RevisionOffCatalogLine, RevisionServiceLine, SettlementBody } from '@/features/staff/services/fieldApi';
 import { formatTime, formatVND } from '@/services/format';
 import { errorMessage } from '@/services/httpClient';
 import { useApp } from '@/services/store/AppStore';
-import { fieldServiceGroups, liveFieldOf, recordDropoff, sendSettlement } from '@/services/store/fieldBridge';
-import type { Order } from '@/types';
+import { declaredUsageOf, fieldServiceGroups, liveFieldOf, recordDropoff, sendSettlement } from '@/services/store/fieldBridge';
+import type { MaterialQuantities, Order } from '@/types';
 
 /** Dòng phát sinh lúc làm: dịch vụ / vật tư có trong bảng giá, hoặc khoản ngoài bảng giá (bắt buộc ghi chú). */
 interface ExtraLine {
@@ -40,7 +40,7 @@ const recordedHoursOf = (startedAt: string | null) => {
 };
 
 /**
- * Bàn giao (dữ liệu thật): ghi tình trạng sau khi giao cho từng món + ảnh lúc giao, khai giờ làm thực tế và
+ * Bàn giao (dữ liệu thật): ghi tình trạng sau khi giao cho từng món + ảnh lúc giao, khai vật tư đã dùng, giờ làm thực tế và
  * phát sinh lúc làm (nếu có), rồi gửi quyết toán cho khách. Đơn trọn gói bắt buộc mọi món có tình trạng lúc giao
  * (backend 8018). Chuyến sang "Đã bàn giao" khi khách xác nhận.
  */
@@ -66,6 +66,12 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
   const [photos, setPhotos] = useState<File[]>([]);
   const [hours, setHours] = useState('');
   const [hoursReason, setHoursReason] = useState('');
+  // Vật tư bán cho khách trên phiếu đội đang giữ; khách chỉ trả phần đã dùng.
+  const usable = order.materials.status === 'RECEIVED' ? order.materials.lines.filter((l) => l.kind === 'CONSUMABLE' && l.serviceId != null) : [];
+  const [used, setUsed] = useState<MaterialQuantities>(() => {
+    const declared = declaredUsageOf(order.id);
+    return Object.fromEntries(usable.map((l) => [l.id, declared[l.id] ?? l.received ?? 0]));
+  });
   const [lines, setLines] = useState<ExtraLine[]>([]);
   const [nextKey, setNextKey] = useState(1);
   const [note, setNote] = useState('');
@@ -120,6 +126,7 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
       note: note.trim() || undefined,
       hours: hoursNum ?? undefined,
       hoursReason: hoursNum !== null ? hoursReason.trim() : undefined,
+      materialUsage: usable.length ? usable.map((l) => ({ serviceId: l.serviceId!, quantity: used[l.id] ?? 0 })) : undefined,
       materials: materials.length ? materials : undefined,
       extras: extras.length ? extras : undefined,
       offCatalog: offCatalog.length ? offCatalog : undefined,
@@ -138,7 +145,7 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
         items.filter((i) => (conditions[i.id] ?? '').trim() !== (i.dropoffCondition ?? '').trim()).map((i) => [i.id, conditions[i.id] ?? '']),
       );
       await recordDropoff(order.id, changed, photos);
-      const message = await sendSettlement(order.id, buildBody());
+      const message = await sendSettlement(order.id, buildBody(), usable.length ? used : undefined);
       dispatch({ type: 'PUSH_TOAST', tone: 'success', message });
       await reload?.();
       onClose();
@@ -227,6 +234,35 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
             </label>
           </div>
         </Field>
+
+        {/* Vật tư đã dùng */}
+        {usable.length > 0 && (
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-semibold text-slate-800">Vật tư đã dùng</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Khách chỉ trả phần đã dùng, phần còn lại mang về kho. Dùng nhiều hơn báo giá thì thêm ở mục Phát sinh bên dưới.
+            </p>
+            <ul className="mt-2 divide-y divide-slate-100">
+              {usable.map((l) => (
+                <li key={l.id} className="flex items-center gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-800">{l.name}</p>
+                    <p className="text-xs text-slate-500">{l.unit}</p>
+                  </div>
+                  <div className="w-36 shrink-0">
+                    <NumberStepper
+                      value={used[l.id] ?? 0}
+                      min={0}
+                      max={l.received ?? 0}
+                      suffix={`/${l.received ?? 0}`}
+                      onChange={(n) => setUsed((u) => ({ ...u, [l.id]: n }))}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Giờ làm thực tế */}
         <div className="rounded-xl border border-slate-200 p-4">

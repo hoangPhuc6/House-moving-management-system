@@ -25,7 +25,7 @@ import { emptyMaterialSlip } from '@/services/materials';
 import { tokenStorage } from '@/services/httpClient';
 import { primaryRole } from '@/features/auth/session';
 import { toMaterialSlip } from '@/services/store/materialBridge';
-import type { AppAction, CrewAssignment, Order, OrderStatus, StaffMember, Vehicle } from '@/types';
+import type { AppAction, CrewAssignment, MaterialQuantities, Order, OrderStatus, StaffMember, Vehicle } from '@/types';
 
 // ---------- Tham chiếu chuyến thật ----------
 
@@ -87,6 +87,30 @@ const writeSent = (v: Record<string, SentSettlement>) => {
   } catch {
     /* bỏ qua: trình duyệt chặn lưu trữ */
   }
+};
+
+/**
+ * Số vật tư Leader khai đã dùng lúc gửi quyết toán (theo dòng phiếu), để điền sẵn khi khai trả kho sau bàn giao:
+ * số tính tiền khách và số trả kho phải khớp nhau. Nhớ theo trình duyệt, xóa khi phiếu đã khai trả.
+ */
+const USAGE_KEY = 'moveflow.fieldMaterialUsage';
+const readUsage = (): Record<string, MaterialQuantities> => {
+  try {
+    return JSON.parse(localStorage.getItem(USAGE_KEY) ?? '{}') as Record<string, MaterialQuantities>;
+  } catch {
+    return {};
+  }
+};
+const writeUsage = (v: Record<string, MaterialQuantities>) => {
+  try {
+    localStorage.setItem(USAGE_KEY, JSON.stringify(v));
+  } catch {
+    /* bỏ qua: trình duyệt chặn lưu trữ */
+  }
+};
+export const declaredUsageOf = (orderId: string): MaterialQuantities => {
+  const r = liveFieldOf(orderId);
+  return r ? (readUsage()[String(r.scheduleId)] ?? {}) : {};
 };
 
 // ---------- Chuyến backend → lệnh việc giao diện cũ ----------
@@ -248,6 +272,9 @@ export const loadFieldJobs = async (): Promise<FieldJobsSnapshot> => {
   const sent = readSent();
   for (const { d } of loaded) if (d.fieldStage !== 'ARRIVED') delete sent[String(d.id)];
   writeSent(sent);
+  const usage = readUsage();
+  for (const { d, slip } of loaded) if (slip?.status !== 'RECEIVED') delete usage[String(d.id)];
+  writeUsage(usage);
 
   fieldRefs.clear();
   const orders = loaded.map((x) => toJob(x, sent));
@@ -423,12 +450,13 @@ export const FIELD_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders:
  * Gửi quyết toán (khi đã tới nơi): giờ làm thực tế, vật tư / dịch vụ / khoản ngoài bảng giá phát sinh lúc làm.
  * Body rỗng = giữ số đang hiệu lực. Tiền đổi → báo giá version mới chờ khách xác nhận.
  */
-export const sendSettlement = async (orderId: string, body?: SettlementBody): Promise<string> => {
+export const sendSettlement = async (orderId: string, body?: SettlementBody, used?: MaterialQuantities): Promise<string> => {
   const r = leaderOf(orderId);
   const q = await fieldApi.sendSettlement(r.scheduleId, body);
   const sent = readSent();
   sent[String(r.scheduleId)] = { version: q.version, finalAmount: Number(q.finalAmount), at: Date.now() };
   writeSent(sent);
+  if (used) writeUsage({ ...readUsage(), [String(r.scheduleId)]: used });
   return `Đã gửi quyết toán (báo giá v${q.version}, ${formatVND(Number(q.finalAmount))}) cho khách xác nhận. Chuyến chuyển "Đã bàn giao" khi khách xác nhận.`;
 };
 

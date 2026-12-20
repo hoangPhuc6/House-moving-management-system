@@ -23,6 +23,7 @@ import {
   ReturnMaterialsModal,
   slipSummary,
 } from '@/features/admin/components/MaterialSlip';
+import { LiveTxnHistory, MaterialHistoryModal } from '@/features/admin/components/InventoryHistory';
 import { useLiveInventory } from '@/features/admin/useLiveInventory';
 import { matches } from '@/features/admin/utils';
 import { formatDateVN, formatTime } from '@/services/format';
@@ -43,6 +44,7 @@ export const InventoryModule = ({ query }: { query: string }) => {
   // Dữ liệu thật: tồn / giao dịch từ backend, thao tác kho qua API (useLiveInventory); demo: store cục bộ.
   const { live, run, isLow, packing } = useLiveInventory();
   const [serviceId, setServiceId] = useState<number | ''>('');
+  const [historyOf, setHistoryOf] = useState<InventoryItem | null>(null);
   const [tab, setTab] = useState<'stock' | 'history' | 'slips'>('stock');
   const [txn, setTxn] = useState<{ item: InventoryItem; type: InventoryTxnType } | null>(null);
   const [qty, setQty] = useState(1);
@@ -141,7 +143,11 @@ export const InventoryModule = ({ query }: { query: string }) => {
                 {items.length === 0 && <tr><td colSpan={6} className="p-6"><EmptyState icon={PackagePlus} title="Không có vật tư phù hợp" /></td></tr>}
                 {items.map((i) => (
                   <tr key={i.id}>
-                    <td className="px-6 py-3.5 font-semibold">{i.name}</td>
+                    <td className="px-6 py-3.5 font-semibold">
+                      <button type="button" className="text-left hover:text-brand hover:underline" title="Xem lịch sử nhập xuất" onClick={() => setHistoryOf(i)}>
+                        {i.name}
+                      </button>
+                    </td>
                     <td className="px-3 py-3.5"><Badge tone={i.kind === 'TOOL' ? 'info' : 'neutral'}>{KIND_LABEL[i.kind]}</Badge></td>
                     <td className="px-3 py-3.5 text-right font-semibold tabular-nums">{i.stock} <span className="text-xs font-normal text-slate-400">{i.unit}</span></td>
                     <td className="px-3 py-3.5 text-right tabular-nums text-slate-500">{i.minStock}</td>
@@ -161,7 +167,9 @@ export const InventoryModule = ({ query }: { query: string }) => {
         </Card>
       )}
 
-      {tab === 'history' && (
+      {tab === 'history' && live && <LiveTxnHistory items={catalog.inventory} refreshKey={catalog.txns[0]?.id ?? null} />}
+
+      {tab === 'history' && !live && (
         <Card padded={false}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
@@ -343,6 +351,7 @@ export const InventoryModule = ({ query }: { query: string }) => {
           </div>
         </div>
       </Modal>
+      {historyOf && <MaterialHistoryModal item={historyOf} live={live} onClose={() => setHistoryOf(null)} />}
     </>
   );
 };

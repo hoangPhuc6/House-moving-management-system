@@ -226,7 +226,8 @@ export interface InventorySnapshot {
 export const loadInventory = async (): Promise<InventorySnapshot> => {
   const [materials, txns, low] = await Promise.all([
     pageAll((page) => inventoryApi.materials({ page, size: 100 })),
-    inventoryApi.transactions({ page: 0, size: 200 }).then((r) => r.items),
+    // Tab Lịch sử tự tải theo trang (InventoryHistory); ở đây chỉ cần vài giao dịch mới nhất để biết kho vừa đổi.
+    inventoryApi.transactions({ page: 0, size: 20 }).then((r) => r.items),
     inventoryApi.lowStock(),
   ]);
   return {

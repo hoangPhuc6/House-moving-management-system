@@ -476,6 +476,24 @@ export interface Settlement {
   handoverConfirmedAt: string | null;
 }
 
+/** Chuyến của đơn cho khách — scheduling/dto/response/CustomerMovingTripResponse (các trường FE dùng). */
+export interface CustomerTrip {
+  id: number;
+  fieldStage: FieldStage;
+  waitingMinutes?: number;
+  waitFee?: number;
+  licensePlates?: string[];
+  leader?: { fullName: string; phoneNumber: string | null };
+}
+
+/** GET /api/v1/bookings/{bookingId}/moving-history; trip vắng mặt = chưa xếp lịch. */
+export interface CustomerMovingHistory {
+  bookingId: number;
+  bookingCode: string;
+  bookingStatus: BookingStatus;
+  trip?: CustomerTrip;
+}
+
 /** GET /api/v1/payments/bookings/{bookingId}/final-info; số tiền đã đổi sang number. */
 export interface FinalPaymentInfo {
   bookingId: number;

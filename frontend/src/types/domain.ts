@@ -180,6 +180,8 @@ export interface ExceptionFlags {
   isVehicleIncident: boolean;
   /** Mã 1.1.4 — 30 phút đầu miễn phí, sau đó +150.000đ/giờ. */
   waitingMinutes: number;
+  /** Phí chờ backend đã tính (dữ liệu thật). Bỏ trống = bản demo, giao diện tự tính theo waitingMinutes. */
+  waitFee?: number;
   /** Mã 1.1.6 & 1.1.7 — < 12h: khóa dời lịch & mất cọc khi hủy. */
   hoursUntilDeparture: number;
 }

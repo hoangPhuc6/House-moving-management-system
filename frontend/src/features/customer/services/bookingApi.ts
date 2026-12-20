@@ -4,6 +4,7 @@ import type {
   BookingStatus,
   BookingSummaryResponse,
   CreateBookingRequest,
+  CustomerMovingHistory,
   PricingResult,
   RouteCheckRequest,
   RouteCheckResponse,
@@ -27,6 +28,10 @@ export const bookingApi = {
     }),
 
   get: (id: number, signal?: AbortSignal) => http.get<BookingDetailResponse>(`/api/v1/bookings/${id}`, { signal }),
+
+  /** Chuyến của đơn: bước hiện trường, phí chờ, biển số xe, Leader. */
+  movingHistory: (id: number, signal?: AbortSignal) =>
+    http.get<CustomerMovingHistory>(`/api/v1/bookings/${id}/moving-history`, { signal }),
 
   cancel: (id: number, reason: string) =>
     http.patch<BookingDetailResponse>(`/api/v1/bookings/${id}/cancel`, { reason }),

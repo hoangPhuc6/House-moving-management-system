@@ -173,6 +173,7 @@ const floorLabel = (n: number) => (n <= 0 ? 'Tầng trệt' : `Tầng ${n + 1}`)
 export const toOrder = ({ booking: b, survey, quotations, schedule, incident, collected }: OrderSources): Order => {
   const q = activeQuotation(quotations);
   const route = b.route;
+  const waitFee = Number(schedule?.schedule.waitFee ?? 0);
   const activeStaff = schedule?.schedule.staff.filter((s) => s.status === 'ASSIGNED') ?? [];
   const activeVehicles = schedule?.schedule.vehicles.filter((v) => v.status === 'ASSIGNED') ?? [];
   const crew: CrewAssignment[] = activeStaff.map((s) => ({
@@ -231,10 +232,12 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
     depositPaid: Number(collected?.depositPaid ?? 0),
     balancePaid: Number(collected?.finalPaid ?? 0),
     materials: emptyMaterialSlip(),
-    finalRevenue: b.status === 'COMPLETED' ? Number(b.finalAmount ?? q?.finalAmount ?? 0) : null,
+    // Giá chốt của backend chưa gồm phí chờ (cộng riêng khi thu tiền cuối).
+    finalRevenue: b.status === 'COMPLETED' ? Number(b.finalAmount ?? q?.finalAmount ?? 0) + waitFee : null,
     flags: {
       isVehicleIncident: !!incident,
       waitingMinutes: schedule?.schedule.waitingMinutes ?? 0,
+      waitFee,
       hoursUntilDeparture: Math.round(hoursUntil * 10) / 10,
     },
     fieldStage: schedule?.schedule.fieldStage ?? 'NOT_STARTED',

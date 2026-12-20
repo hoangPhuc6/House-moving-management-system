@@ -7,21 +7,21 @@ export const lineTotal = (item: QuoteItem): number => item.unitPrice * item.quan
 
 export const quoteSubtotal = (items: QuoteItem[]): number => items.reduce((sum, i) => sum + lineTotal(i), 0);
 
-/** Mã 1.1.4 — 30 phút đầu 0đ, sau đó tính tròn theo giờ bắt đầu (+150.000đ/giờ). */
-export const waitFee = (waitingMinutes: number): number => {
-  if (waitingMinutes <= WAIT_FREE_MINUTES) return 0;
-  return Math.ceil((waitingMinutes - WAIT_FREE_MINUTES) / 60) * WAIT_FEE_PER_HOUR;
-};
+/** Số phút chờ tính phí (trừ phần miễn phí đầu). */
+export const billableWaitMinutes = (waitingMinutes: number): number => Math.max(0, waitingMinutes - WAIT_FREE_MINUTES);
 
-export const billableWaitHours = (waitingMinutes: number): number =>
-  waitingMinutes <= WAIT_FREE_MINUTES ? 0 : Math.ceil((waitingMinutes - WAIT_FREE_MINUTES) / 60);
+/** Mã 1.1.4 — 30 phút đầu 0đ, sau đó tính theo phút (150.000đ/giờ), cùng cách với WaitFeeCalculator của backend. Chỉ dùng cho bản demo. */
+export const waitFee = (waitingMinutes: number): number => Math.round((billableWaitMinutes(waitingMinutes) * WAIT_FEE_PER_HOUR) / 60);
+
+/** Phí chờ của đơn: số backend đã tính, không có (demo) thì tự tính. */
+export const orderWaitFee = (order: Order): number => order.flags.waitFee ?? waitFee(order.flags.waitingMinutes);
 
 export const computeTotals = (order: Order): OrderTotals => {
   const baseItems = order.quoteItems.filter((i) => i.category !== 'FIELD_ADJUSTMENT');
   const adjustments = order.quoteItems.filter((i) => i.category === 'FIELD_ADJUSTMENT');
   const baseQuote = quoteSubtotal(baseItems);
   const fieldAdjustments = quoteSubtotal(adjustments);
-  const fee = waitFee(order.flags.waitingMinutes);
+  const fee = orderWaitFee(order);
   const discount = Math.round(((baseQuote + fieldAdjustments) * order.discountPercent) / 100);
   const grandTotal = baseQuote + fieldAdjustments - discount + fee;
   const paid = order.depositPaid + order.balancePaid;

@@ -8,11 +8,11 @@ import { paymentApi } from '@/features/customer/services/paymentApi';
 import { quotationApi } from '@/features/customer/services/quotationApi';
 import { settlementApi } from '@/features/customer/services/settlementApi';
 import { surveyApi } from '@/features/customer/services/surveyApi';
-import type { BookingDetailResponse, BookingStatus, CustomerPayment, CustomerSurvey, Quotation, Settlement } from '@/features/customer/services/types';
+import type { BookingDetailResponse, BookingStatus, CustomerPayment, CustomerSurvey, CustomerTrip, Quotation, Settlement } from '@/features/customer/services/types';
 import type { BookingCollection } from '@/features/coordinator/services/coordinatorApi';
 import type { SurveySummary } from '@/features/coordinator/services/types';
 import type { PageResponse } from '@/services/httpClient';
-import type { AppAction, Order, StaffMember } from '@/types';
+import type { AppAction, Order, StaffMember, Vehicle } from '@/types';
 import { bridgeRole, orderRefs, toOrder, type Snapshot } from '@/services/store/apiBridge';
 
 /** Thông tin đơn thật mà các khối giao diện cũ cần để gọi API (chỉ có khi khách đã đăng nhập). */
@@ -47,6 +47,8 @@ const pageAll = async <T>(fetch: (page: number) => Promise<PageResponse<T>>, max
 
 const hasQuote = (s: BookingStatus) => !['NEW_PENDING_SURVEY', 'PENDING_REVIEW'].includes(s);
 const hasSettlement = (s: BookingStatus) => ['IN_TRANSIT', 'PENDING_PAYMENT_OR_CLAIM', 'COMPLETED'].includes(s);
+
+const hasTrip = (s: BookingStatus) => ['ASSIGNED', 'IN_TRANSIT', 'PENDING_PAYMENT_OR_CLAIM', 'COMPLETED'].includes(s);
 
 /** Khách không xem được id người khảo sát: dùng id âm theo phiếu khảo sát làm khóa hiển thị tên. */
 const surveyorKey = (surveyId: number) => -surveyId;
@@ -98,21 +100,23 @@ export const loadCustomerSnapshot = async (): Promise<Snapshot> => {
 
   const loaded = await Promise.all(
     summaries.map(async (s) => {
-      const [booking, surveys, quotations, payments, settlement] = await Promise.all([
+      const [booking, surveys, quotations, payments, settlement, trip] = await Promise.all([
         bookingApi.get(s.id),
         safe(surveyApi.list(s.id), [] as CustomerSurvey[]),
         hasQuote(s.status) ? safe(quotationApi.list(s.id), [] as Quotation[]) : Promise.resolve([] as Quotation[]),
         hasQuote(s.status) ? safe(paymentApi.listByBooking(s.id), [] as CustomerPayment[]) : Promise.resolve([] as CustomerPayment[]),
         hasSettlement(s.status) ? safe(settlementApi.get(s.id), null as Settlement | null) : Promise.resolve(null),
+        hasTrip(s.status) ? safe(bookingApi.movingHistory(s.id).then((h) => h.trip ?? null), null as CustomerTrip | null) : Promise.resolve(null),
       ]);
-      return { booking, survey: currentSurvey(surveys), quotations, payments, settlement };
+      return { booking, survey: currentSurvey(surveys), quotations, payments, settlement, trip };
     }),
   );
 
   orderRefs.clear();
   liveRefs.clear();
   const staff = new Map<string, StaffMember>();
-  const orders: Order[] = loaded.map(({ booking, survey, quotations, payments, settlement }) => {
+  const vehicles = new Map<string, Vehicle>();
+  const orders: Order[] = loaded.map(({ booking, survey, quotations, payments, settlement, trip }) => {
     const summary = survey ? toSurveySummary(booking, survey) : null;
     if (summary?.staff) {
       const key = `u${summary.staff.userId}`;
@@ -153,15 +157,41 @@ export const loadCustomerSnapshot = async (): Promise<Snapshot> => {
       depositQuotationId: depositQuote?.id ?? null,
       pendingRevision,
     });
+    // Khách chỉ xem được biển số và Leader của chuyến (không có tải trọng xe, số người, id): khóa hiển thị tự đặt.
+    const vehicleIds = (trip?.licensePlates ?? []).map((plate) => {
+      const id = `plate-${plate}`;
+      vehicles.set(id, { id, plateNumber: plate, capacityTons: 0, status: 'BUSY', currentShiftTime: null, busyOrderId: base.id });
+      return id;
+    });
+    const leaderId = trip?.leader ? `leader-${booking.id}` : null;
+    if (trip?.leader && leaderId) {
+      staff.set(leaderId, {
+        id: leaderId,
+        code: '',
+        name: trip.leader.fullName,
+        phone: trip.leader.phoneNumber ?? '',
+        userId: leaderId,
+        skills: [],
+        license: null,
+        status: 'ACTIVE',
+      });
+    }
+    const waitFee = Number(trip?.waitFee ?? 0);
     return {
       ...base,
-      fieldStage: settlement?.fieldStage ?? base.fieldStage,
+      fieldStage: settlement?.fieldStage ?? trip?.fieldStage ?? base.fieldStage,
+      flags: { ...base.flags, waitingMinutes: trip?.waitingMinutes ?? 0, waitFee },
+      finalRevenue: base.finalRevenue !== null ? base.finalRevenue + waitFee : null,
+      vehicleId: vehicleIds[0] ?? null,
+      vehicleIds,
+      crewIds: leaderId ? [leaderId] : [],
+      leaderId,
       autoCancelDeadline: depositQuote?.validUntil ? new Date(depositQuote.validUntil).getTime() : null,
       negotiation: rejected ? { requestedAt: new Date(latest.createdAt).getTime(), message: 'Bạn đã từ chối báo giá này' } : null,
     };
   });
 
-  return { orders, claims: [], resources: { vehicles: [], staff: [...staff.values()], downtimes: [] } };
+  return { orders, claims: [], resources: { vehicles: [...vehicles.values()], staff: [...staff.values()], downtimes: [] } };
 };
 
 // ---------- Thao tác của khách → API ----------

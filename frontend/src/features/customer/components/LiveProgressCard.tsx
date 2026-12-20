@@ -13,7 +13,7 @@ export const LiveProgressCard = ({
   order: Order;
   vehicle?: string;
   capacity?: number;
-  crew: { id: string; name: string }[];
+  crew: { id: string; name: string; phone?: string }[];
 }) => {
   const stages = fieldStagesOf(order);
   const next = nextFieldStage(order);
@@ -101,16 +101,21 @@ export const LiveProgressCard = ({
           <p className="font-semibold text-slate-800">
             {capacity
               ? `Xe tải ${String(capacity).replace(".", ",")} tấn`
-              : "Chưa phân xe"}
+              : vehicle
+                ? "Xe tải"
+                : "Chưa phân xe"}
+            {vehicle && order.vehicleIds.length > 1 && ` · ${order.vehicleIds.length} xe`}
           </p>
           <p className="truncate">
             {leader
-              ? `${leader.name} · ${crew.length} nhân sự`
+              ? crew.length > 1
+                ? `${leader.name} · ${crew.length} nhân sự`
+                : `Trưởng nhóm ${leader.name}`
               : "Chưa phân đội"}
           </p>
         </div>
         <a
-          href="tel:0909000000"
+          href={`tel:${(leader?.phone || "19006868").replace(/\s/g, "")}`}
           className="grid size-10 place-items-center rounded-xl border border-slate-200 text-slate-700"
           aria-label="Gọi đội xe"
         >

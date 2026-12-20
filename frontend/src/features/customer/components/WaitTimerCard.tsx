@@ -2,13 +2,13 @@ import { PauseCircle } from 'lucide-react';
 import { Badge, Card, cx } from '@/components/ui';
 import { WAIT_FEE_PER_HOUR, WAIT_FREE_MINUTES } from '@/constants/pricing';
 import { formatVND } from '@/services/format';
-import { billableWaitHours, waitFee } from '@/services/pricing';
+import { billableWaitMinutes, orderWaitFee } from '@/services/pricing';
 import type { Order } from '@/types';
 
 export const WaitTimerCard = ({ order }: { order: Order }) => {
   const paused = order.status === "PAUSED_WAITING_CUSTOMER";
-  const fee = waitFee(order.flags.waitingMinutes);
-  const hours = billableWaitHours(order.flags.waitingMinutes);
+  const fee = orderWaitFee(order);
+  const billable = billableWaitMinutes(order.flags.waitingMinutes);
   const pct = Math.min(
     100,
     (order.flags.waitingMinutes / WAIT_FREE_MINUTES) * 100,
@@ -54,8 +54,8 @@ export const WaitTimerCard = ({ order }: { order: Order }) => {
         />
       </div>
       <p className="mt-3 text-xs text-slate-500">
-        {hours > 0
-          ? `${WAIT_FREE_MINUTES} phút đầu miễn phí · đã tính ${hours} giờ × ${formatVND(WAIT_FEE_PER_HOUR)}`
+        {fee > 0
+          ? `${WAIT_FREE_MINUTES} phút đầu miễn phí · đã tính ${billable} phút`
           : `Miễn phí ${WAIT_FREE_MINUTES} phút đầu, sau đó ${formatVND(WAIT_FEE_PER_HOUR)}/giờ.`}
       </p>
     </Card>

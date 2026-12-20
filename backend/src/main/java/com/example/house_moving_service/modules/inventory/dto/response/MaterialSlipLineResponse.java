@@ -7,6 +7,8 @@ import lombok.Builder;
 public record MaterialSlipLineResponse(
         Integer id,
         Integer inventoryItemId,
+        // Dịch vụ bán cho khách của vật tư; null = dụng cụ
+        Integer serviceId,
         String itemName,
         String unit,
         InventoryItemKind kind,

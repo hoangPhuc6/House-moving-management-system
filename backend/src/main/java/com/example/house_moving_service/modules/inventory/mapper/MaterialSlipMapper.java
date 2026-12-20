@@ -54,6 +54,7 @@ public class MaterialSlipMapper {
         return MaterialSlipLineResponse.builder()
                 .id(line.getId())
                 .inventoryItemId(item.getId())
+                .serviceId(item.getService() != null ? item.getService().getId() : null)
                 .itemName(item.getName())
                 .unit(item.getUnit())
                 .kind(item.getKind())

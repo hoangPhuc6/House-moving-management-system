@@ -71,6 +71,7 @@ export const toMaterialSlip = (d: MaterialSlipDetail): MaterialSlip => {
     return {
       id: lineKey(l.id),
       inventoryItemId: itemKey(l.inventoryItemId),
+      serviceId: l.serviceId,
       name: l.itemName,
       unit: l.unit,
       kind: l.kind,

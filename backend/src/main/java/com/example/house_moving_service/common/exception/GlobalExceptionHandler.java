@@ -95,6 +95,7 @@ public class GlobalExceptionHandler {
     // Body không phải JSON hợp lệ hoặc sai kiểu dữ liệu (vd. quantity: 1.5, "abc" cho trường số)
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        log.warn("Unreadable request body at {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
         ApiResponse<Void> body = ApiResponse.error(
                 ErrorCode.ERR_INVALID_INPUT.getCode(),
                 ErrorCode.ERR_INVALID_INPUT.formatMessage("body không đúng định dạng JSON hoặc sai kiểu dữ liệu"),

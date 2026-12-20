@@ -27,7 +27,7 @@ import { LiveTxnHistory, MaterialHistoryModal } from '@/features/admin/component
 import { useLiveInventory } from '@/features/admin/useLiveInventory';
 import { matches } from '@/features/admin/utils';
 import { formatDateVN, formatTime } from '@/services/format';
-import { hasMaterialsOutside, isAwaitingIssue } from '@/services/materials';
+import { hasMaterialsOutside, isAwaitingIssue, isAwaitingReturnCheck } from '@/services/materials';
 import { useApp } from '@/services/store/AppStore';
 import { useCatalog } from '@/services/store/CatalogStore';
 import { inventoryError } from '@/services/store/catalogReducer';
@@ -80,6 +80,7 @@ export const InventoryModule = ({ query }: { query: string }) => {
   );
   // Đếm trên toàn bộ đơn (không theo ô tìm kiếm) để khớp badge ở menu bên trái.
   const toIssue = state.orders.filter(isAwaitingIssue).length;
+  const toHandle = toIssue + state.orders.filter(isAwaitingReturnCheck).length;
   const outside = slips.filter((o) => hasMaterialsOutside(o.materials)).length;
   const issuingOrder = state.orders.find((o) => o.id === issuing);
   const returningOrder = state.orders.find((o) => o.id === returning);
@@ -119,10 +120,10 @@ export const InventoryModule = ({ query }: { query: string }) => {
           {
             id: 'slips',
             label: 'Phiếu vật tư theo đơn',
-            // Cùng kiểu badge với menu bên trái (AppShell) — số phiếu chờ xuất kho.
-            badge: toIssue ? (
+            // Cùng kiểu badge với menu bên trái (AppShell) — số phiếu chờ xuất kho và chờ kiểm nhận trả.
+            badge: toHandle ? (
               <span className="min-w-5 rounded-full bg-brand px-1.5 py-0.5 text-center text-[11px] font-bold text-white tabular-nums">
-                {toIssue}
+                {toHandle}
               </span>
             ) : undefined,
           },

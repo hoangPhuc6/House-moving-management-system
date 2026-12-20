@@ -7,7 +7,7 @@ import type { AdminOutletContext } from '@/features/admin/types';
 import { useCurrentUser } from '@/features/auth/hooks';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
-import { isAwaitingIssue } from '@/services/materials';
+import { isAwaitingIssue, isAwaitingReturnCheck } from '@/services/materials';
 import { computeTotals } from '@/services/pricing';
 import { useApp } from '@/services/store/AppStore';
 import { claimsAwaiting } from '@/features/admin/components/ClaimsModule';
@@ -18,8 +18,8 @@ export const AdminLayout = () => {
   const [query, setQuery] = useState('');
   // Kỳ báo cáo dùng chung cho các tab (giữ nguyên khi chuyển tab) — mặc định tháng hiện tại.
   const [period, setPeriod] = useState<Period>(initialAdminPeriod);
-  // Phiếu vật tư nháp của đơn đã gán đội: thủ kho cần duyệt & xuất trước giờ đội xe tới nhận.
-  const slipsToIssue = state.orders.filter(isAwaitingIssue).length;
+  // Phiếu thủ kho phải xử lý: chờ xuất trước giờ đội xe tới nhận, và chờ kiểm nhận hàng đội mang trả.
+  const slipsToHandle = state.orders.filter((o) => isAwaitingIssue(o) || isAwaitingReturnCheck(o)).length;
   // Khoản tiền Admin cần theo dõi / ghi nhận: đơn chờ cọc và đơn đã bàn giao còn nợ (khớp hai bảng ở trang Thanh toán).
   const paymentsToHandle = state.orders.filter(
     (o) => o.status === 'SURVEYED_PENDING_CONFIRM' || (o.status === 'PENDING_PAYMENT_OR_CLAIM' && computeTotals(o).remaining > 0),
@@ -53,7 +53,7 @@ export const AdminLayout = () => {
       to: ROUTES.admin.inventory,
       label: 'Kho & dụng cụ',
       icon: Boxes,
-      badge: slipsToIssue || undefined,
+      badge: slipsToHandle || undefined,
     },
     { to: ROUTES.admin.vehicles, label: 'Quản lý xe', icon: Truck },
     { to: ROUTES.admin.services, label: 'Dịch vụ & bảng giá', icon: Tags },

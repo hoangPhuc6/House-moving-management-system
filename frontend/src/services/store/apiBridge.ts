@@ -341,6 +341,7 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
   setLiveStaffId(null);
   [vehicleTypes, services] = await Promise.all([safe(catalogApi.vehicleTypes(), vehicleTypes), safe(catalogApi.services().then((g) => g.flatMap((t) => t.services)), services)]);
   if (bridgeRole() === 'CUSTOMER') return loadCustomerSnapshot();
+  const isAdmin = primaryRole(tokenStorage.getRoles()) === 'ADMIN';
   const now = new Date();
   const soon = new Date(now.getTime() + 3_600_000);
 
@@ -353,7 +354,9 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
     safe(scheduleApi.availableVehicles(isoLocal(now), isoLocal(soon)), [] as AvailableVehicle[]),
     safe(scheduleApi.availableStaff(isoLocal(now), isoLocal(soon)), [] as AvailableStaff[]),
     // Chỉ Admin xem được toàn bộ xe; Điều phối dùng danh sách xe rảnh + xe đã gán.
-    safe(http.get<PageResponse<AvailableVehicle>>('/api/v1/admin/vehicles', { params: { page: 0, size: 200 } }).then((r) => r.items), [] as AvailableVehicle[]),
+    isAdmin
+      ? safe(http.get<PageResponse<AvailableVehicle>>('/api/v1/admin/vehicles', { params: { page: 0, size: 200 } }).then((r) => r.items), [] as AvailableVehicle[])
+      : Promise.resolve([] as AvailableVehicle[]),
     safe(downtimeApi.list({ size: 200 }).then((r) => r.items), [] as ApiDowntime[]),
   ]);
 

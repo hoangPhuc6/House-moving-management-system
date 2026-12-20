@@ -111,6 +111,9 @@ export const canIssueFor = (order: Order): boolean => order.status === 'ASSIGNED
 /** Phiếu nháp chờ thủ kho duyệt & xuất (dùng cho badge menu và tab Kho). */
 export const isAwaitingIssue = (order: Order): boolean => order.materials.status === 'DRAFT' && canIssueFor(order);
 
+/** Đội đã khai vật tư, chờ kho kiểm nhận hàng trả (dùng cho badge menu và tab Kho). */
+export const isAwaitingReturnCheck = (order: Order): boolean => order.materials.status === 'USAGE_REPORTED';
+
 /** Phiếu tính là đã quyết toán khi đã kiểm nhận trả, hoặc đơn không có dòng vật tư nào. */
 export const isMaterialsSettled = (slip: MaterialSlip): boolean => slip.lines.length === 0 || slip.status === 'RETURNED';
 

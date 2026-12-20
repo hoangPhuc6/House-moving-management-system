@@ -41,6 +41,7 @@ public class FieldStageController {
             description = "Chỉ Leader (403 mã 8004). Bước hợp lệ: MATERIALS_PICKED → WORKING (NOT_STARTED → WORKING chỉ "
                     + "khi đơn không có phiếu vật tư), WORKING → MOVING, MOVING → ARRIVED; sai bước → 8002. Sang WORKING: "
                     + "ghi giờ bắt đầu làm thực tế, đơn ASSIGNED → IN_TRANSIT; còn bản phát sinh chờ khách → 8015. "
+                    + "Bắt đầu sớm hơn giờ hẹn quá giới hạn (mặc định 60 phút) → 8005. "
                     + "Đồng hồ chờ đang chạy → 8016. Thay cho API start / complete cũ."
     )
     public ResponseEntity<ApiResponse<FieldStageResponse>> advance(

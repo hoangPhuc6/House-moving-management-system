@@ -12,8 +12,8 @@ import org.springframework.context.annotation.Configuration;
 public class MovingProperties {
 
     /**
-     * Giám sát viên được bấm bắt đầu chuyến sớm tối đa bao nhiêu phút trước giờ hẹn (scheduled_start_at). Mặc định 60;
-     * 0 = chỉ được bắt đầu từ đúng giờ. Bắt đầu muộn không bị chặn (chỉ cần đúng ngày của giờ hẹn).
+     * Leader được bấm bắt đầu làm sớm tối đa bao nhiêu phút trước giờ hẹn (scheduled_start_at). Mặc định 60;
+     * 0 = chỉ được bắt đầu từ đúng giờ. Bắt đầu muộn không bị chặn. Đổi bằng biến môi trường MOVING_EARLY_START_MINUTES.
      */
     private int earlyStartMinutes = 60;
 

@@ -54,7 +54,7 @@ app:
     max-video-attachments: 5
     departure-soon-hours: 48
   moving:
-    early-start-minutes: 60
+    early-start-minutes: ${MOVING_EARLY_START_MINUTES:60}
     incident-report-window-hours: 24
     customer-incident-report-window-days: 7
   storage:

@@ -8,6 +8,7 @@ import com.example.house_moving_service.modules.booking.service.BookingAuditLogg
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.inventory.service.MaterialSlipLookupService;
 import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
+import com.example.house_moving_service.modules.scheduling.config.MovingProperties;
 import com.example.house_moving_service.modules.scheduling.dto.response.FieldStageResponse;
 import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
 import com.example.house_moving_service.modules.scheduling.repository.MovingScheduleRepository;
@@ -31,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -56,7 +58,9 @@ class FieldStageServiceImplTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new FieldStageServiceImpl(movingScheduleRepository, new FieldLeaderGuard(movingScheduleRepository),
-                bookingWorkflowService, bookingAuditLogger, materialSlipLookupService, quotationLookupService, clock);
+                bookingWorkflowService, bookingAuditLogger, materialSlipLookupService, quotationLookupService,
+                new MovingProperties(), clock);
+        when(movingScheduleRepository.findScheduledStartAt(SCHEDULE_ID)).thenReturn(Optional.of(NOW));
         when(movingScheduleRepository.findBookingIdById(SCHEDULE_ID)).thenReturn(Optional.of(BOOKING_ID));
         when(movingScheduleRepository.isLeaderOfBooking(BOOKING_ID, LEADER_ID)).thenReturn(true);
         when(movingScheduleRepository.updateFieldStage(eq(BOOKING_ID), anyString(), anyString(), eq(NOW))).thenReturn(1);
@@ -131,6 +135,24 @@ class FieldStageServiceImplTest {
         verify(bookingAuditLogger, never()).log(any(), any(), any(), any());
         assertThat(response.getFieldStage()).isEqualTo(FieldStage.WORKING);
         assertThat(response.getBookingStatus()).isEqualTo(BookingStatus.IN_TRANSIT);
+    }
+
+    @Test
+    @DisplayName("Bắt đầu sớm quá 60 phút so với giờ hẹn → 8005, không ghi actual_start_at")
+    void startTooEarly() {
+        when(movingScheduleRepository.findScheduledStartAt(SCHEDULE_ID)).thenReturn(Optional.of(NOW.plusMinutes(61)));
+        assertError(FieldStage.WORKING, ErrorCode.ERR_MOVING_INVALID_TIME);
+        verify(movingScheduleRepository, never()).markActualStart(any(), any());
+    }
+
+    @Test
+    @DisplayName("Bắt đầu sớm đúng 60 phút hoặc trễ so với giờ hẹn → được")
+    void startWithinLimitOrLate() {
+        when(movingScheduleRepository.findScheduledStartAt(SCHEDULE_ID))
+                .thenReturn(Optional.of(NOW.plusMinutes(60)), Optional.of(NOW.minusDays(1)));
+        service.advance(SCHEDULE_ID, FieldStage.WORKING, LEADER_ID);
+        service.advance(SCHEDULE_ID, FieldStage.WORKING, LEADER_ID);
+        verify(movingScheduleRepository, times(2)).markActualStart(SCHEDULE_ID, NOW);
     }
 
     @Test

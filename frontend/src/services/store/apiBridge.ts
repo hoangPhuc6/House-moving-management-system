@@ -402,30 +402,39 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
   };
   for (const v of [...adminVehicles, ...freeVehicles]) addVehicle(v.id, v.licensePlate, v.capacityTons, null);
   const staffMap = new Map<string, StaffMember>();
-  const addStaff = (userId: number, code: string, name: string, phone: string | null, license: string | null | undefined, _drives: boolean) => {
+  const addStaff = (userId: number, code: string, name: string, phone: string | null, license?: string | null) => {
     const key = staffKey(userId);
     const prev = staffMap.get(key);
-    const lic = license ?? null;
+    // Bằng lái thật theo available-staff (null = không có bằng). Không rõ (undefined) thì giữ giá trị đã biết,
+    // chưa biết gì thì cho chọn, backend kiểm khi gán đội. API chưa trả ngày hết hạn nên hạn do backend kiểm.
+    const known = license !== undefined;
+    const lic = known
+      ? license
+        ? { licenseClass: license === 'B2' ? ('B2' as const) : ('C' as const), expiresAt: '2099-12-31' }
+        : null
+      : prev
+        ? prev.license
+        : { licenseClass: 'C' as const, expiresAt: '2099-12-31' };
     staffMap.set(key, {
       id: key,
       code: code || prev?.code || '',
       name: name || prev?.name || '',
       phone: phone ?? prev?.phone ?? '',
       userId: key,
-      // API chưa trả kỹ năng / bằng lái đầy đủ: cho chọn mọi vai trò, backend kiểm khi gán đội.
-      skills: ['DRIVE', 'LOAD'],
-      license: lic === 'B2' || lic === 'C' ? { licenseClass: lic, expiresAt: '2099-12-31' } : (prev?.license ?? { licenseClass: 'C', expiresAt: '2099-12-31' }),
+      // API chưa trả kỹ năng: ai cũng bốc xếp được, có bằng lái thì lái được.
+      skills: lic ? ['DRIVE', 'LOAD'] : ['LOAD'],
+      license: lic,
       status: 'ACTIVE',
     });
   };
-  for (const m of movers) addStaff(m.userId, m.staffCode, m.fullName, null, null, false);
-  for (const s of freeStaff) addStaff(s.userId, s.staffCode, s.fullName, null, s.licenseClass, false);
+  for (const m of movers) addStaff(m.userId, m.staffCode, m.fullName, null);
+  for (const s of freeStaff) addStaff(s.userId, s.staffCode, s.fullName, null, s.licenseClass ?? null);
   for (const o of orders) {
     const sch = o.schedule?.schedule;
     if (!sch) continue;
     const running = ['ASSIGNED', 'IN_TRANSIT'].includes(o.booking.status);
     for (const v of sch.vehicles) if (v.status === 'ASSIGNED') addVehicle(v.vehicleId, v.licensePlate, v.capacityTons, running ? o.booking.bookingCode : null);
-    for (const s of sch.staff) if (s.status === 'ASSIGNED') addStaff(s.userId, s.staffCode, s.fullName, s.phoneNumber, null, s.role === 'DRIVER');
+    for (const s of sch.staff) if (s.status === 'ASSIGNED') addStaff(s.userId, s.staffCode, s.fullName, s.phoneNumber);
   }
 
   downtimeRefs.clear();

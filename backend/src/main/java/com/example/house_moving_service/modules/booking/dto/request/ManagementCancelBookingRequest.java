@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.booking.dto.request;
 import com.example.house_moving_service.modules.booking.enums.CancelCause;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -13,7 +14,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@AllArgsConstructor
+// private: chỉ cho @Builder. Để public thì Jackson tạo object bằng constructor này, trường bị thiếu mất giá trị mặc định
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Builder
 public class ManagementCancelBookingRequest {
 

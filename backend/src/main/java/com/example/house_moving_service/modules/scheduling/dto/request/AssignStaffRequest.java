@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -32,7 +33,8 @@ public class AssignStaffRequest {
     @Getter
     @Setter
     @NoArgsConstructor
-    @AllArgsConstructor
+    // private: chỉ cho @Builder. Để public thì Jackson tạo object bằng constructor này, trường bị thiếu mất giá trị mặc định
+    @AllArgsConstructor(access = AccessLevel.PRIVATE)
     @Builder
     public static class Item {
 

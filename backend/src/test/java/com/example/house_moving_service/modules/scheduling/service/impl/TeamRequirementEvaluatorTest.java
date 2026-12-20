@@ -120,4 +120,41 @@ class TeamRequirementEvaluatorTest {
         assertFalse(res.complete());
         assertFalse(evaluator.hasAcceptedQuote(BOOKING_ID));
     }
+
+    @Test
+    @DisplayName("Chỉ thuê xe, workers = 0: đội chỉ có tài xế (làm Leader) → complete")
+    void truckOnlyNoWorkers() {
+        when(quotationLookupService.findEffective(BOOKING_ID)).thenReturn(Optional.of(EffectiveQuotation.builder()
+                .id(31).bookingId(BOOKING_ID).workers(0)
+                .lines(List.of(EffectiveQuotation.Line.builder().lineIndex(0).category(QuoteItemCategory.VEHICLE)
+                        .vehicleTypeId(1).quantity(BigDecimal.ONE).build()))
+                .build()));
+
+        TeamRequirementResponse res = evaluator.evaluate(BOOKING_ID, vehicles(),
+                List.of(person(1, StaffAssignmentRole.DRIVER, truck, true)));
+
+        assertTrue(res.complete(), () -> String.join("; ", res.missing()));
+        assertEquals(1, res.requiredWorkers());
+    }
+
+    @Test
+    @DisplayName("Đội thừa người so với max(workers, số xe) → không đủ")
+    void tooManyPeople() {
+        TeamRequirementResponse res = evaluator.evaluate(BOOKING_ID, vehicles(), List.of(
+                person(1, StaffAssignmentRole.DRIVER, truck, true),
+                person(2, StaffAssignmentRole.LOADER, null, false),
+                person(3, StaffAssignmentRole.LOADER, null, false)));
+
+        assertFalse(res.complete());
+        assertTrue(res.missing().get(0).contains("Cần 2 người"));
+    }
+
+    @Test
+    @DisplayName("requiredPeople = max(workers, số xe); workers null coi như 0")
+    void requiredPeople() {
+        assertEquals(1, TeamRequirementEvaluator.requiredPeople(0, java.util.Map.of(1, 1)));
+        assertEquals(1, TeamRequirementEvaluator.requiredPeople(null, java.util.Map.of(1, 1)));
+        assertEquals(3, TeamRequirementEvaluator.requiredPeople(3, java.util.Map.of(1, 1)));
+        assertEquals(2, TeamRequirementEvaluator.requiredPeople(1, java.util.Map.of(1, 1, 2, 1)));
+    }
 }

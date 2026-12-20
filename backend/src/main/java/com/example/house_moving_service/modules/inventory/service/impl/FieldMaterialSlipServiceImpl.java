@@ -58,13 +58,15 @@ public class FieldMaterialSlipServiceImpl implements FieldMaterialSlipService {
         slip.setStatus(MaterialSlipStatus.RECEIVED);
         slip.setReceivedBy(userLookupService.getUserReference(userId));
         slip.setReceivedAt(LocalDateTime.now(clock));
-        MaterialSlip saved = slipRepository.save(slip);
+        slipRepository.save(slip);
         // Cùng transaction: chuyển chuyến lỗi thì phiếu cũng không đổi
         access.markMaterialsPicked(bookingId, userId);
 
         log.info("Material slip id: {} of booking id: {} PREPARED -> RECEIVED by leader {}",
-                slip.getId(), bookingId, userId);
-        return slipMapper.toResponse(saved);
+                slipId, bookingId, userId);
+        // Câu UPDATE chuyến xóa persistence context nên slip đã bị tách: đọc lại để tải được các dòng (lazy)
+        return slipMapper.toResponse(slipRepository.findWithBookingById(slipId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SLIP_NOT_FOUND, slipId)));
     }
 
     @Override

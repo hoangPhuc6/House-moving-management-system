@@ -24,7 +24,7 @@ export const SurveyRecordCard = ({ record, audience = 'customer' }: { record: Su
   const facts: [string, string][] = [
     ['Quãng đường', `${b.distanceKm} km`],
     ['Xe', fleetLabel(b)],
-    ['Nhân viên bốc xếp', `${b.workers} người`],
+    ['Số người bốc xếp (gồm tài xế)', `${b.workers} người`],
     ...(b.estimatedHours > 0 ? [['Thời gian dự kiến', hoursLabel(b.estimatedHours)] as [string, string]] : []),
     ['Thang bộ — điểm đi', b.floorsFrom > 0 ? `${b.floorsFrom} lầu` : 'Không'],
     ['Thang bộ — điểm đến', b.floorsTo > 0 ? `${b.floorsTo} lầu` : 'Không'],

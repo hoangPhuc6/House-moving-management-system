@@ -329,7 +329,7 @@ export const DispatchPanel = ({ order }: { order: Order }) => {
               {req.vehicles.length === 0 && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500 sm:col-span-2">Báo giá không có hạng mục xe — chọn xe phù hợp.</p>}
               {[
                 { label: "Tài xế", need: req.vehicleTotal, got: driverIds.length, ok: driversOk, hint: "mỗi xe một tài xế · kiêm trưởng nhóm" },
-                { label: "Nhân viên bốc xếp", need: req.workers, got: loaderIds.length, ok: moversOk, hint: "theo báo giá" },
+                { label: "Nhân viên bốc xếp", need: req.workers, got: loaderIds.length, ok: moversOk, hint: "đi thêm ngoài tài xế" },
                 { label: "Biết tháo lắp", need: req.needsAssembly ? 1 : 0, got: assemblyOk ? 1 : 0, ok: assemblyOk, hint: "đơn có dịch vụ tháo lắp" },
               ]
                 .filter((t) => t.need > 0)

@@ -8,6 +8,7 @@ import { useCurrentUser } from '@/features/auth/hooks';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
 import { isAwaitingIssue } from '@/services/materials';
+import { computeTotals } from '@/services/pricing';
 import { useApp } from '@/services/store/AppStore';
 import { claimsAwaiting } from '@/features/admin/components/ClaimsModule';
 
@@ -19,6 +20,10 @@ export const AdminLayout = () => {
   const [period, setPeriod] = useState<Period>(initialAdminPeriod);
   // Phiếu vật tư nháp của đơn đã gán đội: thủ kho cần duyệt & xuất trước giờ đội xe tới nhận.
   const slipsToIssue = state.orders.filter(isAwaitingIssue).length;
+  // Khoản tiền Admin cần theo dõi / ghi nhận: đơn chờ cọc và đơn đã bàn giao còn nợ (khớp hai bảng ở trang Thanh toán).
+  const paymentsToHandle = state.orders.filter(
+    (o) => o.status === 'SURVEYED_PENDING_CONFIRM' || (o.status === 'PENDING_PAYMENT_OR_CLAIM' && computeTotals(o).remaining > 0),
+  ).length;
   const user = useCurrentUser('ADMIN');
 
   const nav: NavItem[] = [
@@ -30,7 +35,7 @@ export const AdminLayout = () => {
       icon: Warehouse,
       badge: state.orders.filter((o) => o.status === 'PENDING_PAYMENT_OR_CLAIM').length || undefined,
     },
-    { to: ROUTES.admin.payments, label: 'Thanh toán & công nợ', icon: Wallet },
+    { to: ROUTES.admin.payments, label: 'Thanh toán & công nợ', icon: Wallet, badge: paymentsToHandle || undefined },
     {
       to: ROUTES.admin.finance,
       label: 'Hoàn tiền',

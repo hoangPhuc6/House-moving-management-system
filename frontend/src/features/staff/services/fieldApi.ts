@@ -144,11 +144,19 @@ export interface CreateRevisionBody {
   offCatalog?: RevisionOffCatalogLine[];
 }
 
-/** scheduling/dto/request/CreateSettlementRequest — gửi rỗng = giữ số đang hiệu lực, giờ theo hệ thống ghi. */
+/**
+ * scheduling/dto/request/CreateSettlementRequest — gửi rỗng = giữ số đang hiệu lực.
+ * hours: giờ làm thực tế (tính = max(giờ này, giờ bản trước)); khác giờ hệ thống ghi thì bắt buộc hoursReason.
+ * quantityChanges cần vị trí dòng báo giá — Leader không đọc được báo giá nên FE chưa dùng.
+ */
 export interface SettlementBody {
   note?: string;
   hours?: number;
   hoursReason?: string;
+  quantityChanges?: { lineIndex: number; quantity: number }[];
+  materials?: RevisionServiceLine[];
+  extras?: RevisionServiceLine[];
+  offCatalog?: RevisionOffCatalogLine[];
 }
 
 /** survey/dto/response/SurveyAttachmentResponse (các trường FE dùng). */

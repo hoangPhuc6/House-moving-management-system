@@ -133,7 +133,7 @@ export const ProposalEditor = ({
             {errors.hours ? 'Bắt buộc — ' : ''}Tổng thời gian bốc xếp + di chuyển + dỡ đồ. Xe & người được giữ lịch trong khoảng này.
           </p>
         </div>
-        <Row label="Nhân viên bốc xếp">
+        <Row label="Số người bốc xếp (gồm tài xế)" hint="0 = tài xế chỉ lái · 1 = tài xế vừa lái vừa bốc · 2 = tài xế + 1 người">
           <NumberStepper value={p.workers} onChange={(v) => set('workers', v)} min={0} max={12} suffix="người" />
         </Row>
       </div>

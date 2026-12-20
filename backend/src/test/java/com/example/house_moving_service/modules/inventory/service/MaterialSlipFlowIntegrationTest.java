@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -110,6 +111,11 @@ class MaterialSlipFlowIntegrationTest {
                         .serviceId(boxServiceId).itemName("Thùng carton").quantity(new BigDecimal("19.5")).build()))
                 .build()));
         when(movingTripAccess.isLeader(booking.getId(), leaderId)).thenReturn(true);
+        // Như bản thật: câu UPDATE chuyến flush rồi xóa persistence context (updateFieldStage, clearAutomatically)
+        doAnswer(inv -> {
+            endRequest();
+            return null;
+        }).when(movingTripAccess).markMaterialsPicked(booking.getId(), leaderId);
     }
 
     private int stock(int itemId) {
@@ -143,6 +149,7 @@ class MaterialSlipFlowIntegrationTest {
         MaterialSlipResponse received = fieldMaterialSlipService.receive(created.id(), leaderId);
         endRequest();
         assertThat(received.status()).isEqualTo(MaterialSlipStatus.RECEIVED);
+        assertThat(received.lines()).hasSize(2);
         verify(movingTripAccess).markMaterialsPicked(booking.getId(), leaderId);
         assertThat(stock(boxId)).isEqualTo(boxStock - 20);
 

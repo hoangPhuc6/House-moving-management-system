@@ -7,7 +7,7 @@
 import { FIELD_STAGE_LABEL } from '@/constants/order';
 import { SURCHARGE_TYPE_META } from '@/constants/surcharge';
 import { catalogApi } from '@/features/customer/services/catalogApi';
-import type { BookingStatus, CatalogService } from '@/features/customer/services/types';
+import type { BookingStatus, CatalogService, CatalogServiceType } from '@/features/customer/services/types';
 import {
   fieldApi,
   type CreateRevisionBody,
@@ -15,6 +15,7 @@ import {
   type FieldSchedule,
   type RevisionOffCatalogLine,
   type RevisionServiceLine,
+  type SettlementBody,
   type WaitStatus,
 } from '@/features/staff/services/fieldApi';
 import type { MaterialSlipApiStatus, MaterialSlipDetail } from '@/features/admin/services/inventoryApi';
@@ -38,11 +39,17 @@ export interface FieldRefs {
   /** null khi không phải Leader (API chờ chỉ cho Leader xem). */
   wait: WaitStatus | null;
   items: FieldItem[];
+  /** Lúc bắt đầu làm (backend tính giờ hệ thống ghi từ mốc này tới lúc gửi quyết toán). */
+  actualStartAt: string | null;
   /** Quyết toán Leader đã gửi trên máy này, chờ khách xác nhận (backend chưa trả trạng thái này cho Leader). */
   settlementSent: SentSettlement | null;
 }
 const fieldRefs = new Map<string, FieldRefs>();
 let services: CatalogService[] = [];
+let serviceGroups: CatalogServiceType[] = [];
+
+/** Bảng giá (đã nạp cùng danh sách chuyến) cho form phát sinh / quyết toán. */
+export const fieldServiceGroups = (): CatalogServiceType[] => serviceGroups;
 
 /** null = không đăng nhập vai trò nhân viên hoặc đơn không phải chuyến thật. */
 export const liveFieldOf = (orderId: string): FieldRefs | null =>
@@ -131,6 +138,7 @@ const toJob = ({ d, slip, wait, items }: JobSources, sent: Record<string, SentSe
     slipStatus: slip?.status ?? null,
     wait,
     items,
+    actualStartAt: d.actualStartAt ?? null,
     settlementSent,
   });
 
@@ -219,7 +227,10 @@ export interface FieldJobsSnapshot {
 /** Lệnh việc vận chuyển của nhân viên đang đăng nhập (mọi chuyến được phân, kể cả đã bàn giao). */
 export const loadFieldJobs = async (): Promise<FieldJobsSnapshot> => {
   const [list, groups] = await Promise.all([fieldApi.mySchedules(), catalogApi.services().catch(() => [])]);
-  if (groups.length) services = groups.flatMap((g) => g.services);
+  if (groups.length) {
+    serviceGroups = groups;
+    services = groups.flatMap((g) => g.services);
+  }
   const loaded = await Promise.all(
     list.map(async (s): Promise<JobSources> => {
       const d = await fieldApi.schedule(s.id);
@@ -292,14 +303,8 @@ export const FIELD_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders:
           : 'Kho chưa lập phiếu vật tư cho chuyến này. Báo Admin lập phiếu trước khi nhận vật tư.',
       );
     }
-    if (a.stage === 'HANDED_OVER') {
-      // HANDED_OVER do khách xác nhận quyết toán; Leader gửi quyết toán khi đã tới nơi.
-      const q = await fieldApi.sendSettlement(r.scheduleId);
-      const sent = readSent();
-      sent[String(r.scheduleId)] = { version: q.version, finalAmount: Number(q.finalAmount), at: Date.now() };
-      writeSent(sent);
-      return `Đã gửi quyết toán (báo giá v${q.version}, ${formatVND(Number(q.finalAmount))}) cho khách xác nhận. Chuyến chuyển "Đã bàn giao" khi khách xác nhận.`;
-    }
+    // HANDED_OVER do khách xác nhận quyết toán; Leader gửi quyết toán khi đã tới nơi.
+    if (a.stage === 'HANDED_OVER') return sendSettlement(a.orderId);
     await fieldApi.advance(r.scheduleId, a.stage);
     return `Đã cập nhật: ${FIELD_STAGE_LABEL[a.stage]}.`;
   },
@@ -409,6 +414,19 @@ export const FIELD_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders:
   STAFF_CANCEL_SURCHARGE: async () => {
     throw new Error('Bản phát sinh đã gửi thẳng cho khách, không rút được. Nếu sai, lập bản phát sinh mới hoặc báo Điều phối.');
   },
+};
+
+/**
+ * Gửi quyết toán (khi đã tới nơi): giờ làm thực tế, vật tư / dịch vụ / khoản ngoài bảng giá phát sinh lúc làm.
+ * Body rỗng = giữ số đang hiệu lực. Tiền đổi → báo giá version mới chờ khách xác nhận.
+ */
+export const sendSettlement = async (orderId: string, body?: SettlementBody): Promise<string> => {
+  const r = leaderOf(orderId);
+  const q = await fieldApi.sendSettlement(r.scheduleId, body);
+  const sent = readSent();
+  sent[String(r.scheduleId)] = { version: q.version, finalAmount: Number(q.finalAmount), at: Date.now() };
+  writeSent(sent);
+  return `Đã gửi quyết toán (báo giá v${q.version}, ${formatVND(Number(q.finalAmount))}) cho khách xác nhận. Chuyến chuyển "Đã bàn giao" khi khách xác nhận.`;
 };
 
 /** Ghi tình trạng sau khi giao cho từng món và ảnh lúc giao (trước khi gửi quyết toán). */

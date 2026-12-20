@@ -13,10 +13,16 @@ export const getAssignmentRequirement = (order: Order): AssignmentRequirement =>
   const vehicles = order.quoteItems
     .filter((i) => i.category === 'VEHICLE' && i.quantity > 0)
     .map((i) => ({ capacity: parseCapacityTons(i.name), label: i.name, qty: i.quantity }));
+  const vehicleTotal = vehicles.reduce((s, v) => s + v.qty, 0);
   return {
     vehicles,
-    vehicleTotal: vehicles.reduce((s, v) => s + v.qty, 0),
-    workers: order.quoteItems.filter((i) => i.category === 'LABOR').reduce((s, i) => s + i.quantity, 0),
+    vehicleTotal,
+    // Dữ liệu thật: số người trong báo giá gồm tài xế (mỗi xe 1 người), còn lại mới là bốc xếp đi thêm; 0 = tài xế chỉ lái.
+    // Không cộng dòng LABOR vì có cả dòng ngoài giờ (người·giờ).
+    workers:
+      order.quotedWorkers != null
+        ? Math.max(0, order.quotedWorkers - vehicleTotal)
+        : order.quoteItems.filter((i) => i.category === 'LABOR').reduce((s, i) => s + i.quantity, 0),
     needsAssembly: [...order.requestedServices, ...order.quoteItems.map((i) => i.name)].some((n) => ASSEMBLY_PATTERN.test(n)),
   };
 };

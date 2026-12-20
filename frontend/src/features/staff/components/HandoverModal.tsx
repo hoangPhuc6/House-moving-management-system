@@ -1,28 +1,85 @@
-import { type ChangeEvent, useState } from 'react';
-import { Camera, ClipboardCheck, X } from 'lucide-react';
-import { Alert, Button, Field, Input, Modal } from '@/components/ui';
+import { type ChangeEvent, useMemo, useState } from 'react';
+import { Camera, ClipboardCheck, Plus, Trash2, X } from 'lucide-react';
+import { Alert, Button, Field, Input, Modal, Select } from '@/components/ui';
+import type { RevisionOffCatalogLine, RevisionServiceLine, SettlementBody } from '@/features/staff/services/fieldApi';
+import { formatTime, formatVND } from '@/services/format';
 import { errorMessage } from '@/services/httpClient';
 import { useApp } from '@/services/store/AppStore';
-import { liveFieldOf, recordDropoff } from '@/services/store/fieldBridge';
+import { fieldServiceGroups, liveFieldOf, recordDropoff, sendSettlement } from '@/services/store/fieldBridge';
 import type { Order } from '@/types';
 
+/** Dòng phát sinh lúc làm: dịch vụ / vật tư có trong bảng giá, hoặc khoản ngoài bảng giá (bắt buộc ghi chú). */
+interface ExtraLine {
+  key: number;
+  mode: 'CATALOG' | 'OFF';
+  serviceId: number | '';
+  name: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  note: string;
+}
+
+const newLine = (key: number, mode: ExtraLine['mode']): ExtraLine => ({ key, mode, serviceId: '', name: '', unit: '', quantity: 1, unitPrice: 0, note: '' });
+
+const lineError = (l: ExtraLine): string | null => {
+  if (!(l.quantity > 0)) return 'Số lượng phải lớn hơn 0';
+  if (l.mode === 'CATALOG') return l.serviceId ? null : 'Chọn dịch vụ / vật tư';
+  if (!l.name.trim()) return 'Nhập tên khoản';
+  if (!l.unit.trim()) return 'Nhập đơn vị';
+  if (!(l.unitPrice > 0)) return 'Đơn giá phải lớn hơn 0';
+  if (!l.note.trim()) return 'Khoản ngoài bảng giá phải ghi lý do';
+  return null;
+};
+
+/** Giờ hệ thống ghi (từ lúc bắt đầu làm tới giờ), làm tròn 2 số lẻ như backend. */
+const recordedHoursOf = (startedAt: string | null) => {
+  if (!startedAt) return null;
+  const h = (Date.now() - new Date(startedAt).getTime()) / 3_600_000;
+  return h > 0 ? Math.round(h * 100) / 100 : null;
+};
+
 /**
- * Bàn giao (dữ liệu thật): ghi tình trạng sau khi giao cho từng món + ảnh lúc giao, rồi gửi quyết toán cho khách.
- * Đơn trọn gói bắt buộc mọi món có tình trạng lúc giao (backend 8018). Chuyến sang "Đã bàn giao" khi khách xác nhận.
+ * Bàn giao (dữ liệu thật): ghi tình trạng sau khi giao cho từng món + ảnh lúc giao, khai giờ làm thực tế và
+ * phát sinh lúc làm (nếu có), rồi gửi quyết toán cho khách. Đơn trọn gói bắt buộc mọi món có tình trạng lúc giao
+ * (backend 8018). Chuyến sang "Đã bàn giao" khi khách xác nhận.
  */
 export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () => void }) => {
-  const { dispatch } = useApp();
+  const { dispatch, reload } = useApp();
   const live = liveFieldOf(order.id);
   const items = live?.items ?? [];
+  const groups = useMemo(() => fieldServiceGroups().filter((g) => g.isActive && g.services.some((s) => s.isActive)), []);
+  const serviceOf = (id: number | '') => groups.flatMap((g) => g.services).find((s) => s.id === id);
+  const recorded = recordedHoursOf(live?.actualStartAt ?? null);
+
   const [conditions, setConditions] = useState<Record<number, string>>(() =>
     Object.fromEntries(items.map((i) => [i.id, i.dropoffCondition ?? ''])),
   );
   const [photos, setPhotos] = useState<File[]>([]);
+  const [hours, setHours] = useState('');
+  const [hoursReason, setHoursReason] = useState('');
+  const [lines, setLines] = useState<ExtraLine[]>([]);
+  const [nextKey, setNextKey] = useState(1);
+  const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const missing = items.filter((i) => !(conditions[i.id] ?? '').trim());
   const fullPackage = live?.serviceMode === 'FULL_PACKAGE';
+  const hoursNum = hours.trim() ? Number(hours) : null;
+  const hoursError =
+    hoursNum === null ? null : !Number.isFinite(hoursNum) || hoursNum < 0.5 ? 'Tối thiểu 0,5 giờ' : null;
+  const reasonError = hoursNum !== null && !hoursReason.trim() ? 'Nhập giờ thì phải ghi lý do (giờ hệ thống ghi chạy tới lúc gửi)' : null;
+  const lineErrors = lines.map(lineError);
+  const invalid = (fullPackage && missing.length > 0) || !!hoursError || !!reasonError || lineErrors.some(Boolean);
+  const offTotal = lines.filter((l) => l.mode === 'OFF').reduce((s, l) => s + l.quantity * l.unitPrice, 0);
+
+  const patchLine = (key: number, patch: Partial<ExtraLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const addLine = (mode: ExtraLine['mode']) => {
+    setLines((ls) => [...ls, newLine(nextKey, mode)]);
+    setNextKey((k) => k + 1);
+  };
 
   const addPhotos = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -30,9 +87,41 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
     setPhotos((p) => [...p, ...files]);
   };
 
+  const buildBody = (): SettlementBody | undefined => {
+    const materials: RevisionServiceLine[] = [];
+    const extras: RevisionServiceLine[] = [];
+    const offCatalog: RevisionOffCatalogLine[] = [];
+    for (const l of lines) {
+      if (l.mode === 'CATALOG') {
+        const svc = serviceOf(l.serviceId);
+        if (!svc) continue;
+        const target = groups.find((g) => g.services.includes(svc))?.code === 'PACKING' ? materials : extras;
+        target.push({ serviceId: svc.id, quantity: l.quantity, note: l.note.trim() || undefined });
+      } else {
+        offCatalog.push({
+          name: l.name.trim().slice(0, 255),
+          category: 'SURCHARGE',
+          unit: l.unit.trim(),
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          note: l.note.trim().slice(0, 1000),
+        });
+      }
+    }
+    const body: SettlementBody = {
+      note: note.trim() || undefined,
+      hours: hoursNum ?? undefined,
+      hoursReason: hoursNum !== null ? hoursReason.trim() : undefined,
+      materials: materials.length ? materials : undefined,
+      extras: extras.length ? extras : undefined,
+      offCatalog: offCatalog.length ? offCatalog : undefined,
+    };
+    return Object.values(body).some((v) => v !== undefined) ? body : undefined;
+  };
+
   const submit = async () => {
     setTried(true);
-    if (fullPackage && missing.length > 0) return;
+    if (invalid) return;
     setBusy(true);
     setError(null);
     try {
@@ -41,10 +130,14 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
         items.filter((i) => (conditions[i.id] ?? '').trim() !== (i.dropoffCondition ?? '').trim()).map((i) => [i.id, conditions[i.id] ?? '']),
       );
       await recordDropoff(order.id, changed, photos);
-      dispatch({ type: 'ADVANCE_FIELD_STAGE', orderId: order.id, stage: 'HANDED_OVER' });
+      const message = await sendSettlement(order.id, buildBody());
+      dispatch({ type: 'PUSH_TOAST', tone: 'success', message });
+      await reload?.();
       onClose();
     } catch (e) {
       setError(errorMessage(e));
+      // Tình trạng / ảnh có thể đã ghi được dù gửi quyết toán lỗi: nạp lại để lần gửi sau không ghi trùng.
+      void reload?.();
     } finally {
       setBusy(false);
     }
@@ -67,10 +160,13 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-5">
         <p className="text-sm text-slate-600">
-          Ghi tình trạng từng món sau khi giao (căn cứ khiếu nại) và chụp ảnh lúc giao. Hệ thống tính tiền quyết toán (giờ làm, phí chờ) và gửi khách xác nhận.
+          Ghi tình trạng từng món sau khi giao (căn cứ khiếu nại) và chụp ảnh lúc giao. Hệ thống tính tiền quyết toán (giờ làm, phí chờ, phát sinh) và
+          gửi khách xác nhận.
         </p>
+
+        {/* Tình trạng lúc giao */}
         {items.length === 0 ? (
           <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Chuyến không có danh sách đồ khảo sát.</p>
         ) : (
@@ -106,6 +202,7 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
             </ul>
           </div>
         )}
+
         <Field label={`Ảnh lúc giao (${photos.length})`}>
           <div className="flex flex-wrap gap-2">
             {photos.map((f, idx) => (
@@ -122,6 +219,146 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
             </label>
           </div>
         </Field>
+
+        {/* Giờ làm thực tế */}
+        <div className="rounded-xl border border-slate-200 p-4">
+          <p className="text-sm font-semibold text-slate-800">Giờ làm thực tế</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {recorded !== null && live?.actualStartAt
+              ? `Hệ thống ghi khoảng ${recorded.toLocaleString('vi-VN')} giờ (từ ${formatTime(new Date(live.actualStartAt).getTime())} lúc bắt đầu làm tới giờ).`
+              : 'Hệ thống chưa ghi lúc bắt đầu làm.'}{' '}
+            Để trống = giữ số giờ trong báo giá. Giờ tính tiền là số lớn hơn giữa giờ nhập và giờ báo giá.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-[140px_1fr]">
+            <Field label="Số giờ" error={tried ? hoursError : null}>
+              <Input
+                type="number"
+                min={0.5}
+                step={0.5}
+                inputMode="decimal"
+                value={hours}
+                invalid={tried && !!hoursError}
+                onChange={(e) => setHours(e.target.value)}
+                placeholder={recorded !== null ? String(Math.max(0.5, Math.ceil(recorded * 2) / 2)) : 'VD: 4,5'}
+              />
+            </Field>
+            <Field label={hoursNum !== null ? 'Lý do *' : 'Lý do'} error={tried ? reasonError : null}>
+              <Input
+                value={hoursReason}
+                maxLength={1000}
+                invalid={tried && !!reasonError}
+                disabled={hoursNum === null}
+                onChange={(e) => setHoursReason(e.target.value)}
+                placeholder="VD: Đường cấm tải, phải trung chuyển bằng xe nhỏ"
+              />
+            </Field>
+          </div>
+        </div>
+
+        {/* Phát sinh lúc làm */}
+        <div className="rounded-xl border border-slate-200 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-slate-800">Phát sinh lúc làm ({lines.length})</p>
+              <p className="mt-0.5 text-xs text-slate-500">Vật tư dùng thêm, dịch vụ thêm hoặc khoản ngoài bảng giá. Không có thì bỏ qua.</p>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="soft" icon={Plus} onClick={() => addLine('CATALOG')} disabled={groups.length === 0}>
+                Theo bảng giá
+              </Button>
+              <Button size="sm" variant="soft" icon={Plus} onClick={() => addLine('OFF')}>
+                Ngoài bảng giá
+              </Button>
+            </div>
+          </div>
+          {groups.length === 0 && <p className="mt-2 text-xs text-amber-700">Chưa tải được bảng giá — chỉ thêm được khoản ngoài bảng giá.</p>}
+          {lines.length > 0 && (
+            <ul className="mt-3 space-y-3">
+              {lines.map((l, idx) => {
+                const err = tried ? lineErrors[idx] : null;
+                const svc = serviceOf(l.serviceId);
+                return (
+                  <li key={l.key} className="rounded-lg bg-slate-50 p-3">
+                    <div className="flex items-start gap-2">
+                      <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                        {l.mode === 'CATALOG' ? (
+                          <Field label="Dịch vụ / vật tư" className="sm:col-span-2" hint={svc ? `${formatVND(svc.basePrice)} / ${svc.unit}` : undefined}>
+                            <Select value={l.serviceId} onChange={(e) => patchLine(l.key, { serviceId: e.target.value ? Number(e.target.value) : '' })}>
+                              <option value="">Chọn…</option>
+                              {groups.map((g) => (
+                                <optgroup key={g.id} label={g.name}>
+                                  {g.services
+                                    .filter((s) => s.isActive)
+                                    .map((s) => (
+                                      <option key={s.id} value={s.id}>
+                                        {s.name} · {s.unit}
+                                      </option>
+                                    ))}
+                                </optgroup>
+                              ))}
+                            </Select>
+                          </Field>
+                        ) : (
+                          <>
+                            <Field label="Tên khoản">
+                              <Input value={l.name} maxLength={255} onChange={(e) => patchLine(l.key, { name: e.target.value })} placeholder="VD: Thuê xe nhỏ trung chuyển" />
+                            </Field>
+                            <div className="grid grid-cols-2 gap-2">
+                              <Field label="Đơn vị">
+                                <Input value={l.unit} maxLength={50} onChange={(e) => patchLine(l.key, { unit: e.target.value })} placeholder="chuyến" />
+                              </Field>
+                              <Field label="Đơn giá">
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  step={1000}
+                                  value={l.unitPrice || ''}
+                                  onChange={(e) => patchLine(l.key, { unitPrice: Math.max(0, Number(e.target.value) || 0) })}
+                                />
+                              </Field>
+                            </div>
+                          </>
+                        )}
+                        <Field label="Số lượng">
+                          <Input
+                            type="number"
+                            min={0}
+                            step={l.mode === 'CATALOG' && svc?.unit === 'giờ' ? 0.5 : 1}
+                            value={l.quantity || ''}
+                            onChange={(e) => patchLine(l.key, { quantity: Math.max(0, Number(e.target.value) || 0) })}
+                          />
+                        </Field>
+                        <Field label={l.mode === 'OFF' ? 'Lý do *' : 'Ghi chú'}>
+                          <Input value={l.note} maxLength={1000} onChange={(e) => patchLine(l.key, { note: e.target.value })} placeholder="Hiện cho khách xem" />
+                        </Field>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Bỏ dòng"
+                        className="mt-6 rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-600"
+                        onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                    {err && <p className="mt-1.5 text-xs font-medium text-rose-600">{err}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {offTotal > 0 && (
+            <p className="mt-2 text-right text-xs text-slate-500">
+              Khoản ngoài bảng giá: <span className="font-semibold tabular-nums text-slate-700">+{formatVND(offTotal)}</span> (tổng cuối do hệ thống tính)
+            </p>
+          )}
+        </div>
+
+        <Field label="Ghi chú quyết toán (hiện cho khách)">
+          <Input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="Không bắt buộc" />
+        </Field>
+
+        {tried && invalid && !error && <Alert tone="warning">Còn ô chưa hợp lệ, xem chữ đỏ ở trên.</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
     </Modal>

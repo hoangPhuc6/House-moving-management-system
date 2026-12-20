@@ -260,7 +260,7 @@ public class BookingServiceImpl implements BookingService {
                 .build()));
         List<BookingVehicle> savedVehicles = bookingVehicleRepository.saveAll(vehiclesToSave);
 
-        // Dòng nhân công: số người bốc vác, chưa tính tài xế; 0 người thì không có dòng. Sau đó các dòng vật tư mua kèm
+        // Dòng nhân công: số người bốc vác gồm tài xế; 0 người thì không có dòng. Sau đó các dòng vật tư mua kèm
         List<com.example.house_moving_service.modules.booking.entity.BookingService> toSave = new ArrayList<>();
         if (workers > 0) {
             Service labor = serviceLookupService.findByCode(SystemServiceCode.LABOR.name())

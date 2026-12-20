@@ -36,7 +36,7 @@ public class CreateRevisionRequest {
     @Valid
     private List<NewItem> newItems;
 
-    /** Số người bốc xếp mới, chưa tính tài xế; chỉ tăng (engine kiểm). */
+    /** Số người mới, gồm tài xế; chỉ tăng (engine kiểm). */
     @Min(value = 1, message = "Số người tối thiểu là 1")
     private Integer workers;
 

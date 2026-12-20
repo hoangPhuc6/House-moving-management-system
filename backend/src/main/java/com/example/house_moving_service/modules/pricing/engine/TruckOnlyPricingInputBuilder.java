@@ -16,8 +16,9 @@ import java.math.BigDecimal;
  * và giờ thêm ngay khi đặt. Giờ làm tính từ lúc bắt đầu bốc ở điểm đi tới lúc dỡ xong ở điểm đến,
  * gồm cả thời gian xe chạy giữa 2 điểm. Đơn thuê xe không có vật tư, dịch vụ thêm; số lầu chỉ ghi căn cứ.
  *
- * <p>Mỗi xe bắt buộc có 1 tài xế, tiền lái đã nằm trong tiền xe. Số người bốc vác khách chọn là người
- * đi thêm, chưa tính tài xế, và là số người tính tiền nhân công; không chọn (0) thì không có dòng nhân công.
+ * <p>Mỗi xe bắt buộc có 1 tài xế, tiền lái đã nằm trong tiền xe. Số người bốc vác khách chọn gồm cả tài xế
+ * (chọn 1 người thì tài xế làm luôn, chọn nhiều hơn số tài xế thì gọi thêm người) và là số người tính tiền
+ * nhân công; không chọn (0) thì không có dòng nhân công.
  *
  * <p>Đặt đơn (booking) và API tính giá dùng chung {@link #validateRentalHours} để cùng một quy tắc.
  */

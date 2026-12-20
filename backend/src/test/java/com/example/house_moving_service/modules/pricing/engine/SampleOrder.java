@@ -44,7 +44,7 @@ public final class SampleOrder {
     public static final String VEHICLE_TYPE_NAME = "Xe tải 2 tấn";
     public static final BigDecimal VEHICLE_CAPACITY_TONS = new BigDecimal("2.00");
     public static final int VEHICLE_QUANTITY = 1;
-    /** Số người bốc xếp, chưa tính tài xế. */
+    /** Tổng số người đi, gồm tài xế. */
     public static final int WORKERS = 3;
     public static final BigDecimal ESTIMATED_HOURS = new BigDecimal("5");
     /** Số lầu khiêng bộ: điểm đi 2 (nhà phố không thang máy), điểm đến 0 (chung cư có thang máy). */

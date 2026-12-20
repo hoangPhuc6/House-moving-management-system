@@ -44,7 +44,7 @@ public class BookingService {
     @JoinColumn(name = "service_id", nullable = false)
     private Service service;
 
-    // Số lượng khách yêu cầu, mặc định 1. Đơn chỉ thuê xe: dòng LABOR = số người bốc vác (chưa tính tài xế)
+    // Số lượng khách yêu cầu, mặc định 1. Đơn chỉ thuê xe: dòng LABOR = số người bốc vác (gồm tài xế)
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 

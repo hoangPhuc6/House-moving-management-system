@@ -260,7 +260,7 @@ export const QuoteForm = ({
             <NumberStepper value={s.estimatedHours} onChange={(v) => set('estimatedHours', v)} max={24} step={0.5} suffix="giờ" />
           </Field>
           <Field
-            label={truckOnly ? 'Bốc vác thuê thêm' : 'Nhân viên bốc xếp'}
+            label="Số người bốc xếp (gồm tài xế)"
             hint={truckOnly && s.workers > seatCount ? `Vượt số chỗ trên xe (tối đa ${seatCount})` : proposedHint(s.workers, proposal?.workers, 'người')}
           >
             <NumberStepper value={s.workers} onChange={(v) => set('workers', v)} max={12} suffix="người" />

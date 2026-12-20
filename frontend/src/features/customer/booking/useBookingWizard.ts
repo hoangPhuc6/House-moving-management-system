@@ -46,7 +46,7 @@ export interface WizardDraft {
   // ---------- Chỉ thuê xe ----------
   /** Số xe theo id loại xe. */
   vehicleQty: Record<number, number>;
-  /** Số người bốc vác, chưa tính tài xế; 0 = chỉ thuê xe. */
+  /** Số người bốc vác, đã gồm tài xế; 0 = chỉ thuê xe. */
   workers: number;
   rentalHours: number;
   // ---------- Liên hệ ----------
@@ -276,7 +276,7 @@ export const useBookingWizard = () => {
       .filter((x): x is { type: NonNullable<typeof x.type>; quantity: number } => Boolean(x.type));
   }, [draft.vehicleQty, vehicleTypes.data]);
 
-  /** Mỗi xe tối đa maxWorkers người bốc vác (chưa tính tài xế). */
+  /** Mỗi xe tối đa maxWorkers người (gồm tài xế). */
   const maxWorkers = selectedVehicles.reduce((sum, v) => sum + v.type.maxWorkers * v.quantity, 0);
 
   // Giảm số người khi khách bớt xe

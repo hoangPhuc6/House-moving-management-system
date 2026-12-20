@@ -228,14 +228,12 @@ public class ManagementMovingScheduleServiceImpl implements ManagementMovingSche
                 ensureDriverLicense(staffByUser.get(item.getUserId()), tripDay);
             }
         }
-        // max_workers là số người bốc xếp tối đa, chưa tính tài xế (cùng cách tính với báo giá)
-        long loaders = items.stream().filter(i -> i.getRole() == StaffAssignmentRole.LOADER).count();
         int seats = tripVehicles.values().stream()
                 .mapToInt(v -> v.getVehicleType().getMaxWorkers() != null ? v.getVehicleType().getMaxWorkers() : 0)
                 .sum();
-        if (!tripVehicles.isEmpty() && loaders > seats) {
+        if (!tripVehicles.isEmpty() && items.size() > seats) {
             throw new AppException(ErrorCode.ERR_MOVING_ASSIGNMENT_INVALID,
-                    "các xe của chuyến chở tối đa " + seats + " người bốc xếp (chưa tính tài xế), đang xếp " + loaders);
+                    "các xe của chuyến chở tối đa " + seats + " người, đang xếp " + items.size());
         }
 
         resourceLocks.lockStaff(staffByUser.values().stream().map(Staff::getId).toList());

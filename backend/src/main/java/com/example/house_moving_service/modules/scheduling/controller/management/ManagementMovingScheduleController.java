@@ -133,7 +133,7 @@ public class ManagementMovingScheduleController {
             summary = "Phân công nhân viên (ghi đè danh sách)",
             description = "Mỗi người: userId (users.id, role STAFF), role DRIVER (kèm vehicleId của chuyến, mỗi xe 1 tài xế, phải có "
                     + "bằng còn hạn) hoặc LOADER (không có xe), leader (tối đa 1; không chọn thì lấy tài xế xe lớn nhất). Tổng người "
-                    + "số người bốc xếp không vượt mức tối đa của các xe. Không trùng chuyến khác, lịch nghỉ, lịch khảo sát. Đủ đội → đơn ASSIGNED."
+                    + "không vượt số chỗ của các xe. Không trùng chuyến khác, lịch nghỉ, lịch khảo sát. Đủ đội → đơn ASSIGNED."
     )
     public ResponseEntity<ApiResponse<ManagementMovingScheduleResponse>> assignStaff(
             @Parameter(description = "ID chuyến", required = true) @PathVariable Integer id,

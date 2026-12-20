@@ -14,7 +14,7 @@ import java.util.List;
  * @param hours           giờ mới: giờ làm thực tế lúc quyết toán, hoặc giờ ước lại tại điểm đi (khách khai sai)
  * @param recordedHours   giờ hệ thống ghi từ 2 mốc của chuyến (bắt đầu bốc ở điểm đi, dỡ xong ở điểm đến); null nếu chưa có
  * @param hoursReason     lý do; bắt buộc khi giờ mới không lấy từ hệ thống hoặc khác giờ hệ thống ghi
- * @param workers         số người bốc xếp mới, chưa tính tài xế (khách khai sai cần thêm người)
+ * @param workers         số người mới, gồm tài xế (khách khai sai cần thêm người)
  * @param quantityChanges đổi số lượng dòng cũ (vật tư, dịch vụ, khoản ngoài bảng giá); số mới = 0 thì bỏ dòng
  * @param materials       vật tư thêm
  * @param extras          dịch vụ thêm

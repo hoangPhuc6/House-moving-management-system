@@ -12,7 +12,7 @@ const BookingDetailsBlock = ({ details: d }: { details: BookingDetails }) => {
     ['Hình thức', MODE_LABEL[d.serviceMode]],
     ...(d.surveyPreference
       ? ([['Khảo sát mong muốn', SURVEY_LABEL[d.surveyPreference] + (d.surveyDate ? ` — ${formatDateVN(d.surveyDate)}` : '') + (d.surveyContactSlot ? ` (${d.surveyContactSlot})` : '')]] as [string, string][])
-      : ([['Bốc vác thuê thêm', d.laborCount > 0 ? `${d.laborCount} người` : 'Không thuê (khách tự khiêng vác)']] as [string, string][])),
+      : ([['Người bốc vác (gồm tài xế)', d.laborCount > 0 ? `${d.laborCount} người` : 'Không thuê (khách tự khiêng vác)']] as [string, string][])),
     ...(d.flexibleTime || d.scheduleNote ? ([['Ghi chú lịch', [d.flexibleTime ? 'Chưa cố định giờ, cần tư vấn' : '', d.scheduleNote].filter(Boolean).join('. ')]] as [string, string][]) : []),
     ...(d.email ? ([['Email', d.email]] as [string, string][]) : []),
     ...(d.customerNote ? ([['Ghi chú khách', d.customerNote]] as [string, string][]) : []),

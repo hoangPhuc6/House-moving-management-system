@@ -71,7 +71,7 @@ public class SampleEstimateServiceImpl implements SampleEstimateService {
         List<String> assumptions = new ArrayList<>();
         assumptions.add(NoteFormat.number(km) + " km, trong bán kính phục vụ (chưa tính phí ngoài vùng)");
         assumptions.add("1 " + vehicle.get().name());
-        assumptions.add(preset.workers() + " người bốc xếp, chưa tính tài xế");
+        assumptions.add(preset.workers() + " người, gồm tài xế");
         assumptions.add(NoteFormat.number(preset.hours()) + " giờ làm");
         PricingInput.PricingInputBuilder input = PricingInput.builder()
                 .distanceKm(km)

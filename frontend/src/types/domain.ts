@@ -522,7 +522,7 @@ export interface Order {
   /** Phương thức đã dùng để lập báo giá khảo sát (null khi chưa khảo sát). */
   surveyMethod: SurveyMethod | null;
   quoteItems: QuoteItem[];
-  /** Dữ liệu thật: số người bốc xếp theo báo giá, chưa tính tài xế. Trống với đơn demo (tính từ dòng LABOR). */
+  /** Dữ liệu thật: số người bốc xếp theo báo giá, gồm tài xế (0 = tài xế chỉ lái). Trống với đơn demo (tính từ dòng LABOR). */
   quotedWorkers?: number | null;
   /** Giảm giá trên toàn đơn theo phần trăm (0–100), áp dụng cho tổng báo giá. */
   discountPercent: number;

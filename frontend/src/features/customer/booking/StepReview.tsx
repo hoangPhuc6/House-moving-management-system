@@ -90,7 +90,7 @@ export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; 
                 {v.type.name} ×{v.quantity}
               </Badge>
             ))}
-            <Badge tone="neutral">{draft.workers > 0 ? `${draft.workers} người bốc vác (chưa tính tài xế)` : 'Không thuê người bốc vác'}</Badge>
+            <Badge tone="neutral">{draft.workers > 0 ? `${draft.workers} người bốc vác (gồm tài xế)` : 'Không thuê người bốc vác'}</Badge>
             <Badge tone="neutral">Thuê {String(draft.rentalHours).replace('.', ',')} giờ</Badge>
           </div>
         )}

@@ -21,7 +21,7 @@ import java.util.List;
  * @param depotToPickupKm   km bãi xe → điểm đi, tính phí ngoài vùng
  * @param depotToDropoffKm  km bãi xe → điểm đến, tính phí ngoài vùng
  * @param vehicles          loại xe và số xe mỗi loại
- * @param workers           số người bốc xếp, chưa tính tài xế
+ * @param workers           tổng số người đi, gồm tài xế
  * @param estimatedHours    số giờ dự kiến; vượt giờ đã gồm trong giá nhân công thì tính ngoài giờ
  * @param floorsFrom        số lầu phải khiêng bộ ở điểm đi (có thang máy thì 0); chỉ ghi căn cứ, không tính tiền
  * @param floorsTo          số lầu phải khiêng bộ ở điểm đến

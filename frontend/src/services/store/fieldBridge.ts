@@ -351,6 +351,8 @@ export const FIELD_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders:
   /**
    * Báo sai lệch = lập bản phát sinh: một version báo giá mới SENT gửi thẳng khách chấp nhận.
    * Dòng có trong bảng giá → extras / materials; còn lại → khoản ngoài bảng giá (kèm mô tả).
+   * Dịch vụ hệ thống (có code, VD nhân công cho đồ phát sinh) backend không nhận làm dịch vụ thêm (3020): gửi thành
+   * khoản ngoài bảng giá theo đơn giá bảng giá, kèm lý do.
    * "Đồ đạc nhiều hơn khai báo" thêm món vào danh sách đồ, tình trạng lúc bốc lấy từ mô tả.
    */
   STAFF_PROPOSE_SURCHARGE: async (a: Extract<AppAction, { type: 'STAFF_PROPOSE_SURCHARGE' }>, orders) => {
@@ -371,16 +373,17 @@ export const FIELD_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders:
       const why = [d.surveyed && `Khảo sát: ${d.surveyed}`, `Thực tế: ${d.actual}`, d.description].filter(Boolean).join('. ').slice(0, 1000);
       const catalogName = meta.mode === 'CATALOG' ? d.name.slice(meta.label.length + 2) : d.name;
       const svc = findService(catalogName);
-      if (svc) {
+      if (svc && !svc.code) {
         (d.type === 'PACKING_MATERIAL' ? materials : extras).push({ serviceId: svc.id, quantity: d.quantity, note: why });
       } else {
-        if (d.unitPrice <= 0) throw new Error(`"${d.name}": chưa có đơn giá.`);
+        const unitPrice = svc ? Number(svc.basePrice) : d.unitPrice;
+        if (unitPrice <= 0) throw new Error(`"${d.name}": chưa có đơn giá.`);
         offCatalog.push({
           name: d.name.slice(0, 255),
           category: d.type === 'PACKING_MATERIAL' ? 'MATERIAL' : meta.mode === 'CATALOG' ? 'SERVICE' : 'SURCHARGE',
           unit: d.unit || meta.unit || 'gói',
           quantity: d.quantity,
-          unitPrice: d.unitPrice,
+          unitPrice,
           note: why,
         });
       }

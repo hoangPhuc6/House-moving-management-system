@@ -48,7 +48,15 @@ export const HandoverModal = ({ order, onClose }: { order: Order; onClose: () =>
   const { dispatch, reload } = useApp();
   const live = liveFieldOf(order.id);
   const items = live?.items ?? [];
-  const groups = useMemo(() => fieldServiceGroups().filter((g) => g.isActive && g.services.some((s) => s.isActive)), []);
+  // Dịch vụ có code (nhân công, ngoài giờ, phí chờ) do hệ thống tự tính, không cho thêm tay (backend 3020).
+  const groups = useMemo(
+    () =>
+      fieldServiceGroups()
+        .filter((g) => g.isActive)
+        .map((g) => ({ ...g, services: g.services.filter((s) => s.isActive && !s.code) }))
+        .filter((g) => g.services.length > 0),
+    [],
+  );
   const serviceOf = (id: number | '') => groups.flatMap((g) => g.services).find((s) => s.id === id);
   const recorded = recordedHoursOf(live?.actualStartAt ?? null);
 

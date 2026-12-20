@@ -132,8 +132,15 @@ final class PricingInputValidator {
         }
     }
 
+    /**
+     * Dịch vụ hệ thống (có code: LABOR, LABOR_OVERTIME, WAIT_FEE...) engine tự tính theo số người, số giờ, đồng hồ chờ.
+     * Thêm tay thì khách bị tính hai lần và bỏ qua được lý do đổi giờ.
+     */
     private static ServicePrice validateCatalogService(ServiceItem item, PriceBook book, String what) {
         ServicePrice service = PriceBookLookup.service(book, item.serviceId());
+        if (service.code() != null) {
+            throw new AppException(ErrorCode.ERR_PRICE_SYSTEM_SERVICE_NOT_ALLOWED, service.name());
+        }
         if (!service.active()) {
             throw new AppException(ErrorCode.ERR_PRICE_SERVICE_INACTIVE, service.name());
         }

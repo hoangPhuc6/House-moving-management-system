@@ -256,6 +256,17 @@ class PricingInputValidatorTest {
         assertEquals(ServiceTypeCode.ASSEMBLY, BOOK.service(SampleOrder.ASSEMBLY_ID).orElseThrow().typeCode());
     }
 
+    @Test
+    @DisplayName("Thêm tay dịch vụ hệ thống (nhân công, ngoài giờ, phí chờ) → ERR_PRICE_SYSTEM_SERVICE_NOT_ALLOWED")
+    void systemServiceNotAllowedAsItem() {
+        for (int id : List.of(SampleOrder.LABOR_ID, SampleOrder.LABOR_OVERTIME_ID, SampleOrder.WAIT_FEE_ID)) {
+            reject(v1().extras(List.of(new ServiceItem(id, BigDecimal.ONE))).build(),
+                    ErrorCode.ERR_PRICE_SYSTEM_SERVICE_NOT_ALLOWED);
+            reject(v1().materials(List.of(new ServiceItem(id, BigDecimal.ONE))).build(),
+                    ErrorCode.ERR_PRICE_SYSTEM_SERVICE_NOT_ALLOWED);
+        }
+    }
+
     // ---------- Khoản ngoài bảng giá ----------
 
     private static OffCatalogItem.OffCatalogItemBuilder fridge() {

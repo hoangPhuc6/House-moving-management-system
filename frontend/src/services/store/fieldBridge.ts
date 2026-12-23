@@ -18,6 +18,7 @@ import {
   type SettlementBody,
   type WaitStatus,
 } from '@/features/staff/services/fieldApi';
+import type { VehicleIncident } from '@/features/coordinator/services/types';
 import type { MaterialSlipApiStatus, MaterialSlipDetail } from '@/features/admin/services/inventoryApi';
 import { ApiError } from '@/services/httpClient';
 import { formatVND } from '@/services/format';
@@ -131,12 +132,14 @@ const STATUS: Partial<Record<BookingStatus, OrderStatus>> = {
 
 interface JobSources {
   d: FieldSchedule;
+  /** Sự cố xe Điều phối chưa xử lý xong. */
+  incident: VehicleIncident | null;
   slip: MaterialSlipDetail | null;
   wait: WaitStatus | null;
   items: FieldItem[];
 }
 
-const toJob = ({ d, slip, wait, items }: JobSources, sent: Record<string, SentSettlement>): Order => {
+const toJob = ({ d, incident, slip, wait, items }: JobSources, sent: Record<string, SentSettlement>): Order => {
   const route = d.route;
   const staff = (d.staff ?? []).filter((s) => s.status === 'ASSIGNED');
   const vehicles = (d.vehicles ?? []).filter((v) => v.status === 'ASSIGNED');
@@ -183,7 +186,7 @@ const toJob = ({ d, slip, wait, items }: JobSources, sent: Record<string, SentSe
     surveyAssignment: null,
     surveyReport: null,
     estimatedHours: null,
-    vehicleIncident: null,
+    vehicleIncident: incident ? { kind: incident.kind, note: incident.description ?? '', reportedAt: ms(incident.reportedAt) } : null,
     negotiation: null,
     surveyMethod: null,
     // Leader không đọc được báo giá; phát sinh là version báo giá mới phía khách xác nhận.
@@ -197,7 +200,7 @@ const toJob = ({ d, slip, wait, items }: JobSources, sent: Record<string, SentSe
     materials: slip ? toMaterialSlip(slip) : emptyMaterialSlip(),
     finalRevenue: null,
     flags: {
-      isVehicleIncident: false,
+      isVehicleIncident: incident !== null,
       waitingMinutes: wait ? wait.waitingMinutes + (wait.running ? wait.runningMinutes : 0) : 0,
       hoursUntilDeparture: Math.round((ms(d.scheduledStartAt) - Date.now()) / 360_000) / 10,
     },
@@ -258,13 +261,16 @@ export const loadFieldJobs = async (): Promise<FieldJobsSnapshot> => {
   const loaded = await Promise.all(
     list.map(async (s): Promise<JobSources> => {
       const d = await fieldApi.schedule(s.id);
-      if (!d.iAmLeader) return { d, slip: null, wait: null, items: [] };
+      const running = ['ASSIGNED', 'IN_TRANSIT'].includes(d.bookingStatus);
+      const incidents = running ? ((await optional(fieldApi.incidents(d.id))) ?? []) : [];
+      const incident = incidents.find((i) => i.status === 'REPORTED') ?? null;
+      if (!d.iAmLeader) return { d, incident, slip: null, wait: null, items: [] };
       const [slip, wait, items] = await Promise.all([
         optional(fieldApi.materialSlip(d.id)),
         optional(fieldApi.wait(d.id)),
         optional(fieldApi.items(d.id)),
       ]);
-      return { d, slip, wait, items: items ?? [] };
+      return { d, incident, slip, wait, items: items ?? [] };
     }),
   );
 
@@ -362,6 +368,15 @@ export const FIELD_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders:
     });
     await fieldApi.returnSlip(r.slipId, lines);
     return 'Đã khai số vật tư mang về. Mang vật tư dư & dụng cụ về kho để Admin kiểm nhận.';
+  },
+
+  /** Báo sự cố xe đang chạy; Điều phối thấy ở mục Sự cố để đổi xe / tài xế. */
+  REPORT_VEHICLE_INCIDENT: async (a: Extract<AppAction, { type: 'REPORT_VEHICLE_INCIDENT' }>, orders) => {
+    const r = refOf(a.orderId);
+    const vehicleId = orders.find((x) => x.id === a.orderId)?.vehicleId;
+    if (!vehicleId) throw new Error('Chuyến chưa có xe để báo sự cố.');
+    await fieldApi.reportIncident(r.scheduleId, { vehicleId: Number(vehicleId.replace(/^[a-z]+/, '')), kind: a.kind, description: a.note.trim() });
+    return 'Đã báo sự cố xe tới Trung tâm điều phối.';
   },
 
   START_WAIT_TIMER: async (a: Extract<AppAction, { type: 'START_WAIT_TIMER' }>) => {

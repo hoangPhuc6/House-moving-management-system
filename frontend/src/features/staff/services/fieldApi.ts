@@ -1,3 +1,4 @@
+import type { VehicleIncident, VehicleIncidentKind } from '@/features/coordinator/services/types';
 import { http } from '@/services/httpClient';
 import type { BookingRouteResponse, BookingStatus, Quotation } from '@/features/customer/services/types';
 import type { FieldStage } from '@/types';
@@ -186,6 +187,11 @@ export const fieldApi = {
   /** RECEIVED → RETURN_PENDING; dụng cụ thiếu thì bắt buộc biên bản trong note. */
   returnSlip: (slipId: number, lines: MaterialSlipReturnLine[], note?: string) =>
     http.patch<MaterialSlipDetail>(`${F}/material-slips/${slipId}/return`, { lines, note: note?.trim() || undefined }),
+
+  // ---- Sự cố xe (ai trên chuyến cũng báo được) ----
+  incidents: (scheduleId: number, signal?: AbortSignal) => http.get<VehicleIncident[]>(`${S}/${scheduleId}/vehicle-incidents`, { signal }),
+  reportIncident: (scheduleId: number, body: { vehicleId: number; kind: VehicleIncidentKind; description: string }) =>
+    http.post<VehicleIncident>(`${S}/${scheduleId}/vehicle-incidents`, body),
 
   // ---- Đồng hồ chờ ----
   wait: (scheduleId: number, signal?: AbortSignal) => http.get<WaitStatus>(`${S}/${scheduleId}/wait`, { signal }),

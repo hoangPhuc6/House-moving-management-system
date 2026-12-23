@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.booking.service.impl;
 
+import jakarta.persistence.EntityManager;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
@@ -40,6 +41,7 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
     private final BookingAuditLogger bookingAuditLogger;
     private final BookingMapper bookingMapper;
     private final BookingPeopleLookup bookingPeopleLookup;
+    private final EntityManager entityManager;
 
     // Đơn đã có báo giá và chưa kết thúc: báo giá đầu, bản sửa tại điểm đi, bản quyết toán đều chốt lại giá được
     private static final Set<BookingStatus> QUOTE_ACCEPTABLE_STATUSES = EnumSet.of(
@@ -115,8 +117,7 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
      */
     private void doChangeStatus(Integer bookingId, Set<BookingStatus> allowedFrom, BookingStatus to, Long actorUserId,
             String action, String note) {
-        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
+        Booking booking = findBookingForUpdate(bookingId);
 
         BookingStatus oldStatus = booking.getStatus();
         if (oldStatus == to) {
@@ -177,9 +178,16 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
         log.info("Booking id: {} final amount {} -> {}", bookingId, previous, finalAmount);
     }
 
+    /**
+     * Khóa dòng đơn rồi đọc lại từ DB. Đơn có thể đã nằm trong persistence context từ trước lúc khóa (cùng request,
+     * open-in-view); khi đó Hibernate trả entity cũ, trạng thái vừa bị giao dịch khác đổi sẽ không thấy. Thay đổi chưa
+     * ghi của chính transaction này đã được flush trước câu SELECT FOR UPDATE nên refresh không làm mất.
+     */
     private Booking findBookingForUpdate(Integer bookingId) {
-        return bookingRepository.findByIdForUpdate(bookingId)
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
+        entityManager.refresh(booking);
+        return booking;
     }
 
     private Booking findBooking(Integer bookingId) {

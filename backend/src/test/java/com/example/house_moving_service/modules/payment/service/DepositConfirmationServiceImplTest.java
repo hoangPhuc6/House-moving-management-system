@@ -132,6 +132,33 @@ class DepositConfirmationServiceImplTest {
     }
 
     @Test
+    @DisplayName("Khách chuyển sau hạn báo giá mà job chưa chạy: SePay lưu phiếu PENDING, Admin ghi tay bị từ chối")
+    void quotePastDeadline_notAccepted() {
+        when(quoteDepositService.findDepositQuote(BOOKING_ID)).thenReturn(Optional.of(new DepositQuote(55, 1,
+                QuotationStatus.SENT, BigDecimal.valueOf(2_000_000), BigDecimal.valueOf(400_000),
+                PAID_AT.minusMinutes(1))));
+
+        service.confirmDeposit(webhook(400_000));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThatThrownBy(() -> service.confirmDeposit(new DepositReceipt(BOOKING_ID, BigDecimal.valueOf(400_000),
+                PaymentMethod.CASH, null, null, ADMIN_ID, null, true))).isInstanceOf(AppException.class);
+        verify(bookingWorkflowService, never()).transitionStatus(anyInt(), any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Chuyển trước hạn, webhook tới sau hạn: vẫn nhận cọc theo giờ khách chuyển")
+    void paidBeforeDeadline_accepted() {
+        when(quoteDepositService.findDepositQuote(BOOKING_ID)).thenReturn(Optional.of(new DepositQuote(55, 1,
+                QuotationStatus.SENT, BigDecimal.valueOf(2_000_000), BigDecimal.valueOf(400_000),
+                PAID_AT.plusMinutes(1))));
+
+        service.confirmDeposit(webhook(400_000));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+    }
+
+    @Test
     @DisplayName("Tiền tới khi đơn đã EXPIRED: lưu phiếu PENDING để Admin quyết định")
     void webhook_expiredBooking_keepsPending() {
         when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(snapshot(BookingStatus.EXPIRED));

@@ -61,6 +61,9 @@ class BookingWorkflowServiceTest {
 
     private Booking booking;
 
+    @Mock
+    private jakarta.persistence.EntityManager entityManager;
+
     @BeforeEach
     void setUp() {
         // BookingMapper thật để kiểm tra luôn phần map lộ trình
@@ -71,7 +74,8 @@ class BookingWorkflowServiceTest {
                 bookingAuditLogRepository,
                 bookingAuditLogger,
                 bookingMapper,
-                bookingPeopleLookup);
+                bookingPeopleLookup,
+                entityManager);
 
         Customer customer = Customer.builder().id(7L).userId(7L).build();
         booking = Booking.builder()
@@ -426,5 +430,17 @@ class BookingWorkflowServiceTest {
                 Set.of(BookingStatus.NEW_PENDING_SURVEY), BookingStatus.CANCELLED, 5L, null))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("lockForUpdate: khóa xong đọc lại từ DB, không dùng trạng thái cũ còn trong persistence context")
+    void lockForUpdate_RefreshesAfterLock() {
+        when(bookingRepository.findByIdForUpdate(100)).thenReturn(Optional.of(booking));
+        org.mockito.Mockito.doAnswer(inv -> {
+            booking.setStatus(BookingStatus.CANCELLED);
+            return null;
+        }).when(entityManager).refresh(booking);
+
+        assertThat(bookingWorkflowService.lockForUpdate(100).status()).isEqualTo(BookingStatus.CANCELLED);
     }
 }

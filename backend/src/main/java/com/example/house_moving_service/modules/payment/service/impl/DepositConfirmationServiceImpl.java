@@ -60,7 +60,8 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
         }
 
         Optional<DepositQuote> quote = quoteDepositService.findDepositQuote(receipt.bookingId());
-        String problem = findProblem(booking, quote.orElse(null), receipt.amount(), false);
+        String problem = findProblem(booking, quote.orElse(null), receipt.amount(),
+                receipt.paidAt() != null ? receipt.paidAt() : LocalDateTime.now(clock));
         if (problem != null && receipt.strict()) {
             throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE, problem);
         }
@@ -101,8 +102,8 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
         Integer bookingId = payment.getBooking().getId();
         BookingSnapshot booking = bookingWorkflowService.lockForUpdate(bookingId);
         Optional<DepositQuote> quote = quoteDepositService.findDepositQuote(bookingId);
-        // Admin đã xem và quyết định nhận nên không kiểm số tiền
-        String problem = findProblem(booking, quote.orElse(null), payment.getAmount(), true);
+        // Admin đã xem và quyết định nhận nên không kiểm số tiền và hạn báo giá
+        String problem = findProblem(booking, quote.orElse(null), payment.getAmount(), null);
         if (problem != null) {
             throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE, problem);
         }
@@ -115,16 +116,23 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
         return paymentMapper.toResponse(saved);
     }
 
-    /** Lý do không nhận cọc được; null = nhận được. */
+    /**
+     * Lý do không nhận cọc được; null = nhận được.
+     *
+     * @param paidAt lúc khách chuyển tiền, để so với hạn báo giá; null = Admin đã quyết định nhận, bỏ qua hạn và số tiền
+     */
     private static String findProblem(BookingSnapshot booking, DepositQuote quote, BigDecimal amount,
-                                      boolean skipAmountCheck) {
+                                      LocalDateTime paidAt) {
         if (booking.status() != BookingStatus.SURVEYED_PENDING_CONFIRM) {
             return "đơn " + booking.bookingCode() + " đang ở trạng thái " + booking.status() + ", không còn chờ cọc";
         }
         if (quote == null) {
             return "đơn " + booking.bookingCode() + " chưa có báo giá chờ cọc";
         }
-        if (!skipAmountCheck && amount.compareTo(quote.depositRequired()) < 0) {
+        if (paidAt != null && quote.validUntil() != null && !quote.validUntil().isAfter(paidAt)) {
+            return "báo giá của đơn " + booking.bookingCode() + " đã quá hạn chốt và cọc";
+        }
+        if (paidAt != null && amount.compareTo(quote.depositRequired()) < 0) {
             return "chuyển thiếu: nhận " + NoteFormat.money(amount) + " đ, cần "
                     + NoteFormat.money(quote.depositRequired()) + " đ";
         }

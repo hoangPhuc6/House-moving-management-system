@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.payment.service.impl;
 
+import java.time.LocalDateTime;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
@@ -201,6 +202,7 @@ public class PaymentServiceImpl implements PaymentService {
             throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE);
         }
         DepositQuote quote = quoteDepositService.findDepositQuote(bookingId)
+                .filter(q -> q.validUntil() == null || q.validUntil().isAfter(LocalDateTime.now()))
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE));
 
         String paymentCode = PaymentCode.fromBookingCode(booking.getBookingCode());

@@ -131,7 +131,7 @@ class SurveyTimeSlotServiceTest {
     void testUpdate_TimeChangedWhileInUse() {
         when(surveyTimeSlotRepository.findById(1)).thenReturn(Optional.of(slot(1, "08:00", "10:00", true)));
         when(bookingSurveyRepository.existsByTimeSlotIdAndStatusInAndSurveyDateGreaterThanEqual(
-                eq(1), eq(SurveyStatus.OCCUPYING_SLOT), any(LocalDate.class))).thenReturn(true);
+                eq(1), eq(SurveyStatus.ACTIVE), any(LocalDate.class))).thenReturn(true);
 
         assertThatThrownBy(() -> surveyTimeSlotService.update(1, request("08:00", "09:30", null)))
                 .isInstanceOf(AppException.class)
@@ -159,7 +159,7 @@ class SurveyTimeSlotServiceTest {
         SurveyTimeSlot existing = slot(1, "08:00", "10:00", true);
         when(surveyTimeSlotRepository.findById(1)).thenReturn(Optional.of(existing));
         when(bookingSurveyRepository.existsByTimeSlotIdAndStatusInAndSurveyDateGreaterThanEqual(
-                eq(1), eq(SurveyStatus.OCCUPYING_SLOT), any(LocalDate.class))).thenReturn(false);
+                eq(1), eq(SurveyStatus.ACTIVE), any(LocalDate.class))).thenReturn(false);
         when(surveyTimeSlotRepository.existsByStartTimeAndEndTimeAndIdNot(t("07:30"), t("09:30"), 1)).thenReturn(false);
         when(surveyTimeSlotRepository.existsOverlapping(t("07:30"), t("09:30"), 1)).thenReturn(false);
         when(surveyTimeSlotRepository.save(existing)).thenReturn(existing);

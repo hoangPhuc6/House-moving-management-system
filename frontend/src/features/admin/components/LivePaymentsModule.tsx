@@ -196,7 +196,7 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
                               Từ chối
                             </Button>
                             <Button size="sm" variant="success" icon={CheckCircle2} disabled={busyId === p.id} onClick={() => void approve(p)}>
-                              Xác nhận đã nhận
+                              {p.paymentType === 'REFUND' ? 'Xác nhận đã chuyển' : 'Xác nhận đã nhận'}
                             </Button>
                           </div>
                         )}

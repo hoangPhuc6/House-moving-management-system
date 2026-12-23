@@ -130,6 +130,12 @@ class SettlementFlowIntegrationTest {
         entityManager.clear();
     }
 
+    private void payDeposit(BigDecimal amount) {
+        jdbc.update("""
+                INSERT INTO payments (booking_id, payment_type, payment_method, amount, status, created_at)
+                VALUES (?, 'DEPOSIT', 'CASH', ?, 'SUCCESS', now())""", bookingId, amount);
+    }
+
     private Map<String, Object> scheduleRow() {
         entityManager.flush();
         return jdbc.queryForMap("""
@@ -176,6 +182,7 @@ class SettlementFlowIntegrationTest {
     @DisplayName("Quyết toán không đổi tiền → không tạo version mới, có SETTLEMENT_SENT; khách xác nhận → HANDED_OVER, đơn PENDING_PAYMENT_OR_CLAIM, trong hạn khiếu nại")
     void settleWithoutChange_ThenConfirm() {
         driveToArrived();
+        payDeposit(v1.getDepositRequired());
 
         QuotationResponse settled = fieldSettlementService.send(scheduleId, new CreateSettlementRequest(), leaderUserId);
 
@@ -201,6 +208,19 @@ class SettlementFlowIntegrationTest {
         assertThat(confirmed.isConfirmed()).isTrue();
         assertThat(movingScheduleLookupService.isHandoverConfirmed(bookingId)).isTrue();
         assertThat(movingScheduleLookupService.isWithinClaimWindow(bookingId)).isTrue();
+    }
+
+    @Test
+    @DisplayName("Admin nhận cọc thiếu: số khách phải trả trừ đúng số cọc đã thu, không trừ theo cọc yêu cầu")
+    void amountDue_UsesCollectedDeposit() {
+        driveToArrived();
+        payDeposit(new BigDecimal("100000"));
+
+        fieldSettlementService.send(scheduleId, new CreateSettlementRequest(), leaderUserId);
+
+        SettlementResponse view = customerSettlementService.get(bookingId, ownerId);
+        assertThat(view.getDepositAmount()).isEqualByComparingTo("100000");
+        assertThat(view.getAmountDue()).isEqualByComparingTo(v1.getFinalAmount().subtract(new BigDecimal("100000")));
     }
 
     @Test

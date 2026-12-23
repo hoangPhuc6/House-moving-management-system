@@ -22,6 +22,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingRouteR
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
+import com.example.house_moving_service.modules.booking.service.TripScheduleGateway;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingPeopleLookup;
 import com.example.house_moving_service.modules.booking.util.BookingAuditAction;
@@ -55,6 +56,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @Slf4j
@@ -70,6 +72,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
     private final BookingPeopleLookup bookingPeopleLookup;
     private final PricingSettingsProvider pricingSettingsProvider;
     private final SurveyLookupService surveyLookupService;
+    private final TripScheduleGateway tripScheduleGateway;
     private final Clock clock;
     private final BookingMapper bookingMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -118,7 +121,8 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         log.info("Management cancelling booking id: {} by staff user: {}, cause: {}", bookingId, staffUserId,
                 request.getCause());
 
-        // Khóa dòng đơn: khách hủy / người khác thao tác cùng lúc thì chờ, rồi kiểm lại trạng thái
+        // Khóa chuyến (nếu có) rồi khóa đơn: khách hủy / người khác thao tác cùng lúc thì chờ, rồi kiểm lại trạng thái
+        Optional<LocalDateTime> scheduledStart = tripScheduleGateway.lockScheduledStart(bookingId);
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, bookingId));
 
@@ -133,10 +137,10 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         }
 
         // Loại hủy suy từ nguyên nhân và việc đã cọc (Điều phối không chọn thẳng loại hủy)
-        // TODO(M6): giờ đi lấy giờ chạy theo lịch khi phần xếp lịch có hàm tra cứu; hiện dùng desired_start_at
+        // Giờ đi là giờ hẹn của chuyến (có thể đã dời); chưa xếp chuyến thì giờ khách muốn chuyển
         LocalDateTime now = LocalDateTime.now(clock);
         CancelMode cancelMode = CancelModePolicy.forManagement(request.getCause(), oldStatus,
-                booking.getDesiredStartAt(), now, pricingSettingsProvider.get().rescheduleLockHours());
+                scheduledStart.orElse(booking.getDesiredStartAt()), now, pricingSettingsProvider.get().rescheduleLockHours());
         String cancelReason = request.getReason().trim();
 
         booking.setStatus(BookingStatus.CANCELLED);

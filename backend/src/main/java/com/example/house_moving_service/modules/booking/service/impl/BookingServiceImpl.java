@@ -28,6 +28,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingReposi
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
+import com.example.house_moving_service.modules.booking.service.TripScheduleGateway;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingPeopleLookup;
 import com.example.house_moving_service.modules.booking.service.BookingService;
@@ -74,6 +75,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -103,6 +105,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingCodeGenerator bookingCodeGenerator;
     private final BookingMapper bookingMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final TripScheduleGateway tripScheduleGateway;
     private final Clock clock;
     // Loại xe thuộc phần lịch xe chưa có hàm tra cứu: lấy reference qua JPA (loại xe đã được engine giá kiểm)
     private final EntityManager entityManager;
@@ -451,7 +454,9 @@ public class BookingServiceImpl implements BookingService {
     public BookingDetailResponse cancelBooking(Integer id, CancelBookingRequest request, Long currentUserId) {
         log.info("Processing cancelBooking for id: {} by user: {}", id, currentUserId);
 
-        // 1. Khóa dòng đơn: Điều phối duyệt / gán xe cùng lúc thì chờ, rồi kiểm lại trạng thái
+        // 1. Khóa chuyến (nếu có) rồi khóa đơn: Điều phối duyệt / gán xe, Leader bắt đầu cùng lúc thì chờ, rồi kiểm lại
+        //    trạng thái
+        Optional<LocalDateTime> scheduledStart = tripScheduleGateway.lockScheduledStart(id);
         Booking booking = bookingRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, id));
 
@@ -468,10 +473,10 @@ public class BookingServiceImpl implements BookingService {
         }
 
         // 4. Loại hủy: chưa cọc → trống; đã cọc, còn đủ mốc giờ trước giờ đi → hoàn đủ; sát giờ → mất cọc
-        // TODO(M6): giờ đi lấy giờ chạy theo lịch (chuyến sớm nhất của đơn) khi phần xếp lịch có hàm tra cứu;
-        //  hiện dùng giờ khách muốn chuyển (desired_start_at)
+        //    Giờ đi là giờ hẹn của chuyến (Điều phối có thể đã dời); chưa xếp chuyến thì giờ khách muốn chuyển
         LocalDateTime now = LocalDateTime.now(clock);
-        CancelMode cancelMode = CancelModePolicy.forCustomer(oldStatus, booking.getDesiredStartAt(), now,
+        CancelMode cancelMode = CancelModePolicy.forCustomer(oldStatus,
+                scheduledStart.orElse(booking.getDesiredStartAt()), now,
                 pricingSettingsProvider.get().rescheduleLockHours());
 
         booking.setStatus(BookingStatus.CANCELLED);

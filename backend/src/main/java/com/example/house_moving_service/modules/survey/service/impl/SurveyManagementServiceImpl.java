@@ -70,7 +70,8 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SurveyDetailResponse create(CreateSurveyRequest request, Long actorId) {
-        BookingSnapshot booking = bookingWorkflowService.getSnapshot(request.getBookingId());
+        // Khóa đơn: hai người tạo lịch cùng lúc thì người sau thấy lịch của người trước (mỗi đơn tối đa 1 lịch đang mở)
+        BookingSnapshot booking = bookingWorkflowService.lockForUpdate(request.getBookingId());
         if (!BOOKING_STATUSES_FOR_CREATE.contains(booking.status())) {
             throw new AppException(ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
         }
@@ -91,7 +92,8 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         if (!isLatest) {
             throw new AppException(ErrorCode.ERR_SURVEY_INVALID_STATUS);
         }
-        BookingSnapshot booking = bookingWorkflowService.getSnapshot(bookingId);
+        // Khóa đơn trước khi ghi lịch mới: không giằng khóa với luồng nhận cọc
+        BookingSnapshot booking = bookingWorkflowService.lockForUpdate(bookingId);
         if (!BOOKING_STATUSES_FOR_RESURVEY.contains(booking.status())) {
             throw new AppException(ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
         }
@@ -171,11 +173,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         SurveyMethod method = request.getSurveyMethod() != null ? request.getSurveyMethod() : survey.getSurveyMethod();
         // Đổi sang tận nơi: điểm đi phải trong bán kính khảo sát tận nơi
         if (method == SurveyMethod.ON_SITE && survey.getSurveyMethod() != SurveyMethod.ON_SITE) {
-            BigDecimal depotToPickupKm = bookingWorkflowService.getRoute(booking.id()).getDepotToPickupKm();
-            if (!surveyRadiusPolicy.isOnSiteAllowed(depotToPickupKm)) {
-                throw new AppException(ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED,
-                        depotToPickupKm, surveyRadiusPolicy.freeSurveyRadiusKm());
-            }
+            requireOnSiteInRadius(booking.id());
         }
         // Có lịch hẹn thì phải đủ ngày + khung giờ; qua ảnh thì không có lịch
         LocalDate date = null;
@@ -233,7 +231,7 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         BookingSurvey survey = loadForUpdate(id);
         requireStatus(survey, FAILABLE_STATUSES);
         Integer bookingId = survey.getBooking().getId();
-        BookingSnapshot booking = bookingWorkflowService.getSnapshot(bookingId);
+        BookingSnapshot booking = bookingWorkflowService.lockForUpdate(bookingId);
         requireBookingOpen(booking);
 
         String reason = request.getReason().trim();
@@ -266,6 +264,9 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         if (bookingSurveyRepository.findFirstByBookingIdAndStatusIn(booking.id(), SurveyStatus.ACTIVE).isPresent()) {
             throw new AppException(ErrorCode.ERR_SURVEY_ACTIVE_EXISTS);
         }
+        if (request.getSurveyMethod() == SurveyMethod.ON_SITE) {
+            requireOnSiteInRadius(booking.id());
+        }
 
         SurveyTimeSlot slot = surveyScheduleValidator.validate(new ScheduleCheck(
                 request.getSurveyDate(), request.getTimeSlotId(), request.getStaffId(), booking.desiredStartAt(), null));
@@ -289,6 +290,15 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
         log.info("Created survey id: {} for booking id: {} with status {} by user id: {}",
                 saved.getId(), booking.id(), saved.getStatus(), actorId);
         return saved;
+    }
+
+    /** Khảo sát tận nơi: điểm đi phải trong bán kính miễn phí; ngoài bán kính chỉ qua ảnh hoặc video. */
+    private void requireOnSiteInRadius(Integer bookingId) {
+        BigDecimal depotToPickupKm = bookingWorkflowService.getRoute(bookingId).getDepotToPickupKm();
+        if (!surveyRadiusPolicy.isOnSiteAllowed(depotToPickupKm)) {
+            throw new AppException(ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED,
+                    depotToPickupKm, surveyRadiusPolicy.freeSurveyRadiusKm());
+        }
     }
 
     /**

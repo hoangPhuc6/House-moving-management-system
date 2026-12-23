@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import com.example.house_moving_service.modules.survey.entity.SurveyItem;
 import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
@@ -84,6 +85,10 @@ class SurveyManagementServiceResurveyTest {
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
                 surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyItemRepository, surveyRadiusPolicy, CLOCK);
+        lenient().when(surveyRadiusPolicy.isOnSiteAllowed(any())).thenReturn(true);
+        lenient().when(bookingWorkflowService.getRoute(any()))
+                .thenReturn(com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse.builder()
+                        .depotToPickupKm(new java.math.BigDecimal("4")).build());
     }
 
     private BookingSurvey givenOldSurvey(SurveyStatus status) {
@@ -101,7 +106,7 @@ class SurveyManagementServiceResurveyTest {
     }
 
     private void givenBooking(BookingStatus status) {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID))
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID))
                 .thenReturn(BookingSnapshot.builder().id(BOOKING_ID).status(status).build());
     }
 
@@ -219,7 +224,7 @@ class SurveyManagementServiceResurveyTest {
         givenLatest(99);
 
         assertError(() -> service.resurvey(OLD_ID, reason("x"), ACTOR_ID), ErrorCode.ERR_SURVEY_INVALID_STATUS);
-        verify(bookingWorkflowService, never()).getSnapshot(any());
+        verify(bookingWorkflowService, never()).lockForUpdate(any());
     }
 
     @Test

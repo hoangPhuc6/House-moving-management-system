@@ -37,6 +37,9 @@ class AuthFlowIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -108,5 +111,61 @@ class AuthFlowIntegrationTest {
                                     """.formatted(email, PASSWORD)))
                     .andExpect(status().isOk());
         }
+    }
+
+    private org.springframework.test.web.servlet.ResultActions register(String email, String phone) throws Exception {
+        return mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"%s","password":"%s","fullName":"Võ Minh Khách","phoneNumber":"%s"}
+                """.formatted(email, PASSWORD, phone)));
+    }
+
+    private String login(String email) throws Exception {
+        return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"%s","password":"%s"}
+                        """.formatted(email, PASSWORD)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    @DisplayName("Email không phân biệt hoa thường: đăng ký trùng bị 409, đăng nhập gõ hoa vẫn được")
+    void emailCaseInsensitive() throws Exception {
+        register(EMAIL, "0901234567").andExpect(status().isCreated());
+
+        register(EMAIL.toUpperCase(java.util.Locale.ROOT), "0901234567").andExpect(status().isConflict());
+        login(EMAIL.toUpperCase(java.util.Locale.ROOT));
+    }
+
+    @Test
+    @DisplayName("Đăng ký: số điện thoại sai định dạng, họ tên quá dài → 400, không phải 500")
+    void registerValidation() throws Exception {
+        register(EMAIL, "abc").andExpect(status().isBadRequest());
+        register(EMAIL, "0".repeat(25)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Tài khoản bị khóa sau khi đăng nhập: access token và refresh token đều hết dùng được (401)")
+    void lockedAccount_TokensRejected() throws Exception {
+        register(EMAIL, "0901234567").andExpect(status().isCreated());
+        String body = login(EMAIL);
+        String access = JsonPath.read(body, "$.data.accessToken");
+        String refresh = JsonPath.read(body, "$.data.refreshToken");
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE users SET is_active = false WHERE email = ?", EMAIL);
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isUnauthorized());
+        refresh(refresh).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Refresh token bịa → 401, không phải 500")
+    void unknownRefreshToken() throws Exception {
+        refresh("token-khong-co").andExpect(status().isUnauthorized());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions refresh(String token) throws Exception {
+        return mockMvc.perform(post("/api/auth/refresh-token").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"" + token + "\"}"));
     }
 }

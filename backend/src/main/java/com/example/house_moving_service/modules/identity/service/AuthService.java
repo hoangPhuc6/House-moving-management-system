@@ -1,5 +1,8 @@
 package com.example.house_moving_service.modules.identity.service;
 
+import java.util.Locale;
+import com.example.house_moving_service.common.exception.AppException;
+import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.identity.dto.request.LoginRequest;
 import com.example.house_moving_service.modules.identity.dto.request.RegisterRequest;
 import com.example.house_moving_service.modules.identity.dto.response.AuthResponse;
@@ -37,8 +40,10 @@ public class AuthService {
 
         @Transactional
         public UserResponse register(RegisterRequest request) {
-                if (userRepository.existsByEmail(request.getEmail())) {
-                        throw new IllegalArgumentException("Email đã được sử dụng!");
+                // Email không phân biệt hoa thường: lưu và so theo chữ thường
+                String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+                if (userRepository.existsByEmailIgnoreCase(email)) {
+                        throw new AppException(ErrorCode.ERR_EMAIL_DUPLICATE);
                 }
 
                 Role customerRole = roleRepository.findByCode(RoleCode.CUSTOMER)
@@ -47,7 +52,7 @@ public class AuthService {
 
                 // Schema v4: họ tên, số điện thoại lưu ở users
                 User user = User.builder()
-                                .email(request.getEmail())
+                                .email(email)
                                 .password(passwordEncoder.encode(request.getPassword()))
                                 .fullName(request.getFullName().trim())
                                 .phoneNumber(blankToNull(request.getPhoneNumber()))
@@ -74,16 +79,23 @@ public class AuthService {
                 return String.format("KH-%06d", customerId);
         }
 
+        /** Tài khoản cũ có thể đã lưu email có chữ hoa: gõ đúng y thì dùng, còn lại tra theo chữ thường. */
+        private String loginEmail(String input) {
+                String email = input.trim();
+                return userRepository.existsByEmail(email) ? email : email.toLowerCase(Locale.ROOT);
+        }
+
         private static String blankToNull(String value) {
                 return value == null || value.isBlank() ? null : value.trim();
         }
 
         @Transactional
         public AuthResponse login(LoginRequest request) {
+                String email = loginEmail(request.getEmail());
                 authenticationManager.authenticate(
-                                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+                                new UsernamePasswordAuthenticationToken(email, request.getPassword()));
 
-                User user = userRepository.findByEmail(request.getEmail())
+                User user = userRepository.findByEmail(email)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Email hoặc mật khẩu không chính xác!"));
 
@@ -94,7 +106,8 @@ public class AuthService {
                 return userMapper.toAuthResponse(user, token, refreshToken);
         }
 
-        @Transactional
+        // Token hết hạn bị xóa trong lúc kiểm: vẫn commit dù ném lỗi
+        @Transactional(noRollbackFor = AppException.class)
         public TokenRefreshResponse refreshToken(String refreshToken) {
             RefreshToken validToken = refreshTokenService.verifyRefreshToken(refreshToken);
             User user = validToken.getUser();

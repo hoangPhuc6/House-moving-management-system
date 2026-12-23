@@ -24,7 +24,9 @@ public class GlobalExceptionHandler {
     // Tên unique index trong migration -> lỗi nghiệp vụ trả cho client (đổi tên index thì phải sửa ở đây)
     private static final Map<String, ErrorCode> CONSTRAINT_ERROR_CODES = Map.of(
             "uq_booking_surveys_staff_slot", ErrorCode.ERR_SURVEY_STAFF_CONFLICT,
-            "uq_booking_surveys_one_active_per_booking", ErrorCode.ERR_SURVEY_ACTIVE_EXISTS
+            "uq_booking_surveys_one_active_per_booking", ErrorCode.ERR_SURVEY_ACTIVE_EXISTS,
+            "users_email_key", ErrorCode.ERR_EMAIL_DUPLICATE,
+            "vouchers_code_key", ErrorCode.ERR_VOUCHER_CODE_DUPLICATE
     );
 
     @ExceptionHandler(AppException.class)

@@ -1,5 +1,7 @@
 package com.example.house_moving_service.modules.identity.service;
 
+import com.example.house_moving_service.common.exception.AppException;
+import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.identity.entity.RefreshToken;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.repository.RefreshTokenRepository;
@@ -33,15 +35,21 @@ public class RefreshTokenService {
         return refreshToken.getToken();
     }
 
-    @Transactional
+    // Vẫn commit việc xóa token hết hạn dù ném lỗi
+    @Transactional(dontRollbackOn = AppException.class)
     public RefreshToken verifyRefreshToken(String token) {
         RefreshToken refreshToken = refreshTokenRepository.findByTokenAndRevokedFalse(token)
-                .orElseThrow(() -> new RuntimeException("RefreshToken không tồn tại hoặc đã bị thu hồi!"));
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_REFRESH_TOKEN_INVALID));
 
         if (refreshToken.getExpiryDate().isBefore(Instant.now())) {
             refreshTokenRepository.delete(refreshToken);
 
-            throw new RuntimeException("RefreshToken đã hết hạn. Vui lòng đăng nhập lại");
+            throw new AppException(ErrorCode.ERR_REFRESH_TOKEN_INVALID);
+        }
+
+        // Tài khoản bị khóa sau khi đăng nhập: không cấp thêm access token
+        if (!Boolean.TRUE.equals(refreshToken.getUser().getIsActive())) {
+            throw new AppException(ErrorCode.ERR_REFRESH_TOKEN_INVALID);
         }
 
         return refreshToken;

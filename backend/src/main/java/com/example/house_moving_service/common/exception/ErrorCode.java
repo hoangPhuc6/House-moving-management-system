@@ -8,6 +8,8 @@ public enum ErrorCode {
 
     ERR_INVALID_INPUT(1001, HttpStatus.BAD_REQUEST, "Dữ liệu đầu vào không hợp lệ: %s"),
     ERR_UNAUTHORIZED(1002, HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác!"),
+    ERR_REFRESH_TOKEN_INVALID(1003, HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại"),
+    ERR_EMAIL_DUPLICATE(1004, HttpStatus.CONFLICT, "Email đã được sử dụng!"),
     ERR_FORBIDDEN(1006, HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện hành động này"),
     ERR_CUSTOMER_NOT_FOUND(1007, HttpStatus.NOT_FOUND, "Không tìm thấy thông tin khách hàng cho tài khoản này"),
     ERR_SERVICE_TYPE_NOT_FOUND(2001, HttpStatus.NOT_FOUND, "Không tìm thấy loại dịch vụ với ID: %s"),

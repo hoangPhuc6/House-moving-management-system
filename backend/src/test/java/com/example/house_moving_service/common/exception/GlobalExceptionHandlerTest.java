@@ -42,10 +42,21 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("Hai người đăng ký cùng email, tạo cùng mã voucher đồng thời → 409, không phải 500")
+    void testDuplicateEmailAndVoucher() {
+        assertThat(handler.handleDataIntegrityViolation(violation("unique constraint \"users_email_key\""), request)
+                .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        ResponseEntity<ApiResponse<Void>> voucher = handler.handleDataIntegrityViolation(
+                violation("unique constraint \"vouchers_code_key\""), request);
+        assertThat(voucher.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(voucher.getBody().getMessage()).doesNotContain("%s");
+    }
+
+    @Test
     @DisplayName("Vi phạm ràng buộc khác vẫn trả lỗi hệ thống như trước (500)")
     void testOtherViolation_FallsBackToInternalError() {
         ResponseEntity<ApiResponse<Void>> response = handler.handleDataIntegrityViolation(violation(
-                "ERROR: duplicate key value violates unique constraint \"users_email_key\""), request);
+                "ERROR: duplicate key value violates unique constraint \"vehicles_other_key\""), request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.ERR_INTERNAL_SERVER.getCode());

@@ -46,6 +46,9 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class PaymentManagementServiceImpl implements PaymentManagementService {
 
+    /** Mã giao dịch của phiếu do webhook SePay ghi. */
+    private static final String SEPAY_PREFIX = "SEPAY-";
+
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
     private final PaymentMapper paymentMapper;
@@ -164,6 +167,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
     public PaymentResponse confirmPayment(Integer id, ConfirmPaymentRequest request, Long staffId) {
         log.info("Staff user {} confirming payment id: {}", staffId, id);
 
+        lockBookingOf(id);
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_PAYMENT_NOT_FOUND, id));
 
@@ -173,7 +177,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
 
         if (request != null) {
             if (request.getTransactionCode() != null && !request.getTransactionCode().trim().isEmpty()) {
-                payment.setTransactionCode(request.getTransactionCode().trim());
+                applyBankReference(payment, request.getTransactionCode().trim());
             }
             if (request.getNote() != null && !request.getNote().trim().isEmpty()) {
                 String updatedNote = (payment.getNote() != null && !payment.getNote().isEmpty())
@@ -204,6 +208,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
     public PaymentResponse rejectPayment(Integer id, String reason, Long staffId) {
         log.info("Staff user {} rejecting payment id: {} with reason: {}", staffId, id, reason);
 
+        lockBookingOf(id);
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_PAYMENT_NOT_FOUND, id));
 
@@ -235,15 +240,22 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         // Cọc ghi tay (Admin thấy tiền vào mà SePay chưa báo, hoặc thu tiền mặt): cùng luồng với webhook; đơn không nhận
         // cọc được thì báo lỗi thay vì lưu phiếu chờ
         if (request.getPaymentType() == PaymentType.DEPOSIT) {
+            requireMinAmount(request);
             return depositConfirmationService.confirmDeposit(new DepositReceipt(
                     booking.getId(), request.getAmount(), request.getPaymentMethod(), null, null, staffId,
                     request.getNote(), true));
         }
         if (request.getPaymentType() == PaymentType.FINAL) {
+            // Số nợ lẻ dưới 1.000 đ (khách chuyển thiếu vài trăm đồng) vẫn thu được để đóng đơn
+            if (request.getAmount().compareTo(CreatePaymentRequest.MIN_AMOUNT) < 0
+                    && request.getAmount().compareTo(finalPaymentService.getInfo(booking.getId()).getRemaining()) != 0) {
+                requireMinAmount(request);
+            }
             return finalPaymentService.recordFinal(booking.getId(), request.getAmount(), request.getPaymentMethod(),
                     request.getNote(), staffId);
         }
 
+        requireMinAmount(request);
         Payment payment = Payment.builder()
                 .booking(booking)
                 .paymentMethod(request.getPaymentMethod())
@@ -266,6 +278,7 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
         Booking booking = bookingRepository.findById(request.getBookingId())
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_BOOKING_NOT_FOUND, request.getBookingId()));
 
+        requireMinAmount(request);
         Payment refundPayment = Payment.builder()
                 .booking(booking)
                 .paymentMethod(request.getPaymentMethod())
@@ -278,6 +291,32 @@ public class PaymentManagementServiceImpl implements PaymentManagementService {
 
         Payment savedPayment = paymentRepository.save(refundPayment);
         return paymentMapper.toResponse(savedPayment);
+    }
+
+    private static void requireMinAmount(CreatePaymentRequest request) {
+        if (request.getAmount().compareTo(CreatePaymentRequest.MIN_AMOUNT) < 0) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "số tiền tối thiểu là 1.000 đ");
+        }
+    }
+
+    /**
+     * Khóa đơn trước khi đọc phiếu: duyệt, từ chối, khách hủy phiếu và hủy đơn chạy lần lượt, người sau thấy trạng thái
+     * mới nhất của phiếu.
+     */
+    private void lockBookingOf(Integer paymentId) {
+        paymentRepository.findBookingIdById(paymentId).ifPresent(bookingRepository::findByIdForUpdate);
+    }
+
+    /** Mã SEPAY-... là khóa chống ghi trùng webhook nên giữ nguyên; mã Admin nhập khi đó ghi vào ghi chú. */
+    private static void applyBankReference(Payment payment, String reference) {
+        String current = payment.getTransactionCode();
+        if (current == null || !current.startsWith(SEPAY_PREFIX) || current.equals(reference)) {
+            payment.setTransactionCode(reference);
+            return;
+        }
+        String extra = "Mã bút toán: " + reference;
+        payment.setNote(payment.getNote() != null && !payment.getNote().isEmpty()
+                ? payment.getNote() + " | " + extra : extra);
     }
 
     /** Ghi người xử lý và thời điểm xử lý (cột confirmed_by / confirmed_at của payments). */

@@ -48,6 +48,11 @@ public class PaymentServiceImpl implements PaymentService {
     public PaymentResponse createPayment(CreatePaymentRequest request, Long userId) {
         log.info("Customer user {} creating payment for booking id: {}", userId, request.getBookingId());
 
+        // Phiếu hoàn tiền chỉ hệ thống (hủy đơn) hoặc Admin lập
+        if (request.getPaymentType() != PaymentType.DEPOSIT && request.getPaymentType() != PaymentType.FINAL) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "khách chỉ tạo được phiếu cọc hoặc thanh toán cuối");
+        }
+
         Booking booking = findOwnedBooking(request.getBookingId(), userId);
 
         // 1. Kiểm tra trạng thái đơn hàng
@@ -90,6 +95,13 @@ public class PaymentServiceImpl implements PaymentService {
             if (request.getAmount().compareTo(info.getRemaining()) > 0) {
                 throw new AppException(ErrorCode.ERR_FINAL_PAYMENT_EXCEEDED, NoteFormat.money(info.getRemaining()));
             }
+        }
+
+        // Khách tự tạo phiếu: tối thiểu 1.000 đ, trừ khi trả đúng số nợ lẻ còn lại
+        if (request.getAmount().compareTo(CreatePaymentRequest.MIN_AMOUNT) < 0
+                && (request.getPaymentType() != PaymentType.FINAL || request.getAmount()
+                        .compareTo(finalPaymentService.getInfo(booking.getId()).getRemaining()) != 0)) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "số tiền tối thiểu là 1.000 đ");
         }
 
         // 3. Kiểm tra số tiền thanh toán không được vượt quá giá đã chốt của đơn (FINAL đã kiểm số còn lại ở trên)
@@ -153,6 +165,9 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional
     public PaymentResponse cancelPayment(Integer id, Long userId) {
         log.info("Customer user {} requesting to cancel payment id: {}", userId, id);
+
+        // Khóa đơn trước khi đọc phiếu: không hủy được phiếu Admin vừa duyệt cùng lúc
+        paymentRepository.findBookingIdById(id).ifPresent(bookingRepository::findByIdForUpdate);
 
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_PAYMENT_NOT_FOUND, id));

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Alert, Button, cx, Field, Input, Select } from '@/components/ui';
 import { QuoteForm } from '@/features/coordinator/components/QuoteForm';
+import { TruckReviewForm } from '@/features/coordinator/components/TruckReviewForm';
 import { SitePhotoGallery } from '@/features/order/components/SitePhotoGallery';
 import { proposalParts } from '@/features/order/proposal';
 import { SurveyMediaGallery } from '@/features/order/components/SurveyMediaGallery';
@@ -30,6 +31,7 @@ import { parseCapacityTons } from '@/services/dispatch';
 import { downtimeLabel, downtimeOn, todayLocalISO } from '@/services/downtime';
 import { formatTime } from '@/services/format';
 import { isActiveStaff, WORK_STATUS_META } from '@/services/staff';
+import { bridgeEnabled } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
 import type { Order } from '@/types';
 
@@ -240,7 +242,9 @@ export const SurveyPanel = ({ order }: { order: Order }) => {
   );
 
   if (kind === 'TRUCK_CONFIRM') {
-    const vehicle = order.requestedServices.find((x) => parseCapacityTons(x) !== null);
+    const vehicle =
+      order.requestedServices.find((x) => parseCapacityTons(x) !== null) ??
+      (d?.vehicles?.length ? d.vehicles.map((v) => `${v.qty} xe ${String(v.capacity).replace('.', ',')} tấn`).join(' + ') : undefined);
     return (
       <div className="space-y-5 p-6">
         {header}
@@ -250,7 +254,7 @@ export const SurveyPanel = ({ order }: { order: Order }) => {
             Khách chọn: <b>{vehicle ?? 'chưa chọn xe'}</b> · <b>{d && d.laborCount > 0 ? `${d.laborCount} người bốc vác` : 'không thuê bốc vác'}</b>
           </span>
         </Alert>
-        <QuoteForm order={order} kind={kind} blocked={null} />
+        {bridgeEnabled() ? <TruckReviewForm order={order} /> : <QuoteForm order={order} kind={kind} blocked={null} />}
       </div>
     );
   }

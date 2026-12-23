@@ -39,6 +39,9 @@ public class DashboardServiceImpl implements DashboardService {
     public DashboardResponse getDashboard(LocalDate from, LocalDate to, Integer topLimit) {
         LocalDate end = to != null ? to : LocalDate.now(clock);
         LocalDate start = from != null ? from : end.minusDays(DEFAULT_DAYS - 1L);
+        if (start.getYear() < 2000 || end.getYear() > 9999) {
+            throw new AppException(ErrorCode.ERR_DASHBOARD_INVALID_RANGE, "năm không hợp lệ");
+        }
         if (end.isBefore(start)) {
             throw new AppException(ErrorCode.ERR_DASHBOARD_INVALID_RANGE, "to phải từ from trở đi");
         }

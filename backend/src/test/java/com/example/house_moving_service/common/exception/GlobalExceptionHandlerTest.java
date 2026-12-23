@@ -61,4 +61,15 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody().getCode()).isEqualTo(ErrorCode.ERR_INTERNAL_SERVER.getCode());
     }
+
+    @Test
+    @DisplayName("Dữ liệu vượt giới hạn cột (SQLState 22xxx) → 400; bản ghi đang được dùng (23503) → 409")
+    void testDataErrorsAreClientErrors() {
+        assertThat(handler.handleDataIntegrityViolation(new DataIntegrityViolationException("x",
+                new java.sql.SQLException("numeric field overflow", "22003")), request).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(handler.handleDataIntegrityViolation(new DataIntegrityViolationException("x",
+                new java.sql.SQLException("violates foreign key", "23503")), request).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+    }
 }

@@ -50,8 +50,9 @@ public class FieldMaterialSlipServiceImpl implements FieldMaterialSlipService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public MaterialSlipResponse receive(Integer slipId, Long userId) {
-        MaterialSlip slip = lockSlip(slipId);
         MovingTripAccess access = requireTripAccess();
+        slipRepository.findBookingIdById(slipId).ifPresent(access::lockTrip);
+        MaterialSlip slip = lockSlip(slipId);
         Integer bookingId = slip.getBooking().getId();
         requireLeader(access, bookingId, userId);
         MaterialSlipChecks.requireStatus(slip, MaterialSlipStatus.PREPARED);

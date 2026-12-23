@@ -751,8 +751,26 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
 };
 
 type ActionMap = Partial<Record<AppAction['type'], (a: never, orders: Order[]) => Promise<string>>>;
+/**
+ * Nút của bản demo chưa nối API: báo lỗi rõ thay vì hiện "thành công" rồi mất khi dữ liệu nạp lại.
+ * Nối xong API nào thì bỏ tên ở đây.
+ */
+const NOT_WIRED: AppAction['type'][] = [
+  'UNASSIGN_SURVEYOR',
+  'COORD_SEND_SURCHARGE',
+  'COORD_REJECT_SURCHARGE',
+  'COORD_WITHDRAW_SURCHARGE',
+  'APPROVE_REFUND',
+  'ADD_VEHICLE',
+  'UPDATE_VEHICLE',
+  'REMOVE_VEHICLE',
+  'UPSERT_STAFF',
+];
+const notWired = async (): Promise<string> => {
+  throw new Error('Chức năng này chưa nối với hệ thống nên chưa lưu được.');
+};
 /** Điều phối / Admin: thao tác đơn + phiếu vật tư (Admin). */
-const MANAGE_ACTIONS: ActionMap = { ...API_ACTIONS, ...MATERIAL_ACTIONS };
+const MANAGE_ACTIONS: ActionMap = { ...Object.fromEntries(NOT_WIRED.map((t) => [t, notWired])), ...API_ACTIONS, ...MATERIAL_ACTIONS };
 /** Nhân viên: gửi khảo sát + thao tác hiện trường của Leader. */
 const STAFF_ACTIONS: ActionMap = { SUBMIT_SURVEY_REPORT: API_ACTIONS.SUBMIT_SURVEY_REPORT, ...FIELD_ACTIONS };
 

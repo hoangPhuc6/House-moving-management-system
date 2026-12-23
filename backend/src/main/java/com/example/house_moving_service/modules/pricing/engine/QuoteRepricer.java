@@ -30,7 +30,8 @@ import java.util.function.UnaryOperator;
  *   <li>Đổi số lượng dòng vật tư, dịch vụ, khoản ngoài bảng giá (tăng hoặc giảm, 0 = bỏ dòng), giữ đơn giá cũ.</li>
  *   <li>Vật tư thực dùng ít hơn báo giá: giảm dòng vật tư cùng dịch vụ xuống số đã dùng.</li>
  *   <li>Giờ chỉ tăng: giờ mới ≤ giờ bản trước thì không đổi (làm ít vẫn tính đủ giờ đã thuê); lớn hơn thì phần lố
- *       làm tròn lên theo block, cộng vào giờ thêm của mỗi người.</li>
+ *       làm tròn lên theo block, cộng vào giờ thêm của mỗi người. Bản trước chưa có giờ thêm thì chỉ tính phần vượt số
+ *       giờ đã gồm trong giá nhân công.</li>
  *   <li>Số người mới: tính lại dòng nhân công và giờ thêm, giữ đơn giá cũ; không vượt sức chở các xe trên bản trước.</li>
  *   <li>Món thêm tính bằng engine theo bảng giá hiện tại, nối vào cuối.</li>
  *   <li>Giảm giá giữ như bản trước, trừ khi bên gọi truyền cách tính lại theo tổng mới (đơn có voucher);
@@ -65,8 +66,11 @@ public final class QuoteRepricer {
 
         int workers = changes.workers() == null ? basis.workers() : changes.workers();
         BigDecimal hours = resolveHours(basis.estimatedHours(), changes);
-        BigDecimal extraHours = hours.compareTo(basis.estimatedHours()) > 0
-                ? LaborFeeCalculator.roundUpToBlock(hours.subtract(basis.estimatedHours()), book.settings().overtimeBlockMinutes())
+        // Bản trước ngắn hơn số giờ đã gồm trong giá nhân công thì phần tới mốc đó khách đã trả, không tính giờ thêm
+        BigDecimal paidHours = hasOvertime(lines, book) ? basis.estimatedHours()
+                : basis.estimatedHours().max(book.settings().laborIncludedHours());
+        BigDecimal extraHours = hours.compareTo(paidHours) > 0
+                ? LaborFeeCalculator.roundUpToBlock(hours.subtract(paidHours), book.settings().overtimeBlockMinutes())
                 : BigDecimal.ZERO;
         if (workers != basis.workers()) {
             validateWorkers(workers, lines, book);
@@ -170,6 +174,10 @@ public final class QuoteRepricer {
     }
 
     // ---------- Giờ và số người ----------
+
+    private static boolean hasOvertime(List<Line> lines, PriceBook book) {
+        return indexOfService(lines, PriceBookLookup.systemService(book, SystemServiceCode.LABOR_OVERTIME).id()) >= 0;
+    }
 
     /** Giờ dùng để tính = max(giờ mới, giờ bản trước); kiểm lý do khi giờ không lấy từ hệ thống. */
     private static BigDecimal resolveHours(BigDecimal previousHours, QuoteChanges changes) {

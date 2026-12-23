@@ -80,7 +80,8 @@ class FieldMaterialSlipServiceTest {
         InventoryItem trolley = InventoryItem.builder().id(3).name("Xe đẩy").kind(InventoryItemKind.TOOL)
                 .stock(3).build();
         slip = MaterialSlip.builder().id(SLIP_ID)
-                .booking(Booking.builder().id(BOOKING_ID).bookingCode("BK-11").build())
+                .booking(Booking.builder().id(BOOKING_ID).bookingCode("BK-11")
+                        .status(com.example.house_moving_service.modules.booking.enums.BookingStatus.ASSIGNED).build())
                 .status(MaterialSlipStatus.PREPARED).createdAt(NOW.minusDays(1)).build();
         slip.getLines().add(MaterialSlipLine.builder().id(500).slip(slip).item(box).issued(20).build());
         slip.getLines().add(MaterialSlipLine.builder().id(501).slip(slip).item(trolley).issued(2).build());

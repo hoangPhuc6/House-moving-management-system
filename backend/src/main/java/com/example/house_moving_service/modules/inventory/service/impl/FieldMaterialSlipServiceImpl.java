@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.inventory.service.impl;
 
+import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.identity.service.UserLookupService;
@@ -54,6 +55,11 @@ public class FieldMaterialSlipServiceImpl implements FieldMaterialSlipService {
         Integer bookingId = slip.getBooking().getId();
         requireLeader(access, bookingId, userId);
         MaterialSlipChecks.requireStatus(slip, MaterialSlipStatus.PREPARED);
+        // Nhận xong thì chuyến khóa phần xếp xe và người, nên đội phải đủ trước (đơn ASSIGNED)
+        if (slip.getBooking().getStatus() != BookingStatus.ASSIGNED) {
+            throw new AppException(ErrorCode.ERR_SLIP_INVALID_STATUS,
+                    "đơn chưa xếp đủ xe và đội, chờ Điều phối xếp xong rồi nhận vật tư");
+        }
 
         slip.setStatus(MaterialSlipStatus.RECEIVED);
         slip.setReceivedBy(userLookupService.getUserReference(userId));

@@ -122,6 +122,17 @@ class MaterialSlipFlowIntegrationTest {
         return jdbc.queryForObject("SELECT stock FROM inventory_items WHERE id = ?", Integer.class, itemId);
     }
 
+    /** Đủ xe và đội (đơn ASSIGNED) rồi Leader nhận hàng. */
+    private MaterialSlipResponse receiveAssigned(int slipId) {
+        setBookingStatus("ASSIGNED");
+        return fieldMaterialSlipService.receive(slipId, leaderId);
+    }
+
+    private void setBookingStatus(String status) {
+        endRequest();
+        jdbc.update("UPDATE bookings SET status = ? WHERE id = ?", status, booking.getId());
+    }
+
     private void endRequest() {
         entityManager.flush();
         entityManager.clear();
@@ -146,7 +157,7 @@ class MaterialSlipFlowIntegrationTest {
         assertThat(materialSlipLookupService.isSlipReturned(booking.getId())).isFalse();
 
         // 2. Leader nhận: không ghi sổ, chuyến chuyển MATERIALS_PICKED
-        MaterialSlipResponse received = fieldMaterialSlipService.receive(created.id(), leaderId);
+        MaterialSlipResponse received = receiveAssigned(created.id());
         endRequest();
         assertThat(received.status()).isEqualTo(MaterialSlipStatus.RECEIVED);
         assertThat(received.lines()).hasSize(2);
@@ -270,7 +281,7 @@ class MaterialSlipFlowIntegrationTest {
         assertThat(stock(boxId)).isEqualTo(boxStock - 15);
         assertThat(stock(trolleyId)).isEqualTo(trolleyStock);
 
-        fieldMaterialSlipService.receive(created.id(), leaderId);
+        receiveAssigned(created.id());
         endRequest();
 
         // Xuất thêm 5 thùng (tăng dòng cũ) và 1 xe đẩy (dòng mới)
@@ -312,6 +323,65 @@ class MaterialSlipFlowIntegrationTest {
         assertThat(jdbc.queryForList("SELECT txn_type || ':' || delta FROM inventory_transactions "
                 + "WHERE slip_id = ? AND inventory_item_id = ? ORDER BY id", String.class, created.id(), trolleyId))
                 .containsExactly("OUT:-2", "RETURN:2", "OUT:-1");
+    }
+
+    @Test
+    @DisplayName("Đơn chưa xếp đủ đội: Leader không nhận hàng được, phiếu và chuyến giữ nguyên")
+    void receiveBeforeTeamComplete_Rejected() {
+        MaterialSlipResponse created = materialSlipService.create(booking.getId(), null, adminId);
+        endRequest();
+
+        assertThatThrownBy(() -> fieldMaterialSlipService.receive(created.id(), leaderId))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.ERR_SLIP_INVALID_STATUS);
+        verify(movingTripAccess, never()).markMaterialsPicked(anyInt(), anyLong());
+        assertThat(materialSlipService.getById(created.id()).status()).isEqualTo(MaterialSlipStatus.PREPARED);
+    }
+
+    @Test
+    @DisplayName("Đơn hủy khi Leader đang giữ hàng: Admin đếm và kiểm nhận thẳng, hàng về kho")
+    void cancelledWhileHeld_AdminConfirmsReturn() {
+        MaterialSlipResponse created = materialSlipService.create(booking.getId(), CreateMaterialSlipRequest.builder()
+                .lines(List.of(new MaterialSlipLineRequest(boxId, 10), new MaterialSlipLineRequest(trolleyId, 2)))
+                .build(), adminId);
+        receiveAssigned(created.id());
+        ConfirmMaterialSlipReturnRequest all = ConfirmMaterialSlipReturnRequest.builder()
+                .lines(List.of(new MaterialSlipReturnLineRequest(lineId(created, boxId), 10),
+                        new MaterialSlipReturnLineRequest(lineId(created, trolleyId), 2)))
+                .build();
+        // Đơn chưa hủy thì vẫn phải chờ Leader khai trả
+        assertThatThrownBy(() -> materialSlipService.confirmReturn(created.id(), all, adminId))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.ERR_SLIP_INVALID_STATUS);
+
+        setBookingStatus("CANCELLED");
+        MaterialSlipResponse returned = materialSlipService.confirmReturn(created.id(), all, adminId);
+        endRequest();
+
+        assertThat(returned.status()).isEqualTo(MaterialSlipStatus.RETURNED);
+        assertThat(stock(boxId)).isEqualTo(boxStock);
+        assertThat(stock(trolleyId)).isEqualTo(trolleyStock);
+    }
+
+    @Test
+    @DisplayName("Xuất thêm dụng cụ sau khi Leader đã khai trả: phải đếm lại dòng đó, không tự coi là mất")
+    void additionalIssueAfterDeclare_RequiresRecount() {
+        MaterialSlipResponse created = materialSlipService.create(booking.getId(), CreateMaterialSlipRequest.builder()
+                .lines(List.of(new MaterialSlipLineRequest(trolleyId, 2))).build(), adminId);
+        receiveAssigned(created.id());
+        endRequest();
+        fieldMaterialSlipService.declareReturn(created.id(), ReturnMaterialSlipRequest.builder()
+                .lines(List.of(new MaterialSlipReturnLineRequest(lineId(created, trolleyId), 2))).build(), leaderId);
+        endRequest();
+        materialSlipService.issueAdditional(created.id(), MaterialSlipLinesRequest.builder()
+                .lines(List.of(new MaterialSlipLineRequest(trolleyId, 1))).build(), adminId);
+        endRequest();
+
+        assertThatThrownBy(() -> materialSlipService.confirmReturn(created.id(),
+                new ConfirmMaterialSlipReturnRequest(), adminId))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.ERR_SLIP_RETURN_MISMATCH);
+        assertThat(stock(trolleyId)).isEqualTo(trolleyStock - 3);
     }
 
     @Test

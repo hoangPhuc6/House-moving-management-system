@@ -269,6 +269,8 @@ public class MaterialSlipServiceImpl implements MaterialSlipService {
             MaterialSlipLine line = current.get(itemId);
             if (line != null) {
                 line.setIssued(line.getIssued() + qty);
+                // Số Leader đã khai tính trên số xuất cũ, không còn đúng: Admin phải đếm lại dòng này
+                line.setReturned(null);
             } else {
                 slip.getLines().add(MaterialSlipLine.builder().slip(slip).item(items.get(itemId)).issued(qty).build());
             }
@@ -315,7 +317,12 @@ public class MaterialSlipServiceImpl implements MaterialSlipService {
                                               Long actorUserId) {
         // Khóa phiếu trước, khóa xong mới kiểm trạng thái
         MaterialSlip slip = lockSlip(slipId);
-        MaterialSlipChecks.requireStatus(slip, MaterialSlipStatus.RETURN_PENDING);
+        // Đơn hủy sau khi Leader đã nhận hàng: chuyến không còn Leader để khai trả, Admin đếm và kiểm nhận thẳng
+        boolean cancelledWhileHeld = slip.getStatus() == MaterialSlipStatus.RECEIVED
+                && slip.getBooking().getStatus() == BookingStatus.CANCELLED;
+        if (!cancelledWhileHeld) {
+            MaterialSlipChecks.requireStatus(slip, MaterialSlipStatus.RETURN_PENDING);
+        }
 
         ConfirmMaterialSlipReturnRequest req = request != null ? request : new ConfirmMaterialSlipReturnRequest();
         // Số Leader đã khai, để biết dòng nào Admin đếm khác

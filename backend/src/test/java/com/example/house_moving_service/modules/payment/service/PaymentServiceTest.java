@@ -100,6 +100,16 @@ class PaymentServiceTest {
     class CreatePaymentTests {
 
         @Test
+        @DisplayName("Khách không hủy được phiếu hoàn cọc đang chờ Admin chuyển")
+        void cancelPayment_Refund_Rejected() {
+            pendingPayment.setPaymentType(PaymentType.REFUND);
+            when(paymentRepository.findById(1)).thenReturn(Optional.of(pendingPayment));
+
+            assertThatThrownBy(() -> paymentService.cancelPayment(1, customerUserId)).isInstanceOf(AppException.class);
+            assertThat(pendingPayment.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        }
+
+        @Test
         @DisplayName("Khách không tự lập được phiếu hoàn tiền")
         void createPayment_Refund_Rejected() {
             CreatePaymentRequest request = CreatePaymentRequest.builder().bookingId(100)

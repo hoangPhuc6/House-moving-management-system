@@ -176,6 +176,11 @@ public class PaymentServiceImpl implements PaymentService {
         // Kiểm tra quyền sở hữu
         validatePaymentOwnership(payment, userId);
 
+        // Phiếu hoàn tiền do hệ thống hoặc Admin lập, khách không hủy được
+        if (payment.getPaymentType() == PaymentType.REFUND) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "khách không hủy được phiếu hoàn tiền");
+        }
+
         // Chỉ cho phép hủy khi giao dịch còn đang chờ (PENDING)
         if (payment.getStatus() != PaymentStatus.PENDING) {
             log.warn("Cannot cancel payment id: {} with status: {}", id, payment.getStatus());

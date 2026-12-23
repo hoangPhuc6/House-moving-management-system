@@ -5,6 +5,7 @@ import { SurveyPanel } from '@/features/coordinator/components/SurveyPanel';
 import { SurveyRecordCard } from '@/features/order/components/SurveyRecordCard';
 import { formatTime, formatVND, uid } from '@/services/format';
 import { isQuoteExtraService, lineTotal, quoteItemFromService } from '@/services/pricing';
+import { bridgeEnabled } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
 import { useCatalog } from '@/services/store/CatalogStore';
 import type { Order, QuoteItem, QuoteItemPatch } from '@/types';
@@ -74,7 +75,8 @@ export const QuotePanel = ({ order }: { order: Order }) => {
       if (noteMissing || customInvalid || !vehicleLeft) return;
       dispatch({ type: 'UPDATE_QUOTE_ITEMS', orderId: order.id, patches: draft, removedIds, added, discountPercent: discountPct, note });
     }
-    dispatch({ type: 'RESEND_QUOTE', orderId: order.id, note: dirty ? '' : note });
+    // Dữ liệu thật: lưu thay đổi đã là gửi một bản báo giá mới, không gửi thêm lần nữa.
+    if (!dirty || !bridgeEnabled()) dispatch({ type: 'RESEND_QUOTE', orderId: order.id, note: dirty ? '' : note });
     setNote('');
     setTried(false);
   };

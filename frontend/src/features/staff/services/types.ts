@@ -77,6 +77,8 @@ export interface FieldQuoteRequest {
   alleyToM?: number;
   materials?: QuoteServiceLine[];
   extras?: QuoteServiceLine[];
+  /** Khoản ngoài bảng giá: bắt buộc tên, đơn giá và lý do. */
+  offCatalog?: { name: string; category: string; unit: string; quantity: number; unitPrice: number; note: string }[];
   note?: string;
 }
 

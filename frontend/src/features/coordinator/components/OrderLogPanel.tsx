@@ -1,10 +1,14 @@
 import { History } from 'lucide-react';
 import { Card, CardHeader, cx } from '@/components/ui';
+import { auditDetail, auditTitle } from '@/features/order/auditText';
 import { formatTime } from '@/services/format';
+import { useApp } from '@/services/store/AppStore';
 import type { Order } from '@/types';
 
 /** Mục "Nhật ký" của trang chi tiết đơn — mọi thao tác trên đơn, mới nhất lên đầu. */
-export const OrderLogPanel = ({ order }: { order: Order }) => (
+export const OrderLogPanel = ({ order }: { order: Order }) => {
+  const { state } = useApp();
+  return (
   <Card>
     <CardHeader
       title="Nhật ký thao tác"
@@ -27,9 +31,9 @@ export const OrderLogPanel = ({ order }: { order: Order }) => (
             )}
           />
           <p className="text-sm font-semibold text-slate-900">
-            {l.action}
+            {auditTitle(l.action)}
           </p>
-          <p className="mt-0.5 text-sm text-slate-600">{l.detail}</p>
+          <p className="mt-0.5 text-sm text-slate-600">{auditDetail(l.detail, state.resources.staff)}</p>
           <p className="mt-1 text-xs text-slate-400">
             {l.actor} ·{" "}
             <span className="tabular-nums">
@@ -43,4 +47,5 @@ export const OrderLogPanel = ({ order }: { order: Order }) => (
       )}
     </ol>
   </Card>
-);
+  );
+};

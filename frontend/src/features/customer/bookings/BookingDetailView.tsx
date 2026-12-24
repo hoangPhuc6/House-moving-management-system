@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Card, Field, KeyValue, Modal, cx } from '@/compon
 import { PriceBreakdown } from '@/features/customer/booking/PriceBreakdown';
 import { errorMessage } from '@/services/httpClient';
 import type { BookingDetailResponse } from '@/features/customer/services/types';
+import { auditDetail, auditTitle } from '@/features/order/auditText';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import { ClaimPanel } from './ClaimPanel';
@@ -244,7 +245,7 @@ export const BookingDetailView = ({ booking: initial, onRefresh }: { booking: Bo
             {[...booking.auditLogs].reverse().map((l) => (
               <li key={l.id} className="relative text-sm">
                 <span className="absolute top-1.5 -left-5 size-2.5 rounded-full bg-slate-300 ring-4 ring-white" />
-                <p className="text-slate-800">{l.detail || l.action}</p>
+                <p className="text-slate-800">{l.detail ? auditDetail(l.detail) : auditTitle(l.action)}</p>
                 <p className="text-xs text-slate-400 tabular-nums">
                   {formatDateTime(l.createdAt)}
                   {l.actorName && <> • {l.actorName}</>}

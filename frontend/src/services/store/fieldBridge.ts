@@ -5,6 +5,7 @@
  * Mọi thay đổi giá là một version báo giá mới do backend tính; giao diện không tự tính phí chờ hay tổng tiền.
  */
 import { FIELD_STAGE_LABEL } from '@/constants/order';
+import { tripLogTitle } from '@/features/order/auditText';
 import { SURCHARGE_TYPE_META } from '@/constants/surcharge';
 import { catalogApi } from '@/features/customer/services/catalogApi';
 import type { BookingStatus, CatalogService, CatalogServiceType } from '@/features/customer/services/types';
@@ -215,7 +216,7 @@ const toJob = ({ d, incident, slip, wait, items }: JobSources, sent: Record<stri
       timestamp: ms(l.at),
       actor: l.actorUserId != null ? (staff.find((s) => s.userId === l.actorUserId)?.fullName ?? 'Nhân viên') : 'Hệ thống',
       actorRole: 'STAFF',
-      action: l.tag ?? '',
+      action: tripLogTitle(l.tag),
       detail: l.content ?? '',
     })),
     autoCancelDeadline: null,

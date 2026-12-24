@@ -1,5 +1,5 @@
-import { Outlet } from 'react-router-dom';
-import { CalendarDays, CircleHelp, ClipboardList, LogOut, Ruler, UserRound } from 'lucide-react';
+import { Outlet, useNavigate } from 'react-router-dom';
+import { CalendarDays, CircleHelp, ClipboardList, HandCoins, LogOut, Ruler, UserRound } from 'lucide-react';
 import { isOpenJob } from '@/features/staff/constants';
 import { canAccessSurvey, pendingSurveysOf, useCurrentStaffId } from '@/features/staff/session';
 import { useCurrentUser, useProfileModal } from '@/features/auth/hooks';
@@ -18,6 +18,7 @@ export const StaffLayout = () => {
   const surveyCount = pendingSurveysOf(state.orders, staffId).length;
   const runningCount = jobs.filter(isOpenJob).length;
   const logout = useLogout();
+  const navigate = useNavigate();
   const { openProfile, profileModal } = useProfileModal();
   const user = useCurrentUser('STAFF');
 
@@ -28,6 +29,7 @@ export const StaffLayout = () => {
   ];
   const accountMenu: UserMenuItem[] = [
     { label: 'Hồ sơ cá nhân', icon: UserRound, onClick: openProfile },
+    { label: 'Phiếu lương', icon: HandCoins, onClick: () => navigate(ROUTES.staff.payslips) },
     { label: 'Lịch làm việc', icon: CalendarDays },
     { label: 'Trung tâm trợ giúp', icon: CircleHelp },
     { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: logout },

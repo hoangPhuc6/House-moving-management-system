@@ -160,6 +160,13 @@ public enum ErrorCode {
     ERR_FEEDBACK_EXISTS(10103, HttpStatus.CONFLICT, "Đơn này đã được đánh giá"),
     // M11 dashboard (T-07)
     ERR_DASHBOARD_INVALID_RANGE(10201, HttpStatus.BAD_REQUEST, "Khoảng thời gian không hợp lệ: %s"),
+    // Lương nhân viên
+    ERR_PAYROLL_NOT_FOUND(10301, HttpStatus.NOT_FOUND, "Không tìm thấy bảng lương: %s"),
+    ERR_PAYROLL_INVALID_STATUS(10302, HttpStatus.CONFLICT, "Trạng thái bảng lương không cho phép thao tác này: %s"),
+    ERR_PAYROLL_INVALID(10303, HttpStatus.BAD_REQUEST, "Dữ liệu lương không hợp lệ: %s"),
+    ERR_PAYROLL_NOT_READY(10304, HttpStatus.CONFLICT, "Chưa duyệt được bảng lương: %s"),
+    ERR_PAYROLL_DAMAGE_LIMIT(10305, HttpStatus.BAD_REQUEST, "Tiền bồi thường tháng này tối đa %s đ (30%% lương sau bảo hiểm và thuế), phần còn lại trừ vào tháng sau"),
+    ERR_SALARY_CONFIG_LOCKED(10306, HttpStatus.CONFLICT, "Đã có bảng lương được duyệt từ tháng %s, hãy chọn tháng áp dụng sau đó"),
     ERR_INTERNAL_SERVER(9999, HttpStatus.INTERNAL_SERVER_ERROR, "Lỗi hệ thống ngoài dự tính");
 
     private final int code;

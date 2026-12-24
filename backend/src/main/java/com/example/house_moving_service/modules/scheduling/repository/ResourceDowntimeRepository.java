@@ -47,4 +47,14 @@ public interface ResourceDowntimeRepository extends JpaRepository<ResourceDownti
     boolean existsForStaffUser(@Param("userId") Long userId,
                                @Param("fromDate") LocalDate fromDate,
                                @Param("toDate") LocalDate toDate);
+
+    /** Lịch nghỉ của một nhân viên (staff.id) giao với [fromDate, toDate], sớm nhất trước. */
+    @Query("""
+            SELECT d FROM ResourceDowntime d
+            WHERE d.staff.id = :staffId AND d.fromDate <= :toDate AND d.toDate >= :fromDate
+            ORDER BY d.fromDate, d.id
+            """)
+    List<ResourceDowntime> findAllOfStaff(@Param("staffId") Long staffId,
+                                          @Param("fromDate") LocalDate fromDate,
+                                          @Param("toDate") LocalDate toDate);
 }

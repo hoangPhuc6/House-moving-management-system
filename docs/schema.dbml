@@ -772,3 +772,83 @@ Table booking_feedback {
   status feedback_status [not null, default: 'VISIBLE']
   created_at timestamp [not null]
 }
+
+// ============================== PAYROLL ==============================
+
+Table staff_salary_configs {
+  id int [pk, increment]
+  staff_id int [not null, ref: > staff.id]
+  effective_month date [not null, note: 'Ngày đầu tháng bắt đầu áp dụng']
+  base_salary decimal(12,2) [not null]
+  included_trip_pay decimal(12,2) [not null, note: 'Công (giờ × đơn giá) đã gồm trong lương cơ bản; vượt mới cộng thêm']
+  hourly_rate decimal(12,2) [not null, note: 'Tiền công mỗi giờ làm']
+  driver_trip_allowance decimal(12,2) [not null, note: 'Cộng thêm mỗi chuyến lái xe']
+  created_by int [ref: > users.id]
+  created_at timestamp [not null]
+  updated_at timestamp
+
+  indexes {
+    (staff_id, effective_month) [unique]
+  }
+}
+
+Table payrolls {
+  id int [pk, increment]
+  staff_id int [not null, ref: > staff.id]
+  period_month date [not null, note: 'Ngày đầu tháng']
+  status varchar(50) [not null, default: 'DRAFT', note: 'DRAFT → APPROVED (khóa số) → PAID']
+  base_salary decimal(12,2) [not null]
+  included_trip_pay decimal(12,2) [not null]
+  hourly_rate decimal(12,2) [not null, default: 0]
+  standard_days int [not null, note: 'Số ngày trong tháng trừ Chủ nhật']
+  pre_hire_days int [not null, default: 0]
+  unpaid_days decimal(4,1) [not null, default: 0]
+  base_pay decimal(12,2) [not null, default: 0]
+  included_pay decimal(12,2) [not null, default: 0]
+  trip_pay_total decimal(12,2) [not null, default: 0]
+  trip_extra_pay decimal(12,2) [not null, default: 0, note: 'max(0, trip_pay_total − included_pay)']
+  driver_pay decimal(12,2) [not null, default: 0]
+  bonus_total decimal(12,2) [not null, default: 0]
+  deduction_total decimal(12,2) [not null, default: 0]
+  net_pay decimal(12,2) [not null, default: 0]
+  approved_by int [ref: > users.id]
+  approved_at timestamp
+  paid_by int [ref: > users.id]
+  paid_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp
+
+  indexes {
+    (staff_id, period_month) [unique]
+    period_month
+  }
+}
+
+Table payroll_trips {
+  id int [pk, increment]
+  payroll_id int [not null, ref: > payrolls.id]
+  moving_schedule_id int [not null, ref: > moving_schedules.id]
+  booking_code varchar(50) [not null]
+  handed_over_at timestamp [not null]
+  role varchar(50) [not null]
+  replaced_mid_trip boolean [not null, default: false, note: 'Bị thay giữa chuyến: Admin phải nhập giờ']
+  hours decimal(5,1) [note: 'null = chưa có giờ, chưa duyệt được']
+  trip_pay decimal(12,2) [not null, default: 0]
+  driver_allowance decimal(12,2) [not null, default: 0]
+  is_manual boolean [not null, default: false]
+  note varchar(500)
+
+  indexes {
+    (payroll_id, moving_schedule_id) [unique]
+  }
+}
+
+Table payroll_adjustments {
+  id int [pk, increment]
+  payroll_id int [not null, ref: > payrolls.id]
+  type varchar(50) [not null, note: 'BONUS cộng; ADVANCE, DAMAGE, INSURANCE, TAX trừ']
+  amount decimal(12,2) [not null]
+  reason varchar(500) [not null]
+  created_by int [ref: > users.id]
+  created_at timestamp [not null]
+}

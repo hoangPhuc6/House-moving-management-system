@@ -17,6 +17,7 @@ export const ROUTES = {
     jobs: '/staff/jobs',
     job: (orderId: string) => `/staff/jobs/${orderId}`,
     survey: '/staff/survey',
+    payslips: '/staff/payslips',
   },
   coordinator: {
     root: '/coordinator',
@@ -36,6 +37,7 @@ export const ROUTES = {
     payments: '/admin/payments',
     finance: '/admin/finance',
     claims: '/admin/claims',
+    payroll: '/admin/payroll',
     inventory: '/admin/inventory',
     vehicles: '/admin/vehicles',
     services: '/admin/services',

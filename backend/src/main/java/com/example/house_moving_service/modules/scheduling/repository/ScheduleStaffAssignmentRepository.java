@@ -128,4 +128,20 @@ public interface ScheduleStaffAssignmentRepository extends JpaRepository<Schedul
         return existsActiveTripOfUser(userId, start, end, AssignmentStatus.ASSIGNED,
                 TripActivity.ACTIVE_BOOKING_STATUSES, TripActivity.RELEASED_STAGE);
     }
+
+    /**
+     * Phân công của các chuyến khách xác nhận bàn giao trong [from, to), để tính lương: dòng còn ASSIGNED, và dòng bị
+     * hủy sau khi chuyến đã bắt đầu làm (bị thay giữa chuyến, updated_at là lúc bị thay). Gỡ trước giờ đi thì không tính.
+     */
+    @Query("""
+            SELECT a FROM ScheduleStaffAssignment a
+            JOIN FETCH a.movingSchedule s
+            JOIN FETCH s.booking
+            WHERE s.handoverConfirmedAt >= :from AND s.handoverConfirmedAt < :to
+              AND (a.status = :assigned OR a.updatedAt >= s.actualStartAt)
+            ORDER BY s.handoverConfirmedAt, a.id
+            """)
+    List<ScheduleStaffAssignment> findWorkedInHandedOverTrips(@Param("from") LocalDateTime from,
+                                                              @Param("to") LocalDateTime to,
+                                                              @Param("assigned") AssignmentStatus assigned);
 }

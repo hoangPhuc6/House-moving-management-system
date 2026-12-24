@@ -10,6 +10,7 @@ import { AdminFinancePage } from '@/pages/admin/AdminFinancePage';
 import { AdminInventoryPage } from '@/pages/admin/AdminInventoryPage';
 import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage';
 import { AdminPaymentsPage } from '@/pages/admin/AdminPaymentsPage';
+import { AdminPayrollPage } from '@/pages/admin/AdminPayrollPage';
 import { AdminServicesPage } from '@/pages/admin/AdminServicesPage';
 import { AdminSettlementPage } from '@/pages/admin/AdminSettlementPage';
 import { AdminUsersPage } from '@/pages/admin/AdminUsersPage';
@@ -31,6 +32,7 @@ import { CustomerOrdersPage } from '@/pages/customer/CustomerOrdersPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { StaffJobDetailPage } from '@/pages/staff/StaffJobDetailPage';
 import { StaffJobsPage } from '@/pages/staff/StaffJobsPage';
+import { StaffPayslipsPage } from '@/pages/staff/StaffPayslipsPage';
 import { StaffSurveyPage } from '@/pages/staff/StaffSurveyPage';
 
 /**
@@ -60,6 +62,7 @@ export const AppRoutes = () => (
           <Route path="jobs" element={<StaffJobsPage />} />
           <Route path="jobs/:orderId" element={<StaffJobDetailPage />} />
           <Route path="survey" element={<StaffSurveyPage />} />
+          <Route path="payslips" element={<StaffPayslipsPage />} />
         </Route>
       </Route>
 
@@ -88,6 +91,7 @@ export const AppRoutes = () => (
           <Route path="payments" element={<AdminPaymentsPage />} />
           <Route path="finance" element={<AdminFinancePage />} />
           <Route path="claims" element={<AdminClaimsPage />} />
+          <Route path="payroll" element={<AdminPayrollPage />} />
           <Route path="inventory" element={<AdminInventoryPage />} />
           <Route path="vehicles" element={<AdminVehiclesPage />} />
           <Route path="services" element={<AdminServicesPage />} />

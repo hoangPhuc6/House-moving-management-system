@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.controller.management;
 
+import com.example.house_moving_service.modules.survey.dto.request.UnassignSurveyorRequest;
 import com.example.house_moving_service.modules.survey.dto.response.SurveyorOptionResponse;
 import com.example.house_moving_service.modules.survey.enums.PhotoCategory;
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
@@ -91,6 +92,21 @@ public class ManagementSurveyController {
         log.info("Management request to assign staff {} to survey id: {} by user id: {}", request.getStaffId(), id, userDetails.getId());
         SurveyDetailResponse response = surveyManagementService.assign(id, request, userDetails.getId());
         return ResponseEntity.ok(ApiResponse.success("Phân công nhân viên khảo sát thành công", response));
+    }
+
+    @PatchMapping("/surveys/{id}/unassign")
+    @Operation(
+            summary = "Gỡ người khảo sát",
+            description = "Lần khảo sát ASSIGNED → PENDING, ngày và khung giờ giữ nguyên, phân người khác sau. Lý do không bắt buộc "
+                    + "(body có thể để trống). Trạng thái khác → 400 (5002)."
+    )
+    public ResponseEntity<ApiResponse<SurveyDetailResponse>> unassignStaff(
+            @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
+            @Valid @RequestBody(required = false) UnassignSurveyorRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        log.info("Management request to unassign staff from survey id: {} by user id: {}", id, userDetails.getId());
+        SurveyDetailResponse response = surveyManagementService.unassign(id, request, userDetails.getId());
+        return ResponseEntity.ok(ApiResponse.success("Đã gỡ người khảo sát", response));
     }
 
     @PatchMapping("/surveys/{id}/reschedule")

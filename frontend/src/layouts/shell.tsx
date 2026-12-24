@@ -12,6 +12,7 @@ import {
 import { cx } from '@/components/ui';
 import { useProfileModal } from '@/features/auth/hooks';
 import { useLogout } from '@/features/auth/session';
+import { auditDetail, auditTitle } from '@/features/order/auditText';
 import { formatTime } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import type { AuditLogEntry } from '@/types';
@@ -94,8 +95,8 @@ export const NotificationBell = ({ orderIds, orderHref, dark = false }: { orderI
                 <>
                   <span className={cx('mt-1.5 size-2 shrink-0 rounded-full', ROLE_DOT[n.actorRole])} />
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900">{n.action}</p>
-                    <p className="line-clamp-2 text-xs text-slate-500">{n.detail}</p>
+                    <p className="text-sm font-medium text-slate-900">{auditTitle(n.action)}</p>
+                    {n.detail && <p className="line-clamp-2 text-xs text-slate-500">{auditDetail(n.detail, state.resources.staff)}</p>}
                     <p className="mt-1 text-[11px] text-slate-400 tabular-nums">#{n.orderId} · {formatTime(n.timestamp)}</p>
                   </div>
                 </>

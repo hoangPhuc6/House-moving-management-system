@@ -15,8 +15,12 @@ export const StaffLayout = () => {
   const { state } = useApp();
   const staffId = useCurrentStaffId();
   const jobs = selectStaffJobs(state.orders, staffId);
-  const surveyCount = pendingSurveysOf(state.orders, staffId).length;
+  const surveys = pendingSurveysOf(state.orders, staffId);
+  const surveyCount = surveys.length;
   const runningCount = jobs.filter(isOpenJob).length;
+  // Chuông gồm cả đơn được phân khảo sát, không chỉ lệnh vận chuyển.
+  const notificationIds = [...new Set([...surveys, ...jobs].map((o) => o.id))];
+  const orderHref = (orderId: string) => (surveys.some((o) => o.id === orderId) ? ROUTES.staff.survey : ROUTES.staff.job(orderId));
   const logout = useLogout();
   const navigate = useNavigate();
   const { openProfile, profileModal } = useProfileModal();
@@ -37,7 +41,7 @@ export const StaffLayout = () => {
 
   return (
     <>
-      <MobileShell nav={nav} user={user} userMenuItems={accountMenu} maxWidth="max-w-3xl" notificationOrderIds={jobs.map((j) => j.id)}>
+      <MobileShell nav={nav} user={user} userMenuItems={accountMenu} maxWidth="max-w-3xl" notificationOrderIds={notificationIds} notificationHref={orderHref}>
         <Outlet />
       </MobileShell>
       {profileModal}

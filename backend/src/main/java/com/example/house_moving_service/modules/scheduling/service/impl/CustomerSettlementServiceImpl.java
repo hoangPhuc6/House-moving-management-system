@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.scheduling.service.impl;
 
+import com.example.house_moving_service.modules.scheduling.service.DepositPaidGateway;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -41,6 +42,7 @@ public class CustomerSettlementServiceImpl implements CustomerSettlementService 
     private final QuotationLookupService quotationLookupService;
     private final QuoteService quoteService;
     private final ApplicationEventPublisher eventPublisher;
+    private final DepositPaidGateway depositPaidGateway;
     private final Clock clock;
 
     @Override
@@ -107,7 +109,8 @@ public class CustomerSettlementServiceImpl implements CustomerSettlementService 
         QuotationResponse quotation = quoteService.getQuotation(bookingId, quotationId);
 
         BigDecimal waitFee = movingScheduleRepository.findWaitFeeByBookingId(bookingId).orElse(BigDecimal.ZERO);
-        BigDecimal deposit = orZero(quotation.getDepositRequired());
+        // Cọc đã thu thật, cùng công thức với thanh toán cuối (Admin có thể nhận cọc khác số yêu cầu)
+        BigDecimal deposit = orZero(depositPaidGateway.findDepositPaid(bookingId));
         BigDecimal amountDue = orZero(quotation.getFinalAmount()).add(waitFee).subtract(deposit);
         Optional<LocalDateTime> confirmedAt = movingScheduleRepository.findHandoverConfirmedAt(bookingId);
         return SettlementResponse.builder()

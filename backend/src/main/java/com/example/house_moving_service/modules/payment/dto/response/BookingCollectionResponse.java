@@ -38,6 +38,10 @@ public class BookingCollectionResponse {
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private BigDecimal refunded;
 
+    /** Bồi thường khiếu nại đã chuyển, tính riêng với tiền hoàn. */
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private BigDecimal compensated;
+
     /** totalPaid − refunded. */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private BigDecimal netCollected;

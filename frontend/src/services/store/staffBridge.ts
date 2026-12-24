@@ -10,6 +10,7 @@ import type { CatalogService, VehicleTypeCatalog } from '@/features/customer/ser
 import { surveyorApi } from '@/features/staff/services/surveyorApi';
 import type { FieldSurvey, SurveySummary } from '@/features/staff/services/types';
 import { setLiveStaffId } from '@/features/staff/session';
+import { formatDateVN } from '@/services/format';
 import { emptyMaterialSlip } from '@/services/materials';
 import type { AppAction, Order, OrderStatus, ReferenceQuote, StaffMember, SurveyInput } from '@/types';
 import type { Snapshot } from '@/services/store/apiBridge';
@@ -35,6 +36,7 @@ const STATUS: Record<SurveySummary['status'], OrderStatus> = {
   SUBMITTED: 'SURVEYED_PENDING_CONFIRM',
   CANCELLED: 'CANCELLED_EXPIRED',
 };
+const METHOD_LABEL = { PHOTO: 'Qua ảnh', VIDEO_CALL: 'Video call', ON_SITE: 'Tận nơi' } as const;
 const PREF = { PHOTO: 'PHOTOS_ONLY', VIDEO_CALL: 'VIDEO_CALL', ON_SITE: 'ON_SITE' } as const;
 
 /** Chỉ dùng quãng đường để khóa ô km như bản cũ; các số tiền để 0 (API không trả báo giá tham khảo cho người khảo sát). */
@@ -96,7 +98,19 @@ const toOrder = (s: SurveySummary, f: FieldSurvey): Order => {
     crewIds: [],
     crew: [],
     leaderId: null,
-    auditLog: [],
+    // API người khảo sát không trả nhật ký đơn: dựng thông báo "được phân khảo sát" từ chính lần phân công.
+    auditLog: s.staff
+      ? [
+          {
+            id: `sv${s.id}`,
+            timestamp: ms(s.assignedAt),
+            actor: 'Điều phối',
+            actorRole: 'COORDINATOR',
+            action: 'Bạn được phân khảo sát',
+            detail: [METHOD_LABEL[s.surveyMethod], f.surveyDate ? `${formatDateVN(f.surveyDate)} ${slot}`.trim() : '', route?.pickupAddress ?? s.pickupAddress].filter(Boolean).join(' · '),
+          },
+        ]
+      : [],
     autoCancelDeadline: null,
     depositReservedUntil: null,
     createdAt: ms(s.bookingCreatedAt),
@@ -155,7 +169,7 @@ export const loadStaffSnapshot = async (): Promise<Snapshot> => {
   const byCode = new Map(surveys.map((o) => [o.id, o]));
   for (const j of jobs.orders) {
     const sv = byCode.get(j.id);
-    byCode.set(j.id, sv ? { ...j, surveyAssignment: sv.surveyAssignment, surveyReport: sv.surveyReport, surveyMethod: sv.surveyMethod } : j);
+    byCode.set(j.id, sv ? { ...j, surveyAssignment: sv.surveyAssignment, surveyReport: sv.surveyReport, surveyMethod: sv.surveyMethod, auditLog: [...sv.auditLog, ...j.auditLog] } : j);
   }
   const self: StaffMember = { id: key, code: me.staffCode ?? '', name: me.fullName ?? me.email, phone: me.phoneNumber ?? '', userId: key, skills: ['DRIVE', 'LOAD'], license: null, status: 'ACTIVE' };
   return {

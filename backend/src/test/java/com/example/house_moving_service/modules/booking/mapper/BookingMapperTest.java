@@ -39,14 +39,16 @@ class BookingMapperTest {
     }
 
     @Test
-    @DisplayName("Dòng thời gian của khách: giữ dòng đổi trạng thái và dòng giá chốt, bỏ dòng nội bộ; không lộ người thao tác")
+    @DisplayName("Dòng thời gian của khách: giữ dòng đổi trạng thái, giá chốt và phân người khảo sát, bỏ dòng nội bộ; không lộ người thao tác")
     void customerTimelineFiltersAndMasks() {
         List<BookingAuditLog> entries = List.of(
                 entry(1, customerUser, ActorRole.CUSTOMER, BookingAuditAction.CREATE, "Khách hàng đặt đơn thuê xe",
                         null, BookingStatus.PENDING_REVIEW),
-                // Dòng nội bộ không đổi trạng thái → ẩn
+                // Phân người khảo sát: khách được báo, nhưng ẩn ghi chú nội bộ
                 entry(2, coordinator, ActorRole.COORDINATOR, "SURVEYOR_ASSIGNED", "Phân Trần Văn Hùng khảo sát",
                         null, null),
+                // Dòng nội bộ không đổi trạng thái → ẩn
+                entry(6, coordinator, ActorRole.COORDINATOR, "TEAM_CHANGED", "Xếp xe: 51C-123.45", null, null),
                 // Duyệt: hiện dòng nhưng ẩn ghi chú nội bộ của Điều phối
                 entry(3, coordinator, ActorRole.COORDINATOR, BookingAuditAction.REVIEW_APPROVED, "Xe 5 tấn số 2 rảnh",
                         BookingStatus.PENDING_REVIEW, BookingStatus.SURVEYED_PENDING_CONFIRM),
@@ -61,19 +63,20 @@ class BookingMapperTest {
         List<BookingAuditLogResponse> timeline = mapper.toCustomerTimeline(entries);
 
         assertThat(timeline).extracting(BookingAuditLogResponse::getAction).containsExactly(
-                BookingAuditAction.CREATE, BookingAuditAction.REVIEW_APPROVED, BookingAuditAction.FINAL_AMOUNT_SET,
-                BookingAuditAction.CANCELLED);
+                BookingAuditAction.CREATE, "SURVEYOR_ASSIGNED", BookingAuditAction.REVIEW_APPROVED,
+                BookingAuditAction.FINAL_AMOUNT_SET, BookingAuditAction.CANCELLED);
         assertThat(timeline).extracting(BookingAuditLogResponse::getDetail).containsExactly(
-                null, null, "Giá chốt: 3.500.000 đ", "Điều phối hủy, công ty hủy (hoàn toàn bộ cọc): Xe hỏng");
+                null, null, null, "Giá chốt: 3.500.000 đ", "Điều phối hủy, công ty hủy (hoàn toàn bộ cọc): Xe hỏng");
         assertThat(timeline).extracting(BookingAuditLogResponse::getActorRole).containsExactly(
-                ActorRole.CUSTOMER, ActorRole.COORDINATOR, ActorRole.CUSTOMER, ActorRole.COORDINATOR);
+                ActorRole.CUSTOMER, ActorRole.COORDINATOR, ActorRole.COORDINATOR, ActorRole.CUSTOMER,
+                ActorRole.COORDINATOR);
         assertThat(timeline).allSatisfy(line -> {
             assertThat(line.getActorUserId()).isNull();
             assertThat(line.getActorName()).isNull();
             assertThat(line.getCreatedAt()).isNotNull();
         });
-        assertThat(timeline.get(1).getOldStatus()).isEqualTo(BookingStatus.PENDING_REVIEW);
-        assertThat(timeline.get(1).getNewStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        assertThat(timeline.get(2).getOldStatus()).isEqualTo(BookingStatus.PENDING_REVIEW);
+        assertThat(timeline.get(2).getNewStatus()).isEqualTo(BookingStatus.SURVEYED_PENDING_CONFIRM);
     }
 
     @Test

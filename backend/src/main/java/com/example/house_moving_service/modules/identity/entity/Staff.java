@@ -1,7 +1,10 @@
 package com.example.house_moving_service.modules.identity.entity;
 
 import com.example.house_moving_service.modules.identity.enums.StaffWorkStatus;
+import com.example.house_moving_service.modules.identity.enums.StaffSkill;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -72,6 +75,14 @@ public class Staff {
 
     @Column(name = "license_expires_at")
     private LocalDate licenseExpiresAt;
+
+    // Kỹ năng (bảng staff_skills)
+    @Builder.Default
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "staff_skills", joinColumns = @JoinColumn(name = "staff_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "skill", nullable = false, length = 50)
+    private java.util.Set<StaffSkill> skills = new java.util.HashSet<>();
 
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;

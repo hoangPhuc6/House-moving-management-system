@@ -19,6 +19,7 @@ import { liveRefsOf } from '@/services/store/customerBridge';
 import { Attachments, RescheduleModal } from '@/features/customer/bookings/SurveyPanel';
 import { surveyApi } from '@/features/customer/services/surveyApi';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import type { SurveyMethod } from '@/features/customer/services/types';
 import type { Order, SurveyMediaKey, SurveyPreference } from '@/types';
 
 const HOTLINE_TEL = 'tel:19006868';
@@ -197,7 +198,7 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
   const live = liveRefsOf(order.id);
   const surveys = useApiQuery((sig) => surveyApi.list(live!.bookingId, sig), [live?.bookingId, order.surveyMediaSubmittedAt], Boolean(live));
   const liveSurvey = live ? (surveys.data?.[0] ?? null) : null;
-  const [rescheduling, setRescheduling] = useState(false);
+  const [rescheduling, setRescheduling] = useState<{ method?: SurveyMethod } | null>(null);
   const liveChanged = () => {
     surveys.reload();
     void reload?.();
@@ -205,6 +206,18 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
   const liveAttachments =
     live && liveSurvey && (liveSurvey.canUploadPhotos || liveSurvey.attachmentCount > 0) ? (
       <Attachments bookingId={live.bookingId} survey={liveSurvey} onChanged={liveChanged} />
+    ) : null;
+  const liveModal =
+    live && liveSurvey?.canChangeMethod && rescheduling ? (
+      <RescheduleModal
+        bookingId={live.bookingId}
+        survey={liveSurvey}
+        maxDate={prevDay(order.scheduledDate)}
+        initialMethod={rescheduling.method}
+        open
+        onClose={() => setRescheduling(null)}
+        onDone={liveChanged}
+      />
     ) : null;
   // Đổi hình thức / lịch hẹn được cho tới khi khảo sát xong.
   const surveyed = Boolean(order.surveyReport);
@@ -290,7 +303,14 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
         )}
 
         {live ? (
-          (liveAttachments ?? (surveys.loading ? <p className="text-sm text-slate-500">Đang tải phiếu khảo sát…</p> : <p className="text-sm text-slate-500">Hồ sơ khảo sát đang được tạo, vui lòng tải lại sau ít phút.</p>))
+          <>
+          {liveSurvey?.canChangeMethod && (
+            <button type="button" onClick={() => setRescheduling({ method: 'VIDEO_CALL' })} className="text-sm font-semibold text-brand hover:underline">
+              Khó chụp? Đổi sang gọi video hoặc khảo sát tận nơi →
+            </button>
+          )}
+          {liveAttachments ?? (surveys.loading ? <p className="text-sm text-slate-500">Đang tải phiếu khảo sát…</p> : <p className="text-sm text-slate-500">Hồ sơ khảo sát đang được tạo, vui lòng tải lại sau ít phút.</p>)}
+          </>
         ) : (
         <>
         <MediaUploader order={order} />
@@ -310,6 +330,7 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
         </>
         )}
         {modal.open && <SurveyScheduleModal order={order} open onClose={() => setModal({ open: false })} initial={modal.initial} />}
+        {liveModal}
       </Card>
     );
   }
@@ -371,10 +392,15 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
 
       <div className="flex flex-wrap gap-2">
         {live ? (
-          liveSurvey?.canReschedule ? (
-            <Button variant="secondary" icon={CalendarClock} onClick={() => setRescheduling(true)}>
-              Đổi lịch hẹn
-            </Button>
+          liveSurvey?.canChangeMethod ? (
+            <>
+              <Button variant="secondary" icon={CalendarClock} onClick={() => setRescheduling({})}>
+                Đổi lịch hẹn
+              </Button>
+              <Button variant="secondary" icon={CloudUpload} onClick={() => setRescheduling({ method: 'PHOTO' })}>
+                Chuyển sang gửi ảnh / video
+              </Button>
+            </>
           ) : (
             <a href={HOTLINE_TEL} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-slate-300">
               <Phone className="size-4" /> Cần đổi lịch? Gọi 1900 6868
@@ -396,17 +422,7 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
         )}
       </div>
       {modal.open && <SurveyScheduleModal order={order} open onClose={() => setModal({ open: false })} initial={modal.initial} />}
-      {live && liveSurvey?.canReschedule && (
-        <RescheduleModal
-          key={String(rescheduling)}
-          bookingId={live.bookingId}
-          survey={liveSurvey}
-          maxDate={prevDay(order.scheduledDate)}
-          open={rescheduling}
-          onClose={() => setRescheduling(false)}
-          onDone={liveChanged}
-        />
-      )}
+      {liveModal}
     </Card>
   );
 };

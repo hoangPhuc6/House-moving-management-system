@@ -10,11 +10,13 @@ public record BookingCollection(
         Integer bookingId,
         BigDecimal depositPaid,
         BigDecimal finalPaid,
-        BigDecimal refunded
+        BigDecimal refunded,
+        // Bồi thường khiếu nại đã chuyển, tính riêng với tiền hoàn
+        BigDecimal compensated
 ) {
 
     public static BookingCollection empty(Integer bookingId) {
-        return new BookingCollection(bookingId, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        return new BookingCollection(bookingId, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
     }
 
     /** Tổng khách đã trả: cọc + thanh toán cuối. */
@@ -24,6 +26,6 @@ public record BookingCollection(
 
     /** Công ty thực giữ: đã trả − đã hoàn. */
     public BigDecimal netCollected() {
-        return totalPaid().subtract(refunded);
+        return totalPaid().subtract(refunded).subtract(compensated);
     }
 }

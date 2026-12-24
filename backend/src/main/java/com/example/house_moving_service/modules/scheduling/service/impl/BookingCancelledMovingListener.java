@@ -15,8 +15,8 @@ import java.time.LocalDateTime;
 /**
  * Đơn bị hủy thì trả xe và người của chuyến: mọi phân công chưa CANCELLED → CANCELLED, để xe / nhân viên không còn bị
  * tính là bận khi kiểm tra trùng lịch; ghi một dòng [CANCEL] vào note của chuyến. Theo schema v4 chuyến không có trạng
- * thái riêng (trạng thái chuyến = bookings.status + field_stage); ghi bằng native SQL. Không khóa dòng chuyến: không tạo thứ tự khóa đơn → chuyến ngược với
- * các thao tác của Leader (chuyến → đơn). Đơn chưa có chuyến thì không làm gì.
+ * thái riêng (trạng thái chuyến = bookings.status + field_stage); ghi bằng native SQL. Nơi hủy đơn đã khóa dòng chuyến trước khi
+ * khóa đơn (TripScheduleGateway), nên các câu UPDATE ở đây không khóa ngược với thao tác của Leader (chuyến → đơn). Đơn chưa có chuyến thì không làm gì.
  */
 @Slf4j
 @Component

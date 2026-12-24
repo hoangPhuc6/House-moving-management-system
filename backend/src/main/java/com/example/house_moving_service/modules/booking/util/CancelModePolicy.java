@@ -102,6 +102,7 @@ public final class CancelModePolicy {
             case REFUND_FULL -> "hoàn toàn bộ cọc";
             case REFUND_PARTIAL -> "hoàn một phần cọc";
             case FORFEIT -> "mất cọc (hủy sát giờ đi)";
+            case HOLD -> "bảo lưu cọc 3 tháng cho đơn sau (hủy sát giờ đi)";
         };
     }
 }

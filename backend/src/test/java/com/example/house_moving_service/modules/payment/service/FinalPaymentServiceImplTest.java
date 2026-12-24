@@ -66,6 +66,7 @@ class FinalPaymentServiceImplTest {
     @Mock private MovingScheduleLookupService movingScheduleLookupService;
     @Mock private MaterialSlipLookupService materialSlipLookupService;
     @Mock private PaymentQrService paymentQrService;
+    @Mock private RefundService refundService;
 
     private FinalPaymentServiceImpl service;
     private Booking booking;
@@ -74,7 +75,8 @@ class FinalPaymentServiceImplTest {
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-15T03:00:00Z"), ZONE);
         service = new FinalPaymentServiceImpl(paymentRepository, paymentMapper, bookingWorkflowService,
-                bookingAuditLogger, movingScheduleLookupService, materialSlipLookupService, paymentQrService, clock);
+                bookingAuditLogger, movingScheduleLookupService, materialSlipLookupService, paymentQrService,
+                refundService, clock);
 
         booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-2026-0007")
                 .serviceMode(ServiceMode.TRUCK_ONLY).finalAmount(BigDecimal.valueOf(2_000_000)).build();

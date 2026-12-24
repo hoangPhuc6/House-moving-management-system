@@ -6,6 +6,7 @@
  * Phiếu vật tư & kho (F-04) nạp / thao tác qua materialBridge; lệnh việc hiện trường của đội qua fieldBridge.
  */
 import { http, tokenStorage, type PageResponse } from '@/services/httpClient';
+import { formatVND } from '@/services/format';
 import { emptyMaterialSlip } from '@/services/materials';
 import { primaryRole } from '@/features/auth/session';
 import { setLiveStaffId } from '@/features/staff/session';
@@ -36,7 +37,6 @@ import {
 import type {
   AvailableStaff,
   AvailableVehicle,
-  CancelCause,
   ScheduleDetail,
   SurveyorOption,
   SurveySummary,
@@ -68,6 +68,8 @@ export interface OrderRefs {
   scheduleId: number | null;
   incidentId: number | null;
   quotation: Quotation | null;
+  /** Đơn áp voucher: số giảm do backend tính, không giảm tay thêm được. */
+  hasVoucher: boolean;
   desiredStartAt: string;
 }
 
@@ -147,6 +149,19 @@ const baselineOf = (q: Quotation): SurveyInput => {
 const activeQuotation = (qs: Quotation[]): Quotation | null =>
   [...qs].sort((a, b) => b.version - a.version).find((q) => q.status === 'SENT' || q.status === 'ACCEPTED') ?? null;
 
+/** Bản mới nhất bị khách từ chối (yêu cầu thương lượng) khi đơn còn chờ chốt: Điều phối sửa từ bản này rồi gửi lại. */
+const rejectedQuotation = (status: BookingStatus, qs: Quotation[]): Quotation | null => {
+  const latest = [...qs].sort((a, b) => b.version - a.version)[0];
+  return status === 'SURVEYED_PENDING_CONFIRM' && latest?.status === 'REJECTED' ? latest : null;
+};
+
+/** Lời khách nhắn khi từ chối báo giá, backend ghi ở nhật ký đơn: "Khách từ chối báo giá phiên bản N: <lý do>". */
+const negotiationOf = (b: BookingDetailResponse): Order['negotiation'] => {
+  const log = b.auditLogs.filter((l) => l.action === 'QUOTE_REJECTED').sort((x, y) => y.id - x.id)[0];
+  const reason = log?.detail?.replace(/^Khách từ chối báo giá phiên bản \d+:?\s*/, '').trim();
+  return { requestedAt: ms(log?.createdAt), message: reason || 'Khách từ chối báo giá, không ghi lý do.' };
+};
+
 const PREF: Record<string, 'VIDEO_CALL' | 'ON_SITE' | 'PHOTOS_ONLY'> = { PHOTO: 'PHOTOS_ONLY', VIDEO_CALL: 'VIDEO_CALL', ON_SITE: 'ON_SITE' };
 
 const auditOf = (b: BookingDetailResponse): AuditLogEntry[] =>
@@ -168,10 +183,18 @@ interface OrderSources {
   collected: BookingCollection | null;
 }
 
+/** Cọc bảo lưu có hạn 3 tháng kể từ ngày hủy (DepositCreditLedger ở backend). */
+const heldUntil = (cancelledAt: string): string => {
+  const [y, m, d] = cancelledAt.slice(0, 10).split('-').map(Number);
+  const last = new Date(y!, m! + 3, 0).getDate();
+  return new Date(y!, m! + 2, Math.min(d!, last)).toLocaleDateString('vi-VN');
+};
+
 const floorLabel = (n: number) => (n <= 0 ? 'Tầng trệt' : `Tầng ${n + 1}`);
 
 export const toOrder = ({ booking: b, survey, quotations, schedule, incident, collected }: OrderSources): Order => {
-  const q = activeQuotation(quotations);
+  const rejected = rejectedQuotation(b.status, quotations);
+  const q = rejected ?? activeQuotation(quotations);
   const route = b.route;
   const waitFee = Number(schedule?.schedule.waitFee ?? 0);
   const activeStaff = schedule?.schedule.staff.filter((s) => s.status === 'ASSIGNED') ?? [];
@@ -193,6 +216,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
     scheduleId: schedule?.schedule.id ?? null,
     incidentId: incident?.id ?? null,
     quotation: q,
+    hasVoucher: b.auditLogs.some((l) => l.action === 'QUOTE_SENT' && /\(voucher /.test(l.detail ?? '')),
     desiredStartAt: b.desiredStartAt,
   });
 
@@ -210,6 +234,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
     // API chưa trả danh sách đồ khách khai báo.
     items: [],
     requestedServices: b.services.map((s) => s.serviceName),
+    requestedQty: Object.fromEntries(b.services.map((s) => [s.serviceName, Number(s.quantity)])),
     referenceQuote: null,
     surveyAssignment: survey?.staff
       ? { assignedAt: ms(survey.assignedAt), note: '', surveyorId: staffKey(survey.staff.userId) }
@@ -217,8 +242,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
     surveyReport: null,
     estimatedHours: q?.estimatedHours != null ? Number(q.estimatedHours) : null,
     vehicleIncident: incident ? { kind: incident.kind, note: incident.description ?? '', reportedAt: ms(incident.reportedAt) } : null,
-    // API chưa có luồng thương lượng báo giá.
-    negotiation: null,
+    negotiation: rejected ? negotiationOf(b) : null,
     surveyMethod: q ? (survey?.surveyMethod ?? (b.serviceMode === 'TRUCK_ONLY' ? 'TRUCK_CONFIRM' : null)) : null,
     quoteItems: q ? q.items.map(toQuoteItem) : [],
     quotedWorkers: q?.basis?.workers ?? null,
@@ -248,7 +272,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
     leaderId: leader ? staffKey(leader.userId) : null,
     auditLog: auditOf(b),
     autoCancelDeadline: null,
-    depositReservedUntil: q?.validUntil ?? null,
+    depositReservedUntil: b.cancelMode === 'HOLD' && b.cancelledAt ? heldUntil(b.cancelledAt) : null,
     createdAt: ms(b.createdAt),
     bookingDetails: {
       from: {
@@ -297,6 +321,7 @@ const toClaim = (c: Claim): ClaimTicket => {
     requestedAmount: 0,
     proposedAmount: c.status === 'PENDING_APPROVAL' && c.agreedAmount != null ? Number(c.agreedAmount) : null,
     approvedAmount: c.status === 'APPROVED' && c.agreedAmount != null ? Number(c.agreedAmount) : null,
+    payoutStatus: c.payoutStatus,
     handlingNote: c.handlingNote ?? '',
     createdAt: ms(c.createdAt),
     packingEvidence: [],
@@ -474,33 +499,141 @@ const refsOf = (orderId: string): OrderRefs => {
   return r;
 };
 
-const CANCEL_CAUSE: Record<string, CancelCause> = { REFUND_FULL: 'COMPANY', REFUND_PARTIAL: 'CUSTOMER_REQUEST', FORFEIT: 'CUSTOMER_FAULT' };
-
 const addHours = (iso: string, h: number) => isoLocal(new Date(new Date(iso).getTime() + h * 3_600_000));
 
-/** Báo giá gửi backend từ số liệu khảo sát & các dòng báo giá của giao diện cũ. */
-const quoteBody = (input: SurveyInput, items: QuoteItem[], estimatedHours: number, note: string) => {
-  const vehicles = input.vehicles
+const sameName = (a: string, b: string) => a.normalize('NFC').trim().toLowerCase() === b.normalize('NFC').trim().toLowerCase();
+const findService = (re: RegExp) => services.find((x) => re.test(x.name.normalize('NFC')));
+
+/** Vật tư theo ô số liệu khảo sát → dòng vật tư của bảng giá backend (tên thùng hai bên khác nhau nên dò theo cỡ). */
+const materialsOfInput = (input: SurveyInput) =>
+  (
+    [
+      [/carton.*lớn/i, input.cartons.L, 'thùng lớn'],
+      [/carton.*vừa/i, input.cartons.M, 'thùng vừa'],
+      [/carton.*nhỏ/i, input.cartons.S, 'thùng nhỏ'],
+      [/băng keo/i, input.tapeRolls, 'băng keo'],
+      [/màng pe/i, input.peFilmRolls, 'màng PE'],
+    ] as [RegExp, number, string][]
+  )
+    .filter(([, qty]) => qty > 0)
+    .map(([re, quantity, label]) => {
+      const svc = findService(re);
+      if (!svc) throw new Error(`Bảng giá trên hệ thống chưa có ${label}. Bỏ mục này hoặc báo Admin thêm vào bảng giá.`);
+      return { serviceId: svc.id, quantity };
+    });
+
+const offCatalogLine = (i: QuoteItem) => ({
+  name: i.name.trim(),
+  category: i.category,
+  unit: i.unit,
+  quantity: i.quantity,
+  unitPrice: i.unitPrice,
+  note: i.note?.trim() ?? '',
+});
+
+/** Dịch vụ thêm tay phải có trong bảng giá backend; không khớp thì báo lỗi, không lặng lẽ bỏ dòng. */
+const serviceLine = (i: QuoteItem) => {
+  const svc = services.find((x) => sameName(x.name, i.name));
+  if (!svc) throw new Error(`"${i.name}" không có trong bảng giá trên hệ thống. Nhập thành khoản ngoài bảng giá.`);
+  return { serviceId: svc.id, quantity: i.quantity, note: i.note };
+};
+
+/** Báo giá đầu: phần tự tính lấy từ số liệu khảo sát, cộng dịch vụ thêm và khoản ngoài bảng giá. */
+const quoteBody = (input: SurveyInput, items: QuoteItem[], estimatedHours: number, note: string) => ({
+  vehicles: input.vehicles
     .map((v) => ({ vehicleTypeId: typeOfCapacity(v.capacity) ?? 0, quantity: v.qty }))
-    .filter((v) => v.vehicleTypeId > 0 && v.quantity > 0);
-  const lineOf = (i: QuoteItem) => {
-    const svc = services.find((x) => x.name.trim().toLowerCase() === i.name.trim().toLowerCase());
-    return svc ? { serviceId: svc.id, quantity: i.quantity, note: i.note } : null;
-  };
-  const pick = (cat: QuoteItem['category']) =>
-    items.filter((i) => i.category === cat).map(lineOf).filter((l): l is NonNullable<typeof l> => l !== null);
+    .filter((v) => v.vehicleTypeId > 0 && v.quantity > 0),
+  workers: input.workers,
+  estimatedHours,
+  floorsFrom: input.floorsFrom,
+  floorsTo: input.floorsTo,
+  alleyFromM: input.alleyFrom,
+  alleyToM: input.alleyTo,
+  materials: materialsOfInput(input),
+  extras: items.filter((i) => i.category === 'SERVICE' && !i.offCatalog).map(serviceLine),
+  offCatalog: items.filter((i) => i.offCatalog).map(offCatalogLine),
+  note: note.trim() || undefined,
+});
+
+/**
+ * Báo giá lại từ bản đang có: đọc từng dòng đã lưu ở backend rồi áp thay đổi của Điều phối.
+ * Dòng hệ thống tự tính (ngoài giờ, lầu, hẻm, ngoài vùng) không sửa tay được: báo lỗi thay vì bỏ qua.
+ */
+const requoteBody = (
+  o: Order,
+  r: OrderRefs,
+  change: Pick<Extract<AppAction, { type: 'UPDATE_QUOTE_ITEMS' }>, 'patches' | 'removedIds' | 'added' | 'discountPercent' | 'note'>,
+) => {
+  if (!o.surveyRecord || !r.quotation) throw new Error('Đơn chưa có báo giá để sửa.');
+  if (r.hasVoucher && change.discountPercent !== o.discountPercent) {
+    throw new Error('Đơn đã áp voucher nên không giảm giá tay thêm được. Để nguyên ô giảm giá rồi gửi lại.');
+  }
+  const base = o.surveyRecord.baseline;
+  const vehicles: { vehicleTypeId: number; quantity: number }[] = [];
+  const materials: { serviceId: number; quantity: number; note?: string }[] = [];
+  const extras: { serviceId: number; quantity: number; note?: string }[] = [];
+  const offCatalog: ReturnType<typeof offCatalogLine>[] = [];
+  const oldWorkers = base.workers;
+  let workers = oldWorkers;
+  let subtotal = 0;
+  let overtime = 0;
+
+  for (const line of o.quoteItems) {
+    const api = r.quotation.items.find((x) => `q${x.id}` === line.id);
+    const removed = change.removedIds.includes(line.id);
+    const now: QuoteItem = { ...line, ...(change.patches.find((x) => x.id === line.id) ?? {}) };
+    const quantity = removed ? 0 : now.quantity;
+    const code = services.find((x) => x.id === api?.serviceId)?.code ?? null;
+    if (line.offCatalog) {
+      if (quantity > 0) offCatalog.push(offCatalogLine(now));
+    } else if (api?.vehicleTypeId != null && api.category !== 'OUT_OF_AREA') {
+      // Dòng phí ngoài vùng cũng gắn loại xe nhưng không phải một xe, để hệ thống tự tính lại
+      if (quantity > 0) vehicles.push({ vehicleTypeId: api.vehicleTypeId, quantity });
+    } else if (code === 'LABOR') {
+      workers = quantity;
+    } else if (api?.serviceId == null || code) {
+      if (quantity !== line.quantity) {
+        throw new Error(`Dòng "${line.name}" do hệ thống tự tính, không sửa tay được. Cần bớt tiền thì dùng ô giảm giá toàn đơn.`);
+      }
+      if (code === 'LABOR_OVERTIME') {
+        overtime = line.unitPrice * line.quantity;
+        continue;
+      }
+    } else if (quantity > 0) {
+      (line.category === 'MATERIAL' ? materials : extras).push({ serviceId: api.serviceId, quantity, note: line.note });
+    }
+    subtotal += quantity * now.unitPrice;
+  }
+  for (const i of change.added) {
+    if (i.offCatalog) offCatalog.push(offCatalogLine(i));
+    else (i.category === 'MATERIAL' ? materials : extras).push(serviceLine(i));
+    subtotal += i.quantity * i.unitPrice;
+  }
+  // Ngoài giờ = số giờ vượt × số người: đổi số người thì dòng này đổi theo.
+  subtotal += oldWorkers > 0 ? (overtime * workers) / oldWorkers : 0;
+
   return {
     vehicles,
-    workers: input.workers,
-    estimatedHours,
-    floorsFrom: input.floorsFrom,
-    floorsTo: input.floorsTo,
-    alleyFromM: input.alleyFrom,
-    alleyToM: input.alleyTo,
-    materials: pick('MATERIAL'),
-    extras: pick('SERVICE'),
-    note: note.trim() || undefined,
+    workers,
+    estimatedHours: o.estimatedHours ?? base.estimatedHours,
+    floorsFrom: base.floorsFrom,
+    floorsTo: base.floorsTo,
+    alleyFromM: base.alleyFrom,
+    alleyToM: base.alleyTo,
+    materials,
+    extras,
+    offCatalog,
+    discountAmount: r.hasVoucher ? undefined : Math.round((subtotal * change.discountPercent) / 100),
+    note: change.note.trim() || undefined,
   };
+};
+
+const requote = async (orders: Order[], orderId: string, change: Parameters<typeof requoteBody>[2]) => {
+  const o = orders.find((x) => x.id === orderId);
+  if (!o) throw new Error('Đơn chưa có báo giá để sửa.');
+  const r = refsOf(orderId);
+  const q = await managementBookingApi.createQuote(r.bookingId, requoteBody(o, r, change));
+  return `Đã gửi lại báo giá ${orderId}: tổng ${formatVND(Number(q.finalAmount))}.`;
 };
 
 /**
@@ -515,6 +648,12 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     await managementSurveyApi.assign(r.surveyId, numOf(a.surveyorId), a.note);
     return `Đã phân người khảo sát cho ${a.orderId}.`;
   },
+  UNASSIGN_SURVEYOR: async (a: Extract<AppAction, { type: 'UNASSIGN_SURVEYOR' }>) => {
+    const r = refsOf(a.orderId);
+    if (!r.surveyId) throw new Error('Đơn chưa có phiếu khảo sát.');
+    await managementSurveyApi.unassign(r.surveyId);
+    return `Đã gỡ người khảo sát của ${a.orderId}, đơn chờ phân lại.`;
+  },
   SUBMIT_SURVEY: async (a: Extract<AppAction, { type: 'SUBMIT_SURVEY' }>) => {
     const r = refsOf(a.orderId);
     if (r.serviceMode === 'TRUCK_ONLY' && r.apiStatus === 'PENDING_REVIEW') {
@@ -524,20 +663,16 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     await managementBookingApi.createQuote(r.bookingId, quoteBody(a.input, a.items, a.estimatedHours, [a.evidence.note, a.adjustReason].filter(Boolean).join(' — ')));
     return `Đã gửi báo giá ${a.orderId} cho khách.`;
   },
-  UPDATE_QUOTE_ITEMS: async (a: Extract<AppAction, { type: 'UPDATE_QUOTE_ITEMS' }>, orders) => {
-    const o = orders.find((x) => x.id === a.orderId);
-    const r = refsOf(a.orderId);
-    if (!o?.surveyRecord) throw new Error('Đơn chưa có báo giá để sửa.');
-    const items = o.quoteItems
-      .filter((i) => !a.removedIds.includes(i.id))
-      .map((i) => {
-        const p = a.patches.find((x) => x.id === i.id);
-        return p ? { ...i, ...p } : i;
-      })
-      .concat(a.added);
-    await managementBookingApi.createQuote(r.bookingId, { ...quoteBody(o.surveyRecord.baseline, items, o.estimatedHours ?? o.surveyRecord.baseline.estimatedHours, a.note), discountAmount: 0 });
-    return `Đã gửi lại báo giá ${a.orderId}.`;
-  },
+  UPDATE_QUOTE_ITEMS: (a: Extract<AppAction, { type: 'UPDATE_QUOTE_ITEMS' }>, orders) => requote(orders, a.orderId, a),
+  /** Giữ giá và gửi lại sau khi khách thương lượng: một bản báo giá mới cùng nội dung. */
+  RESEND_QUOTE: (a: Extract<AppAction, { type: 'RESEND_QUOTE' }>, orders) =>
+    requote(orders, a.orderId, {
+      patches: [],
+      removedIds: [],
+      added: [],
+      discountPercent: orders.find((x) => x.id === a.orderId)?.discountPercent ?? 0,
+      note: a.note,
+    }),
   ASSIGN_RESOURCES: async (a: Extract<AppAction, { type: 'ASSIGN_RESOURCES' }>, orders) => {
     const r = refsOf(a.orderId);
     const o = orders.find((x) => x.id === a.orderId);
@@ -566,11 +701,6 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     const start = `${a.newDate}T${a.newSlot.slice(0, 5)}:00`;
     await scheduleApi.reschedule(r.scheduleId, { scheduledStartAt: start, scheduledEndAt: addHours(start, o?.estimatedHours ?? 4), reason: 'Điều phối dời lịch' });
     return `Đã dời lịch ${a.orderId}.`;
-  },
-  CANCEL_ORDER: async (a: Extract<AppAction, { type: 'CANCEL_ORDER' }>) => {
-    const r = refsOf(a.orderId);
-    await managementBookingApi.cancel(r.bookingId, a.reason, CANCEL_CAUSE[a.mode] ?? 'CUSTOMER_REQUEST');
-    return `Đã hủy đơn ${a.orderId}.`;
   },
   TRANSFER_VEHICLE: async (a: Extract<AppAction, { type: 'TRANSFER_VEHICLE' }>, _orders) => {
     const r = refsOf(a.orderId);
@@ -602,7 +732,7 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
   },
   CLAIM_APPROVE_PAYOUT: async (a: Extract<AppAction, { type: 'CLAIM_APPROVE_PAYOUT' }>) => {
     await http.patch(`/api/v1/admin/claims/${claimId(a.claimId)}/approve`, {});
-    return `Đã duyệt chi bồi thường ${a.claimId}.`;
+    return `Đã duyệt chi bồi thường ${a.claimId}. Phiếu chi nằm ở trang Hoàn tiền.`;
   },
   CLAIM_SEND_BACK: async (a: Extract<AppAction, { type: 'CLAIM_SEND_BACK' }>) => {
     await http.patch(`/api/v1/admin/claims/${claimId(a.claimId)}/return`, { note: a.note.trim() });
@@ -629,8 +759,26 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
 };
 
 type ActionMap = Partial<Record<AppAction['type'], (a: never, orders: Order[]) => Promise<string>>>;
+/**
+ * Nút của bản demo chưa nối API: báo lỗi rõ thay vì hiện "thành công" rồi mất khi dữ liệu nạp lại.
+ * Nối xong API nào thì bỏ tên ở đây.
+ */
+const NOT_WIRED: AppAction['type'][] = [
+  'COORD_SEND_SURCHARGE',
+  'COORD_REJECT_SURCHARGE',
+  'COORD_WITHDRAW_SURCHARGE',
+  'APPROVE_REFUND',
+  'CANCEL_ORDER',
+  'ADD_VEHICLE',
+  'UPDATE_VEHICLE',
+  'REMOVE_VEHICLE',
+  'UPSERT_STAFF',
+];
+const notWired = async (): Promise<string> => {
+  throw new Error('Chức năng này chưa nối với hệ thống nên chưa lưu được.');
+};
 /** Điều phối / Admin: thao tác đơn + phiếu vật tư (Admin). */
-const MANAGE_ACTIONS: ActionMap = { ...API_ACTIONS, ...MATERIAL_ACTIONS };
+const MANAGE_ACTIONS: ActionMap = { ...Object.fromEntries(NOT_WIRED.map((t) => [t, notWired])), ...API_ACTIONS, ...MATERIAL_ACTIONS };
 /** Nhân viên: gửi khảo sát + thao tác hiện trường của Leader. */
 const STAFF_ACTIONS: ActionMap = { SUBMIT_SURVEY_REPORT: API_ACTIONS.SUBMIT_SURVEY_REPORT, ...FIELD_ACTIONS };
 

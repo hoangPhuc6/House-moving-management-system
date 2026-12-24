@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service;
 
+import com.example.house_moving_service.modules.survey.dto.request.UnassignSurveyorRequest;
 import com.example.house_moving_service.modules.survey.dto.request.AssignSurveyStaffRequest;
 import com.example.house_moving_service.modules.survey.dto.request.CancelSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.request.CreateSurveyRequest;
@@ -25,6 +26,12 @@ public interface SurveyManagementService {
      * không đổi gì.
      */
     SurveyDetailResponse assign(Integer id, AssignSurveyStaffRequest request, Long actorId);
+
+    /**
+     * Gỡ người khảo sát của lần ASSIGNED → PENDING, ngày và khung giờ giữ nguyên, để phân người khác sau. Đã nộp / đã hủy
+     * / chưa phân ai → ERR_SURVEY_INVALID_STATUS.
+     */
+    SurveyDetailResponse unassign(Integer id, UnassignSurveyorRequest request, Long actorId);
 
     /**
      * Đổi lịch hẹn, hình thức, người cho lần PENDING / ASSIGNED. Đã nộp muốn làm lại thì dùng khảo sát lại.

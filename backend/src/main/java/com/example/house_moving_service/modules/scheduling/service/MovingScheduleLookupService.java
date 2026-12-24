@@ -41,6 +41,9 @@ public interface MovingScheduleLookupService {
      */
     boolean isHandoverConfirmed(Integer bookingId);
 
+    /** Giờ hẹn bắt đầu của chuyến thuộc đơn; đơn chưa có chuyến → rỗng. Không khóa dòng, chỉ để xem trước. */
+    Optional<LocalDateTime> findScheduledStart(Integer bookingId);
+
     /**
      * Còn trong hạn khiếu nại không: đã xác nhận quyết toán và bây giờ chưa quá handover_confirmed_at +
      * pricing_settings.claim_window_hours. Chưa xác nhận / chưa có chuyến → false. Cho T-05.

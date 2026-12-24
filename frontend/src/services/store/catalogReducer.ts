@@ -27,6 +27,8 @@ export const catalogReducer = (state: CatalogState, action: CatalogAction): Cata
     }
     case 'TOGGLE_SERVICE':
       return { ...state, services: state.services.map((s) => (s.id === action.id ? { ...s, active: !s.active } : s)) };
+    case 'HYDRATE_SERVICES':
+      return { ...state, services: action.services };
     case 'SET_USER_ROLE':
       return { ...state, users: state.users.map((u) => (u.id === action.id ? { ...u, role: action.role } : u)) };
     case 'TOGGLE_USER_LOCK':

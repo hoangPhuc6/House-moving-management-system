@@ -7,6 +7,7 @@ import { OrderLookupDrawer, SERVICE_MODE_LABEL } from '@/features/admin/componen
 import { matches } from '@/features/admin/utils';
 import { formatDateVN, formatVND } from '@/services/format';
 import { computeTotals } from '@/services/pricing';
+import { bridgeEnabled } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
 import { useCatalog } from '@/services/store/CatalogStore';
 import type { Order, OrderStatus, ServiceMode } from '@/types';
@@ -69,7 +70,8 @@ export const OrdersModule = ({ query }: { query: string }) => {
         order: o,
       };
     });
-    const archived = catalog.history.map((h): LookupRow => ({
+    // Đơn lưu trữ là số liệu mẫu, chỉ dùng cho bản demo; đăng nhập thật thì chỉ có đơn của hệ thống.
+    const archived = (bridgeEnabled() ? [] : catalog.history).map((h): LookupRow => ({
       id: h.id,
       archived: true,
       customerName: h.customerName,

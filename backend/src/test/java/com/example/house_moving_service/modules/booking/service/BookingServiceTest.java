@@ -70,6 +70,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -96,6 +97,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -150,6 +152,9 @@ class BookingServiceTest {
     private VoucherService voucherService;
     @Mock
     private VoucherLookupService voucherLookupService;
+
+    @Mock
+    private TripScheduleGateway tripScheduleGateway;
 
     @InjectMocks
     private BookingServiceImpl bookingService;
@@ -871,6 +876,23 @@ class BookingServiceTest {
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getCancelMode()).isEqualTo(expected);
         verify(eventPublisher).publishEvent(new BookingCancelledEvent(100, userId, "Đổi ngày chuyển", expected));
+    }
+
+    @ParameterizedTest(name = "khách muốn đi sau {0} giờ, chuyến đã dời sang sau {1} giờ → {2}")
+    @CsvSource({"72, 5, FORFEIT", "5, 72, REFUND_FULL"})
+    @DisplayName("Điều phối đã dời lịch: hoàn / giữ cọc tính theo giờ hẹn của chuyến, không theo giờ khách đặt ban đầu")
+    void cancel_AfterReschedule_UsesTripStart(int desiredHours, int scheduledHours, CancelMode expected) {
+        Booking booking = bookingInStatus(BookingStatus.ASSIGNED, NOW.plusHours(desiredHours));
+        stubCancelFlow(booking);
+        when(tripScheduleGateway.lockScheduledStart(100)).thenReturn(Optional.of(NOW.plusHours(scheduledHours)));
+
+        bookingService.cancelBooking(100, reason("Đổi ý"), userId);
+
+        assertThat(booking.getCancelMode()).isEqualTo(expected);
+        // Khóa chuyến trước, khóa đơn sau: cùng thứ tự với thao tác của Leader, tránh deadlock
+        InOrder order = inOrder(tripScheduleGateway, bookingRepository);
+        order.verify(tripScheduleGateway).lockScheduledStart(100);
+        order.verify(bookingRepository).findByIdForUpdate(100);
     }
 
     @Test

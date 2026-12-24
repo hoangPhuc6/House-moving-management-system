@@ -74,6 +74,7 @@ public final class SurveyDbFixture {
                 .dropoffProvince("TP. Hồ Chí Minh").dropoffWard("Phường Bàn Cờ").dropoffStreet("456 CMT8")
                 .dropoffAddress("456 CMT8, Phường Bàn Cờ, TP. Hồ Chí Minh")
                 .dropoffHouseType(HouseType.APARTMENT).dropoffFloor(5)
+                .depotToPickupKm(new java.math.BigDecimal("5"))
                 .build());
         return booking;
     }

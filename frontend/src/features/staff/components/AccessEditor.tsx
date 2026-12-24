@@ -2,7 +2,7 @@ import { Footprints, X } from 'lucide-react';
 import { NumberStepper } from '@/components/ui';
 import { PhotoButton, PhotoStrip } from '@/features/order/components/SitePhotoGallery';
 import { Block } from '@/features/staff/components/Block';
-import { removeBtnCls, SuggestChip } from '@/features/order/components/surveyUi';
+import { pickedListCls, removeBtnCls, SuggestChip } from '@/features/order/components/surveyUi';
 import { uid } from '@/services/format';
 import type { EvidencePhoto, SitePhoto, SitePhotoCategory, SurveyInput } from '@/types';
 
@@ -86,7 +86,7 @@ export const AccessEditor = ({
   };
 
   return (
-    <Block title="Lối đi & chỗ đỗ xe" icon={Footprints}>
+    <Block title="Lối đi & chỗ đỗ xe" icon={Footprints} accent>
       <div className="space-y-4">
         {(['from', 'to'] as AccessEnd[]).map((end) => {
           const mine = rows.filter((r) => r.end === end);
@@ -94,9 +94,9 @@ export const AccessEditor = ({
           const addable = KIND_ORDER.filter((k) => k === 'OTHER' || !mine.some((r) => r.kind === k));
           return (
             <div key={end}>
-              <p className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">{END_LABEL[end]}</p>
+              <p className="mb-1 text-sm font-semibold text-slate-800">{END_LABEL[end]}</p>
               {mine.length > 0 && (
-                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                <ul className={pickedListCls}>
                   {mine.map((r) => {
                     const k = numKey(r.kind, r.end);
                     const meta = KIND_META[r.kind];

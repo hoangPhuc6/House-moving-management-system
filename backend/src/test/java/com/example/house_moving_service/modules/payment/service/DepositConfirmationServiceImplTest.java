@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.payment.service;
 
+import com.example.house_moving_service.modules.payment.service.impl.DepositCreditLedger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -60,6 +61,7 @@ class DepositConfirmationServiceImplTest {
     @Mock private PaymentMapper paymentMapper;
     @Mock private BookingWorkflowService bookingWorkflowService;
     @Mock private QuoteDepositService quoteDepositService;
+    @Mock private DepositCreditLedger creditLedger;
 
     private DepositConfirmationServiceImpl service;
     private DepositQuote sentQuote;
@@ -68,7 +70,9 @@ class DepositConfirmationServiceImplTest {
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-08T15:00:00Z"), ZONE);
         service = new DepositConfirmationServiceImpl(paymentRepository, paymentMapper, bookingWorkflowService,
-                quoteDepositService, clock);
+                quoteDepositService, creditLedger, clock);
+        when(creditLedger.reserved(any(), any())).thenReturn(BigDecimal.ZERO);
+        when(creditLedger.consume(any(), any(), any())).thenReturn(BigDecimal.ZERO);
 
         sentQuote = new DepositQuote(55, 1, QuotationStatus.SENT, BigDecimal.valueOf(2_000_000),
                 BigDecimal.valueOf(400_000), PAID_AT.plusHours(20));
@@ -129,6 +133,33 @@ class DepositConfirmationServiceImplTest {
         assertThat(payment.getConfirmedAt()).isNull();
         verify(quoteDepositService, never()).acceptOnDeposit(anyInt(), anyInt(), any());
         verify(bookingWorkflowService, never()).transitionStatus(anyInt(), any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Khách chuyển sau hạn báo giá mà job chưa chạy: SePay lưu phiếu PENDING, Admin ghi tay bị từ chối")
+    void quotePastDeadline_notAccepted() {
+        when(quoteDepositService.findDepositQuote(BOOKING_ID)).thenReturn(Optional.of(new DepositQuote(55, 1,
+                QuotationStatus.SENT, BigDecimal.valueOf(2_000_000), BigDecimal.valueOf(400_000),
+                PAID_AT.minusMinutes(1))));
+
+        service.confirmDeposit(webhook(400_000));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThatThrownBy(() -> service.confirmDeposit(new DepositReceipt(BOOKING_ID, BigDecimal.valueOf(400_000),
+                PaymentMethod.CASH, null, null, ADMIN_ID, null, true))).isInstanceOf(AppException.class);
+        verify(bookingWorkflowService, never()).transitionStatus(anyInt(), any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Chuyển trước hạn, webhook tới sau hạn: vẫn nhận cọc theo giờ khách chuyển")
+    void paidBeforeDeadline_accepted() {
+        when(quoteDepositService.findDepositQuote(BOOKING_ID)).thenReturn(Optional.of(new DepositQuote(55, 1,
+                QuotationStatus.SENT, BigDecimal.valueOf(2_000_000), BigDecimal.valueOf(400_000),
+                PAID_AT.plusMinutes(1))));
+
+        service.confirmDeposit(webhook(400_000));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
     }
 
     @Test

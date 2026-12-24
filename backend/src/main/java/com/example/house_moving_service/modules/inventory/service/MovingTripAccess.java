@@ -16,6 +16,12 @@ public interface MovingTripAccess {
     /** userId (users.id) có phải Leader (schedule_staff_assignments.is_leader, chưa hủy) của chuyến thuộc đơn không. */
     boolean isLeader(Integer bookingId, Long userId);
 
+    /**
+     * Khóa dòng chuyến của đơn tới hết transaction. Gọi trước khi khóa phiếu: hủy đơn khóa theo thứ tự chuyến → đơn →
+     * phiếu, nhận vật tư phải theo cùng thứ tự để không giằng khóa nhau. Đơn chưa có chuyến thì không làm gì.
+     */
+    void lockTrip(Integer bookingId);
+
     /** Chuyển field_stage của chuyến thuộc đơn sang MATERIALS_PICKED, trong transaction của người gọi. */
     void markMaterialsPicked(Integer bookingId, Long actorUserId);
 }

@@ -100,6 +100,29 @@ class PaymentServiceTest {
     class CreatePaymentTests {
 
         @Test
+        @DisplayName("Khách không hủy được phiếu hoàn cọc đang chờ Admin chuyển")
+        void cancelPayment_Refund_Rejected() {
+            pendingPayment.setPaymentType(PaymentType.REFUND);
+            when(paymentRepository.findById(1)).thenReturn(Optional.of(pendingPayment));
+
+            assertThatThrownBy(() -> paymentService.cancelPayment(1, customerUserId)).isInstanceOf(AppException.class);
+            assertThat(pendingPayment.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("Khách không tự lập được phiếu hoàn tiền")
+        void createPayment_Refund_Rejected() {
+            CreatePaymentRequest request = CreatePaymentRequest.builder().bookingId(100)
+                    .paymentMethod(PaymentMethod.BANK_TRANSFER).paymentType(PaymentType.REFUND)
+                    .amount(BigDecimal.valueOf(198_000)).build();
+
+            assertThatThrownBy(() -> paymentService.createPayment(request, customerUserId))
+                    .isInstanceOf(AppException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ERR_INVALID_INPUT);
+            verify(paymentRepository, never()).save(any());
+        }
+
+        @Test
         @DisplayName("createPayment: Success when deposit for APPROVED booking")
         void createPayment_Deposit_Success() {
             CreatePaymentRequest request = CreatePaymentRequest.builder()

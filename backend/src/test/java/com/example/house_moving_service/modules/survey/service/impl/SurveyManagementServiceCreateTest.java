@@ -41,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -83,10 +84,14 @@ class SurveyManagementServiceCreateTest {
     void setUp() {
         service = new SurveyManagementServiceImpl(bookingSurveyRepository, bookingWorkflowService,
                 surveyScheduleValidator, surveyQueryService, quotationDraftService, bookingAuditLogger, surveyItemRepository, surveyRadiusPolicy, CLOCK);
+        lenient().when(surveyRadiusPolicy.isOnSiteAllowed(any())).thenReturn(true);
+        lenient().when(bookingWorkflowService.getRoute(any()))
+                .thenReturn(com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse.builder()
+                        .depotToPickupKm(new java.math.BigDecimal("4")).build());
     }
 
     private void givenBooking(BookingStatus status) {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder()
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(BookingSnapshot.builder()
                 .id(BOOKING_ID).bookingCode("BK-0007").status(status).desiredStartAt(DESIRED_START).build());
     }
 
@@ -139,6 +144,19 @@ class SurveyManagementServiceCreateTest {
         assertThat(saved.getAssignedBy()).isEqualTo(ACTOR_ID);
         assertThat(saved.getAssignedAt()).isNotNull();
         verifyNoInteractions(bookingAuditLogger);
+    }
+
+    @Test
+    @DisplayName("Điểm đi ngoài bán kính khảo sát tận nơi → từ chối ON_SITE, không lưu lịch")
+    void testCreate_OnSiteOutsideRadius_Rejected() {
+        givenBooking(BookingStatus.NEW_PENDING_SURVEY);
+        givenNoActiveSurvey();
+        when(surveyRadiusPolicy.isOnSiteAllowed(any())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(fullRequest(), ACTOR_ID))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED);
+        verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
 
     @Test

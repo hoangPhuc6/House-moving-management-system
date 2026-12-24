@@ -86,6 +86,11 @@ public class VehicleServiceImpl implements VehicleService {
 
         // Giữ nguyên loại xe thì không cần loại đó còn hoạt động; đổi sang loại khác thì loại mới phải đang hoạt động
         if (!Objects.equals(vehicle.getVehicleType().getId(), request.getVehicleTypeId())) {
+            // Xe đang ở chuyến được chọn theo loại xe trên báo giá, đổi loại sẽ làm chuyến sai xe
+            if (vehicleAssignmentRepository.hasActiveTrip(id)) {
+                throw new AppException(ErrorCode.ERR_VEHICLE_BUSY,
+                        "đổi loại xe. Hãy đổi xe khác cho các chuyến đó trước");
+            }
             vehicle.setVehicleType(findActiveType(request.getVehicleTypeId()));
         }
 

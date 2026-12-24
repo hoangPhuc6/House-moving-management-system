@@ -1,6 +1,9 @@
 import { ArrowRight, Check } from 'lucide-react';
+import { usePolicies } from '@/hooks/usePolicies';
 
-export const CtaBand = ({ onBook }: { onBook: () => void }) => (
+export const CtaBand = ({ onBook }: { onBook: () => void }) => {
+  const { rescheduleLockHours } = usePolicies();
+  return (
   <section id="cta" className="bg-canvas py-20">
     <div className="mx-auto max-w-7xl px-4 sm:px-6">
       <div className="relative overflow-hidden rounded-3xl bg-obsidian px-6 py-14 text-center text-white sm:px-12">
@@ -11,7 +14,7 @@ export const CtaBand = ({ onBook }: { onBook: () => void }) => (
             Sẵn sàng cho lần chuyển nhà nhẹ nhàng nhất?
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-white/60">
-            Khảo sát miễn phí. Báo giá rõ ràng từng dòng. Hủy trước 12 giờ hoàn
+            Khảo sát miễn phí. Báo giá rõ ràng từng dòng. Hủy trước {rescheduleLockHours} giờ hoàn
             cọc 100%.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
@@ -34,4 +37,5 @@ export const CtaBand = ({ onBook }: { onBook: () => void }) => (
       </div>
     </div>
   </section>
-);
+  );
+};

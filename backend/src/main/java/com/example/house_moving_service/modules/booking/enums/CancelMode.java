@@ -10,5 +10,7 @@ public enum CancelMode {
     /** Hoàn một phần: khách khai sai mà không đồng ý giá mới, giữ lại customer_fault_forfeit_percent % cọc. */
     REFUND_PARTIAL,
     /** Mất cọc: khách hủy dưới reschedule_lock_hours trước giờ đi. */
-    FORFEIT
+    FORFEIT,
+    /** Hủy sát giờ nhưng khách chọn bảo lưu cọc cho đơn sau (hạn 3 tháng) thay vì mất cọc. */
+    HOLD
 }

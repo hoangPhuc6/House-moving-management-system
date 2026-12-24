@@ -35,6 +35,7 @@ export const CANCEL_MODE_LABEL: Record<CancelMode, string> = {
   REFUND_FULL: 'Hoàn đủ tiền cọc',
   REFUND_PARTIAL: 'Hoàn một phần tiền cọc',
   FORFEIT: 'Không hoàn tiền cọc',
+  HOLD: 'Bảo lưu cọc 3 tháng',
 };
 
 export const SURVEY_METHOD_LABEL: Record<SurveyMethod, string> = {

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Banknote, CheckCircle2, CircleDollarSign, Clock, Loader2, QrCode, RefreshCw, Wallet, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Modal, PageHeader, Select, Stat } from '@/components/ui';
 import { PAYMENT_STATUS_META } from '@/features/admin/constants';
@@ -7,6 +8,7 @@ import { useAdminPeriod } from '@/features/admin/hooks';
 import { managementPaymentApi, type ManagedPayment } from '@/features/coordinator/services/coordinatorApi';
 import type { PaymentMethod } from '@/features/customer/services/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { ROUTES } from '@/routes/paths';
 import { formatTime, formatVND } from '@/services/format';
 import { errorMessage } from '@/services/httpClient';
 import { useApp } from '@/services/store/AppStore';
@@ -190,7 +192,10 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
                       <td className="px-3 py-3.5 text-right font-semibold tabular-nums">{formatVND(p.amount)}</td>
                       <td className="px-3 py-3.5"><Badge tone={PAYMENT_STATUS_META[p.status].tone} dot>{PAYMENT_STATUS_META[p.status].label}</Badge></td>
                       <td className="px-6 py-3.5">
-                        {p.status === 'PENDING' && (
+                        {p.status === 'PENDING' && p.paymentType === 'REFUND' && (
+                          <Link to={ROUTES.admin.finance} className="block text-right text-sm font-semibold text-brand hover:underline">Xử lý ở Hoàn tiền</Link>
+                        )}
+                        {p.status === 'PENDING' && p.paymentType !== 'REFUND' && (
                           <div className="flex justify-end gap-1.5">
                             <Button size="sm" variant="ghost" icon={XCircle} className="text-rose-600 hover:bg-rose-50" disabled={busyId === p.id} onClick={() => setRejecting(p)}>
                               Từ chối
@@ -395,7 +400,9 @@ const RejectModal = ({ payment, onClose, onDone }: { payment: ManagedPayment | n
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-slate-600">Phiếu chuyển sang thất bại. Nếu tiền đã vào tài khoản, hãy hoàn lại cho khách.</p>
+        <p className="text-sm text-slate-600">{payment.transactionCode?.startsWith('SEPAY-')
+            ? 'SePay đã báo tiền vào tài khoản, nên hệ thống tự lập phiếu trả lại khách ở trang Hoàn tiền.'
+            : 'Phiếu chuyển sang thất bại, không tính vào tiền đã thu.'}</p>
         <Field label="Lý do">
           <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Không thấy tiền về, sai nội dung" />
         </Field>

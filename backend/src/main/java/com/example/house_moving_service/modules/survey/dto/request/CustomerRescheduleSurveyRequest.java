@@ -1,6 +1,6 @@
 package com.example.house_moving_service.modules.survey.dto.request;
 
-import jakarta.validation.constraints.NotNull;
+import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -10,7 +10,7 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 
-/** Khách đổi ngày và khung giờ hẹn khảo sát (chỉ khi chưa phân người, hình thức có lịch hẹn). */
+/** Khách đổi hình thức, ngày và khung giờ khảo sát (chỉ khi chưa phân người). */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,10 +18,12 @@ import java.time.LocalDate;
 @Builder
 public class CustomerRescheduleSurveyRequest {
 
-    @NotNull(message = "Ngày khảo sát không được để trống")
+    // Trống = giữ hình thức đang chọn
+    private SurveyMethod surveyMethod;
+
+    // Ngày và khung giờ bắt buộc khi hình thức (sau khi đổi) là VIDEO_CALL / ON_SITE; PHOTO thì bỏ qua
     private LocalDate surveyDate;
 
-    @NotNull(message = "Khung giờ khảo sát không được để trống")
     private Integer timeSlotId;
 
     // Không bắt buộc

@@ -70,9 +70,9 @@ public class SurveyTimeSlotServiceImpl implements SurveyTimeSlotService {
 
         boolean timeChanged = !slot.getStartTime().equals(request.getStartTime())
                 || !slot.getEndTime().equals(request.getEndTime());
-        // Đổi giờ khung giờ đã hẹn với khách sẽ làm lệch giờ các lịch đó
+        // Đổi giờ khung giờ đã hẹn với khách (kể cả chưa phân người) sẽ làm lệch giờ các lịch đó
         if (timeChanged && bookingSurveyRepository.existsByTimeSlotIdAndStatusInAndSurveyDateGreaterThanEqual(
-                id, SurveyStatus.OCCUPYING_SLOT, LocalDate.now())) {
+                id, SurveyStatus.ACTIVE, LocalDate.now())) {
             throw new AppException(ErrorCode.ERR_SURVEY_TIME_SLOT_IN_USE);
         }
         if (surveyTimeSlotRepository.existsByStartTimeAndEndTimeAndIdNot(request.getStartTime(), request.getEndTime(), id)) {

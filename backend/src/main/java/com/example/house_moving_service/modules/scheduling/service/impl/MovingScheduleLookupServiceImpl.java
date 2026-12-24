@@ -84,6 +84,13 @@ public class MovingScheduleLookupServiceImpl implements MovingScheduleLookupServ
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<LocalDateTime> findScheduledStart(Integer bookingId) {
+        return bookingId == null ? Optional.empty()
+                : movingScheduleRepository.findScheduledStartAtByBookingId(bookingId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isWithinClaimWindow(Integer bookingId) {
         if (bookingId == null) {
             return false;

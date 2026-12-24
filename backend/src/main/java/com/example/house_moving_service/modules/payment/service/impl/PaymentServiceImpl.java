@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.payment.service.impl;
 
+import java.time.LocalDateTime;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
@@ -42,11 +43,17 @@ public class PaymentServiceImpl implements PaymentService {
     private final QuoteDepositService quoteDepositService;
     private final PaymentQrService paymentQrService;
     private final FinalPaymentService finalPaymentService;
+    private final DepositCreditLedger creditLedger;
 
     @Override
     @Transactional
     public PaymentResponse createPayment(CreatePaymentRequest request, Long userId) {
         log.info("Customer user {} creating payment for booking id: {}", userId, request.getBookingId());
+
+        // Phiếu hoàn tiền chỉ hệ thống (hủy đơn) hoặc Admin lập
+        if (request.getPaymentType() != PaymentType.DEPOSIT && request.getPaymentType() != PaymentType.FINAL) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "khách chỉ tạo được phiếu cọc hoặc thanh toán cuối");
+        }
 
         Booking booking = findOwnedBooking(request.getBookingId(), userId);
 
@@ -90,6 +97,13 @@ public class PaymentServiceImpl implements PaymentService {
             if (request.getAmount().compareTo(info.getRemaining()) > 0) {
                 throw new AppException(ErrorCode.ERR_FINAL_PAYMENT_EXCEEDED, NoteFormat.money(info.getRemaining()));
             }
+        }
+
+        // Khách tự tạo phiếu: tối thiểu 1.000 đ, trừ khi trả đúng số nợ lẻ còn lại
+        if (request.getAmount().compareTo(CreatePaymentRequest.MIN_AMOUNT) < 0
+                && (request.getPaymentType() != PaymentType.FINAL || request.getAmount()
+                        .compareTo(finalPaymentService.getInfo(booking.getId()).getRemaining()) != 0)) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "số tiền tối thiểu là 1.000 đ");
         }
 
         // 3. Kiểm tra số tiền thanh toán không được vượt quá giá đã chốt của đơn (FINAL đã kiểm số còn lại ở trên)
@@ -154,11 +168,19 @@ public class PaymentServiceImpl implements PaymentService {
     public PaymentResponse cancelPayment(Integer id, Long userId) {
         log.info("Customer user {} requesting to cancel payment id: {}", userId, id);
 
+        // Khóa đơn trước khi đọc phiếu: không hủy được phiếu Admin vừa duyệt cùng lúc
+        paymentRepository.findBookingIdById(id).ifPresent(bookingRepository::findByIdForUpdate);
+
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_PAYMENT_NOT_FOUND, id));
 
         // Kiểm tra quyền sở hữu
         validatePaymentOwnership(payment, userId);
+
+        // Phiếu hoàn tiền do hệ thống hoặc Admin lập, khách không hủy được
+        if (payment.getPaymentType() == PaymentType.REFUND) {
+            throw new AppException(ErrorCode.ERR_INVALID_INPUT, "khách không hủy được phiếu hoàn tiền");
+        }
 
         // Chỉ cho phép hủy khi giao dịch còn đang chờ (PENDING)
         if (payment.getStatus() != PaymentStatus.PENDING) {
@@ -186,21 +208,25 @@ public class PaymentServiceImpl implements PaymentService {
             throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE);
         }
         DepositQuote quote = quoteDepositService.findDepositQuote(bookingId)
+                .filter(q -> q.validUntil() == null || q.validUntil().isAfter(LocalDateTime.now()))
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE));
 
         String paymentCode = PaymentCode.fromBookingCode(booking.getBookingCode());
+        BigDecimal credit = creditLedger.reserved(bookingId, LocalDateTime.now());
+        BigDecimal toPay = quote.depositRequired().subtract(credit).max(BigDecimal.ZERO);
         return DepositInfoResponse.builder()
                 .bookingId(booking.getId())
                 .bookingCode(booking.getBookingCode())
                 .quotationId(quote.quotationId())
                 .quotationVersion(quote.version())
                 .finalAmount(quote.finalAmount())
-                .depositAmount(quote.depositRequired())
+                .depositAmount(toPay)
+                .creditApplied(credit)
                 .paymentCode(paymentCode)
                 .bankCode(paymentQrService.bankCode())
                 .accountNumber(paymentQrService.accountNumber())
                 .accountName(paymentQrService.accountName())
-                .qrUrl(paymentQrService.buildQrUrl(quote.depositRequired(), paymentCode))
+                .qrUrl(toPay.signum() > 0 ? paymentQrService.buildQrUrl(toPay, paymentCode) : null)
                 .validUntil(quote.validUntil())
                 .build();
     }

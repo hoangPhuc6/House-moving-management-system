@@ -1,5 +1,16 @@
 package com.example.house_moving_service.common.exception;
 
+import java.sql.SQLException;
+import org.springframework.http.HttpMethod;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.data.core.PropertyReferenceException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.MissingPathVariableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -22,9 +33,17 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     // Tên unique index trong migration -> lỗi nghiệp vụ trả cho client (đổi tên index thì phải sửa ở đây)
+    /** Lớp SQLState 22 của PostgreSQL: dữ liệu quá dài, tràn số, ngày ngoài khoảng, ký tự không hợp lệ. */
+    private static final String SQL_DATA_EXCEPTION = "22";
+    private static final String SQL_FOREIGN_KEY_VIOLATION = "23503";
+
     private static final Map<String, ErrorCode> CONSTRAINT_ERROR_CODES = Map.of(
             "uq_booking_surveys_staff_slot", ErrorCode.ERR_SURVEY_STAFF_CONFLICT,
-            "uq_booking_surveys_one_active_per_booking", ErrorCode.ERR_SURVEY_ACTIVE_EXISTS
+            "uq_booking_surveys_one_active_per_booking", ErrorCode.ERR_SURVEY_ACTIVE_EXISTS,
+            "users_email_key", ErrorCode.ERR_EMAIL_DUPLICATE,
+            "staff_staff_code_key", ErrorCode.ERR_STAFF_CODE_DUPLICATE,
+            "vouchers_code_key", ErrorCode.ERR_VOUCHER_CODE_DUPLICATE,
+            "vehicles_license_plate_key", ErrorCode.ERR_DUPLICATE_LICENSE_PLATE
     );
 
     @ExceptionHandler(AppException.class)
@@ -127,7 +146,71 @@ public class GlobalExceptionHandler {
                 }
             }
         }
+        String sqlState = sqlStateOf(ex);
+        if (sqlState != null && sqlState.startsWith(SQL_DATA_EXCEPTION)) {
+            return invalidInput("giá trị quá lớn, quá dài hoặc có ký tự không hợp lệ", request);
+        }
+        if (SQL_FOREIGN_KEY_VIOLATION.equals(sqlState)) {
+            return error(HttpStatus.CONFLICT, ErrorCode.ERR_INVALID_INPUT,
+                    ErrorCode.ERR_INVALID_INPUT.formatMessage("dữ liệu đang được dùng ở nơi khác, không xóa được"), request);
+        }
         return handleGeneralException(ex, request);
+    }
+
+    // Lỗi do request sai mà Spring ném trước / ngoài controller: sai đường dẫn, sai method, sai Content-Type, thiếu tham số
+    @ExceptionHandler({NoResourceFoundException.class, HttpRequestMethodNotSupportedException.class,
+            HttpMediaTypeNotSupportedException.class, HttpMediaTypeNotAcceptableException.class,
+            MissingServletRequestParameterException.class, MissingPathVariableException.class})
+    public ResponseEntity<ApiResponse<Void>> handleRequestErrors(Exception ex, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.BAD_REQUEST;
+        // MissingPathVariable: id trên đường dẫn rỗng hoặc chỉ có khoảng trắng, là lỗi của người gọi
+        if (!(ex instanceof MissingPathVariableException) && ex instanceof ErrorResponse response) {
+            status = HttpStatus.valueOf(response.getStatusCode().value());
+        }
+        String detail = switch (status) {
+            case NOT_FOUND -> "không có đường dẫn này";
+            case METHOD_NOT_ALLOWED -> "đường dẫn này không nhận phương thức " + request.getMethod();
+            case UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE -> "Content-Type hoặc Accept không được hỗ trợ";
+            default -> ex instanceof MissingServletRequestParameterException missing
+                    ? "thiếu tham số '" + missing.getParameterName() + "'" : "thiếu id trên đường dẫn";
+        };
+        return error(status, ErrorCode.ERR_INVALID_INPUT, ErrorCode.ERR_INVALID_INPUT.formatMessage(detail), request);
+    }
+
+    // ?sort= theo trường không có trong entity
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnknownSort(PropertyReferenceException ex, HttpServletRequest request) {
+        return invalidInput("không sắp xếp được theo '" + ex.getPropertyName() + "'", request);
+    }
+
+    // Danh sách (GET) nhận page quá lớn hoặc sort lạ. Request ghi mà gặp lỗi này là lỗi code nên vẫn trả 500 và ghi log
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidPaging(InvalidDataAccessApiUsageException ex, HttpServletRequest request) {
+        if (HttpMethod.GET.matches(request.getMethod())
+                && (request.getParameter("page") != null || request.getParameter("sort") != null)) {
+            log.warn("Invalid paging or sort at {}: {}", request.getRequestURI(), ex.getMessage());
+            return invalidInput("page hoặc sort không hợp lệ", request);
+        }
+        return handleGeneralException(ex, request);
+    }
+
+    private static String sqlStateOf(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sql) {
+                return sql.getSQLState();
+            }
+        }
+        return null;
+    }
+
+    private static ResponseEntity<ApiResponse<Void>> invalidInput(String detail, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, ErrorCode.ERR_INVALID_INPUT,
+                ErrorCode.ERR_INVALID_INPUT.formatMessage(detail), request);
+    }
+
+    private static ResponseEntity<ApiResponse<Void>> error(HttpStatus status, ErrorCode code, String message,
+            HttpServletRequest request) {
+        return ResponseEntity.status(status).body(ApiResponse.error(code.getCode(), message, request.getRequestURI()));
     }
 
     // File vượt spring.servlet.multipart.max-file-size: bị chặn trước khi vào controller

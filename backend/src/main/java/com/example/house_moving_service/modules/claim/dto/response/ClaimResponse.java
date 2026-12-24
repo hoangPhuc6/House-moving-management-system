@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.claim.dto.response;
 
 import com.example.house_moving_service.modules.claim.enums.ClaimStatus;
+import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 
@@ -28,6 +29,9 @@ public record ClaimResponse(
         String approvedByName,
         LocalDateTime createdAt,
         LocalDateTime resolvedAt,
+        // Phiếu chi bồi thường: PENDING chờ chuyển, SUCCESS đã chuyển, FAILED Admin hủy phiếu; null = không có khoản chi
+        PaymentStatus payoutStatus,
+        LocalDateTime payoutPaidAt,
         List<ClaimAttachmentResponse> attachments
 ) {
 }

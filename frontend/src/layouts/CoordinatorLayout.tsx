@@ -7,6 +7,7 @@ import { claimsAwaiting } from '@/features/admin/components/ClaimsModule';
 import { defaultSectionOf } from '@/features/coordinator/orderSections';
 import type { CoordinatorOutletContext, OrderSection } from '@/features/coordinator/types';
 import { surveyPhaseOf } from '@/features/order/surveyStage';
+import { useLiveServices } from '@/features/coordinator/useLiveServices';
 import { useCurrentUser } from '@/features/auth/hooks';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
@@ -19,6 +20,7 @@ import { useApp } from '@/services/store/AppStore';
 export const CoordinatorLayout = () => {
   const { state } = useApp();
   const user = useCurrentUser('COORDINATOR');
+  useLiveServices();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [query, setQuery] = useState('');

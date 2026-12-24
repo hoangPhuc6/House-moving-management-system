@@ -150,6 +150,19 @@ class VehicleServiceImplTest {
     }
 
     @Test
+    @DisplayName("update: đổi loại xe khi xe còn ở chuyến chưa bàn giao → ERR_VEHICLE_BUSY")
+    void update_typeChangeWithActiveTrip() {
+        when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.ACTIVE)));
+        when(vehicleAssignmentRepository.hasActiveTrip(10)).thenReturn(true);
+
+        AppException ex = assertThrows(AppException.class, () -> vehicleService.update(10,
+                UpdateVehicleRequest.builder().licensePlate("51C-123.45").vehicleTypeId(2).build()));
+
+        assertEquals(ErrorCode.ERR_VEHICLE_BUSY, ex.getErrorCode());
+        verify(vehicleRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("updateStatus: ngừng dùng xe còn ở chuyến chưa bàn giao → ERR_VEHICLE_BUSY")
     void updateStatus_inactiveWithActiveTrip() {
         when(vehicleRepository.findWithTypeById(10)).thenReturn(Optional.of(vehicle(VehicleStatus.ACTIVE)));

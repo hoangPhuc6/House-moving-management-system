@@ -206,6 +206,5 @@ export const normalizePhone = (v: string): string => v.replace(/[\s.]/g, '');
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Vá cho bản đối chiếu: các thẻ của nhánh cũ dùng hai hằng này.
 export const needsFloor = (propertyType: string): boolean => propertyType.toLowerCase().includes('thang bộ') || propertyType.toLowerCase().includes('văn phòng');
 export const PACKING_LABEL = 'Đóng gói đồ đạc';

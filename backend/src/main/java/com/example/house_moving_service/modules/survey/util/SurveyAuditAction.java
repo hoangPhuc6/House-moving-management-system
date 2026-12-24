@@ -10,6 +10,8 @@ public final class SurveyAuditAction {
     public static final String SURVEY_CREATED = "SURVEY_CREATED";
     /** Điều phối phân (hoặc đổi) người khảo sát. */
     public static final String SURVEYOR_ASSIGNED = "SURVEYOR_ASSIGNED";
+    /** Điều phối gỡ người khảo sát, lần khảo sát về chờ phân. */
+    public static final String SURVEYOR_UNASSIGNED = "SURVEYOR_UNASSIGNED";
     /** Đổi ngày, khung giờ, hình thức khảo sát. */
     public static final String SURVEY_RESCHEDULED = "SURVEY_RESCHEDULED";
     /** Hủy lần khảo sát (Điều phối hủy, hoặc đơn bị hủy). */

@@ -24,7 +24,25 @@ public interface PaymentRepository extends JpaRepository<Payment, Integer>, JpaS
 
     List<Payment> findAllByBookingIdOrderByCreatedAtDesc(Integer bookingId);
 
+    List<Payment> findAllByClaimIdIn(Collection<Integer> claimIds);
+
+    /** Các phiếu hoàn đã có tài khoản nhận của khách (users.id), mới nhất trước. */
+    @Query("SELECT p FROM Payment p WHERE p.booking.customer.userId = :userId AND p.payeeAccountNumber IS NOT NULL "
+            + "ORDER BY p.id DESC")
+    List<Payment> findWithPayeeByCustomer(@Param("userId") Long userId, Pageable pageable);
+
+    /** Tiền bồi thường khiếu nại theo đơn, chỉ phiếu ở trạng thái đã cho. */
+    @Query("SELECT p.booking.id AS bookingId, p.paymentType AS paymentType, SUM(p.amount) AS total FROM Payment p "
+            + "WHERE p.booking.id IN :bookingIds AND p.status = :status AND p.claimId IS NOT NULL "
+            + "GROUP BY p.booking.id, p.paymentType")
+    List<BookingAmountByType> sumCompensation(@Param("bookingIds") Collection<Integer> bookingIds,
+                                              @Param("status") PaymentStatus status);
+
     Optional<Payment> findByTransactionCode(String transactionCode);
+
+    /** Đơn của phiếu, đọc không nạp entity để người gọi khóa đơn trước rồi mới đọc phiếu. */
+    @Query("SELECT p.booking.id FROM Payment p WHERE p.id = :id")
+    Optional<Integer> findBookingIdById(@Param("id") Integer id);
 
     /** Tổng tiền các phiếu của đơn theo loại và trạng thái; không có phiếu nào thì 0. */
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p "

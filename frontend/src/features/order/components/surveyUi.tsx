@@ -13,11 +13,11 @@ export const SuggestChip = ({ children, onClick, size = 'md' }: { children: Reac
     type="button"
     onClick={onClick}
     className={cx(
-      'inline-flex items-center gap-1 rounded-full bg-slate-100 font-medium text-slate-600 transition-colors hover:bg-brand/10 hover:text-brand active:bg-brand/15',
+      'inline-flex items-center gap-1 rounded-full bg-white font-medium text-slate-700 ring-1 ring-slate-300 transition-colors ring-inset hover:bg-brand/5 hover:text-brand hover:ring-brand/50 active:bg-brand/10',
       size === 'sm' ? 'h-7 px-2.5 text-[11px]' : 'h-8 px-3 text-xs',
     )}
   >
-    <Plus className={size === 'sm' ? 'size-3' : 'size-3.5'} strokeWidth={2.5} /> {children}
+    <Plus className={cx('text-brand', size === 'sm' ? 'size-3' : 'size-3.5')} strokeWidth={2.5} /> {children}
   </button>
 );
 
@@ -37,5 +37,8 @@ export const ToggleChip = ({ on, children, onClick }: { on: boolean; children: R
   </button>
 );
 
+/** Khung các mục đã chọn: nền cam nhạt để tách khỏi các gợi ý chưa chọn. */
+export const pickedListCls = 'divide-y divide-brand/15 rounded-xl border border-brand/30 bg-brand/5';
+
 /** Nút xoá / bỏ dòng — nhạt, chỉ đậm khi rê chuột. */
-export const removeBtnCls = 'grid size-9 shrink-0 place-items-center rounded-lg text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600';
+export const removeBtnCls = 'grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600';

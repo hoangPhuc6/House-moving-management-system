@@ -46,7 +46,7 @@ public record PriceBook(
     }
 
     public Optional<ServicePrice> service(Integer id) {
-        return Optional.ofNullable(servicesById.get(id));
+        return id == null ? Optional.empty() : Optional.ofNullable(servicesById.get(id));
     }
 
     public Optional<ServicePrice> service(SystemServiceCode code) {
@@ -54,7 +54,7 @@ public record PriceBook(
     }
 
     public Optional<VehiclePrice> vehicleType(Integer id) {
-        return Optional.ofNullable(vehicleTypesById.get(id));
+        return id == null ? Optional.empty() : Optional.ofNullable(vehicleTypesById.get(id));
     }
 
     /**

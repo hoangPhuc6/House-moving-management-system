@@ -86,7 +86,7 @@ Có **hai lớp kiểm tra**. Cả hai phải cho qua thì request mới vào đ
 
 | Vùng | Đường dẫn | Ai được vào | Dùng cho |
 |---|---|---|---|
-| `AUTH` | `/api/auth/**` | Tất cả | Đăng ký, đăng nhập, refresh token |
+| `AUTH` | `/api/auth/**` | Tất cả | Đăng ký, đăng nhập, refresh token, quên / đặt lại mật khẩu |
 | `DOCS` | `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html` | Tất cả | Tài liệu API |
 | `ADMIN` | `/api/v1/admin/**` | ADMIN | **Cấu hình hệ thống**: dịch vụ, nhóm dịch vụ, (sau này) voucher, tài khoản |
 | `MANAGEMENT` | `/api/v1/management/**` | ADMIN, DISPATCHER | **Vận hành**: đơn hàng, lịch khảo sát, (sau này) báo giá |
@@ -113,6 +113,7 @@ Các controller hiện có:
 |---|---|---|
 | `identity/AuthController` | `/api/auth` | Public (vùng `AUTH`) |
 | `identity/UserController` | `/api/users` | Đã đăng nhập |
+| `identity/admin/AdminUserController` | `/api/v1/admin/users` (danh sách, `/{id}`, POST, PUT `/{id}`, PATCH `/{id}/role`, `/{id}/active`, PUT `/{id}/staff-profile`, POST `/{id}/password-link`) | `@AdminOnly` |
 | `catalog/admin/AdminServiceController` | `/api/v1/admin/services` | `@AdminOnly` |
 | `catalog/admin/AdminServiceTypeController` | `/api/v1/admin/service-types` | `@AdminOnly` |
 | `catalog/client/ServiceCatalogController` | `/api/v1/services` | `@AuthenticatedUser` |
@@ -134,6 +135,8 @@ Các controller hiện có:
 | `scheduling/field/FieldMovingScheduleController` | `/api/v1/field/moving-schedules` (GET chuyến của tôi, GET `/{id}` chi tiết) | `@MoverOnly` + có phân công ASSIGNED trên chuyến (kiểm ở service) |
 | `scheduling/field/FieldVehicleIncidentController` | `/api/v1/field/moving-schedules/{scheduleId}/vehicle-incidents` (POST báo sự cố xe, GET danh sách) | `@MoverOnly` + có phân công ASSIGNED trên chuyến |
 | `scheduling/client/CustomerMovingScheduleController` | `/api/v1/bookings/{bookingId}/moving-history` | `@CustomerOnly` + chủ đơn (kiểm ở service) |
+| `scheduling/client/CustomerMovingScheduleController` | `/api/v1/bookings/{bookingId}/reschedule` (PATCH, khách dời lịch chuyển) | `@CustomerOnly` + chủ đơn (kiểm ở service) |
+| `payment/client/PaymentController` | `/api/v1/payments/deposit-credits` (GET), `/api/v1/payments/bookings/{bookingId}/deposit-credits/apply` (POST dùng, DELETE bỏ dùng cọc bảo lưu), `/api/v1/payments/refund-payee` (GET tài khoản nhận tiền lần gần nhất), `/api/v1/payments/{id}/payee` (PUT tài khoản nhận tiền hoàn) | `@CustomerOnly` + chủ đơn (kiểm ở service) |
 | `scheduling/client/CustomerSettlementController` | `/api/v1/bookings/{bookingId}/settlement` (GET, POST `/confirm`) | `@CustomerOnly` + chủ đơn (kiểm ở service) |
 | `scheduling/management/ManagementMovingScheduleController` | POST `/api/v1/management/bookings/{id}/moving-schedules`, GET `/api/v1/management/bookings/{id}/moving-schedule`, `/api/v1/management/moving-schedules` (danh sách, `available-vehicles`, `available-staff`, GET `/{id}`, PUT `/{id}/vehicles`, PUT `/{id}/staff`, PATCH `/{id}/reschedule`) | `@StaffOnly` |
 | `scheduling/management/ManagementMovingHistoryController` | `/api/v1/management/bookings/{bookingId}/moving-history` | `@StaffOnly` |
@@ -141,6 +144,8 @@ Các controller hiện có:
 | `scheduling/management/ManagementVehicleIncidentController` | `/api/v1/management/vehicle-incidents` (danh sách, `/{id}`, PATCH `/{id}/resolve`) | `@StaffOnly` |
 | `claim/client/CustomerClaimController` | `/api/v1/bookings/{bookingId}/claims` (GET `/eligibility`, POST gửi multipart, GET danh sách, GET `/{claimId}`, POST `/{claimId}/attachments`) | `@CustomerOnly` + chủ đơn (kiểm ở service) |
 | `claim/management/ManagementClaimController` | `/api/v1/management/claims` (danh sách, `/{id}`, PATCH `/{id}/investigate`, `/{id}/propose`, `/{id}/reject`) | `@StaffOnly` |
+| `payment/management/ManagementPaymentController` | `/api/v1/management/payments/{id}/payee` (PUT nhập tài khoản giúp khách), `/api/v1/management/payments/bookings/{bookingId}/cancel-preview` (GET xem trước tiền cọc nếu hủy); `/refund` và `/manual` loại REFUND không vượt số đã thu (7011) | `@StaffOnly` |
+| `pricing/PublicPolicyController` | `/api/v1/public/policies` (GET mức cọc, mốc giờ, hạn), `/api/v1/public/policies/price-table` (GET bảng giá xe, nhân công) | công khai |
 | `claim/admin/AdminClaimController` | `/api/v1/admin/claims/{id}` (PATCH `/approve`, `/return`, `/reject`) | `@AdminOnly` |
 | `feedback/client/CustomerFeedbackController` | `/api/v1/bookings/{bookingId}/feedback` (POST, GET) | `@CustomerOnly` + chủ đơn |
 | `feedback/client/FeedbackController` | `/api/v1/feedback` (danh sách công khai, `/summary`) | `@AuthenticatedUser` |
@@ -174,7 +179,7 @@ booking ──► pricing ──► catalog
    ├──────────────────► identity
    └──────────────────► survey (chỉ đọc: SurveyRadiusPolicy lúc đặt đơn, SurveyLookupService khi Điều phối hủy CUSTOMER_FAULT)
 voucher ──► booking (enum ServiceMode), identity     (pricing không phụ thuộc voucher)
-claim ────► booking (BookingWorkflowService, BookingAuditLogger), scheduling (MovingScheduleLookupService.findClaimDeadline), identity, common.storage
+claim ────► booking (BookingWorkflowService, BookingAuditLogger), scheduling (MovingScheduleLookupService.findClaimDeadline), payment (RefundService: phiếu chi bồi thường), identity, common.storage
 payroll ──► scheduling (StaffWorkLookupService), identity (StaffRosterService), pricing (NoteFormat)
 feedback ─► booking (BookingWorkflowService, BookingAuditLogger), identity
 report ───► booking (BookingStatisticsService), payment (PaymentStatisticsService), claim (ClaimLookupService), feedback (FeedbackLookupService)
@@ -186,8 +191,8 @@ security ◄──► identity        (ngoại lệ được chấp nhận)
 - **Đảo phụ thuộc quotation / survey:** quotation cần biết "khảo sát mới nhất đã hoàn tất chưa" nhưng không được phụ thuộc survey (survey đã phụ thuộc quotation). Interface `SurveyCompletionChecker` đặt ở `quotation/service`, survey cài đặt (`SurveyCompletionCheckerImpl`).
 - **Duyệt đơn thuê xe → báo giá hệ thống:** booking không gọi quotation. Điều phối duyệt đơn thuê xe thì booking phát `TruckOnlyBookingApprovedEvent` (kèm xe, số người, giờ thuê, lầu, vật tư, km đã lưu); `TruckOnlyApprovedQuotationListener` (quotation) lập báo giá hệ thống **trong cùng transaction**, lỗi tính giá làm thao tác duyệt rollback.
 - **booking đọc survey, không ghi:** booking chỉ gọi hàm đọc của survey (`SurveyRadiusPolicy`, `SurveyLookupService`), các bean đó không phụ thuộc bean nào của booking nên không tạo vòng bean. Hủy CUSTOMER_FAULT (khách khai sai) chỉ được khi lần khảo sát đã chốt là PHOTO / VIDEO_CALL; ON_SITE (công ty đo sai) hoặc đơn không có khảo sát đã chốt (thuê xe) → 4009.
-- **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey để dọn dữ liệu. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) xử lý phiếu vật tư của đơn: phiếu PREPARED thì hoàn kho toàn bộ `issued` (RETURN) và chuyển CANCELLED; RECEIVED / RETURN_PENDING thì giữ phiếu (hàng đang ở chỗ Leader, `log.warn`), `BookingCancelledMovingListener` (scheduling) trả xe và người: mọi phân công chưa CANCELLED → CANCELLED, ghi dòng `[CANCEL]` vào note chuyến, bằng native SQL (không khóa dòng chuyến), **trong cùng transaction**.
-- **Khiếu nại (claim, T-05):** chỉ đơn FULL_PACKAGE, khách gửi sau khi xác nhận quyết toán và trước hạn `claim_window_hours`; mỗi đơn chỉ một khiếu nại chưa có kết quả. Điều phối nhận xử lý → đề xuất tiền đền (`agreed_amount` + căn cứ) → Admin duyệt (`approved_by`), trả lại hoặc từ chối. Tiền đền không trừ vào `final_amount` và không chặn đơn COMPLETED. Mọi bước ghi `booking_audit_logs` (`CLAIM_*`).
+- **Sự kiện thay cho phụ thuộc ngược:** booking không gọi survey để dọn dữ liệu. Khi đơn bị hủy, booking phát `BookingCancelledEvent`; `BookingCancelledSurveyListener` (survey) hủy lịch khảo sát và bản nháp báo giá, `BookingCancelledInventoryListener` (inventory) xử lý phiếu vật tư của đơn: phiếu PREPARED thì hoàn kho toàn bộ `issued` (RETURN) và chuyển CANCELLED; RECEIVED / RETURN_PENDING thì giữ phiếu (hàng đang ở chỗ Leader, `log.warn`), `BookingCancelledMovingListener` (scheduling) trả xe và người: mọi phân công chưa CANCELLED → CANCELLED, ghi dòng `[CANCEL]` vào note chuyến, bằng native SQL, **trong cùng transaction**. Nơi hủy đơn khóa dòng chuyến trước khi khóa đơn (`TripScheduleGateway.lockScheduledStart`), cùng thứ tự chuyến → đơn → phiếu với thao tác của Leader; giờ hẹn của chuyến cũng là mốc tính hoàn / giữ cọc.
+- **Khiếu nại (claim, T-05):** chỉ đơn FULL_PACKAGE, khách gửi sau khi xác nhận quyết toán và trước hạn `claim_window_hours`; mỗi đơn chỉ một khiếu nại chưa có kết quả. Điều phối nhận xử lý → đề xuất tiền đền (`agreed_amount` + căn cứ) → Admin duyệt (`approved_by`), trả lại hoặc từ chối. Tiền đền không trừ vào `final_amount` và không chặn đơn COMPLETED; duyệt đền thì lập luôn phiếu REFUND lý do CLAIM chờ Admin chuyển. Mọi bước ghi `booking_audit_logs` (`CLAIM_*`).
 - **Lương (payroll):** lương tháng = lương cơ bản theo ngày công + max(0, công − mức đã gồm) + phụ cấp lái xe + thưởng − khấu trừ, với công = giờ làm × đơn giá giờ. Chỉ tính chuyến khách xác nhận bàn giao trong tháng; giờ làm lấy từ báo giá đang có hiệu lực. Lập và tính lại chỉ đổi bảng DRAFT; APPROVED khóa số, duyệt được khi tháng đã hết. Người bị thay sau khi chuyến bắt đầu vẫn có dòng công, Admin phải nhập giờ mới duyệt được. Mức lương lưu theo tháng áp dụng, không sửa được tháng đã có bảng lương duyệt.
 - **Lịch vận chuyển (scheduling, schema v4):** mỗi đơn tối đa một chuyến; chuyến không có trạng thái riêng (trạng thái = `bookings.status` + `field_stage`). Mọi truy vấn trùng lịch dùng chung quy ước trong `helper/TripActivity`: chuyến còn giữ xe và người khi phân công ASSIGNED, đơn ở QUOTED_PENDING_SCHEDULE / ASSIGNED / IN_TRANSIT và `field_stage` chưa HANDED_OVER; lịch nghỉ (`resource_downtimes`) tính theo ngày. Thứ tự khóa: chuyến → đơn → xe → người (`ResourceLocks`, advisory lock theo id đã sắp). Đội đủ theo báo giá (`TeamRequirementEvaluator`: số xe từng loại, tổng số người, mỗi xe 1 tài xế, đúng 1 Leader) thì đơn QUOTED_PENDING_SCHEDULE → ASSIGNED; thiếu lại thì quay về. API nhận nhân viên theo `users.id` (`userId`, `staffUserId`), bảng phân công / lịch nghỉ lưu `staff.id`.
 
@@ -210,6 +215,7 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | pricing | `PricingService` | booking, quotation | `calculatePrice` (giá tham khảo), `calculate(PricingInput)` (báo giá chính thức) |
 | identity | `StaffLookupService` | survey | `findActiveByRole`, `findSummary`, `getReference`, `isActiveStaffWithRole` |
 | identity | `UserLookupService` | booking, quotation, survey, inventory | `getUserReference` |
+| identity (booking, survey, scheduling cài đặt) | `AccountWorkloadGateway` | identity | `findOpenWork(userId)`: việc còn dang dở, chặn đổi vai trò / cho nghỉ việc |
 | booking | `BookingWorkflowService` | survey, quotation, inventory (`getReference` gắn đơn vào giao dịch kho) | `getSnapshot` (có `voucherId`), `getItems`, `getRoute`, `changeStatus`, `updateRouteAccess`, `getReference`, `getItemReference`; quotation dùng `lockForUpdate`, `transitionStatus`, `recordAcceptedQuote`, `expire` |
 | quotation | `QuotationDraftService` | survey | `expireOpenQuotations`, `expireDraft` (@Deprecated), `hasAcceptedQuotation`; các hàm bản nháp cũ còn giữ chữ ký, xóa khi M4 bản mới merge |
 | quotation | `QuoteService` | booking (qua `TruckOnlyBookingApprovedEvent`) | `createSystemQuoteForTruckOnly` |
@@ -221,19 +227,24 @@ Module khác thao tác dữ liệu của nhau qua các interface hẹp sau:
 | survey | `SurveyStaffScheduleService` | (sau này) điều phối vận chuyển | `hasSurveyBetween`: MOVER có lịch khảo sát trong khoảng giờ không |
 | survey (module khác cài đặt) | `StaffExternalScheduleChecker` | survey | `isBusy`: điểm mở rộng để lịch vận chuyển chặn trùng lịch khảo sát; cài đặt bởi `scheduling/MovingStaffScheduleChecker` (bận khi có chuyến còn giữ người trùng giờ hoặc có lịch nghỉ trong `resource_downtimes`) |
 | scheduling | `MovingScheduleLookupService` | (sắp tới) P-07 thanh toán cuối, T-05 khiếu nại | `getReference`, `getSnapshot`, `lockForUpdate`, `isAssigned` (nhân viên có phân công ASSIGNED); snapshot trả `fieldStage` (schema v4 không có trạng thái chuyến); `findWaitFee(bookingId)` cho P-07 (phí chờ `moving_schedules.wait_fee`, chưa có chuyến → 0; quyết toán và xác nhận đều chặn khi đồng hồ còn chạy nên sau xác nhận số này đã đủ); `isHandoverConfirmed(bookingId)`: khách đã xác nhận quyết toán (P-07 chỉ mở thanh toán FINAL khi true); `isWithinClaimWindow(bookingId)`: còn trong `handover_confirmed_at` + `claim_window_hours` (T-05) |
+| booking (scheduling cài đặt) | `TripScheduleGateway` | booking | `lockScheduledStart(bookingId)`: khóa dòng chuyến, trả giờ hẹn; đơn chưa có chuyến → rỗng |
+| booking | `BookingWorkflowService.changeDesiredStart` | scheduling (`CustomerRescheduleServiceImpl`) | Ghi giờ đi mới khi khách dời lịch |
+| payment | `DepositCreditLedger` (nội bộ module) | payment | Cọc bảo lưu 3 tháng (`deposit_credits`): `grant` khi hủy đơn với `cancel_mode = HOLD`, `consume` khi đơn sau đủ cọc (phiếu DEPOSIT mã `CREDIT-...`, báo cáo doanh thu bỏ qua) |
+| payment | `RefundService` | payment (hủy đơn, thanh toán cuối), claim | Tiền trả lại khách. Mọi phiếu REFUND có `refund_reason` (DEPOSIT_CANCEL, CLAIM, OVERPAID, TRANSFER_RETURNED, OTHER) và tài khoản nhận (`payee_*`); `createPending`, `createCompensation` (một phiếu mỗi khiếu nại), `settleOverpaid` (gọi lại không lập trùng), `refundable` (hạn mức hoàn tay, không tính bồi thường), `previewCancel` |
+| scheduling (payment cài đặt) | `DepositPaidGateway` | scheduling (quyết toán của khách) | `findDepositPaid(bookingId)`: tổng cọc SUCCESS |
 | booking | sự kiện `BookingCancelledEvent` | survey, inventory, scheduling, (sắp tới) P-08 hoàn tiền theo `cancelMode` | Phát khi đơn bị hủy (khách hoặc nhân viên) |
 | inventory | `MaterialSlipLookupService` | (sắp tới) P-07 xét đơn COMPLETED | `isSlipReturned(bookingId)`, `hasSlip(bookingId)` |
 | inventory | sự kiện `MaterialSlipReturnedEvent` | (sắp tới) P-07 | Phát khi Admin kiểm nhận phiếu (RETURN_PENDING → RETURNED), trong cùng transaction |
-| inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Cài đặt: `scheduling/MovingTripAccessImpl` (native SQL trên `field_stage`, `is_leader`; entity `MovingSchedule` map các cột này chỉ-đọc). Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |
+| inventory (scheduling cài đặt) | `MovingTripAccess` | inventory | `findBookingIdOfSchedule`, `isLeader`, `lockTrip` (khóa chuyến trước khi khóa phiếu), `markMaterialsPicked` (field_stage → MATERIALS_PICKED). Cài đặt: `scheduling/MovingTripAccessImpl` (native SQL trên `field_stage`, `is_leader`; entity `MovingSchedule` map các cột này chỉ-đọc). Bean cài đặt không được phụ thuộc ngược service phiếu vật tư |
 | booking | sự kiện `TruckOnlyBookingApprovedEvent` | quotation | Phát khi Điều phối duyệt đơn thuê xe |
 | scheduling | `MovingScheduleLookupService.findClaimDeadline` | claim (T-05) | Hạn khiếu nại = `handover_confirmed_at` + `claim_window_hours`; chưa xác nhận quyết toán → rỗng |
 | scheduling | `StaffWorkLookupService` | payroll | `findTripWork(from, to)`: công của từng người trên các chuyến bàn giao trong khoảng, gồm người bị thay giữa chuyến; `findLeaves(staffId, from, to)` |
 | identity | `StaffRosterService` | payroll | `findAll`, `findById`, `getReference` theo `staff.id`, kể cả người đã nghỉ việc |
 | booking | `BookingStatisticsService` | report (T-07) | `countByStatus()`, `countCreatedByStatus(from, to)`, `topServices(from, to, limit)` (JPQL tổng hợp, bỏ đơn CANCELLED / EXPIRED) |
-| payment | `PaymentStatisticsService` | report (T-07) | `summarizeRevenue(from, to)`: phiếu SUCCESS theo ngày xác nhận, cọc + cuối − hoàn, kèm từng ngày; `summarizeReceivables()`: dùng lại truy vấn công nợ P-09 |
+| payment | `PaymentStatisticsService` | report (T-07) | `summarizeRevenue(from, to)`: phiếu SUCCESS theo ngày xác nhận, cọc + cuối − hoàn − bồi thường (`compensated`, tách riêng `refunded`), kèm từng ngày; `summarizeReceivables()`: dùng lại truy vấn công nợ P-09 |
 | claim | `ClaimLookupService` | report (T-07) | `summarize(from, to)`: số khiếu nại theo trạng thái, số đang chờ xử lý, tổng tiền đền đã duyệt |
 | feedback | `FeedbackLookupService` | report (T-07) | `summarize(from, to)`: số đánh giá, điểm trung bình, phân bố 1–5, số đang ẩn |
-| payment | `PaymentLookupService` | (sắp tới) M11 khiếu nại | `getCollection(bookingId)`, `getCollections(ids)` (một truy vấn) → `BookingCollection`: `depositPaid`, `finalPaid`, `refunded`, `totalPaid()`, `netCollected()`; chỉ phiếu SUCCESS, đơn không có phiếu trả 0. Công nợ (P-09, `PaymentRepository.findReceivables`) đọc `wait_fee` / `handover_confirmed_at` qua entity `MovingSchedule` (chỉ đọc, JPQL) để lọc và phân trang trong DB |
+| payment | `PaymentLookupService` | (sắp tới) M11 khiếu nại | `getCollection(bookingId)`, `getCollections(ids)` (một truy vấn) → `BookingCollection`: `depositPaid`, `finalPaid`, `refunded`, `compensated`, `totalPaid()`, `netCollected()`; chỉ phiếu SUCCESS, đơn không có phiếu trả 0. Công nợ (P-09, `PaymentRepository.findReceivables`) đọc `wait_fee` / `handover_confirmed_at` qua entity `MovingSchedule` (chỉ đọc, JPQL) để lọc và phân trang trong DB |
 
 `ServiceLookupService` tách riêng khỏi `ServiceCatalogService` (API cho controller), nên module khác chỉ phụ thuộc đúng phần cần dùng. Interface này do một bean riêng (`ServiceLookupServiceImpl`) cài đặt, không dùng chung bean với `ServiceCatalogServiceImpl`: mock hay thay đổi một bên không ảnh hưởng bên kia.
 
@@ -264,7 +275,7 @@ Code mới **không được** thêm vào danh sách này.
 - Migration hiện có (DB v3, làm lại từ đầu):
   - `V1__schema.sql`: toàn bộ schema, sinh từ file của leader `SE100_DB_Final.sql` bằng `scripts/convert-leader-schema.js`. Đừng sửa tay. Báo cáo so sánh và danh sách giá trị enum ở `scripts/convert-leader-schema.report.md`.
   - `V2__seed.sql`: dữ liệu mẫu.
-  - `V8__payroll.sql`: mức lương, bảng lương, công từng chuyến, khoản thưởng / khấu trừ (kèm mức lương khởi tạo cho nhân viên đang có); `V9__payroll_hourly.sql`: đổi sang tính công theo giờ, bỏ phụ cấp Leader.
+  - `V5__m9_deposit_credits.sql`: cọc bảo lưu; `V6__m2_password_reset_tokens.sql`: liên kết đặt lại mật khẩu; `V7__m9_refund_payee_and_reason.sql`: lý do hoàn, khiếu nại được đền, tài khoản khách nhận tiền; `V8__payroll.sql`: mức lương, bảng lương, công từng chuyến, khoản thưởng / khấu trừ (kèm mức lương khởi tạo cho nhân viên đang có); `V9__payroll_hourly.sql`: đổi sang tính công theo giờ, bỏ phụ cấp Leader.
 - **Enum định nghĩa trong Java**, DB lưu `varchar(50)`, không có CHECK constraint. Đổi giá trị enum thì chỉ sửa enum Java, không cần migration.
 - **Không sửa migration đã chạy**, vì Flyway sẽ báo lỗi checksum trên mọi máy đã chạy migration đó. Muốn thay đổi thì tạo migration mới.
 - Migration mới đánh số tăng dần, tên kèm module: pull bản mới nhất, lấy số lớn nhất + 1, ví dụ `V3__m2_add_xxx.sql`. Merge mà trùng số thì đổi số file của mình lên số tiếp theo.
@@ -283,6 +294,8 @@ Code mới **không được** thêm vào danh sách này.
 | `app.map.*` | `pricing/config/MapApiProperties` | Bật/tắt, nhà cung cấp (Goong), API key, timeout |
 | `app.survey.*` | `survey/config/SurveyProperties` | Số phút được bắt đầu sớm, số tệp đính kèm tối đa, số video tối đa |
 | `app.storage.*` | `common/storage/StorageProperties` | Nhà cung cấp (`MINIO` hoặc để trống), thời hạn link tải, thông tin MinIO |
+| `app.account.*` | `identity/config/AccountProperties` | Địa chỉ giao diện, người gửi thư, hạn liên kết đặt mật khẩu |
+| `spring.mail.*` | Spring Boot | SMTP (`SMTP_HOST`, ...); trống `SMTP_HOST` thì liên kết đặt mật khẩu in ra console |
 
 - **Biến bắt buộc:** `MAP_API_KEY` (không có giá trị mặc định). Các biến khác (`DB_*`, `SERVER_PORT`, `JWT_*`, …) đều có mặc định trong `application.yml`.
 - **Lưu trữ tệp:** `STORAGE_PROVIDER=MINIO` cùng `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`. Để trống `STORAGE_PROVIDER` thì app vẫn chạy, chỉ API upload báo `ERR_FILE_STORAGE`. Chạy MinIO local: `docker compose up -d minio` (`backend/docker-compose.yml`).

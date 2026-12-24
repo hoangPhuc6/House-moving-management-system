@@ -73,7 +73,7 @@ export const StartTimePicker = ({
       )}
 
       {invalid ? (
-        <p className="text-xs font-medium text-rose-600">{error ?? `Chọn giờ trong khoảng ${OPEN_TIME} – ${LAST_START_TIME}`}</p>
+        <p data-field-error className="text-xs font-medium text-rose-600">{error ?? `Chọn giờ trong khoảng ${OPEN_TIME} – ${LAST_START_TIME}`}</p>
       ) : (
         showCurfewNote && (
           <p className="flex items-start gap-1.5 text-xs text-slate-500">

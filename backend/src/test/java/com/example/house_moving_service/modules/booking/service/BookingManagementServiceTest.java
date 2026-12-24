@@ -107,6 +107,9 @@ class BookingManagementServiceTest {
     @Mock
     private SurveyLookupService surveyLookupService;
 
+    @Mock
+    private TripScheduleGateway tripScheduleGateway;
+
     @InjectMocks
     private BookingManagementServiceImpl bookingManagementService;
 

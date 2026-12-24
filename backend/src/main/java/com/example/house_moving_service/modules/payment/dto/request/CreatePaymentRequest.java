@@ -20,6 +20,8 @@ import java.math.BigDecimal;
 @Builder
 public class CreatePaymentRequest {
 
+    public static final BigDecimal MIN_AMOUNT = new BigDecimal("1000");
+
     @NotNull(message = "ID đơn hàng (bookingId) không được để trống")
     private Integer bookingId;
 
@@ -30,7 +32,8 @@ public class CreatePaymentRequest {
     private PaymentType paymentType;
 
     @NotNull(message = "Số tiền thanh toán không được để trống")
-    @DecimalMin(value = "1000.00", message = "Số tiền thanh toán tối thiểu là 1,000 VNĐ")
+    @DecimalMin(value = "1", message = "Số tiền thanh toán phải lớn hơn 0")
+    // Tối thiểu 1.000 đ kiểm ở service: riêng thanh toán cuối được thu đúng số nợ lẻ còn lại
     private BigDecimal amount;
 
     @Size(max = 500, message = "Ghi chú không được vượt quá 500 ký tự")

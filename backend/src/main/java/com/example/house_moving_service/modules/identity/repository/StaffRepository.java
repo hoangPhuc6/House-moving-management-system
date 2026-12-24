@@ -31,4 +31,17 @@ public interface StaffRepository extends JpaRepository<Staff, Long> {
             ORDER BY s.fullName
             """)
     List<Staff> findAllActiveByRole(@Param("roleCode") RoleCode roleCode);
+
+    boolean existsByStaffCode(String staffCode);
+
+    /** Khóa tư vấn đến hết transaction để hai lần cấp mã nhân viên chạy lần lượt. Luôn trả 1. */
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(8301)) AS locked", nativeQuery = true)
+    Integer lockStaffCodeSequence();
+
+    /** Số lớn nhất trong các mã dạng NV-xxx; chưa có thì 0. */
+    @Query(value = """
+            SELECT COALESCE(MAX(CAST(SUBSTRING(staff_code FROM 4) AS integer)), 0) FROM staff
+            WHERE staff_code ~ '^NV-[0-9]{1,9}$'
+            """, nativeQuery = true)
+    int findMaxStaffCodeNumber();
 }

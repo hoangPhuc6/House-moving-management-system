@@ -6,6 +6,12 @@ const QUICK_LABOR = 4;
 const QUICK_CARTONS = 20;
 const CARTON_PRICE = 25_000;
 
+/** Khoảng giá quanh số tạm tính, làm tròn 10.000đ. */
+export const priceRange = (base: number) => ({
+  min: Math.round((base * 0.92) / 10_000) * 10_000,
+  max: Math.round((base * 1.12) / 10_000) * 10_000,
+});
+
 /**
  * Tạm tính chỉ dựa trên quãng đường — phụ phí tầng lầu, hẻm, lối đi
  * được chốt sau khảo sát nên không đưa vào đây.
@@ -17,10 +23,7 @@ export const estimate = (km: number) => {
     QUICK_CARTONS * CARTON_PRICE;
   return {
     km,
-    vehicleLabel: QUICK_VEHICLE.label,
-    labor: QUICK_LABOR,
-    cartons: QUICK_CARTONS,
-    min: Math.round((base * 0.92) / 10_000) * 10_000,
-    max: Math.round((base * 1.12) / 10_000) * 10_000,
+    tags: [QUICK_VEHICLE.label, `${QUICK_LABOR} nhân công`, `${QUICK_CARTONS} thùng carton`],
+    ...priceRange(base),
   };
 };

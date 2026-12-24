@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Button, Card, cx, Field, KeyValue, Modal, QrMock } from '@/components/ui';
 import { surchargeAmount, surchargesWithStatus } from '@/constants/surcharge';
+import { auditDetail, auditTitle } from '@/features/order/auditText';
 import { AutoCancelCountdown } from '@/features/order/components/AutoCancelCountdown';
 import { SurveyRecordCard } from '@/features/order/components/SurveyRecordCard';
 import { StickyActionBar } from '@/layouts/MobileShell';
@@ -186,8 +187,8 @@ export const QuoteSection = ({ order }: { order: Order }) => {
             <ul className="space-y-3 border-t border-slate-100 px-4 py-4 sm:px-5">
               {[...order.auditLog].reverse().map((l) => (
                 <li key={l.id} className="text-sm">
-                  <p className="font-medium text-slate-800">{l.action}</p>
-                  <p className="text-slate-500">{l.detail}</p>
+                  <p className="font-medium text-slate-800">{auditTitle(l.action)}</p>
+                  <p className="text-slate-500">{auditDetail(l.detail)}</p>
                   <p className="mt-0.5 text-xs text-slate-400">
                     {l.actor} ·{" "}
                     <span className="tabular-nums">

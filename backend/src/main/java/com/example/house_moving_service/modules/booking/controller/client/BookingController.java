@@ -87,7 +87,7 @@ public class BookingController {
         }
 
         @PatchMapping("/{id}/cancel")
-        @Operation(summary = "Khách hàng chủ động hủy đơn hàng", description = "Chỉ cho phép hủy đơn khi trạng thái hiện tại là NEW_PENDING_SURVEY. Bắt buộc cung cấp lý do hủy để ghi nhận vào lịch sử chuyển đổi trạng thái.")
+        @Operation(summary = "Khách hàng chủ động hủy đơn hàng", description = "Từ lúc đặt tới trước khi xe chạy, bắt buộc có lý do. Đã cọc: còn từ reschedule_lock_hours giờ trước giờ đi thì hoàn đủ cọc; dưới mốc đó thì mất cọc, trừ khi holdDeposit = true để bảo lưu cọc 3 tháng cho đơn sau.")
         public ResponseEntity<ApiResponse<BookingDetailResponse>> cancelBooking(
                         @Parameter(description = "Mã định danh ID của đơn hàng cần hủy", required = true) @PathVariable Integer id,
                         @Valid @RequestBody CancelBookingRequest request,

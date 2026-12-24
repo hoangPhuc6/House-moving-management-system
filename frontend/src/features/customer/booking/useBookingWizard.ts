@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { TIME_SLOTS } from '@/constants/resources';
+import { DEFAULT_START_TIME, LAST_START_TIME, OPEN_TIME, isValidStartTime, toStartTime } from '@/constants/resources';
 import type {
   CatalogService,
   CreateBookingRequest,
@@ -11,6 +11,7 @@ import type {
 } from '@/features/customer/services/types';
 import { useApiQuery, useDebounced } from '@/hooks/useApiQuery';
 import { errorMessage } from '@/services/httpClient';
+import { CARTON_LABEL, isCarton } from '@/features/order/requestedServices';
 import type { AddressDetail } from '@/types';
 import {
   DRAFT_STORAGE_KEY,
@@ -33,13 +34,16 @@ export interface WizardDraft {
   from: AddressDetail;
   to: AddressDetail;
   scheduledDate: string;
+  /** Giờ xe bắt đầu đi, dạng HH:MM. */
   timeSlot: string;
   flexibleTime: boolean;
   scheduleNote: string;
   serviceMode: ServiceMode;
-  /** Số lượng theo id dịch vụ: trọn gói là tiện ích mong muốn (PACKING, ASSEMBLY), thuê xe là vật tư mua kèm (PACKING). */
+  /** Chỉ thuê xe: số lượng vật tư mua kèm theo id dịch vụ. */
   serviceQty: Record<number, number>;
   // ---------- Trọn gói ----------
+  /** Tiện ích khách bật, theo ServiceOption.key; số lượng do chuyên viên chốt khi khảo sát. */
+  wanted: string[];
   surveyMethod: SurveyMethod;
   surveyDate: string;
   surveyTimeSlotId: number | null;
@@ -86,11 +90,12 @@ const defaultDraft = (): WizardDraft => {
     from: emptyAddress(),
     to: emptyAddress(),
     scheduledDate: toISODate(d),
-    timeSlot: TIME_SLOTS[0]!.label,
+    timeSlot: DEFAULT_START_TIME,
     flexibleTime: false,
     scheduleNote: '',
     serviceMode: 'FULL_PACKAGE',
     serviceQty: {},
+    wanted: [],
     surveyMethod: 'VIDEO_CALL',
     surveyDate: minMoveDate(),
     surveyTimeSlotId: null,
@@ -109,19 +114,36 @@ const readDraft = (): WizardDraft | null => {
   try {
     const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
     if (!raw) return null;
-    return { ...defaultDraft(), ...(JSON.parse(raw) as Partial<WizardDraft>), agreed: false };
+    const draft = { ...defaultDraft(), ...(JSON.parse(raw) as Partial<WizardDraft>), agreed: false };
+    // Nháp cũ lưu khung giờ "07:00 - 09:00": lấy giờ đầu khung
+    return { ...draft, timeSlot: toStartTime(draft.timeSlot) };
   } catch {
     return null;
   }
 };
 
-/** "07:00 - 09:00" → "07:00:00": giờ bắt đầu khung giờ chuyển nhà, ghép với ngày thành desiredStartAt. */
-const slotStart = (label: string): string => `${label.split(' - ')[0] ?? '08:00'}:00`;
-
 const positiveEntries = (m: Record<number, number>) =>
   Object.entries(m)
     .map(([id, q]) => ({ id: Number(id), quantity: q }))
     .filter((x) => x.quantity > 0);
+
+/** Một công tắc tiện ích của gói trọn gói. Các cỡ thùng carton gộp chung một công tắc. */
+export interface ServiceOption {
+  key: string;
+  group: ServiceTypeCode;
+  name: string;
+  description: string;
+  services: CatalogService[];
+}
+
+const toOptions = (group: ServiceTypeCode, services: CatalogService[]): ServiceOption[] => {
+  const cartons = services.filter((s) => group === 'PACKING' && isCarton(s.name));
+  const single = services
+    .filter((s) => !cartons.includes(s))
+    .map((s) => ({ key: String(s.id), group, name: s.name, description: s.description ?? '', services: [s] }));
+  if (cartons.length === 0) return single;
+  return [{ key: 'carton', group, name: CARTON_LABEL, description: 'Đủ cỡ nhỏ, vừa, lớn cho sách vở, quần áo, chăn màn', services: cartons }, ...single];
+};
 
 /** Kết quả kiểm lộ trình mà bước 2 cần để khóa ô khảo sát tận nơi. */
 export interface RouteInfo {
@@ -178,6 +200,7 @@ export const validateStep = (
     }
     if (!draft.scheduledDate) e.scheduledDate = 'Chọn ngày chuyển nhà';
     else if (draft.scheduledDate < minMoveDate()) e.scheduledDate = 'Ngày chuyển phải từ ngày mai trở đi';
+    if (!isValidStartTime(draft.timeSlot)) e.timeSlot = `Chọn giờ xe bắt đầu đi trong khoảng ${OPEN_TIME} – ${LAST_START_TIME}`;
   }
   if (step === 1 && draft.serviceMode === 'TRUCK_ONLY') {
     if (positiveEntries(draft.vehicleQty).length === 0) e.vehicles = 'Chọn ít nhất 1 xe';
@@ -222,6 +245,10 @@ export const useBookingWizard = () => {
     (serviceId: number, qty: number) => setDraft((d) => ({ ...d, serviceQty: { ...d.serviceQty, [serviceId]: Math.max(0, qty) } })),
     [],
   );
+  const toggleWanted = useCallback(
+    (key: string) => setDraft((d) => ({ ...d, wanted: d.wanted.includes(key) ? d.wanted.filter((k) => k !== key) : [...d.wanted, key] })),
+    [],
+  );
   const setVehicleQty = useCallback(
     (vehicleTypeId: number, qty: number) => setDraft((d) => ({ ...d, vehicleQty: { ...d.vehicleQty, [vehicleTypeId]: Math.max(0, qty) } })),
     [],
@@ -262,12 +289,29 @@ export const useBookingWizard = () => {
     return m;
   }, [catalog.data]);
 
+  /** Các công tắc tiện ích của gói trọn gói, thùng carton đứng đầu. */
+  const serviceOptions = useMemo(
+    () =>
+      draft.serviceMode === 'FULL_PACKAGE'
+        ? selectableGroups.flatMap((g) => toOptions(g.code, g.services.filter((s) => s.isActive))).map((o) => ({ ...o, on: draft.wanted.includes(o.key) }))
+        : [],
+    [draft.serviceMode, draft.wanted, selectableGroups],
+  );
+
   const selectedServices = useMemo(() => {
+    if (draft.serviceMode === 'FULL_PACKAGE') return serviceOptions.filter((o) => o.on).flatMap((o) => o.services.map((service) => ({ service, quantity: 1 })));
     const allowed = new Set(selectableGroups.flatMap((g) => g.services.map((s) => s.id)));
     return positiveEntries(draft.serviceQty)
       .filter((x) => allowed.has(x.id))
       .map((x) => ({ service: serviceById.get(x.id)!, quantity: x.quantity }));
-  }, [draft.serviceQty, selectableGroups, serviceById]);
+  }, [draft.serviceQty, draft.serviceMode, serviceOptions, selectableGroups, serviceById]);
+
+  /** Lựa chọn đóng gói của gói trọn gói, viết cho người đọc; null khi chỉ thuê xe. */
+  const packingText = useMemo(() => {
+    if (draft.serviceMode !== 'FULL_PACKAGE') return null;
+    const names = serviceOptions.filter((o) => o.on && o.group === 'PACKING').map((o) => o.name);
+    return names.length > 0 ? `${names.join(', ')} (số lượng chốt khi khảo sát)` : 'Khách tự đóng gói';
+  }, [draft.serviceMode, serviceOptions]);
 
   const selectedVehicles = useMemo(() => {
     const types = vehicleTypes.data ?? [];
@@ -374,9 +418,10 @@ export const useBookingWizard = () => {
     if (!pickup || !dropoff) return null;
     const fullPackage = draft.serviceMode === 'FULL_PACKAGE';
     const appointment = fullPackage && methodHasAppointment(draft.surveyMethod);
-    // Backend chỉ lưu giờ bắt đầu; khung giờ, giờ linh hoạt và ghi chú lịch ghi vào ghi chú đơn
+    // Giờ linh hoạt, cách đóng gói và ghi chú lịch không có trường riêng nên ghi vào ghi chú đơn (người khảo sát chỉ đọc được ghi chú)
     const note = [
-      `Khung giờ mong muốn: ${draft.timeSlot}${draft.flexibleTime ? ' (chưa cố định giờ, cần tư vấn thêm)' : ''}`,
+      draft.flexibleTime ? 'Giờ đi chưa cố định, cần tư vấn thêm' : '',
+      packingText ? `Đóng gói: ${packingText}` : '',
       draft.scheduleNote.trim(),
       draft.customerNote.trim(),
     ]
@@ -385,13 +430,18 @@ export const useBookingWizard = () => {
       .slice(0, 1000);
     return {
       serviceMode: draft.serviceMode,
-      desiredStartAt: `${draft.scheduledDate}T${slotStart(draft.timeSlot)}`,
+      desiredStartAt: `${draft.scheduledDate}T${draft.timeSlot}:00`,
       contactName: draft.customerName.trim(),
       contactPhone: normalizePhone(draft.phone),
       note,
       pickup,
       dropoff,
-      services: selectedServices.map((s) => ({ serviceId: s.service.id, quantity: s.quantity })),
+      // Trọn gói: khách chỉ bật "cần", backend bắt buộc có số lượng nên gửi 1
+      services: selectedServices.map((s) => ({
+        serviceId: s.service.id,
+        quantity: s.quantity,
+        note: fullPackage ? 'Khách cần, số lượng chốt khi khảo sát' : undefined,
+      })),
       survey: fullPackage
         ? {
             method: draft.surveyMethod,
@@ -411,6 +461,7 @@ export const useBookingWizard = () => {
     update,
     updateAddress,
     setServiceQty,
+    toggleWanted,
     setVehicleQty,
     restored,
     profile,
@@ -419,6 +470,8 @@ export const useBookingWizard = () => {
     surveySlots,
     selectableGroups,
     selectedServices,
+    serviceOptions,
+    packingText,
     selectedVehicles,
     maxWorkers,
     route,

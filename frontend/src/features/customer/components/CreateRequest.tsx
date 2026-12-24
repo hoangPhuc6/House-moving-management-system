@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bookmark, RotateCcw, Send } from 'lucide-react';
 import { Alert, Button, cx } from '@/components/ui';
@@ -12,6 +12,7 @@ import { WizardSidebar } from '@/features/customer/booking/WizardSidebar';
 import { StickyActionBar } from '@/layouts/MobileShell';
 import { ROUTES } from '@/routes/paths';
 import { ApiError, errorMessage } from '@/services/httpClient';
+import { usePolicies } from '@/hooks/usePolicies';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import { bookingApi } from '@/features/customer/services/bookingApi';
@@ -24,8 +25,22 @@ const STEP_HEADINGS = [
 
 const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
+/**
+ * Cuộn tới trường lỗi đầu tiên (giữa màn hình để không bị thanh hành động dính đáy che) và focus vào ô nhập / ô tick của nó.
+ * Chờ một khung hình để thông báo lỗi kịp render.
+ */
+const revealFirstError = (root: HTMLElement | null) =>
+  window.requestAnimationFrame(() => {
+    const field = root?.querySelector('[data-field-error]')?.parentElement;
+    if (!field) return;
+    field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const target = field.querySelector<HTMLElement>('input, select, textarea') ?? field.querySelector<HTMLElement>('button');
+    target?.focus({ preventScroll: true });
+  });
+
 /** Wizard đặt lịch chuyển nhà 3 bước: Địa điểm → Dịch vụ & Khảo sát → Xác nhận. Danh mục đồ & ảnh được chốt ở giai đoạn khảo sát. */
 export const CreateRequest = () => {
+  const { rescheduleLockHours } = usePolicies();
   const { dispatch, reload } = useApp();
   const navigate = useNavigate();
   const wizard = useBookingWizard();
@@ -35,6 +50,7 @@ export const CreateRequest = () => {
   const [showRestored, setShowRestored] = useState(wizard.restored);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const stepRef = useRef<HTMLDivElement>(null);
 
   const errorsFor = (s: number) => validateStep(wizard.draft, s, wizard.routeInfo, wizard.voucher);
   const errors = attempted.has(step) ? errorsFor(step) : {};
@@ -82,6 +98,7 @@ export const CreateRequest = () => {
     setAttempted((a) => new Set(a).add(step));
     if (Object.keys(errorsFor(step)).length > 0) {
       dispatch({ type: 'PUSH_TOAST', tone: 'warning', message: 'Vui lòng hoàn thiện các trường bắt buộc được đánh dấu.' });
+      revealFirstError(stepRef.current);
       return;
     }
     if (!last) {
@@ -93,7 +110,9 @@ export const CreateRequest = () => {
     const broken = WIZARD_STEPS.findIndex((_, i) => Object.keys(errorsFor(i)).length > 0);
     if (broken !== -1) {
       setAttempted((a) => new Set(a).add(broken));
-      goTo(broken);
+      setStep(broken);
+      // Bước vừa mở cần render xong mới có thông báo lỗi để cuộn tới.
+      window.setTimeout(() => revealFirstError(stepRef.current), 50);
       return;
     }
     void submit();
@@ -107,8 +126,6 @@ export const CreateRequest = () => {
         ? { type: 'PUSH_TOAST', tone: 'success', message: 'Đã lưu nháp. Bạn có thể quay lại hoàn tất bất cứ lúc nào' }
         : { type: 'PUSH_TOAST', tone: 'warning', message: 'Trình duyệt không cho phép lưu nháp.' },
     );
-
-  const nav = { step, onNext: next, onBack: back, submitting };
 
   return (
     <div className="pb-24 md:pb-4">
@@ -167,15 +184,15 @@ export const CreateRequest = () => {
         }}
         className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]"
       >
-        <div key={step} className="anim-enter min-w-0">
+        <div key={step} ref={stepRef} className="anim-enter min-w-0">
           {step === 0 && <StepLocation wizard={wizard} errors={errors} />}
           {step === 1 && <StepServices wizard={wizard} errors={errors} />}
           {step === 2 && <StepReview wizard={wizard} errors={errors} onEdit={goTo} />}
 
-          {/* Tablet (md → lg): điều hướng cuối form. Desktop dùng nút trong sidebar, mobile dùng thanh dính đáy. */}
-          <div className="mt-4 hidden items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 md:flex lg:hidden">
+          {/* Từ md: điều hướng cuối form, điền xong là bấm được ngay. Mobile dùng thanh dính đáy. */}
+          <div className="mt-4 hidden items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 md:flex">
             <p className="text-xs text-slate-500">
-              {last ? 'Bước cuối cùng: miễn phí hủy lịch trước 24 giờ so với thời điểm vận chuyển.' : `Bước ${step + 1}/${WIZARD_STEPS.length} — thông tin được giữ lại khi chuyển bước.`}
+              {last ? `Bước cuối cùng: miễn phí hủy lịch trước ${rescheduleLockHours} giờ so với thời điểm vận chuyển.` : `Bước ${step + 1}/${WIZARD_STEPS.length} — thông tin được giữ lại khi chuyển bước.`}
             </p>
             <div className="flex shrink-0 gap-2">
               {step > 0 && (
@@ -183,7 +200,7 @@ export const CreateRequest = () => {
                   Quay lại Bước {step}
                 </Button>
               )}
-              <Button type="submit" variant={last ? 'primary' : 'dark'} icon={last ? Send : undefined} disabled={submitting}>
+              <Button type="submit" icon={last ? Send : undefined} disabled={submitting}>
                 {last ? (submitting ? 'Đang gửi…' : 'Gửi yêu cầu chuyển nhà') : 'Tiếp tục'}
                 {!last && <ArrowRight className="size-4" />}
               </Button>
@@ -192,7 +209,7 @@ export const CreateRequest = () => {
         </div>
 
         <aside className="lg:sticky lg:top-20">
-          <WizardSidebar wizard={wizard} nav={nav} onEdit={goTo} />
+          <WizardSidebar wizard={wizard} step={step} onEdit={goTo} />
         </aside>
 
         {/* pb-7: chừa chỗ cho nút "Đặt mới" nổi của thanh điều hướng dưới, tránh đè lên nút. */}
@@ -220,7 +237,7 @@ export const CreateRequest = () => {
                 Quay lại
               </Button>
             )}
-            <Button type="submit" block variant={last ? 'primary' : 'dark'} icon={last ? Send : undefined} disabled={submitting} className="h-12 min-w-0 flex-1">
+            <Button type="submit" block icon={last ? Send : undefined} disabled={submitting} className="h-12 min-w-0 flex-1">
               <span className="truncate">{last ? (submitting ? 'Đang gửi…' : 'Gửi yêu cầu') : 'Tiếp tục'}</span>
               {!last && <ArrowRight className="size-4 shrink-0" />}
             </Button>

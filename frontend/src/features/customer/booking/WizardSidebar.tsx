@@ -1,79 +1,24 @@
-import { ArrowLeft, ArrowRight, BadgeCheck, Clock, Phone, Route, Send, ShieldCheck, Wallet } from 'lucide-react';
-import { Button, Card, cx } from '@/components/ui';
+import { BadgeCheck, Clock, Phone, Route, ShieldCheck, Wallet } from 'lucide-react';
+import { Card } from '@/components/ui';
+import { usePolicies } from '@/hooks/usePolicies';
 import { formatDateVN } from '@/services/format';
-import { HOTLINE, WIZARD_STEPS } from './constants';
+import { HOTLINE } from './constants';
 import { EditLink } from './parts';
 import { TruckOnlyEstimateCard } from './StepServices';
 import type { BookingWizard } from './useBookingWizard';
 
-export interface WizardNavProps {
-  step: number;
-  onNext: () => void;
-  onBack: () => void;
-  /** Đang gửi đơn: khóa nút để không tạo trùng. */
-  submitting?: boolean;
-}
-
-const isLast = (step: number) => step === WIZARD_STEPS.length - 1;
-
-/** Các nút điều hướng wizard — chỉ dùng cho sidebar desktop (lưu nháp nằm ở đầu trang). */
-const NavButtons = ({ step, onNext, onBack, submitting = false }: WizardNavProps) => {
-  const last = isLast(step);
-  const NextIcon = last ? Send : ArrowRight;
-  return (
-    <div className="space-y-2">
-      <button
-        type="button"
-        onClick={onNext}
-        disabled={submitting}
-        className={cx(
-          'group flex h-11 w-full items-center gap-3 rounded-xl pr-2 pl-4 text-left text-white transition-all duration-150 active:scale-[0.98]',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2',
-          last ? 'bg-brand shadow-sm shadow-brand/20 hover:bg-brand-hover' : 'bg-slate-900 hover:bg-slate-800',
-        )}
-      >
-        <span className="min-w-0 flex-1 text-[15px] font-semibold">{last ? (submitting ? 'Đang gửi yêu cầu…' : 'Gửi yêu cầu chuyển nhà') : 'Tiếp tục'}</span>
-        <span className={cx('grid size-7 shrink-0 place-items-center rounded-lg transition-transform group-hover:translate-x-0.5', last ? 'bg-white/20' : 'bg-white/10')}>
-          <NextIcon className="size-4" strokeWidth={2.25} />
-        </span>
-      </button>
-      {step > 0 && (
-        <Button variant="secondary" block icon={ArrowLeft} onClick={onBack}>
-          Quay lại Bước {step}
-        </Button>
-      )}
-      <p className="text-center text-[11px] text-slate-500">
-        {last ? 'Miễn phí hủy lịch trước 24 giờ so với giờ vận chuyển.' : 'Thông tin được giữ lại khi chuyển bước.'}
-      </p>
-    </div>
-  );
-};
-
-export const WizardSidebar = ({ wizard, nav, onEdit }: { wizard: BookingWizard; nav: WizardNavProps; onEdit: (s: number) => void }) => {
-  const { draft, fromAddress, toAddress, routeInfo, selectedServices, selectedVehicles } = wizard;
-  const { step } = nav;
+export const WizardSidebar = ({ wizard, step, onEdit }: { wizard: BookingWizard; step: number; onEdit: (s: number) => void }) => {
+  const { draft, fromAddress, toAddress, routeInfo, selectedServices, serviceOptions, selectedVehicles } = wizard;
+  const { freeSurveyRadiusKm } = usePolicies();
   const hasRoute = Boolean(draft.from.street.trim() || draft.to.street.trim());
   const truckOnly = draft.serviceMode === 'TRUCK_ONLY';
   const chosen = [
     ...(truckOnly ? selectedVehicles.map((v) => `${v.type.name} ×${v.quantity}`) : []),
-    ...selectedServices.map((s) => `${s.service.name} ×${s.quantity}`),
+    ...(truckOnly ? selectedServices.map((s) => `${s.service.name} ×${s.quantity}`) : serviceOptions.filter((o) => o.on).map((o) => o.name)),
   ];
 
   return (
     <div className="space-y-4">
-      <Card className="hidden space-y-4 lg:block">
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-            <span className="size-2 rounded-full bg-brand" /> Tiến trình: Bước {step + 1}/{WIZARD_STEPS.length}
-          </span>
-          <span className="truncate text-slate-500">{WIZARD_STEPS[step]!.title}</span>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full rounded-full bg-brand transition-all duration-300" style={{ width: `${((step + 1) / WIZARD_STEPS.length) * 100}%` }} />
-        </div>
-        <NavButtons {...nav} />
-      </Card>
-
       {hasRoute && step > 0 && (
         <Card className="space-y-4">
           <div className="flex items-center justify-between gap-2">
@@ -103,7 +48,7 @@ export const WizardSidebar = ({ wizard, nav, onEdit }: { wizard: BookingWizard; 
             <div>
               <p className="text-slate-500">Thời gian hẹn</p>
               <p className="font-semibold text-slate-900 tabular-nums">
-                {formatDateVN(draft.scheduledDate)} • {draft.timeSlot.split(' - ')[0]}
+                {formatDateVN(draft.scheduledDate)} • {draft.timeSlot}
               </p>
             </div>
           </div>
@@ -133,21 +78,10 @@ export const WizardSidebar = ({ wizard, nav, onEdit }: { wizard: BookingWizard; 
             <Wallet className="size-4 text-brand" /> Chi phí
           </p>
           <p className="text-[13px] leading-relaxed text-slate-500">
-            Gói trọn gói chưa có giá lúc đặt. Báo giá chi tiết gửi bạn sau khảo sát; khảo sát miễn phí.
+            Gói trọn gói chưa có giá lúc đặt. Báo giá chi tiết gửi bạn sau khảo sát. Khảo sát tận nơi miễn phí khi điểm đi cách bãi xe trong {String(freeSurveyRadiusKm).replace('.', ',')} km; xa hơn thì khảo sát qua video call hoặc ảnh, cũng miễn phí.
           </p>
         </Card>
       )}
-
-      <div className="rounded-2xl bg-slate-900 p-5 text-white">
-        <p className="flex items-center gap-2 text-sm font-semibold">
-          <ShieldCheck className="size-4 text-brand" /> Giá tạm tính &amp; giá chốt
-        </p>
-        <p className="mt-2 text-[13px] leading-relaxed text-white/70">
-          Số tạm tính chỉ để bạn hình dung chi phí. <span className="font-semibold text-white">Giá chốt</span> nằm trong báo giá chi tiết từng hạng mục, gửi cho bạn{' '}
-          {truckOnly ? 'sau khi điều phối viên xác nhận xe' : 'sau khi khảo sát'} và chỉ áp dụng khi bạn đồng ý.
-        </p>
-        <p className="mt-3 text-xs font-semibold text-brand">Phát sinh tại hiện trường (nếu có) luôn cần bạn xác nhận trước khi tính</p>
-      </div>
 
       <Card className="flex items-center gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-orange-50 text-brand ring-1 ring-brand/15">

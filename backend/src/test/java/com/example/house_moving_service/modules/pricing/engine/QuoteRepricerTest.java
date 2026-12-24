@@ -9,6 +9,7 @@ import com.example.house_moving_service.modules.pricing.engine.model.PriceBook.S
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.OffCatalogItem;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.ServiceItem;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput.VehicleItem;
+import com.example.house_moving_service.modules.pricing.engine.model.PricingInput;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult.Line;
 import com.example.house_moving_service.modules.pricing.engine.model.QuoteChanges;
@@ -276,6 +277,24 @@ class QuoteRepricerTest {
             assertEquals(ErrorCode.ERR_PRICE_HOURS_REASON_REQUIRED, error(rented3h, QuoteChanges.builder()
                     .hours(new BigDecimal("4.2")).recordedHours(new BigDecimal("3.9")).hoursReason("  ").build()));
         }
+    }
+
+    @Test
+    @DisplayName("Báo giá 1 giờ, làm 2 giờ: giá nhân công đã gồm 2 giờ đầu nên không có giờ thêm, tổng giữ nguyên; làm 3 giờ → 1 giờ thêm")
+    void shortQuote_WithinIncludedHours_NoOvertime() {
+        PricingInput oneHour = PricingInput.builder().distanceKm(new BigDecimal("8")).depotToPickupKm(BigDecimal.ONE)
+                .depotToDropoffKm(BigDecimal.ONE)
+                .vehicles(SampleOrder.v1Input().vehicles()).workers(3).estimatedHours(BigDecimal.ONE).build();
+        PricingResult v1 = QuotePricingEngine.price(oneHour, BOOK);
+
+        PricingResult two = QuoteRepricer.reprice(v1, QuoteChanges.builder().hours(new BigDecimal("2"))
+                .recordedHours(new BigDecimal("2")).build(), BOOK);
+        PricingResult three = QuoteRepricer.reprice(v1, QuoteChanges.builder().hours(new BigDecimal("3"))
+                .recordedHours(new BigDecimal("3")).build(), BOOK);
+
+        assertEquals(v1.lines().size(), two.lines().size());
+        assertEquals(0, two.amount().compareTo(v1.amount()));
+        assertNumber("3", overtime(three).quantity());
     }
 
     @Test

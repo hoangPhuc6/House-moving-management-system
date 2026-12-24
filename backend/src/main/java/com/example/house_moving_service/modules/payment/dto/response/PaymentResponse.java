@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.payment.dto.response;
 import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
 import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
 import com.example.house_moving_service.modules.payment.enums.PaymentType;
+import com.example.house_moving_service.modules.payment.enums.RefundReason;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
@@ -50,4 +51,11 @@ public class PaymentResponse {
     private LocalDateTime createdAt;
 
     private String paymentUrl;
+
+    // Chỉ phiếu REFUND: vì sao hoàn, khiếu nại được đền, tài khoản khách nhận tiền
+    private RefundReason refundReason;
+    private Integer claimId;
+    private String payeeBank;
+    private String payeeAccountNumber;
+    private String payeeAccountName;
 }

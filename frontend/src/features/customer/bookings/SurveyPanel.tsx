@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { CalendarClock, Camera, ImageOff, Loader2, Trash2, Upload, Video } from 'lucide-react';
 import { Alert, Badge, Button, Card, Field, Input, Modal, Select, cx } from '@/components/ui';
+import { SURVEY_METHODS, methodHasAppointment } from '@/features/customer/booking/constants';
 import { slotText } from '@/features/customer/booking/StepSurvey';
+import { todayISO } from '@/features/customer/booking/useBookingWizard';
 import { errorMessage } from '@/services/httpClient';
-import type { CustomerSurvey, PhotoCategory, SurveyAttachment } from '@/features/customer/services/types';
+import type { CustomerSurvey, PhotoCategory, SurveyAttachment, SurveyMethod } from '@/features/customer/services/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useApp } from '@/services/store/AppStore';
 import { SURVEY_METHOD_LABEL, SURVEY_STATUS, formatDate } from './status';
@@ -168,24 +170,34 @@ export const Attachments = ({ bookingId, survey, onChanged }: { bookingId: numbe
   );
 };
 
-/** Khách tự đổi ngày + khung giờ khi khảo sát chưa phân người (canReschedule). */
-export const RescheduleModal = ({ bookingId, survey, maxDate, open, onClose, onDone }: { bookingId: number; survey: CustomerSurvey; maxDate: string; open: boolean; onClose: () => void; onDone: () => void }) => {
+/** Khách tự đổi hình thức, ngày và khung giờ khảo sát khi chưa phân người (canChangeMethod). */
+export const RescheduleModal = ({ bookingId, survey, maxDate, initialMethod, open, onClose, onDone }: { bookingId: number; survey: CustomerSurvey; maxDate: string; initialMethod?: SurveyMethod; open: boolean; onClose: () => void; onDone: () => void }) => {
   const slots = useApiQuery((s) => catalogApi.surveyTimeSlots(s), [], open);
+  const [method, setMethod] = useState<SurveyMethod>(initialMethod ?? survey.surveyMethod);
   const [date, setDate] = useState(survey.surveyDate ?? '');
   const [slotId, setSlotId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
+  const appointment = methodHasAppointment(method);
 
   const save = async () => {
-    if (!date || slotId === null) {
+    if (!appointment && method === survey.surveyMethod) {
+      onClose();
+      return;
+    }
+    if (appointment && (!date || slotId === null)) {
       setError('Chọn ngày và khung giờ khảo sát');
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await surveyApi.reschedule(bookingId, survey.id, { surveyDate: date, timeSlotId: slotId });
+      await surveyApi.reschedule(bookingId, survey.id, {
+        surveyMethod: method,
+        surveyDate: appointment ? date : undefined,
+        timeSlotId: appointment ? slotId! : undefined,
+      });
       onDone();
       onClose();
     } catch (e) {
@@ -199,38 +211,66 @@ export const RescheduleModal = ({ bookingId, survey, maxDate, open, onClose, onD
     <Modal
       open={open}
       onClose={onClose}
-      title="Đổi lịch khảo sát"
+      title="Đổi lịch / hình thức khảo sát"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
             Đóng
           </Button>
           <Button onClick={() => void save()} disabled={saving}>
-            {saving ? 'Đang lưu…' : 'Lưu lịch mới'}
+            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
           </Button>
         </>
       }
     >
-      <div className="space-y-3">
-        <Field label="Ngày khảo sát" hint="Trước ngày chuyển nhà">
-          <Input type="date" min={today} max={maxDate} value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {(slots.data ?? []).map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-pressed={slotId === s.id}
-              onClick={() => setSlotId(s.id)}
-              className={cx(
-                'min-h-11 rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums',
-                slotId === s.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:border-slate-300',
-              )}
-            >
-              {slotText(s)}
-            </button>
-          ))}
+      <div className="space-y-4">
+        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Hình thức khảo sát">
+          {(Object.keys(SURVEY_METHODS) as SurveyMethod[]).map((m) => {
+            const meta = SURVEY_METHODS[m];
+            const sel = method === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={sel}
+                onClick={() => {
+                  setMethod(m);
+                  setError(null);
+                }}
+                className={cx('flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors', sel ? 'border-brand bg-orange-50/50 ring-1 ring-brand' : 'border-slate-200 hover:border-slate-300')}
+              >
+                <meta.icon className={cx('size-4', sel ? 'text-brand' : 'text-slate-400')} />
+                <span className="text-sm font-semibold text-slate-900">{SURVEY_METHOD_LABEL[m]}</span>
+              </button>
+            );
+          })}
         </div>
+        {appointment ? (
+          <>
+            <Field label="Ngày khảo sát" hint="Trước ngày chuyển nhà">
+              <Input type="date" min={today} max={maxDate} value={date} onChange={(e) => setDate(e.target.value)} />
+            </Field>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {(slots.data ?? []).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={slotId === s.id}
+                  onClick={() => setSlotId(s.id)}
+                  className={cx(
+                    'min-h-11 rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums',
+                    slotId === s.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:border-slate-300',
+                  )}
+                >
+                  {slotText(s)}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">Không cần hẹn lịch. Bạn tải ảnh / video ngay trên trang đơn hàng.</p>
+        )}
         {error && <Alert tone="danger" title={error} />}
       </div>
     </Modal>
@@ -287,15 +327,20 @@ export const SurveyPanel = ({ bookingId, desiredStartAt }: { bookingId: number; 
                   {latest.staffName && <p className="text-xs text-slate-500">Chuyên viên: {latest.staffName}</p>}
                 </div>
               </div>
-              {latest.canReschedule && (
+              {latest.canChangeMethod && (
                 <Button size="sm" variant="secondary" onClick={() => setRescheduling(true)}>
-                  Đổi lịch
+                  Đổi lịch / hình thức
                 </Button>
               )}
             </div>
           )}
+          {latest.surveyMethod === 'PHOTO' && latest.canChangeMethod && (
+            <button type="button" onClick={() => setRescheduling(true)} className="text-sm font-semibold text-brand hover:underline">
+              Khó chụp? Đổi hình thức khảo sát
+            </button>
+          )}
           {(latest.canUploadPhotos || latest.attachmentCount > 0) && <Attachments bookingId={bookingId} survey={latest} onChanged={surveys.reload} />}
-          {latest.canReschedule && (
+          {latest.canChangeMethod && (
             <RescheduleModal
               key={String(rescheduling)}
               bookingId={bookingId}

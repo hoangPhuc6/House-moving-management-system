@@ -148,12 +148,3 @@ export const VEHICLE_STATUS_META: Record<
 };
 
 export const PLATE_REGEX = /^\d{2}[A-Z]{1,2}-\d{3}\.\d{2}$/;
-
-// Vá cho bản đối chiếu: wizard đặt đơn (develop 08/12) dùng khung giờ.
-export const TIME_SLOTS: { id: string; label: string }[] = [
-  { id: "s1", label: "07:00 - 09:00" },
-  { id: "s2", label: "09:00 - 11:00" },
-  { id: "s3", label: "13:00 - 15:00" },
-  { id: "s4", label: "15:00 - 17:00" },
-  { id: "s5", label: "18:00 - 20:00" },
-];

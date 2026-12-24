@@ -6,6 +6,7 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.identity.entity.Customer;
 import com.example.house_moving_service.modules.payment.dto.request.ConfirmPaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -49,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -73,6 +76,12 @@ class PaymentManagementServiceTest {
 
     @Mock
     private PaymentLookupService paymentLookupService;
+
+    @Mock
+    private RefundService refundService;
+
+    @Mock
+    private BookingAuditLogger bookingAuditLogger;
 
     @InjectMocks
     private PaymentManagementServiceImpl paymentManagementService;
@@ -405,7 +414,8 @@ class PaymentManagementServiceTest {
                     .note("Hoan tra tien dat coc")
                     .build();
 
-            when(bookingRepository.findById(200)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
+            when(refundService.refundable(200)).thenReturn(BigDecimal.valueOf(500_000));
             when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> {
                 Payment p = i.getArgument(0);
                 p.setId(20);
@@ -419,6 +429,22 @@ class PaymentManagementServiceTest {
             assertThat(response.getId()).isEqualTo(20);
             assertThat(response.getPaymentType()).isEqualTo(PaymentType.REFUND);
             verify(paymentRepository).save(any(Payment.class));
+        }
+
+        @Test
+        @DisplayName("Hoàn quá số đã thu → 7011, kể cả gọi qua ghi thu tay")
+        void createRefund_overCap() {
+            CreatePaymentRequest request = CreatePaymentRequest.builder().bookingId(200)
+                    .paymentMethod(PaymentMethod.BANK_TRANSFER).paymentType(PaymentType.REFUND)
+                    .amount(BigDecimal.valueOf(500_001)).build();
+            when(bookingRepository.findById(200)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
+            when(refundService.refundable(200)).thenReturn(BigDecimal.valueOf(500_000));
+
+            assertThatThrownBy(() -> paymentManagementService.createRefund(request, staffUserId))
+                    .extracting("errorCode").isEqualTo(ErrorCode.ERR_REFUND_EXCEEDED);
+            assertThatThrownBy(() -> paymentManagementService.recordManualPayment(request, staffUserId))
+                    .extracting("errorCode").isEqualTo(ErrorCode.ERR_REFUND_EXCEEDED);
         }
     }
 
@@ -473,7 +499,7 @@ class PaymentManagementServiceTest {
         void getCollection() {
             when(bookingRepository.findById(200)).thenReturn(Optional.of(booking));
             when(paymentLookupService.getCollection(200)).thenReturn(new BookingCollection(200,
-                    new BigDecimal("1000000"), new BigDecimal("2500000"), new BigDecimal("500000")));
+                    new BigDecimal("1000000"), new BigDecimal("2500000"), new BigDecimal("400000"), new BigDecimal("100000")));
 
             BookingCollectionResponse response = paymentManagementService.getCollection(200);
 
@@ -486,5 +512,51 @@ class PaymentManagementServiceTest {
                     .isInstanceOf(AppException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.ERR_BOOKING_NOT_FOUND);
         }
+    }
+
+    @Test
+    @DisplayName("Duyệt phiếu SePay kèm mã bút toán: giữ mã SEPAY (chống ghi trùng), mã Admin nhập vào ghi chú")
+    void confirm_KeepsSePayCode() {
+        pendingPayment.setTransactionCode("SEPAY-777");
+        when(paymentRepository.findById(10)).thenReturn(Optional.of(pendingPayment));
+
+        paymentManagementService.confirmPayment(10,
+                ConfirmPaymentRequest.builder().transactionCode("FT123").build(), staffUserId);
+
+        assertThat(pendingPayment.getTransactionCode()).isEqualTo("SEPAY-777");
+        assertThat(pendingPayment.getNote()).contains("FT123");
+    }
+
+    @Test
+    @DisplayName("Duyệt / từ chối: khóa đơn trước rồi mới đọc phiếu, hai thao tác cùng lúc chạy lần lượt")
+    void confirmAndReject_LockBookingFirst() {
+        when(paymentRepository.findBookingIdById(10)).thenReturn(Optional.of(200));
+        when(paymentRepository.findById(10)).thenReturn(Optional.of(pendingPayment));
+
+        paymentManagementService.rejectPayment(10, "sai số tiền", staffUserId);
+
+        InOrder order = inOrder(bookingRepository, paymentRepository);
+        order.verify(bookingRepository).findByIdForUpdate(200);
+        order.verify(paymentRepository).findById(10);
+    }
+
+    @Test
+    @DisplayName("Ghi thu số nợ lẻ dưới 1.000 đ: được khi đúng bằng số còn nợ, còn lại vẫn tối thiểu 1.000 đ")
+    void recordFinal_SmallRemainder() {
+        when(bookingRepository.findById(200)).thenReturn(Optional.of(booking));
+        when(finalPaymentService.getInfo(200)).thenReturn(com.example.house_moving_service.modules.payment.dto.response
+                .FinalPaymentInfoResponse.builder().remaining(BigDecimal.valueOf(500)).build());
+
+        paymentManagementService.recordManualPayment(finalOf(500), staffUserId);
+        verify(finalPaymentService).recordFinal(200, BigDecimal.valueOf(500), PaymentMethod.CASH, null, staffUserId);
+
+        assertThatThrownBy(() -> paymentManagementService.recordManualPayment(finalOf(400), staffUserId))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.ERR_INVALID_INPUT);
+    }
+
+    private static CreatePaymentRequest finalOf(long amount) {
+        return CreatePaymentRequest.builder().bookingId(200).paymentMethod(PaymentMethod.CASH)
+                .paymentType(PaymentType.FINAL).amount(BigDecimal.valueOf(amount)).build();
     }
 }

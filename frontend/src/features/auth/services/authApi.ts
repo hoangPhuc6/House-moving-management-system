@@ -15,6 +15,12 @@ export const authApi = {
   /** Khách tự đăng ký. Backend không trả token, nên đăng ký xong phải gọi login. */
   register: (payload: RegisterPayload) => http.post<UserProfile>('/api/auth/register', payload),
 
+  /** Luôn thành công, không cho biết email có tài khoản hay không. */
+  forgotPassword: (email: string) => http.post<void>('/api/auth/forgot-password', { email: email.trim() }),
+
+  /** Đặt mật khẩu mới bằng mã trong liên kết gửi qua email. */
+  resetPassword: (token: string, newPassword: string) => http.post<void>('/api/auth/reset-password', { token, newPassword }),
+
   /** Hồ sơ người đang đăng nhập. */
   me: (signal?: AbortSignal) => http.get<UserProfile>('/api/users/me', { signal }),
 

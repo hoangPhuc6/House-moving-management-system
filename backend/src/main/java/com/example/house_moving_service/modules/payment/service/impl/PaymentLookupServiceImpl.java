@@ -20,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -53,13 +54,18 @@ public class PaymentLookupServiceImpl implements PaymentLookupService {
                     .put(row.getPaymentType(), row.getTotal());
         }
 
+        Map<Integer, BigDecimal> compensated = paymentRepository.sumCompensation(ids, PaymentStatus.SUCCESS).stream()
+                .collect(Collectors.toMap(BookingAmountByType::getBookingId, BookingAmountByType::getTotal));
+
         Map<Integer, BookingCollection> result = new LinkedHashMap<>();
         for (Integer id : ids) {
             Map<PaymentType, BigDecimal> byType = totals.getOrDefault(id, Map.of());
             result.put(id, new BookingCollection(id,
                     byType.getOrDefault(PaymentType.DEPOSIT, BigDecimal.ZERO),
                     byType.getOrDefault(PaymentType.FINAL, BigDecimal.ZERO),
-                    byType.getOrDefault(PaymentType.REFUND, BigDecimal.ZERO)));
+                    byType.getOrDefault(PaymentType.REFUND, BigDecimal.ZERO)
+                            .subtract(compensated.getOrDefault(id, BigDecimal.ZERO)),
+                    compensated.getOrDefault(id, BigDecimal.ZERO)));
         }
         return result;
     }

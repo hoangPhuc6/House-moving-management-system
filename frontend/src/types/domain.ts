@@ -511,6 +511,8 @@ export interface Order {
   items: BookingItem[];
   /** Tên các dịch vụ khách chọn khi đặt đơn. */
   requestedServices: string[];
+  /** Số lượng khách nhập cho từng dịch vụ (theo tên). */
+  requestedQty?: Record<string, number>;
   /** Báo giá tham khảo do hệ thống trả về ngay sau khi đặt đơn. */
   referenceQuote: ReferenceQuote | null;
   /** Người khảo sát được Điều phối phân công (null = chưa phân). */
@@ -592,6 +594,8 @@ export interface ClaimTicket {
   /** Mức bồi thường Điều phối đề xuất sau khi đối chiếu. */
   proposedAmount: number | null;
   approvedAmount: number | null;
+  /** Phiếu chi bồi thường sau khi duyệt; chỉ có với dữ liệu thật. */
+  payoutStatus?: 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
   /** Ghi chú xử lý mới nhất: căn cứ đề xuất, lý do từ chối, hoặc lý do Admin trả lại. */
   handlingNote: string;
   createdAt: number;
@@ -768,7 +772,14 @@ export type AppAction =
   /** Admin tạo / sửa hồ sơ nhân viên (kỹ năng, bằng lái, tình trạng). */
   | { type: 'UPSERT_STAFF'; staff: StaffMember }
   | { type: 'RESCHEDULE'; orderId: string; newDate: string; newSlot: string }
-  | { type: 'CANCEL_ORDER'; orderId: string; mode: CancelMode; reason: string }
+  | {
+      type: 'CANCEL_ORDER';
+      orderId: string;
+      mode: CancelMode;
+      reason: string;
+      /** Khách nhập lúc hủy, chỉ khi có tiền được hoàn. */
+      payee?: { bank: string; accountNumber: string; accountName: string };
+    }
   | { type: 'RUN_AUTO_CANCEL_CRON' }
   | { type: 'PAY_BALANCE'; orderId: string }
   | { type: 'CLOSE_ORDER'; orderId: string }

@@ -184,7 +184,9 @@ export const MATERIAL_ACTIONS: Partial<Record<AppAction['type'], (a: never, orde
     const o = orders.find((x) => x.id === a.orderId);
     const r = slipRefOf(a.orderId);
     if (!o || r.slipId == null) throw new Error(`Đơn ${a.orderId} chưa có phiếu vật tư.`);
-    if (r.status !== 'RETURN_PENDING') {
+    // Đơn hủy lúc đội đang giữ hàng: Admin thu hồi thẳng, không chờ Leader khai.
+    const recall = r.status === 'RECEIVED' && o.status === 'CANCELLED_EXPIRED';
+    if (r.status !== 'RETURN_PENDING' && !recall) {
       throw new Error(
         r.status === 'RETURNED'
           ? `Phiếu vật tư của ${a.orderId} đã kiểm nhận.`

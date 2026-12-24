@@ -1,7 +1,10 @@
 import { ArrowRight } from 'lucide-react';
+import { usePolicies } from '@/hooks/usePolicies';
 import { QuickQuote } from '@/features/landing/components/QuickQuote';
 
-export const Hero = ({ onBook }: { onBook: () => void }) => (
+export const Hero = ({ onBook }: { onBook: () => void }) => {
+  const policies = usePolicies();
+  return (
   <section id="top" className="relative overflow-hidden bg-obsidian pt-16 text-white">
     <div className="bg-grid-dark absolute inset-0 [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]" />
     <div className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-brand/20 blur-[120px]" />
@@ -49,8 +52,8 @@ export const Hero = ({ onBook }: { onBook: () => void }) => (
         <dl className="mt-12 grid max-w-lg grid-cols-3 gap-6 border-t border-white/10 pt-6">
           {[
             ["3 bước", "Đặt lịch trực tuyến"],
-            ["24h", "Giữ báo giá để chốt"],
-            ["12h", "Dời lịch miễn phí trước giờ đi"],
+            [`${policies.quoteValidHours}h`, "Giữ báo giá để chốt"],
+            [`${policies.rescheduleLockHours}h`, "Dời lịch miễn phí trước giờ đi"],
           ].map(([v, l]) => (
             <div key={l}>
               <dt className="text-2xl font-bold tracking-tight tabular-nums">
@@ -68,4 +71,5 @@ export const Hero = ({ onBook }: { onBook: () => void }) => (
       </div>
     </div>
   </section>
-);
+  );
+};

@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, MapPin, Phone } from 'lucide-react';
-import { Badge, Card, cx, StatusBadge } from '@/components/ui';
+import { ArrowLeft, CalendarClock, MapPin, Phone, ReceiptText, XCircle } from 'lucide-react';
+import { Badge, Button, Card, cx, StatusBadge } from '@/components/ui';
+import { CancelOrderDialog } from '@/features/coordinator/components/CancelOrderDialog';
 import { DispatchPanel } from '@/features/coordinator/components/DispatchPanel';
 import { IncidentPanel } from '@/features/coordinator/components/IncidentPanel';
 import { OrderLogPanel } from '@/features/coordinator/components/OrderLogPanel';
@@ -9,14 +10,19 @@ import { OrderOverviewPanel } from '@/features/coordinator/components/OrderOverv
 import { QuotePanel } from '@/features/coordinator/components/QuotePanel';
 import { defaultSectionOf, sectionsOf } from '@/features/coordinator/orderSections';
 import type { OrderSection } from '@/features/coordinator/types';
+import type { BookingStatus } from '@/features/customer/services/types';
 import { coordinatorSurveyBadge, shortDate, surveyPhaseOf, weekdayOf } from '@/features/order/surveyStage';
 import { routeSummaryOf } from '@/features/order/route';
 import { settlementBadges } from '@/features/order/settlementStage';
 import { FieldStageBadge } from '@/features/order/components/FieldProgress';
 import { hasFieldProgress } from '@/features/order/fieldProgress';
 import { ROUTES } from '@/routes/paths';
+import { bridgeEnabled, orderRefs } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
 import type { Order } from '@/types';
+
+/** Khớp CancelModePolicy.MANAGEMENT_CANCELLABLE của backend: hủy được tới hết lúc xe đang chạy. */
+const CANCELLABLE: BookingStatus[] = ['NEW_PENDING_SURVEY', 'PENDING_REVIEW', 'SURVEYED_PENDING_CONFIRM', 'QUOTED_PENDING_SCHEDULE', 'ASSIGNED', 'IN_TRANSIT'];
 
 /** Mục nào đang chờ chính Điều phối xử lý — hiện chấm báo trên thanh mục. */
 const sectionNeedsMe = (o: Order, s: OrderSection): 'brand' | 'danger' | null => {
@@ -33,6 +39,10 @@ const sectionNeedsMe = (o: Order, s: OrderSection): 'brand' | 'danger' | null =>
 export const CoordinatorOrderDetail = ({ order }: { order: Order }) => {
   const { state, dispatch } = useApp();
   const [params, setParams] = useSearchParams();
+  const [cancelling, setCancelling] = useState(false);
+  const refs = bridgeEnabled() ? orderRefs.get(order.id) : undefined;
+  const cancellable = refs !== undefined && CANCELLABLE.includes(refs.apiStatus);
+  const hasMoney = refs !== undefined && order.depositPaid + order.balancePaid > 0;
   const sections = sectionsOf(order);
   const requested = params.get('tab') as OrderSection | null;
   const fallback = defaultSectionOf(order);
@@ -90,12 +100,24 @@ export const CoordinatorOrderDetail = ({ order }: { order: Order }) => {
               </span>
             </p>
           </div>
+          <div className="flex flex-wrap gap-2">
+          {hasMoney && (
+            <Link to={ROUTES.receipt(refs.bookingId)} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+              <ReceiptText className="size-4" /> Biên nhận
+            </Link>
+          )}
+          {cancellable && (
+            <Button variant="secondary" icon={XCircle} className="text-rose-600 hover:border-rose-200 hover:bg-rose-50" onClick={() => setCancelling(true)}>
+              Hủy đơn
+            </Button>
+          )}
           <a
             href={`tel:${order.phone.replace(/[^\d+]/g, '')}`}
             className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
           >
             <Phone className="size-4" /> Gọi khách
           </a>
+          </div>
         </div>
 
         <nav className="scrollbar-none flex gap-1 overflow-x-auto border-t border-slate-100 px-3 sm:px-4" aria-label="Mục của đơn">
@@ -128,6 +150,7 @@ export const CoordinatorOrderDetail = ({ order }: { order: Order }) => {
         {section === 'incident' && <IncidentPanel order={order} />}
         {section === 'log' && <OrderLogPanel order={order} />}
       </div>
+      {cancelling && <CancelOrderDialog order={order} onClose={() => setCancelling(false)} />}
     </div>
   );
 };

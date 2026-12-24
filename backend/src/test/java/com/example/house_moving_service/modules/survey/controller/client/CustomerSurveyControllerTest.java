@@ -117,14 +117,13 @@ class CustomerSurveyControllerTest {
     }
 
     @Test
-    @DisplayName("PATCH reschedule - thiếu ngày / khung giờ → 400, báo đúng field, không gọi service")
-    void testReschedule_MissingFields() throws Exception {
+    @DisplayName("PATCH reschedule - lý do quá dài → 400, báo đúng field, không gọi service (thiếu ngày / khung giờ kiểm ở service theo hình thức)")
+    void testReschedule_ReasonTooLong() throws Exception {
         mockMvc.perform(patch(RESCHEDULE_URL).with(user(principal(21L, RoleCode.CUSTOMER)))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                        .content("{\"reason\":\"" + "a".repeat(501) + "\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.surveyDate").exists())
-                .andExpect(jsonPath("$.errors.timeSlotId").exists());
+                .andExpect(jsonPath("$.errors.reason").exists());
         verifyNoInteractions(customerSurveyService);
     }
 

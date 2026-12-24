@@ -2,17 +2,53 @@ import { Check } from 'lucide-react';
 import { cx } from '@/components/ui';
 import { INCLUDED_KM, LABOR_PER_PERSON, VEHICLE_PRICING } from '@/constants/pricing';
 import { SERVICE_MODES } from '@/features/customer/booking/constants';
+import { landingPriceApi, type PriceTable } from '@/features/landing/priceApi';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { formatVND } from '@/services/format';
 import type { ServiceMode } from '@/types';
 
 const MODES: ServiceMode[] = ['FULL_PACKAGE', 'TRUCK_ONLY'];
 
-/** Bảng giá xe lấy từ đơn giá hệ thống dùng để lập báo giá. */
+/** "0–10 km: 30.000đ" — các bậc giá theo quãng đường của một loại xe. */
+const tierText = (t: PriceTable['vehicles'][number]['tiers'][number]) =>
+  `${t.toKm === null ? `Từ ${t.fromKm} km` : `${t.fromKm}–${t.toKm} km`}: ${formatVND(t.pricePerKm)}`;
+
+/** Bảng giá Admin đang áp dụng. */
+const LiveTable = ({ table }: { table: PriceTable }) => (
+  <table className="w-full min-w-[520px] text-sm">
+    <thead className="text-left text-xs text-slate-500">
+      <tr>
+        <th className="px-6 py-3 font-medium">Loại xe</th>
+        <th className="px-6 py-3 font-medium">Giá mỗi km</th>
+        <th className="px-6 py-3 text-right font-medium">Tối thiểu một chuyến</th>
+        <th className="px-6 py-3 text-right font-medium">Số người tối đa</th>
+      </tr>
+    </thead>
+    <tbody className="divide-y divide-slate-100">
+      {table.vehicles.map((v) => (
+        <tr key={v.id}>
+          <td className="px-6 py-3 font-semibold">{v.name}</td>
+          <td className="px-6 py-3 text-slate-600 tabular-nums">
+            {v.tiers.map((t) => (
+              <p key={t.fromKm}>{tierText(t)}</p>
+            ))}
+          </td>
+          <td className="px-6 py-3 text-right tabular-nums">{formatVND(v.minFare)}</td>
+          <td className="px-6 py-3 text-right tabular-nums">{v.maxWorkers}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+);
+
+/** Số dự phòng khi không gọi được backend. */
 const VEHICLES = Object.entries(VEHICLE_PRICING)
   .map(([tons, v]) => ({ tons: Number(tons), ...v }))
   .sort((a, b) => a.tons - b.tons);
 
-export const Pricing = ({ onBook }: { onBook: () => void }) => (
+export const Pricing = ({ onBook }: { onBook: () => void }) => {
+  const table = useApiQuery((s) => landingPriceApi.table(s), []).data;
+  return (
   <section id="pricing" className="scroll-mt-20 bg-white py-20 sm:py-28">
     <div className="mx-auto max-w-7xl px-4 sm:px-6">
       <div className="mx-auto mb-12 max-w-2xl text-center">
@@ -50,10 +86,14 @@ export const Pricing = ({ onBook }: { onBook: () => void }) => (
       <div className="mt-4 overflow-hidden rounded-3xl border border-slate-200">
         <div className="border-b border-slate-200 bg-canvas px-6 py-4">
           <p className="font-semibold">Bảng giá xe tham khảo</p>
-          <p className="text-sm text-slate-500">Giá chuyến đã gồm {INCLUDED_KM} km đầu tiên.</p>
+          <p className="text-sm text-slate-500">
+            {table
+              ? `Chưa gồm bốc xếp${table.laborPrice ? `: ${formatVND(table.laborPrice)} mỗi người cho ${table.laborIncludedHours} giờ đầu` : ''}.`
+              : `Giá chuyến đã gồm ${INCLUDED_KM} km đầu tiên.`}
+          </p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
+          {table ? <LiveTable table={table} /> : <table className="w-full min-w-[520px] text-sm">
             <thead className="text-left text-xs text-slate-500">
               <tr>
                 <th className="px-6 py-3 font-medium">Loại xe</th>
@@ -72,9 +112,10 @@ export const Pricing = ({ onBook }: { onBook: () => void }) => (
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
         </div>
       </div>
     </div>
   </section>
-);
+  );
+};

@@ -303,6 +303,9 @@ export const ClaimsModule = ({
                 {claim.status === 'APPROVED' ? (
                   <Alert tone="success" className="mt-3" title={`Đã duyệt chi ${formatVND(claim.approvedAmount ?? 0)}`}>
                     {revenueLocked ? 'Doanh thu gốc' : 'Tổng hóa đơn'} #{claim.orderId} vẫn là <b className="tabular-nums">{formatVND(orderRevenue)}</b>.
+                    {claim.payoutStatus === 'PENDING' && ' Phiếu chi đang chờ Admin chuyển ở trang Hoàn tiền.'}
+                    {claim.payoutStatus === 'SUCCESS' && ' Đã chuyển tiền cho khách.'}
+                    {claim.payoutStatus === 'FAILED' && ' Admin đã đóng phiếu chi, không chuyển.'}
                   </Alert>
                 ) : claim.status === 'REJECTED' ? (
                   <Alert tone="danger" className="mt-3" title="Đã từ chối khiếu nại">

@@ -1,5 +1,11 @@
 package com.example.house_moving_service.modules.scheduling.controller.client;
 
+import com.example.house_moving_service.modules.scheduling.dto.request.CustomerRescheduleMovingRequest;
+import com.example.house_moving_service.modules.scheduling.dto.response.CustomerRescheduleMovingResponse;
+import com.example.house_moving_service.modules.scheduling.service.CustomerRescheduleService;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerMovingHistoryResponse;
 import com.example.house_moving_service.modules.scheduling.service.MovingHistoryService;
@@ -26,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CustomerMovingScheduleController {
 
     private final MovingHistoryService movingHistoryService;
+    private final CustomerRescheduleService customerRescheduleService;
 
     @GetMapping("/{bookingId}/moving-history")
     @Operation(
@@ -38,5 +45,20 @@ public class CustomerMovingScheduleController {
             @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.ok(movingHistoryService.getCustomerHistory(bookingId, userDetails.getId())));
+    }
+
+    @PatchMapping("/{bookingId}/reschedule")
+    @Operation(
+            summary = "Khách dời lịch chuyển",
+            description = "Miễn phí, từ lúc đặt tới trước khi xe chạy, khi còn ít nhất reschedule_lock_hours trước giờ đi hiện tại "
+                    + "(không thì 8025). Giờ mới cũng phải cách bây giờ chừng đó và sau ngày khảo sát đang hẹn (8007). Đã có chuyến "
+                    + "thì chuyến dời theo; đội đã xếp bận ở giờ mới thì teamReleased = true, đơn chờ Điều phối xếp lại."
+    )
+    public ResponseEntity<ApiResponse<CustomerRescheduleMovingResponse>> reschedule(
+            @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId,
+            @Valid @RequestBody CustomerRescheduleMovingRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success("Đã dời lịch chuyển",
+                customerRescheduleService.reschedule(bookingId, request, userDetails.getId())));
     }
 }

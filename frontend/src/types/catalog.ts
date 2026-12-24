@@ -112,6 +112,8 @@ export interface CatalogState {
 export type CatalogAction =
   | { type: 'UPSERT_SERVICE'; service: Omit<ServiceItem, 'id'> & { id?: string } }
   | { type: 'TOGGLE_SERVICE'; id: string }
+  /** Nạp bảng giá thật từ backend (thay dữ liệu demo). */
+  | { type: 'HYDRATE_SERVICES'; services: ServiceItem[] }
   | { type: 'SET_USER_ROLE'; id: string; role: UserRole }
   | { type: 'TOGGLE_USER_LOCK'; id: string }
   /** id tùy chọn: truyền sẵn khi cần gắn hồ sơ khác (VD hồ sơ nhân viên) vào tài khoản vừa tạo. */

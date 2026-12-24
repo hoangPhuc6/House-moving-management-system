@@ -28,6 +28,10 @@ public interface MaterialSlipRepository extends JpaRepository<MaterialSlip, Inte
     @Query("SELECT s FROM MaterialSlip s WHERE s.booking.id = :bookingId")
     Optional<MaterialSlip> findByBookingIdForUpdate(@Param("bookingId") Integer bookingId);
 
+    /** Đơn của phiếu, đọc không nạp entity để người gọi khóa chuyến trước rồi mới khóa phiếu. */
+    @Query("SELECT s.booking.id FROM MaterialSlip s WHERE s.id = :id")
+    Optional<Integer> findBookingIdById(@Param("id") Integer id);
+
     // Khóa phiếu theo id, cùng thứ tự khóa như trên
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM MaterialSlip s WHERE s.id = :id")

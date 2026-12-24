@@ -93,7 +93,7 @@ class SurveyManagementServiceCancelFailTest {
     }
 
     private void givenBooking(BookingStatus status) {
-        when(bookingWorkflowService.getSnapshot(BOOKING_ID))
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID))
                 .thenReturn(BookingSnapshot.builder().id(BOOKING_ID).status(status).build());
     }
 

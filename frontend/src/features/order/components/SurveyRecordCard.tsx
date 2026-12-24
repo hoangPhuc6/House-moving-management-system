@@ -1,7 +1,7 @@
 import { ClipboardCheck } from 'lucide-react';
 import { Card } from '@/components/ui';
 import { SURVEY_METHOD_META } from '@/constants/order';
-import { VEHICLE_PRICING } from '@/constants/pricing';
+import { VEHICLE_PRICING, WORKERS_LABEL } from '@/constants/pricing';
 import { hoursLabel } from '@/constants/resources';
 import { SitePhotoGallery } from '@/features/order/components/SitePhotoGallery';
 import { formatTime } from '@/services/format';
@@ -24,7 +24,7 @@ export const SurveyRecordCard = ({ record, audience = 'customer' }: { record: Su
   const facts: [string, string][] = [
     ['Quãng đường', `${b.distanceKm} km`],
     ['Xe', fleetLabel(b)],
-    ['Số người bốc xếp (gồm tài xế)', `${b.workers} người`],
+    [WORKERS_LABEL, b.workers > 0 ? `${b.workers} người (gồm tài xế)` : 'Không, tài xế chỉ lái'],
     ...(b.estimatedHours > 0 ? [['Thời gian dự kiến', hoursLabel(b.estimatedHours)] as [string, string]] : []),
     ['Thang bộ — điểm đi', b.floorsFrom > 0 ? `${b.floorsFrom} lầu` : 'Không'],
     ['Thang bộ — điểm đến', b.floorsTo > 0 ? `${b.floorsTo} lầu` : 'Không'],

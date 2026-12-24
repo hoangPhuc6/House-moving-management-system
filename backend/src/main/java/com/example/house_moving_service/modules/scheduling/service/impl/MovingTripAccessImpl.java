@@ -38,6 +38,12 @@ public class MovingTripAccessImpl implements MovingTripAccess {
         return bookingId != null && userId != null && movingScheduleRepository.isLeaderOfBooking(bookingId, userId);
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void lockTrip(Integer bookingId) {
+        movingScheduleRepository.lockScheduledStartByBookingId(bookingId);
+    }
+
     /** Bước hiện trường của chuyến thuộc đơn. Đơn chưa có chuyến → ERR_MOVING_SCHEDULE_NOT_FOUND. */
     @Transactional(readOnly = true)
     public FieldStage getFieldStage(Integer bookingId) {

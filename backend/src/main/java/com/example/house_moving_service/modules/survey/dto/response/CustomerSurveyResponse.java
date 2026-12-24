@@ -39,6 +39,9 @@ public class CustomerSurveyResponse {
     // Khách tự đổi ngày + khung giờ được không (chưa phân người, hình thức có lịch hẹn)
     private boolean canReschedule;
 
+    // Khách tự đổi hình thức khảo sát được không (chưa phân người)
+    private boolean canChangeMethod;
+
     // Khách tự gửi ảnh được không (qua ảnh / gọi video, khảo sát còn mở)
     private boolean canUploadPhotos;
 

@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import com.example.house_moving_service.modules.survey.repository.SurveyAttachmentRepository;
 import java.util.Optional;
 import java.time.LocalDateTime;
@@ -57,13 +58,15 @@ class CustomerSurveyServiceTest {
     private BookingAuditLogger bookingAuditLogger;
     @Mock
     private SurveyAttachmentRepository surveyAttachmentRepository;
+    @Mock
+    private SurveyRadiusPolicy surveyRadiusPolicy;
 
     private CustomerSurveyServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new CustomerSurveyServiceImpl(bookingWorkflowService, bookingSurveyRepository, new SurveyMapper(),
-                surveyScheduleValidator, bookingAuditLogger, surveyAttachmentRepository);
+                surveyScheduleValidator, bookingAuditLogger, surveyAttachmentRepository, surveyRadiusPolicy);
     }
 
     private void givenBookingOwnedBy(Long customerUserId) {

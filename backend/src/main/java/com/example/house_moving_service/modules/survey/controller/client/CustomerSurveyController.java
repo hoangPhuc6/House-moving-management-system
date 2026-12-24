@@ -59,10 +59,10 @@ public class CustomerSurveyController {
 
     @PatchMapping("/{bookingId}/surveys/{surveyId}/reschedule")
     @Operation(
-            summary = "Khách đổi lịch hẹn khảo sát",
-            description = "Đổi ngày và khung giờ khi khảo sát còn PENDING (chưa phân người) và hình thức là VIDEO_CALL "
-                    + "hoặc ON_SITE; không đổi được hình thức. Ngày chưa qua, trước ngày chuyển nhà, khung giờ đang dùng. "
-                    + "Đã phân người hoặc khảo sát qua ảnh → 400 (5002), liên hệ điều phối viên. "
+            summary = "Khách đổi hình thức / lịch hẹn khảo sát",
+            description = "Khi khảo sát còn PENDING (chưa phân người). surveyMethod để trống = giữ hình thức cũ; VIDEO_CALL / ON_SITE "
+                    + "bắt buộc ngày + khung giờ (ngày chưa qua, trước ngày chuyển nhà), PHOTO thì bỏ lịch hẹn. ON_SITE phải trong bán "
+                    + "kính khảo sát tận nơi (4007). Đã phân người, hoặc khảo sát qua ảnh mà không đổi hình thức → 400 (5002). "
                     + "Đơn không phải của mình → 403; khảo sát không thuộc đơn → 404."
     )
     public ResponseEntity<ApiResponse<CustomerSurveyResponse>> reschedule(

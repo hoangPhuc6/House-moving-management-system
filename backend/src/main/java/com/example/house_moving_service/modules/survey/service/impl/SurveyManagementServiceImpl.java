@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
+import com.example.house_moving_service.modules.survey.dto.request.UnassignSurveyorRequest;
 import java.util.List;
 import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
 import com.example.house_moving_service.modules.survey.entity.SurveyItem;
@@ -159,6 +160,29 @@ public class SurveyManagementServiceImpl implements SurveyManagementService {
                         + (survey.getAssignNote() != null ? ". Ghi chú: " + survey.getAssignNote() : ""));
 
         log.info("Assigned survey id: {} from staff {} to {} by user id: {}", id, oldStaffId, newStaffId, actorId);
+        return surveyQueryService.getDetail(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SurveyDetailResponse unassign(Integer id, UnassignSurveyorRequest request, Long actorId) {
+        BookingSurvey survey = loadForUpdate(id);
+        requireStatus(survey, EnumSet.of(SurveyStatus.ASSIGNED));
+        requireBookingOpen(bookingWorkflowService.getSnapshot(survey.getBooking().getId()));
+
+        Long oldStaffId = survey.getSurveyorUserId();
+        survey.assignSurveyor(null, null, null, null);
+        survey.setAssignedBy(null);
+        survey.setAssignedAt(null);
+        survey.setAssignNote(null);
+        survey.setStatus(resolveScheduledStatus(survey));
+        bookingSurveyRepository.saveAndFlush(survey);
+
+        String reason = request != null && request.getReason() != null && !request.getReason().isBlank()
+                ? ". Lý do: " + request.getReason().trim() : "";
+        bookingAuditLogger.log(survey.getBooking().getId(), actorId, SurveyAuditAction.SURVEYOR_UNASSIGNED,
+                "Gỡ " + describeStaff(oldStaffId) + ", chờ phân người khác" + reason);
+        log.info("Unassigned staff {} from survey id: {} by user id: {}", oldStaffId, id, actorId);
         return surveyQueryService.getDetail(id);
     }
 

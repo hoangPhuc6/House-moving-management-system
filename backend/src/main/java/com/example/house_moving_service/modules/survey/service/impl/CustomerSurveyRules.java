@@ -24,6 +24,11 @@ final class CustomerSurveyRules {
         return survey.getStatus() == SurveyStatus.PENDING && survey.getSurveyMethod().hasAppointment();
     }
 
+    /** Tự đổi hình thức khảo sát: chưa phân người. */
+    static boolean canChangeMethod(BookingSurvey survey) {
+        return survey.getStatus() == SurveyStatus.PENDING;
+    }
+
     /** Tự gửi / xóa ảnh của mình: khảo sát qua ảnh hoặc gọi video, còn PENDING / ASSIGNED. */
     static boolean canUploadPhotos(BookingSurvey survey) {
         return OPEN.contains(survey.getStatus()) && PHOTO_METHODS.contains(survey.getSurveyMethod());

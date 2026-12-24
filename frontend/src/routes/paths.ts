@@ -4,6 +4,7 @@ import type { RoleType } from '@/types';
 export const ROUTES = {
   home: '/',
   login: '/login',
+  resetPassword: '/reset-password',
   customer: {
     root: '/customer',
     orders: '/customer/orders',
@@ -61,6 +62,7 @@ export const roleFromPath = (pathname: string): RoleType => {
   const first = pathname.split('/')[1] ?? '';
   switch (first) {
     case 'login':
+    case 'reset-password':
       return 'AUTH';
     case 'customer':
       return 'CUSTOMER';

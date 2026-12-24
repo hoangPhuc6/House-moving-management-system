@@ -30,6 +30,7 @@ import { CustomerHistoryPage } from '@/pages/customer/CustomerHistoryPage';
 import { CustomerOrderDetailPage } from '@/pages/customer/CustomerOrderDetailPage';
 import { CustomerOrdersPage } from '@/pages/customer/CustomerOrdersPage';
 import { LandingPage } from '@/pages/LandingPage';
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { StaffJobDetailPage } from '@/pages/staff/StaffJobDetailPage';
 import { StaffJobsPage } from '@/pages/staff/StaffJobsPage';
 import { StaffPayslipsPage } from '@/pages/staff/StaffPayslipsPage';
@@ -44,6 +45,8 @@ export const AppRoutes = () => (
     <Route element={<RootLayout />}>
       <Route index element={<LandingPage />} />
       <Route path="login" element={<AuthPage />} />
+      <Route path="reset-password" element={<ResetPasswordPage />} />
+
 
       <Route element={<RequireRole roles={['CUSTOMER']} />}>
         <Route path="customer" element={<CustomerLayout />}>

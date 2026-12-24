@@ -9,6 +9,7 @@ import {
   validateStaffProfile,
   WORK_STATUS_META,
 } from '@/services/staff';
+import { errorMessage } from '@/services/httpClient';
 import { useApp } from '@/services/store/AppStore';
 import type { LicenseClass, StaffMember, StaffSkill, StaffWorkStatus } from '@/types';
 
@@ -57,7 +58,17 @@ export const applyDraft = (base: StaffMember, d: StaffProfileDraft): StaffMember
 });
 
 /** Các trường hồ sơ nhân viên — dùng chung cho form tạo tài khoản và form sửa hồ sơ. */
-export const StaffProfileFields = ({ value, onChange, showStatus = true }: { value: StaffProfileDraft; onChange: (d: StaffProfileDraft) => void; showStatus?: boolean }) => {
+export const StaffProfileFields = ({
+  value,
+  onChange,
+  showStatus = true,
+  statuses = Object.keys(WORK_STATUS_META) as StaffWorkStatus[],
+}: {
+  value: StaffProfileDraft;
+  onChange: (d: StaffProfileDraft) => void;
+  showStatus?: boolean;
+  statuses?: StaffWorkStatus[];
+}) => {
   const set = <K extends keyof StaffProfileDraft>(k: K, v: StaffProfileDraft[K]) => onChange({ ...value, [k]: v });
   const toggleSkill = (k: StaffSkill) => set('skills', value.skills.includes(k) ? value.skills.filter((x) => x !== k) : [...value.skills, k]);
   const drives = value.skills.includes('DRIVE');
@@ -68,9 +79,9 @@ export const StaffProfileFields = ({ value, onChange, showStatus = true }: { val
           <Input value={value.code} onChange={(e) => set('code', e.target.value)} className="uppercase tabular-nums" />
         </Field>
         {showStatus && (
-          <Field label="Tình trạng" hint="Nghỉ phép / nghỉ việc thì không được gán vào chuyến">
+          <Field label="Tình trạng" hint={statuses.includes('ON_LEAVE') ? 'Nghỉ phép / nghỉ việc thì không được gán vào chuyến' : 'Nghỉ phép vài ngày thì báo Điều phối thêm lịch nghỉ'}>
             <Select value={value.status} onChange={(e) => set('status', e.target.value as StaffWorkStatus)}>
-              {(Object.keys(WORK_STATUS_META) as StaffWorkStatus[]).map((s) => (
+              {statuses.map((s) => (
                 <option key={s} value={s}>{WORK_STATUS_META[s].label}</option>
               ))}
             </Select>
@@ -120,11 +131,27 @@ export const StaffProfileFields = ({ value, onChange, showStatus = true }: { val
 };
 
 /** Admin sửa hồ sơ nhân viên của một tài khoản STAFF. */
-export const StaffProfileModal = ({ staff, onClose }: { staff: StaffMember; onClose: () => void }) => {
-  const { state, dispatch } = useApp();
+export const StaffProfileModal = ({
+  staff,
+  all,
+  statuses,
+  onSave,
+  onClose,
+}: {
+  staff: StaffMember;
+  /** Mọi hồ sơ, để kiểm trùng mã. */
+  all: StaffMember[];
+  statuses?: StaffWorkStatus[];
+  /** Ném lỗi khi không lưu được; lưu xong nơi gọi tự đóng. */
+  onSave: (s: StaffMember) => Promise<void>;
+  onClose: () => void;
+}) => {
+  const { state } = useApp();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [draft, setDraft] = useState<StaffProfileDraft>(() => draftOf(staff));
   const next = applyDraft(staff, draft);
-  const error = validateStaffProfile(next, state.resources.staff) ?? staffChangeBlocker(next, state.orders);
+  const error = validateStaffProfile(next, all) ?? staffChangeBlocker(next, state.orders);
 
   return (
     <Modal
@@ -135,19 +162,23 @@ export const StaffProfileModal = ({ staff, onClose }: { staff: StaffMember; onCl
         <>
           <Button variant="secondary" onClick={onClose}>Hủy</Button>
           <Button
-            disabled={!!error}
+            disabled={!!error || saving}
             onClick={() => {
-              dispatch({ type: 'UPSERT_STAFF', staff: next });
-              onClose();
+              setSaving(true);
+              setSaveError(null);
+              onSave(next)
+                .catch((e: unknown) => setSaveError(errorMessage(e)))
+                .finally(() => setSaving(false));
             }}
           >
-            Lưu hồ sơ
+            {saving ? 'Đang lưu…' : 'Lưu hồ sơ'}
           </Button>
         </>
       }
     >
-      <StaffProfileFields value={draft} onChange={setDraft} />
+      <StaffProfileFields value={draft} onChange={setDraft} statuses={statuses} />
       {error && <Alert tone="warning" className="mt-4">{error}</Alert>}
+      {saveError && <Alert tone="danger" className="mt-4" title={saveError} />}
     </Modal>
   );
 };

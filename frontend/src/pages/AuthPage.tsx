@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { Alert, Button, Field, Input, Tabs } from '@/components/ui';
+import { ForgotPasswordModal } from '@/features/auth/components/ForgotPasswordModal';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, EMPTY_FORM, MIN_PASSWORD } from '@/features/auth/constants';
 import { authApi } from '@/features/auth/services/authApi';
 import { primaryRole } from '@/features/auth/session';
@@ -33,6 +34,7 @@ export const AuthPage = () => {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [showPw, setShowPw] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const enter = (r: RoleType) => navigate(ROLE_HOME[r]);
 
@@ -322,11 +324,17 @@ export const AuthPage = () => {
                 </div>
               </>
             )}
+            {tab === "login" && (
+              <button type="button" onClick={() => setForgotOpen(true)} className="block text-sm font-semibold text-brand hover:underline">
+                Quên mật khẩu?
+              </button>
+            )}
             <Button type="submit" size="lg" block disabled={signingIn}>
               {signingIn ? "Đang xử lý…" : tab === "login" ? "Đăng nhập" : "Tạo tài khoản"}{" "}
               <ArrowRight className="size-4" />
             </Button>
           </form>
+          {forgotOpen && <ForgotPasswordModal initialEmail={form.email} onClose={() => setForgotOpen(false)} />}
 
           <div className="my-7 flex items-center gap-3 text-xs font-medium text-slate-400">
             <div className="h-px flex-1 bg-slate-200" /> Tài khoản dùng thử{" "}

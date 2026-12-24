@@ -259,11 +259,16 @@ export const NumberStepper = ({ value, onChange, min = 0, max = 999, step = 1, s
   </div>
 );
 
+/** Hình công tắc; chỗ dùng tự bọc trong nút role="switch". */
+export const SwitchTrack = ({ checked, tone = 'brand' }: { checked: boolean; tone?: 'brand' | 'danger' }) => (
+  <span aria-hidden className={cx('relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors', checked ? (tone === 'danger' ? 'bg-rose-500' : 'bg-brand') : 'bg-slate-600')}>
+    <span className={cx('absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
+  </span>
+);
+
 export const Toggle = ({ checked, onChange, label, tone = 'brand' }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; tone?: 'brand' | 'danger' }) => (
   <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="group inline-flex items-center gap-2.5 text-left">
-    <span className={cx('relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors', checked ? (tone === 'danger' ? 'bg-rose-500' : 'bg-brand') : 'bg-slate-600')}>
-      <span className={cx('absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
-    </span>
+    <SwitchTrack checked={checked} tone={tone} />
     {label && <span className="text-xs font-medium">{label}</span>}
   </button>
 );

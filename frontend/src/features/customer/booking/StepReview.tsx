@@ -2,7 +2,7 @@ import { CalendarDays, ClipboardCheck, Layers, MessageSquareText, Phone, Route, 
 import { Badge, Card, Field, Input, cx } from '@/components/ui';
 import { formatDateVN, formatVND } from '@/services/format';
 import type { AddressDetail } from '@/types';
-import { SERVICE_MODES, SURVEY_METHODS, methodHasAppointment } from './constants';
+import { PACKING_LABEL, SERVICE_MODES, SURVEY_METHODS, methodHasAppointment } from './constants';
 import { EditLink, FieldError, SectionCard } from './parts';
 import { slotText } from './StepSurvey';
 import type { BookingWizard, StepErrors } from './useBookingWizard';
@@ -34,10 +34,14 @@ const AddressRow = ({ marker, label, value, address }: { marker: string; label: 
 );
 
 export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; errors: StepErrors; onEdit: (step: number) => void }) => {
-  const { draft, update, selectedServices, selectedVehicles, fromAddress, toAddress, routeInfo, surveySlots, voucher } = wizard;
+  const { draft, update, selectedServices, serviceOptions, packingText, selectedVehicles, fromAddress, toAddress, routeInfo, surveySlots, voucher } = wizard;
   const truckOnly = draft.serviceMode === 'TRUCK_ONLY';
   const mode = SERVICE_MODES[draft.serviceMode];
   const survey = SURVEY_METHODS[draft.surveyMethod];
+  // Trọn gói: thùng, băng keo đã nằm ở dòng Đóng gói đồ đạc
+  const extraServices = truckOnly
+    ? selectedServices.map((s) => `${s.service.name} ×${s.quantity}`)
+    : serviceOptions.filter((o) => o.on && o.group !== 'PACKING').map((o) => o.name);
   const slot = (surveySlots.data ?? []).find((s) => s.id === draft.surveyTimeSlotId);
 
   return (
@@ -49,7 +53,7 @@ export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; 
             <div>
               <p className="text-xs text-slate-500">Thời gian vận chuyển</p>
               <p className="text-sm font-semibold text-slate-900">
-                {weekdayOf(draft.scheduledDate)}, {formatDateVN(draft.scheduledDate)} ({draft.timeSlot})
+                {weekdayOf(draft.scheduledDate)}, {formatDateVN(draft.scheduledDate)}, xe đi lúc {draft.timeSlot}
               </p>
             </div>
           </div>
@@ -94,14 +98,19 @@ export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; 
             <Badge tone="neutral">Thuê {String(draft.rentalHours).replace('.', ',')} giờ</Badge>
           </div>
         )}
-        {selectedServices.length === 0 ? (
-          <p className="text-sm text-slate-500">{truckOnly ? 'Không mua kèm vật tư.' : 'Không chọn tiện ích bổ sung.'}</p>
+        {packingText && (
+          <p className="text-sm text-slate-700">
+            <span className="font-semibold text-slate-900">{PACKING_LABEL}:</span> {packingText}
+          </p>
+        )}
+        {extraServices.length === 0 ? (
+          <p className="text-sm text-slate-500">{truckOnly ? 'Không mua kèm vật tư.' : 'Không chọn tháo lắp thêm.'}</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {!truckOnly && <Badge tone="neutral">Xe tải: chuyên viên đề xuất sau khảo sát</Badge>}
-            {selectedServices.map((s) => (
-              <Badge key={s.service.id} tone="brand">
-                {s.service.name} ×{s.quantity}
+            {extraServices.map((s) => (
+              <Badge key={s} tone="brand">
+                {s}
               </Badge>
             ))}
           </div>

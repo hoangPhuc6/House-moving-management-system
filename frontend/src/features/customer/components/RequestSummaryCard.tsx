@@ -1,8 +1,8 @@
 import { ChevronDown, ClipboardList } from 'lucide-react';
 import { Badge, Card } from '@/components/ui';
-import { PACKING_LABEL, SERVICE_MODES, needsFloor } from '@/features/customer/booking/constants';
+import { SERVICE_MODES, needsFloor } from '@/features/customer/booking/constants';
+import { requestedLabels } from '@/features/order/requestedServices';
 import { parseCapacityTons } from '@/services/dispatch';
-import { useCatalog } from '@/services/store/CatalogStore';
 import type { AddressDetail, Order } from '@/types';
 
 const placeLine = (a: AddressDetail) => [a.propertyType, needsFloor(a.propertyType) ? a.floor : '', a.note].filter(Boolean).join(' • ');
@@ -12,19 +12,16 @@ const placeLine = (a: AddressDetail) => [a.propertyType, needsFloor(a.propertyTy
  * (địa chỉ & lịch chuyển nằm ở phần đầu, lịch khảo sát nằm ở thẻ khảo sát). Mặc định thu gọn.
  */
 export const RequestSummaryCard = ({ order }: { order: Order }) => {
-  const { catalog } = useCatalog();
   const d = order.bookingDetails;
-  const packingNames = new Set(catalog.services.filter((s) => s.group === 'PACKING').map((s) => s.name));
   const truckOnly = d?.serviceMode === 'TRUCK_ONLY';
 
-  // Vật tư đóng gói gộp thành một mục như lúc đặt đơn; bốc vác (chỉ thuê xe) kèm số người.
+  // Bốc vác và xe của đơn chỉ thuê xe kèm số người, số xe.
   const vehicleQtyOf = (name: string) => d?.vehicles?.find((l) => l.capacity === parseCapacityTons(name))?.qty ?? 0;
-  const services = order.requestedServices
-    .filter((s) => !packingNames.has(s))
-    .map((s) =>
-      truckOnly && /bốc/i.test(s) && d && d.laborCount > 0 ? `${s} ×${d.laborCount}` : truckOnly && vehicleQtyOf(s) > 1 ? `${s} ×${vehicleQtyOf(s)}` : s,
-    );
-  if (order.requestedServices.some((s) => packingNames.has(s))) services.push(PACKING_LABEL);
+  const qtyOf = (s: string) => (/bốc/i.test(s) ? (d?.laborCount ?? 0) : vehicleQtyOf(s) || (order.requestedQty?.[s] ?? 0));
+  const services = requestedLabels(
+    order.requestedServices,
+    truckOnly ? Object.fromEntries(order.requestedServices.map((s) => [s, qtyOf(s)])) : order.requestedQty,
+  );
 
   const rows: [string, string][] = [
     ['Người liên hệ', [order.customerName, order.phone, d?.email].filter(Boolean).join(' · ')],

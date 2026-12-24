@@ -1,14 +1,15 @@
 import { CheckCircle2, Clock, Info, Layers, Loader2, ShieldCheck, Sparkles, Truck, Users } from 'lucide-react';
-import { Alert, Badge, Card, cx } from '@/components/ui';
+import { Alert, Badge, Card, SwitchTrack, cx } from '@/components/ui';
 import { errorMessage } from '@/services/httpClient';
-import type { ServiceMode } from '@/features/customer/services/types';
+import type { CatalogServiceType, ServiceMode } from '@/features/customer/services/types';
+import { usePolicies } from '@/hooks/usePolicies';
 import { formatVND } from '@/services/format';
-import { RENTAL_HOURS, SERVICE_MODES } from './constants';
+import { PACKING_LABEL, RENTAL_HOURS, SERVICE_MODES } from './constants';
 import { CompactStepper, FieldError, SectionCard, choiceClass } from './parts';
 import { PriceBreakdown } from './PriceBreakdown';
 import { SurveySection } from './StepSurvey';
 import { VoucherSection } from './VoucherSection';
-import type { BookingWizard, StepErrors } from './useBookingWizard';
+import type { BookingWizard, ServiceOption, StepErrors } from './useBookingWizard';
 
 const LoadingRow = ({ label }: { label: string }) => (
   <p className="flex items-center gap-2 text-sm text-slate-500">
@@ -140,8 +141,74 @@ export const TruckOnlyEstimateCard = ({ wizard, compact = false }: { wizard: Boo
   );
 };
 
+/** Chỉ thuê xe: vật tư mua kèm, tính tiền ngay nên phải có số lượng. */
+const ServiceRows = ({ wizard, group }: { wizard: BookingWizard; group: CatalogServiceType }) => {
+  const { draft, setServiceQty } = wizard;
+  return (
+    <ul className="space-y-2">
+      {group.services
+        .filter((s) => s.isActive)
+        .map((s) => {
+          const qty = draft.serviceQty[s.id] ?? 0;
+          return (
+            <li key={s.id} className={cx('flex items-center gap-3 rounded-xl border bg-white p-3.5 transition-colors', qty > 0 ? 'border-brand/40 bg-orange-50/40' : 'border-slate-200')}>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900">{s.name}</p>
+                {s.description && <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{s.description}</p>}
+                <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                  <Info className="size-3" /> {formatVND(s.basePrice)} / {s.unit}
+                </p>
+              </div>
+              <CompactStepper value={qty} onChange={(n) => setServiceQty(s.id, n)} label={s.name} max={1000} />
+            </li>
+          );
+        })}
+    </ul>
+  );
+};
+
+/** "18.000 đ đến 32.000 đ / thùng" khi một công tắc gồm nhiều cỡ. */
+const optionPrice = (o: ServiceOption): string => {
+  const prices = o.services.map((s) => Number(s.basePrice));
+  const [min, max] = [Math.min(...prices), Math.max(...prices)];
+  return `${min === max ? formatVND(min) : `${formatVND(min)} đến ${formatVND(max)}`} / ${o.services[0]!.unit}`;
+};
+
+/** Trọn gói: mỗi tiện ích một công tắc, bấm cả dòng để bật / tắt. */
+const OptionRows = ({ wizard, group }: { wizard: BookingWizard; group: CatalogServiceType }) => (
+  <ul className="space-y-2">
+    {wizard.serviceOptions
+      .filter((o) => o.group === group.code)
+      .map((o) => (
+        <li key={o.key}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={o.on}
+            aria-label={o.name}
+            onClick={() => wizard.toggleWanted(o.key)}
+            className={cx(
+              'flex w-full items-center gap-4 rounded-xl border p-3.5 text-left transition-colors focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none',
+              o.on ? 'border-brand/40 bg-orange-50/40' : 'border-slate-200 bg-white hover:border-slate-300',
+            )}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-slate-900">{o.name}</span>
+              {o.description && <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">{o.description}</span>}
+              <span className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                <Info className="size-3 shrink-0" /> {optionPrice(o)}
+              </span>
+            </span>
+            <SwitchTrack checked={o.on} />
+          </button>
+        </li>
+      ))}
+  </ul>
+);
+
 export const StepServices = ({ wizard, errors }: { wizard: BookingWizard; errors: StepErrors }) => {
-  const { draft, update, catalog, selectableGroups, setServiceQty } = wizard;
+  const { claimWindowHours } = usePolicies();
+  const { draft, update, catalog, selectableGroups } = wizard;
   const truckOnly = draft.serviceMode === 'TRUCK_ONLY';
 
   return (
@@ -193,34 +260,15 @@ export const StepServices = ({ wizard, errors }: { wizard: BookingWizard; errors
       <SectionCard
         icon={Sparkles}
         title={truckOnly ? 'Vật tư đóng gói mua kèm' : 'Tiện ích bổ sung mong muốn'}
-        subtitle={truckOnly ? 'Không bắt buộc — bán đứt, tính luôn vào giá thuê xe' : 'Không bắt buộc — chuyên viên chốt số lượng và giá khi khảo sát'}
+        subtitle={truckOnly ? 'Không bắt buộc — bán đứt, tính luôn vào giá thuê xe' : 'Bật những thứ bạn cần. Chuyên viên chốt số lượng và giá khi khảo sát'}
         action={<Badge tone="neutral">Chọn nhiều</Badge>}
       >
         {catalog.loading && <LoadingRow label="Đang tải danh mục dịch vụ…" />}
         {Boolean(catalog.error) && <Alert tone="danger" title="Không tải được danh mục dịch vụ">{errorMessage(catalog.error)}</Alert>}
         {selectableGroups.map((g) => (
           <div key={g.id}>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.name}</p>
-            <ul className="space-y-2">
-              {g.services
-                .filter((s) => s.isActive)
-                .map((s) => {
-                  const qty = draft.serviceQty[s.id] ?? 0;
-                  return (
-                    <li key={s.id} className={cx('flex items-center gap-3 rounded-xl border p-3.5 transition-colors', qty > 0 ? 'border-brand/40 bg-orange-50/40' : 'border-slate-200')}>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-slate-900">{s.name}</p>
-                        {s.description && <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{s.description}</p>}
-                        <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-slate-400">
-                          <Info className="size-3" /> {formatVND(s.basePrice)} / {s.unit}
-                          {!truckOnly && ' — chốt sau khảo sát'}
-                        </p>
-                      </div>
-                      <CompactStepper value={qty} onChange={(n) => setServiceQty(s.id, n)} label={s.name} max={1000} />
-                    </li>
-                  );
-                })}
-            </ul>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{!truckOnly && g.code === 'PACKING' ? PACKING_LABEL : g.name}</p>
+            {truckOnly ? <ServiceRows wizard={wizard} group={g} /> : <OptionRows wizard={wizard} group={g} />}
           </div>
         ))}
         {!truckOnly && (
@@ -240,9 +288,9 @@ export const StepServices = ({ wizard, errors }: { wizard: BookingWizard; errors
             <ShieldCheck className="size-5" />
           </span>
           <div className="text-sm">
-            <p className="font-semibold text-emerald-950">Được khiếu nại trong 48 giờ sau khi bàn giao</p>
+            <p className="font-semibold text-emerald-950">Được khiếu nại trong {claimWindowHours} giờ sau khi bàn giao</p>
             <p className="mt-0.5 text-emerald-900/80">
-              Tình trạng đồ đạc được ghi lại lúc bốc và lúc giao. Gói trọn gói được khiếu nại hư hỏng trong 48 giờ kể từ khi bạn xác nhận quyết toán.
+              Tình trạng đồ đạc được ghi lại lúc bốc và lúc giao. Gói trọn gói được khiếu nại hư hỏng trong {claimWindowHours} giờ kể từ khi bạn xác nhận quyết toán.
             </p>
           </div>
         </div>

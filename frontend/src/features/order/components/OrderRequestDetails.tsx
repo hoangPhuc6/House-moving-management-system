@@ -1,5 +1,6 @@
 import { ClipboardList, Package, Wrench } from 'lucide-react';
 import { Badge } from '@/components/ui';
+import { requestedLabels } from '@/features/order/requestedServices';
 import { formatDateVN } from '@/services/format';
 import type { BookingDetails, Order, ServiceMode, SurveyPreference } from '@/types';
 
@@ -65,7 +66,7 @@ export const OrderRequestDetails = ({ order }: { order: Order }) => {
         {order.requestedServices.length === 0 ? (
           <p className="text-slate-500">Không chọn dịch vụ bổ sung.</p>
         ) : (
-          <div className="flex flex-wrap gap-1.5">{order.requestedServices.map((s) => <Badge key={s} tone="brand">{s}</Badge>)}</div>
+          <div className="flex flex-wrap gap-1.5">{requestedLabels(order.requestedServices, order.requestedQty).map((s) => <Badge key={s} tone="brand">{s}</Badge>)}</div>
         )}
       </div>
       {order.bookingDetails && <BookingDetailsBlock details={order.bookingDetails} />}

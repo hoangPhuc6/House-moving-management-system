@@ -22,6 +22,11 @@ public interface BookingRepository extends JpaRepository<Booking, Integer>, JpaS
 
     boolean existsByBookingCode(String bookingCode);
 
+    /** Mã các đơn của tài khoản khách (users.id) đang ở một trong các trạng thái, cũ nhất trước. */
+    @Query("SELECT b.bookingCode FROM Booking b WHERE b.customer.userId = :customerUserId AND b.status IN :statuses ORDER BY b.id")
+    List<String> findCodesByCustomerUserIdAndStatusIn(@Param("customerUserId") Long customerUserId,
+                                                      @Param("statuses") Collection<BookingStatus> statuses);
+
     @EntityGraph(attributePaths = { "route" })
     // Đơn của tài khoản khách (users.id); bookings.customer_id → customers.id nên so qua customers.user_id
     @Query("SELECT b FROM Booking b WHERE b.customer.userId = :customerUserId")

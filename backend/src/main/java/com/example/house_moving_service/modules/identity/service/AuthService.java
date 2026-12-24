@@ -75,7 +75,7 @@ public class AuthService {
         }
 
         // KH-000123: cùng dạng với dữ liệu mẫu trong V2__seed.sql
-        static String customerCode(Long customerId) {
+        public static String customerCode(Long customerId) {
                 return String.format("KH-%06d", customerId);
         }
 

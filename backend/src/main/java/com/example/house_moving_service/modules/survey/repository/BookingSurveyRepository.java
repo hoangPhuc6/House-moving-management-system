@@ -103,6 +103,10 @@ public interface BookingSurveyRepository extends JpaRepository<BookingSurvey, In
     // Lần ở một trạng thái, gần nhất của đơn (vd. lần SUBMITTED gần nhất: căn cứ của báo giá khách cọc)
     Optional<BookingSurvey> findFirstByBookingIdAndStatusOrderByCreatedAtDesc(Integer bookingId, SurveyStatus status);
 
+    /** Mã đơn của các lần khảo sát đang ở một trạng thái của người khảo sát (users.id). */
+    @Query("SELECT b.bookingCode FROM BookingSurvey s JOIN s.booking b WHERE s.surveyorUserId = :userId AND s.status = :status ORDER BY s.id")
+    List<String> findBookingCodesOfSurveyor(@Param("userId") Long userId, @Param("status") SurveyStatus status);
+
     // Toàn bộ các lần khảo sát của booking, mới nhất trước
     List<BookingSurvey> findAllByBookingIdOrderByCreatedAtDesc(Integer bookingId);
 

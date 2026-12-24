@@ -33,6 +33,19 @@ spring:
       # Số lẻ (1.5) gửi vào trường số nguyên bị từ chối thay vì âm thầm cắt thành 1
       accept-float-as-int: false
 
+  mail:
+    # Để trống SMTP_HOST = chưa gửi thư: app vẫn chạy, liên kết đặt lại mật khẩu in ra console của backend
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -45,6 +58,13 @@ app:
     secret: ${JWT_SECRET:9a618248b64db62d15b300a07b00580bbe456fa385cbd97422dd25f212f6b021}
     expiration: ${JWT_EXPIRATION_MS:900000}
     refresh-expiration: ${JWT_REFRESH_EXPIRATION_MS:86400000}
+  account:
+    # Địa chỉ giao diện, ghép vào liên kết đặt mật khẩu trong thư
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+    mail-from: ${MAIL_FROM:}
+    reset-minutes: 15
+    setup-hours: 72
+    resend-seconds: 60
   pricing:
     min-lead-hours: 2
     haversine-winding-factor: 1.3

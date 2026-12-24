@@ -41,6 +41,7 @@ public class GlobalExceptionHandler {
             "uq_booking_surveys_staff_slot", ErrorCode.ERR_SURVEY_STAFF_CONFLICT,
             "uq_booking_surveys_one_active_per_booking", ErrorCode.ERR_SURVEY_ACTIVE_EXISTS,
             "users_email_key", ErrorCode.ERR_EMAIL_DUPLICATE,
+            "staff_staff_code_key", ErrorCode.ERR_STAFF_CODE_DUPLICATE,
             "vouchers_code_key", ErrorCode.ERR_VOUCHER_CODE_DUPLICATE,
             "vehicles_license_plate_key", ErrorCode.ERR_DUPLICATE_LICENSE_PLATE
     );

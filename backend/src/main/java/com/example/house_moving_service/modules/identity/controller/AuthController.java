@@ -7,7 +7,10 @@ import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.modules.identity.dto.response.AuthResponse;
 import com.example.house_moving_service.modules.identity.dto.response.TokenRefreshResponse;
 import com.example.house_moving_service.modules.identity.dto.response.UserResponse;
+import com.example.house_moving_service.modules.identity.dto.request.ForgotPasswordRequest;
+import com.example.house_moving_service.modules.identity.dto.request.ResetPasswordRequest;
 import com.example.house_moving_service.modules.identity.service.AuthService;
+import com.example.house_moving_service.modules.identity.service.PasswordResetService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<UserResponse>> register(@Valid @RequestBody RegisterRequest request) {
@@ -42,5 +46,19 @@ public class AuthController {
     public ResponseEntity<ApiResponse<TokenRefreshResponse>> refreshToken(@Valid @RequestBody RefreshTokenRequest req) {
         TokenRefreshResponse response = authService.refreshToken(req.getRefreshToken());
         return ResponseEntity.ok(ApiResponse.success("Cấp lại Access Token thành công", response));
+    }
+
+    // Luôn trả cùng một câu, không cho biết email có tài khoản hay không
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordResetService.requestReset(request.getEmail());
+        return ResponseEntity.ok(ApiResponse.success(
+                "Nếu email đã đăng ký, liên kết đặt lại mật khẩu sẽ được gửi tới hộp thư trong ít phút"));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordResetService.resetPassword(request.getToken(), request.getNewPassword());
+        return ResponseEntity.ok(ApiResponse.success("Đặt mật khẩu mới thành công, vui lòng đăng nhập"));
     }
 }

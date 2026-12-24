@@ -43,6 +43,18 @@ public interface ScheduleStaffAssignmentRepository extends JpaRepository<Schedul
             """)
     List<ScheduleStaffAssignment> findAllByMovingScheduleId(@Param("scheduleId") Integer scheduleId);
 
+    /** Mã đơn của các chuyến còn giữ nhân viên (users.id), sớm nhất trước; quy ước "còn giữ" ở {@link TripActivity}. */
+    @Query("""
+            SELECT b.bookingCode FROM ScheduleStaffAssignment a
+            JOIN a.movingSchedule s JOIN s.booking b
+            WHERE a.staff.userId = :userId AND a.status = :assigned
+              AND b.status IN :activeStatuses AND s.fieldStage <> :releasedStage
+            ORDER BY s.scheduledStartAt
+            """)
+    List<String> findOpenBookingCodesOfUser(@Param("userId") Long userId, @Param("assigned") AssignmentStatus assigned,
+                                            @Param("activeStatuses") Collection<BookingStatus> activeStatuses,
+                                            @Param("releasedStage") FieldStage releasedStage);
+
     // Các chuyến (phân công ASSIGNED) của một nhân viên theo tài khoản, mới nhất trước
     @Query("""
             SELECT a FROM ScheduleStaffAssignment a

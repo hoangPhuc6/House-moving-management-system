@@ -9,7 +9,9 @@ import {
   formatAddress,
   isAddressComplete,
 } from '@/features/customer/booking/constants';
-import { estimate } from '@/features/landing/utils';
+import { landingPriceApi } from '@/features/landing/priceApi';
+import { estimate, priceRange } from '@/features/landing/utils';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { estimateDistanceKm } from '@/services/referenceQuote';
 import { formatVND } from '@/services/format';
 import type { AddressDetail } from '@/types';
@@ -145,6 +147,9 @@ export const QuickQuote = ({ onBook }: { onBook: () => void }) => {
     const km = estimateDistanceKm(formatAddress({ ...emptyAddress(), ...from }), formatAddress({ ...emptyAddress(), ...to }));
     return estimate(km);
   }, [ready, from, to]);
+  // Giá theo bảng giá đang áp dụng; không gọi được backend thì dùng số tính sẵn ở trên.
+  const live = useApiQuery((s) => landingPriceApi.estimate(result!.km, s), [result?.km], submitted && result !== null).data?.byDistance;
+  const shown = result && live ? { ...result, ...priceRange(live.finalAmount), tags: live.assumptions } : result;
 
   const patch = (setter: typeof setFrom) => (p: Partial<QuickAddress>) => {
     setter((a) => ({ ...a, ...p }));
@@ -195,13 +200,13 @@ export const QuickQuote = ({ onBook }: { onBook: () => void }) => {
         Nhận Báo Giá Ngay <ArrowRight className="size-4" />
       </button>
 
-      {submitted && result && (
+      {submitted && shown && (
         <div className="anim-pop mt-5 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="text-xs text-white/50">Chi phí tạm tính · ~{result.km} km</p>
+              <p className="text-xs text-white/50">Chi phí tạm tính · ~{shown.km} km</p>
               <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">
-                {formatVND(result.min)} <span className="text-white/40">–</span> {formatVND(result.max)}
+                {formatVND(shown.min)} <span className="text-white/40">–</span> {formatVND(shown.max)}
               </p>
             </div>
             <button
@@ -213,7 +218,7 @@ export const QuickQuote = ({ onBook }: { onBook: () => void }) => {
             </button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-medium text-white/60">
-            {[result.vehicleLabel, `${result.labor} nhân công`, `${result.cartons} thùng carton`].map((t) => (
+            {shown.tags.map((t) => (
               <span key={t} className="rounded-full border border-white/10 px-2 py-0.5">
                 {t}
               </span>

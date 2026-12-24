@@ -11,6 +11,8 @@ import {
   Truck,
   UserRound,
 } from 'lucide-react';
+import type { Policies } from '@/hooks/usePolicies';
+import { formatVND } from '@/services/format';
 
 export const LINKS = [
   { href: '#features', label: 'Dịch vụ' },
@@ -20,11 +22,12 @@ export const LINKS = [
   { href: '#faq', label: 'Hỏi đáp' },
 ];
 
-export const FAQS = [
+/** Số liệu trong câu trả lời lấy từ quy định đang áp dụng. */
+export const faqsOf = (p: Policies): [string, string][] => [
   ['Báo giá có thay đổi vào ngày chuyển không?', 'Không, trừ khi hiện trường khác với khảo sát (VD: hẻm sâu hơn, đồ cần tháo lắp). Khi đó đội xe gửi báo giá điều chỉnh và chỉ tiếp tục vận chuyển sau khi bạn xác nhận trên web.'],
-  ['Báo giá được giữ trong bao lâu?', 'Báo giá có hiệu lực 24 giờ. Bạn đồng ý và đặt cọc 500.000đ qua VietQR để giữ lịch xe; quá 24 giờ chưa chốt, đơn tự động hủy.'],
-  ['Tôi có thể dời lịch hoặc hủy đơn không?', 'Bạn tự dời lịch miễn phí khi còn trên 12 giờ trước giờ khởi hành. Hủy trước 12 giờ được hoàn cọc 100%; dưới 12 giờ có thể chọn bảo lưu cọc trong 3 tháng.'],
-  ['Phí chờ được tính như thế nào?', '30 phút chờ đầu tiên hoàn toàn miễn phí. Sau đó tính 150.000đ cho mỗi giờ bắt đầu, hiển thị minh bạch trên hóa đơn.'],
+  ['Báo giá được giữ trong bao lâu?', `Báo giá có hiệu lực ${p.quoteValidHours} giờ. Bạn đồng ý và đặt cọc ${p.depositPercent}% qua VietQR để giữ lịch xe; quá ${p.quoteValidHours} giờ chưa chốt, đơn tự động hủy.`],
+  ['Tôi có thể dời lịch hoặc hủy đơn không?', `Bạn tự dời lịch miễn phí khi còn trên ${p.rescheduleLockHours} giờ trước giờ khởi hành. Hủy trước ${p.rescheduleLockHours} giờ được hoàn cọc 100%; dưới ${p.rescheduleLockHours} giờ có thể chọn bảo lưu cọc trong 3 tháng.`],
+  ['Phí chờ được tính như thế nào?', `${p.waitFreeMinutes} phút chờ đầu tiên miễn phí.${p.waitFeePerHour ? ` Sau đó tính theo phút, ${formatVND(p.waitFeePerHour)} mỗi giờ, ghi rõ trong quyết toán.` : ''}`],
   ['Nếu đồ đạc bị hư hỏng thì sao?', 'Sau khi bàn giao và thanh toán đủ, bạn gửi khiếu nại kèm ảnh/video và số tiền đề nghị bồi thường ở mục "Hỗ trợ sau chuyển nhà". Admin xem xét bằng chứng và duyệt số tiền bồi thường.'],
 ];
 
@@ -45,8 +48,8 @@ export const ROLE_FLOWS: { id: string; role: string; app: string; icon: LucideIc
     steps: [
       { title: 'Đặt lịch 3 bước', desc: 'Địa điểm & thời gian → chọn gói trọn gói hoặc chỉ thuê xe → xác nhận & gửi. Nhận ngay báo giá tham khảo.' },
       { title: 'Chọn hình thức khảo sát', desc: 'Video call ~10 phút, khảo sát trực tiếp tận nơi, hoặc tự tải ảnh / video đồ đạc. Miễn phí.' },
-      { title: 'Đồng ý báo giá & đặt cọc', desc: 'Xem báo giá chi tiết từng dòng, đặt cọc 500.000đ qua VietQR trong 24 giờ để giữ lịch xe.' },
-      { title: 'Theo dõi tiến độ trực tiếp', desc: 'Xem đội xe ở mốc nào, xác nhận báo giá điều chỉnh khi có phát sinh hiện trường, tự dời lịch trước 12 giờ.' },
+      { title: 'Đồng ý báo giá & đặt cọc', desc: 'Xem báo giá chi tiết từng dòng, đặt cọc qua VietQR để giữ lịch xe.' },
+      { title: 'Theo dõi tiến độ trực tiếp', desc: 'Xem đội xe ở mốc nào, xác nhận báo giá điều chỉnh khi có phát sinh hiện trường, tự dời lịch khi còn sớm.' },
       { title: 'Thanh toán & hỗ trợ sau chuyển', desc: 'Thanh toán phần còn lại qua QR, gửi khiếu nại kèm ảnh nếu có hư hỏng.' },
     ],
   },

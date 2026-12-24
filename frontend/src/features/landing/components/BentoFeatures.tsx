@@ -1,11 +1,14 @@
 import { FileText, History, Navigation, ShieldCheck, Truck, Video } from 'lucide-react';
 import { SURVEY_PREFERENCES } from '@/features/customer/booking/constants';
+import { usePolicies } from '@/hooks/usePolicies';
 import { BentoCard } from '@/features/landing/components/BentoCard';
 import type { SurveyPreference } from '@/types';
 
 const SURVEY_ORDER: SurveyPreference[] = ['VIDEO_CALL', 'ON_SITE', 'PHOTOS_ONLY'];
 
-export const BentoFeatures = () => (
+export const BentoFeatures = () => {
+  const { waitFreeMinutes } = usePolicies();
+  return (
   <section id="features" className="scroll-mt-20 bg-canvas py-20 sm:py-28">
     <div className="mx-auto max-w-7xl px-4 sm:px-6">
       <div className="mx-auto mb-12 max-w-2xl text-center">
@@ -111,7 +114,7 @@ export const BentoFeatures = () => (
         >
           <div className="grid grid-cols-3 gap-3">
             {[
-              ["30 phút", "Chờ khách đầu tiên miễn phí"],
+              [`${waitFreeMinutes} phút`, "Chờ khách đầu tiên miễn phí"],
               ["Tăng bo", "Đổi xe khi xe gặp sự cố"],
               ["100%", "Bồi thường tài sản theo biên bản"],
             ].map(([v, l]) => (
@@ -130,6 +133,7 @@ export const BentoFeatures = () => (
       </div>
     </div>
   </section>
-);
+  );
+};
 
 // ---------------------------------------------------------------------------

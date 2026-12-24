@@ -46,6 +46,19 @@ export const VEHICLE_CAPACITIES = Object.keys(VEHICLE_PRICING)
   .map(Number)
   .sort((a, b) => a - b);
 
+/** Tổng người tham gia bốc xếp, tính cả tài xế nếu tài xế cũng bốc (cách tính công của bảng giá). */
+export const WORKERS_LABEL = 'Số người tham gia bốc xếp';
+
+/** Diễn giải số người đã nhập thành đội đi thật: mỗi xe luôn có 1 tài xế, kể cả khi không ai bốc xếp. */
+export const crewHint = (workers: number, vehicles: number): string => {
+  const drivers = Math.max(1, vehicles);
+  const team = `Đội đi ${Math.max(workers, drivers)} người`;
+  if (workers === 0) return `${team}: tài xế chỉ lái, không bốc xếp`;
+  if (workers < drivers) return `${team}: ${workers} tài xế vừa lái vừa bốc, ${drivers - workers} tài xế chỉ lái`;
+  if (workers === drivers) return `${team}: tài xế vừa lái vừa bốc`;
+  return `${team}: ${drivers} tài xế (cũng bốc xếp) + ${workers - drivers} người bốc xếp`;
+};
+
 /** "xe 1,25 tấn" */
 export const capacityLabel = (cap: number) => `xe ${String(cap).replace('.', ',')} tấn`;
 

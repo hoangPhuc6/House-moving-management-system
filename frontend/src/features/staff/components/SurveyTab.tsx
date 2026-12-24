@@ -28,7 +28,7 @@ import { AccessEditor, type AccessRow, accessNotes, accessPhotos, initialAccessR
 import { Block } from '@/features/staff/components/Block';
 import { CustomerInfo } from '@/features/staff/components/CustomerInfo';
 import { ProposalEditor } from '@/features/staff/components/ProposalEditor';
-import { removeBtnCls, SuggestChip, ToggleChip } from '@/features/order/components/surveyUi';
+import { pickedListCls, removeBtnCls, SuggestChip, ToggleChip } from '@/features/order/components/surveyUi';
 import { pendingSurveysOf, submittedSurveysOf, useCurrentStaffId } from '@/features/staff/session';
 import { clearDraft, draftMediaCount, loadDraft, saveDraft } from '@/features/staff/surveyDraft';
 import { StickyActionBar } from '@/layouts/MobileShell';
@@ -190,6 +190,7 @@ const ReportForm = ({ order }: { order: Order }) => {
       <Block
         title="Danh sách đồ đạc"
         icon={ClipboardList}
+        accent
         right={filled.length > 0 && <Badge tone="neutral">{surveyItemsTotal(filled)} món</Badge>}
       >
         <p className="mb-1.5 text-xs text-slate-500">Bấm để thêm nhanh, bấm lại để tăng số lượng</p>
@@ -202,7 +203,7 @@ const ReportForm = ({ order }: { order: Order }) => {
         </div>
 
         {items.length > 0 && (
-          <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+          <ul className={cx('mt-3', pickedListCls)}>
             {items.map((it, i) => (
               <li key={i} className="px-2.5 py-2">
                 <div className="flex items-center gap-1.5">
@@ -213,10 +214,10 @@ const ReportForm = ({ order }: { order: Order }) => {
                     aria-invalid={tried && !it.name.trim()}
                     className={cx(
                       'h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-base focus:border-brand focus:outline-none sm:text-sm',
-                      tried && !it.name.trim() ? 'border-rose-400' : 'border-transparent bg-slate-50',
+                      tried && !it.name.trim() ? 'border-rose-400' : 'border-slate-200 bg-white',
                     )}
                   />
-                  <div className="flex h-9 shrink-0 items-center rounded-lg border border-slate-200">
+                  <div className="flex h-9 shrink-0 items-center rounded-lg border border-slate-200 bg-white">
                     <button
                       type="button"
                       onClick={() => patchItem(i, { qty: Math.max(1, it.qty - 1) })}
@@ -257,7 +258,7 @@ const ReportForm = ({ order }: { order: Order }) => {
                 </div>
                 <PhotoStrip photos={it.photos ?? []} onRemove={(id) => removeItemPhoto(i, id)} className="mt-1.5 pl-1" />
                 {noteOpen === i ? (
-                  <div className="mt-1.5 space-y-1.5 rounded-lg p-2 ring-1 ring-slate-200">
+                  <div className="mt-1.5 space-y-1.5 rounded-lg bg-white p-2 ring-1 ring-slate-200">
                     <div className="flex items-center gap-1.5">
                       <input
                         value={it.note ?? ''}
@@ -323,7 +324,7 @@ const ReportForm = ({ order }: { order: Order }) => {
           <div className="min-w-0 flex-1">
             <p className="text-xs text-slate-500">{savedAt ? `Nháp tự lưu lúc ${formatTime(savedAt)}` : 'Đề xuất gửi Điều phối lập báo giá'}</p>
             <p className="truncate text-sm font-semibold text-slate-900 tabular-nums">
-              {vehicleLinesLabel(p.vehicles)} · {p.workers} người · {p.distanceKm} km{p.estimatedHours > 0 ? ` · ${hoursLabel(p.estimatedHours)}` : ''}
+              {vehicleLinesLabel(p.vehicles)} · đội {Math.max(p.workers, totalVehicles(p.vehicles), 1)} người · {p.distanceKm} km{p.estimatedHours > 0 ? ` · ${hoursLabel(p.estimatedHours)}` : ''}
             </p>
           </div>
           <Button size="lg" icon={Send} onClick={submit} disabled={mediaMissing}>

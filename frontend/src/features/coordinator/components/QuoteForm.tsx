@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { CheckCircle2, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import { Button, cx, Field, Input, NumberStepper } from '@/components/ui';
-import { maxLaborOf, PROPOSAL_DEVIATION_LIMIT, qtyOf, setVehicleQty, totalVehicles, VEHICLE_CAPACITIES, VEHICLE_PRICING } from '@/constants/pricing';
+import { crewHint, maxLaborOf, PROPOSAL_DEVIATION_LIMIT, qtyOf, setVehicleQty, totalVehicles, VEHICLE_CAPACITIES, VEHICLE_PRICING, WORKERS_LABEL } from '@/constants/pricing';
 import { surveyInputFromOrder } from '@/features/coordinator/utils';
 import { QuoteBreakdownTable } from '@/features/order/components/QuoteBreakdownTable';
 import { removeBtnCls, SuggestChip } from '@/features/order/components/surveyUi';
@@ -260,8 +260,8 @@ export const QuoteForm = ({
             <NumberStepper value={s.estimatedHours} onChange={(v) => set('estimatedHours', v)} max={24} step={0.5} suffix="giờ" />
           </Field>
           <Field
-            label="Số người bốc xếp (gồm tài xế)"
-            hint={truckOnly && s.workers > seatCount ? `Vượt số chỗ trên xe (tối đa ${seatCount})` : proposedHint(s.workers, proposal?.workers, 'người')}
+            label={WORKERS_LABEL}
+            hint={truckOnly && s.workers > seatCount ? `Vượt số chỗ trên xe (tối đa ${seatCount})` : (proposedHint(s.workers, proposal?.workers, 'người') ?? crewHint(s.workers, totalVehicles(s.vehicles)))}
           >
             <NumberStepper value={s.workers} onChange={(v) => set('workers', v)} max={12} suffix="người" />
           </Field>

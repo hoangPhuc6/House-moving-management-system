@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { Banknote, BarChart3, Boxes, FileSearch, FileWarning, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
+import { Banknote, BarChart3, Boxes, FileSearch, FileWarning, HandCoins, Tags, Ticket, Truck, Users, Wallet, Warehouse } from 'lucide-react';
 import { initialAdminPeriod } from '@/features/admin/hooks';
 import type { Period } from '@/features/admin/period';
 import type { AdminOutletContext } from '@/features/admin/types';
@@ -49,6 +49,7 @@ export const AdminLayout = () => {
       badge: claimsAwaiting(state.claims, 'ADMIN') || undefined,
       badgeTone: 'danger',
     },
+    { to: ROUTES.admin.payroll, label: 'Lương nhân viên', icon: HandCoins },
     {
       to: ROUTES.admin.inventory,
       label: 'Kho & dụng cụ',

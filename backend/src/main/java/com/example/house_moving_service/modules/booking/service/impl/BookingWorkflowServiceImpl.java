@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.booking.service.impl;
 
+import java.time.LocalDateTime;
 import jakarta.persistence.EntityManager;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
@@ -156,6 +157,14 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
                 oldStatus, BookingStatus.EXPIRED);
         log.info("Booking id: {} expired", bookingId);
         return true;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changeDesiredStart(Integer bookingId, LocalDateTime startAt) {
+        Booking booking = findBookingForUpdate(bookingId);
+        booking.setDesiredStartAt(startAt);
+        bookingRepository.save(booking);
     }
 
     @Override

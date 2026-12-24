@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.booking.service;
 
+import java.time.LocalDateTime;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
@@ -60,6 +61,12 @@ public interface BookingWorkflowService {
      * ERR_BOOKING_INVALID_STATUS; số tiền trống hoặc âm → ERR_INVALID_INPUT.
      */
     void recordAcceptedQuote(Integer bookingId, BigDecimal finalAmount, Long actorUserId);
+
+    /**
+     * Ghi giờ đi mới (bookings.desired_start_at) khi khách dời lịch. Người gọi (phần xếp lịch) đã kiểm trạng thái, khóa
+     * đơn, dời chuyến và tự ghi nhật ký.
+     */
+    void changeDesiredStart(Integer bookingId, LocalDateTime startAt);
 
     /**
      * Khóa dòng đơn (SELECT ... FOR UPDATE) đến hết transaction của người gọi rồi trả snapshot, để người gọi kiểm tra

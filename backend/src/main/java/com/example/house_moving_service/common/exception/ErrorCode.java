@@ -123,6 +123,7 @@ public enum ErrorCode {
     ERR_MOVING_RESOURCE_DOWN(8022, HttpStatus.CONFLICT, "Có lịch nghỉ / bảo trì trùng ngày của chuyến: %s"),
     ERR_MOVING_NO_ACCEPTED_QUOTE(8023, HttpStatus.BAD_REQUEST, "Đơn chưa có báo giá đã chấp nhận nên chưa biết cần bao nhiêu xe và người"),
     ERR_MOVING_DRIVER_LICENSE(8024, HttpStatus.BAD_REQUEST, "Tài xế không có bằng lái hoặc bằng lái hết hạn vào ngày chuyến: %s"),
+    ERR_MOVING_RESCHEDULE_TOO_LATE(8025, HttpStatus.BAD_REQUEST, "Chỉ tự đổi được lịch khi còn ít nhất %s giờ trước giờ khởi hành, vui lòng gọi 1900 6868"),
     ERR_INCIDENT_NOT_FOUND(8101, HttpStatus.NOT_FOUND, "Không tìm thấy sự cố xe với ID: %s"),
     ERR_INCIDENT_INVALID_STATUS(8102, HttpStatus.BAD_REQUEST, "Trạng thái sự cố hiện tại không cho phép thực hiện thao tác này: %s"),
     ERR_INCIDENT_FORBIDDEN(8103, HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập sự cố này"),

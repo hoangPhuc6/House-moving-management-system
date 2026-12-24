@@ -20,6 +20,7 @@ import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
 import com.example.house_moving_service.modules.payment.service.FinalPaymentService;
 import com.example.house_moving_service.modules.payment.service.PaymentQrService;
+import com.example.house_moving_service.modules.payment.service.RefundService;
 import com.example.house_moving_service.modules.payment.util.PaymentAuditAction;
 import com.example.house_moving_service.modules.payment.util.PaymentCode;
 import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
@@ -46,6 +47,7 @@ public class FinalPaymentServiceImpl implements FinalPaymentService {
     private final MovingScheduleLookupService movingScheduleLookupService;
     private final MaterialSlipLookupService materialSlipLookupService;
     private final PaymentQrService paymentQrService;
+    private final RefundService refundService;
     private final Clock clock;
 
     @Override
@@ -115,7 +117,7 @@ public class FinalPaymentServiceImpl implements FinalPaymentService {
         BookingSnapshot booking = bookingWorkflowService.lockForUpdate(bookingId);
         Balance balance = requireOpenAndUnpaid(booking);
         if (payment.getAmount().compareTo(balance.remaining()) > 0) {
-            // Tiền đã vào tài khoản nên vẫn nhận; phần dư Admin hoàn lại cho khách
+            // Tiền đã vào tài khoản nên vẫn nhận; phần dư lập phiếu hoàn ở completeIfReady
             log.warn("Final payment id: {} amount {} exceeds remaining {} of booking id: {}", payment.getId(),
                     payment.getAmount(), balance.remaining(), bookingId);
         }
@@ -195,6 +197,11 @@ public class FinalPaymentServiceImpl implements FinalPaymentService {
         Balance balance = balanceOf(booking);
         if (balance.closedReason() != null || balance.remaining().signum() > 0) {
             return false;
+        }
+        // Khách trả dư (chuyển khoản quá số nợ, hoặc cọc nhiều hơn giá chốt): trả lại phần dư
+        BigDecimal overpaid = balance.finalPaid().subtract(balance.amountDue());
+        if (overpaid.signum() > 0) {
+            refundService.settleOverpaid(booking.id(), overpaid, actorUserId);
         }
         if (balance.slipRequired() && !balance.slipReturned()) {
             log.info("Booking id: {} fully paid, waiting for material slip to be returned", booking.id());

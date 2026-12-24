@@ -14,6 +14,7 @@ import com.example.house_moving_service.modules.claim.repository.specification.C
 import com.example.house_moving_service.modules.claim.service.ClaimManagementService;
 import com.example.house_moving_service.modules.claim.util.ClaimAuditAction;
 import com.example.house_moving_service.modules.identity.service.UserLookupService;
+import com.example.house_moving_service.modules.payment.service.RefundService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -46,6 +47,7 @@ public class ClaimManagementServiceImpl implements ClaimManagementService {
     private final ClaimResponseAssembler assembler;
     private final BookingAuditLogger bookingAuditLogger;
     private final UserLookupService userLookupService;
+    private final RefundService refundService;
     private final Clock clock;
 
     @Override
@@ -104,6 +106,8 @@ public class ClaimManagementServiceImpl implements ClaimManagementService {
         claim.setStatus(ClaimStatus.APPROVED);
         claim.setApprovedBy(userLookupService.getUserReference(adminUserId));
         claim.setResolvedAt(LocalDateTime.now(clock));
+        // Duyệt đền là lập luôn phiếu chi, Admin chuyển tiền xong thì xác nhận ở trang Hoàn tiền
+        refundService.createCompensation(claim.getBooking().getId(), claim.getId(), claim.getAgreedAmount(), adminUserId);
         return save(claim, adminUserId, ClaimAuditAction.CLAIM_APPROVED,
                 "duyệt đền " + money(claim.getAgreedAmount()) + " đ" + (extra != null ? ". Ghi chú: " + extra : ""));
     }

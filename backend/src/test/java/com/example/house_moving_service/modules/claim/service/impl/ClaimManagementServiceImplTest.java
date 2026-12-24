@@ -13,6 +13,7 @@ import com.example.house_moving_service.modules.claim.repository.ClaimRepository
 import com.example.house_moving_service.modules.claim.util.ClaimAuditAction;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.service.UserLookupService;
+import com.example.house_moving_service.modules.payment.service.RefundService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,8 @@ class ClaimManagementServiceImplTest {
     private BookingAuditLogger bookingAuditLogger;
     @Mock
     private UserLookupService userLookupService;
+    @Mock
+    private RefundService refundService;
 
     private ClaimManagementServiceImpl service;
     private Claim claim;
@@ -66,7 +69,8 @@ class ClaimManagementServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new ClaimManagementServiceImpl(claimRepository,
-                new ClaimResponseAssembler(attachmentRepository, attachmentStorage), bookingAuditLogger, userLookupService, CLOCK);
+                new ClaimResponseAssembler(attachmentRepository, attachmentStorage, refundService), bookingAuditLogger,
+                userLookupService, refundService, CLOCK);
         claim = Claim.builder().id(3).booking(Booking.builder().id(7).bookingCode("BK-0007").build())
                 .description("Vỡ gương").status(ClaimStatus.OPEN)
                 .reportedBy(User.builder().id(20L).fullName("Khách A").build()).build();

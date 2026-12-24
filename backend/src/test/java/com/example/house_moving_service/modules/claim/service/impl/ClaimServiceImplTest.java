@@ -77,7 +77,8 @@ class ClaimServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        ClaimResponseAssembler assembler = new ClaimResponseAssembler(attachmentRepository, attachmentStorage);
+        ClaimResponseAssembler assembler = new ClaimResponseAssembler(attachmentRepository, attachmentStorage,
+                org.mockito.Mockito.mock(com.example.house_moving_service.modules.payment.service.RefundService.class));
         service = new ClaimServiceImpl(claimRepository, attachmentRepository, attachmentStorage, assembler,
                 bookingWorkflowService, bookingAuditLogger, movingScheduleLookupService, userLookupService, CLOCK);
         booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-0007").serviceMode(ServiceMode.FULL_PACKAGE).build();

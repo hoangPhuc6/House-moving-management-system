@@ -16,6 +16,7 @@ public record RevenueSummary(
         BigDecimal finalCollected,
         BigDecimal collected,
         BigDecimal refunded,
+        BigDecimal compensated,
         BigDecimal net,
         List<Daily> daily
 ) {

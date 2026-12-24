@@ -43,6 +43,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final QuoteDepositService quoteDepositService;
     private final PaymentQrService paymentQrService;
     private final FinalPaymentService finalPaymentService;
+    private final DepositCreditLedger creditLedger;
 
     @Override
     @Transactional
@@ -211,18 +212,21 @@ public class PaymentServiceImpl implements PaymentService {
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE));
 
         String paymentCode = PaymentCode.fromBookingCode(booking.getBookingCode());
+        BigDecimal credit = creditLedger.reserved(bookingId, LocalDateTime.now());
+        BigDecimal toPay = quote.depositRequired().subtract(credit).max(BigDecimal.ZERO);
         return DepositInfoResponse.builder()
                 .bookingId(booking.getId())
                 .bookingCode(booking.getBookingCode())
                 .quotationId(quote.quotationId())
                 .quotationVersion(quote.version())
                 .finalAmount(quote.finalAmount())
-                .depositAmount(quote.depositRequired())
+                .depositAmount(toPay)
+                .creditApplied(credit)
                 .paymentCode(paymentCode)
                 .bankCode(paymentQrService.bankCode())
                 .accountNumber(paymentQrService.accountNumber())
                 .accountName(paymentQrService.accountName())
-                .qrUrl(paymentQrService.buildQrUrl(quote.depositRequired(), paymentCode))
+                .qrUrl(toPay.signum() > 0 ? paymentQrService.buildQrUrl(toPay, paymentCode) : null)
                 .validUntil(quote.validUntil())
                 .build();
     }

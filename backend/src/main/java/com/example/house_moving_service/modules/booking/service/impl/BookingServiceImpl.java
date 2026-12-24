@@ -478,6 +478,9 @@ public class BookingServiceImpl implements BookingService {
         CancelMode cancelMode = CancelModePolicy.forCustomer(oldStatus,
                 scheduledStart.orElse(booking.getDesiredStartAt()), now,
                 pricingSettingsProvider.get().rescheduleLockHours());
+        if (cancelMode == CancelMode.FORFEIT && Boolean.TRUE.equals(request.getHoldDeposit())) {
+            cancelMode = CancelMode.HOLD;
+        }
 
         booking.setStatus(BookingStatus.CANCELLED);
         booking.setCancelMode(cancelMode);

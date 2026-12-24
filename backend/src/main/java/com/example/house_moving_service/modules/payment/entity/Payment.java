@@ -4,6 +4,7 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
 import com.example.house_moving_service.modules.payment.enums.PaymentStatus;
 import com.example.house_moving_service.modules.payment.enums.PaymentType;
+import com.example.house_moving_service.modules.payment.enums.RefundReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -75,6 +76,26 @@ public class Payment {
 
     @Column(name = "note", columnDefinition = "text")
     private String note;
+
+    // ----- Chỉ phiếu REFUND -----
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "refund_reason", length = 50)
+    private RefundReason refundReason;
+
+    // Khiếu nại được bồi thường (refund_reason = CLAIM); không nối entity Claim vì claim phụ thuộc payment
+    @Column(name = "claim_id")
+    private Integer claimId;
+
+    // Tài khoản khách nhận tiền; null = khách chưa nhập
+    @Column(name = "payee_bank", length = 100)
+    private String payeeBank;
+
+    @Column(name = "payee_account_number", length = 30)
+    private String payeeAccountNumber;
+
+    @Column(name = "payee_account_name")
+    private String payeeAccountName;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

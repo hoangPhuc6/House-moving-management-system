@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.payment.service;
 
+import com.example.house_moving_service.modules.payment.service.impl.DepositCreditLedger;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
@@ -60,6 +61,7 @@ class DepositConfirmationServiceImplTest {
     @Mock private PaymentMapper paymentMapper;
     @Mock private BookingWorkflowService bookingWorkflowService;
     @Mock private QuoteDepositService quoteDepositService;
+    @Mock private DepositCreditLedger creditLedger;
 
     private DepositConfirmationServiceImpl service;
     private DepositQuote sentQuote;
@@ -68,7 +70,9 @@ class DepositConfirmationServiceImplTest {
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-08T15:00:00Z"), ZONE);
         service = new DepositConfirmationServiceImpl(paymentRepository, paymentMapper, bookingWorkflowService,
-                quoteDepositService, clock);
+                quoteDepositService, creditLedger, clock);
+        when(creditLedger.reserved(any(), any())).thenReturn(BigDecimal.ZERO);
+        when(creditLedger.consume(any(), any(), any())).thenReturn(BigDecimal.ZERO);
 
         sentQuote = new DepositQuote(55, 1, QuotationStatus.SENT, BigDecimal.valueOf(2_000_000),
                 BigDecimal.valueOf(400_000), PAID_AT.plusHours(20));

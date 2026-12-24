@@ -37,6 +37,7 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
     private final PaymentMapper paymentMapper;
     private final BookingWorkflowService bookingWorkflowService;
     private final QuoteDepositService quoteDepositService;
+    private final DepositCreditLedger creditLedger;
     private final Clock clock;
 
     @Override
@@ -60,8 +61,10 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
         }
 
         Optional<DepositQuote> quote = quoteDepositService.findDepositQuote(receipt.bookingId());
-        String problem = findProblem(booking, quote.orElse(null), receipt.amount(),
-                receipt.paidAt() != null ? receipt.paidAt() : LocalDateTime.now(clock));
+        LocalDateTime paidAt = receipt.paidAt() != null ? receipt.paidAt() : LocalDateTime.now(clock);
+        // Khách chọn dùng cọc bảo lưu thì chỉ phải chuyển phần còn thiếu
+        BigDecimal credit = creditLedger.reserved(receipt.bookingId(), paidAt);
+        String problem = findProblem(booking, quote.orElse(null), receipt.amount().add(credit), paidAt);
         if (problem != null && receipt.strict()) {
             throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE, problem);
         }
@@ -87,9 +90,12 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
 
         payment.setStatus(PaymentStatus.SUCCESS);
         payment.setConfirmedBy(toUserId(receipt.confirmedBy()));
-        payment.setConfirmedAt(receipt.paidAt() != null ? receipt.paidAt() : LocalDateTime.now(clock));
+        payment.setConfirmedAt(paidAt);
         Payment saved = paymentRepository.save(payment);
-        acceptAndSchedule(receipt.bookingId(), quote.get(), saved, receipt.confirmedBy());
+        BigDecimal used = creditLedger.consume(receipt.bookingId(),
+                quote.get().finalAmount().subtract(saved.getAmount()), paidAt);
+        acceptAndSchedule(receipt.bookingId(), quote.get(), receivedNote(saved, used, receipt.confirmedBy()),
+                receipt.confirmedBy());
         return paymentMapper.toResponse(saved);
     }
 
@@ -112,8 +118,24 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
         payment.setConfirmedBy(toUserId(staffId));
         payment.setConfirmedAt(LocalDateTime.now(clock));
         Payment saved = paymentRepository.save(payment);
-        acceptAndSchedule(bookingId, quote.get(), saved, staffId);
+        BigDecimal used = creditLedger.consume(bookingId, quote.get().finalAmount().subtract(saved.getAmount()),
+                LocalDateTime.now(clock));
+        acceptAndSchedule(bookingId, quote.get(), receivedNote(saved, used, staffId), staffId);
         return paymentMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void confirmByCredit(Integer bookingId, Long customerUserId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        BookingSnapshot booking = bookingWorkflowService.lockForUpdate(bookingId);
+        Optional<DepositQuote> quote = quoteDepositService.findDepositQuote(bookingId);
+        String problem = findProblem(booking, quote.orElse(null), creditLedger.reserved(bookingId, now), now);
+        if (problem != null) {
+            throw new AppException(ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE, problem);
+        }
+        BigDecimal used = creditLedger.consume(bookingId, quote.get().finalAmount(), now);
+        acceptAndSchedule(bookingId, quote.get(), "Khách dùng " + NoteFormat.money(used) + " đ cọc bảo lưu", customerUserId);
     }
 
     /**
@@ -140,15 +162,18 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
     }
 
     /** Báo giá chờ cọc → ACCEPTED (ghi final_amount), đơn → QUOTED_PENDING_SCHEDULE; cùng transaction với phiếu. */
-    private void acceptAndSchedule(Integer bookingId, DepositQuote quote, Payment payment, Long actorUserId) {
+    private void acceptAndSchedule(Integer bookingId, DepositQuote quote, String note, Long actorUserId) {
         quoteDepositService.acceptOnDeposit(bookingId, quote.quotationId(), actorUserId);
-        String note = "Nhận cọc " + NoteFormat.money(payment.getAmount()) + " đ"
-                + (actorUserId == null ? " qua SePay" : "")
-                + (payment.getTransactionCode() != null ? ", mã giao dịch " + payment.getTransactionCode() : "");
         bookingWorkflowService.transitionStatus(bookingId, BookingStatus.QUOTED_PENDING_SCHEDULE, actorUserId,
                 PaymentAuditAction.DEPOSIT_CONFIRMED, note);
-        log.info("Deposit payment id: {} confirmed, booking id: {} -> QUOTED_PENDING_SCHEDULE", payment.getId(),
-                bookingId);
+        log.info("Deposit confirmed, booking id: {} -> QUOTED_PENDING_SCHEDULE", bookingId);
+    }
+
+    private static String receivedNote(Payment payment, BigDecimal creditUsed, Long actorUserId) {
+        return "Nhận cọc " + NoteFormat.money(payment.getAmount()) + " đ"
+                + (actorUserId == null ? " qua SePay" : "")
+                + (payment.getTransactionCode() != null ? ", mã giao dịch " + payment.getTransactionCode() : "")
+                + (creditUsed.signum() > 0 ? ", cộng " + NoteFormat.money(creditUsed) + " đ cọc bảo lưu" : "");
     }
 
     private static Integer toUserId(Long userId) {

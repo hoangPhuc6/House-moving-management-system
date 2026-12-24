@@ -53,6 +53,11 @@ public class PaymentMapper {
                 .note(payment.getNote())
                 .createdAt(payment.getCreatedAt())
                 .paymentUrl(paymentUrl)
+                .refundReason(payment.getRefundReason())
+                .claimId(payment.getClaimId())
+                .payeeBank(payment.getPayeeBank())
+                .payeeAccountNumber(payment.getPayeeAccountNumber())
+                .payeeAccountName(payment.getPayeeAccountName())
                 .build();
     }
 
@@ -87,6 +92,14 @@ public class PaymentMapper {
                 .confirmedBy(payment.getConfirmedBy())
                 .confirmedAt(payment.getConfirmedAt())
                 .createdAt(payment.getCreatedAt())
+                .contactName(payment.getBooking() != null ? payment.getBooking().getContactName() : null)
+                .contactPhone(payment.getBooking() != null ? payment.getBooking().getContactPhone() : null)
+                .note(payment.getNote())
+                .refundReason(payment.getRefundReason())
+                .claimId(payment.getClaimId())
+                .payeeBank(payment.getPayeeBank())
+                .payeeAccountNumber(payment.getPayeeAccountNumber())
+                .payeeAccountName(payment.getPayeeAccountName())
                 .build();
     }
 }

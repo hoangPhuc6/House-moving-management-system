@@ -182,6 +182,10 @@ public interface MovingScheduleRepository extends JpaRepository<MovingSchedule, 
             nativeQuery = true)
     Optional<LocalDateTime> lockScheduledStartByBookingId(@Param("bookingId") Integer bookingId);
 
+    /** Giờ hẹn bắt đầu của chuyến thuộc đơn; đơn chưa có chuyến thì rỗng. */
+    @Query("SELECT s.scheduledStartAt FROM MovingSchedule s WHERE s.booking.id = :bookingId")
+    Optional<LocalDateTime> findScheduledStartAtByBookingId(@Param("bookingId") Integer bookingId);
+
     /** Giờ hẹn bắt đầu của chuyến. */
     @Query("SELECT s.scheduledStartAt FROM MovingSchedule s WHERE s.id = :scheduleId")
     Optional<LocalDateTime> findScheduledStartAt(@Param("scheduleId") Integer scheduleId);

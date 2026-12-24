@@ -11,6 +11,7 @@ import java.math.RoundingMode;
  * REFUND_FULL    → hoàn toàn bộ cọc
  * REFUND_PARTIAL → giữ lại customer_fault_forfeit_percent % cọc, hoàn phần còn lại
  * FORFEIT        → mất cọc, không hoàn
+ * HOLD           → bảo lưu cho đơn sau, không hoàn
  * null           → đơn hủy lúc chưa cọc, không hoàn
  * </pre>
  */
@@ -28,7 +29,8 @@ public final class DepositRefundPolicy {
             return BigDecimal.ZERO;
         }
         return switch (mode) {
-            case REFUND_FULL -> BigDecimal.ZERO;
+            // HOLD: công ty không giữ luôn mà ghi thành khoản bảo lưu, cũng không hoàn tiền (xem refund)
+            case REFUND_FULL, HOLD -> BigDecimal.ZERO;
             case FORFEIT -> deposit;
             case REFUND_PARTIAL -> {
                 BigDecimal percent = positiveOrZero(forfeitPercent).min(HUNDRED);
@@ -40,7 +42,7 @@ public final class DepositRefundPolicy {
     /** Số tiền hoàn cho khách = cọc − phần giữ lại. */
     public static BigDecimal refund(CancelMode mode, BigDecimal depositPaid, BigDecimal forfeitPercent) {
         BigDecimal deposit = positiveOrZero(depositPaid);
-        if (mode == null) {
+        if (mode == null || mode == CancelMode.HOLD) {
             return BigDecimal.ZERO;
         }
         return deposit.subtract(forfeited(mode, deposit, forfeitPercent));

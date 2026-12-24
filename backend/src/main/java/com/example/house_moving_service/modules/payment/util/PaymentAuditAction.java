@@ -18,6 +18,21 @@ public final class PaymentAuditAction {
     /** Hủy đơn đã cọc mà mất cọc (FORFEIT), không hoàn. */
     public static final String DEPOSIT_FORFEITED = "DEPOSIT_FORFEITED";
 
+    /** Cọc được bảo lưu cho đơn sau (khách hủy sát giờ chọn bảo lưu, hoặc hủy đơn đã cọc bằng khoản bảo lưu). */
+    public static final String DEPOSIT_HELD = "DEPOSIT_HELD";
+
+    /** Tạo phiếu trả khách ngoài hoàn cọc: bồi thường, trả dư, trả lại tiền chuyển nhầm, bảo lưu. */
+    public static final String REFUND_CREATED = "REFUND_CREATED";
+
+    /** Khách hoặc nhân viên nhập tài khoản nhận tiền hoàn (không ghi số tài khoản). */
+    public static final String REFUND_PAYEE_UPDATED = "REFUND_PAYEE_UPDATED";
+
+    /** Đã chuyển tiền hoàn / bồi thường cho khách. */
+    public static final String REFUND_PAID = "REFUND_PAID";
+
+    /** Hủy phiếu hoàn, không trả khoản này. */
+    public static final String REFUND_REJECTED = "REFUND_REJECTED";
+
     private PaymentAuditAction() {
     }
 }

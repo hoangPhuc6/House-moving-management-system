@@ -170,7 +170,8 @@ public class BookingMapper {
     }
 
     /**
-     * Dòng thời gian cho khách: chỉ các dòng đổi trạng thái và dòng giá chốt; không lộ người thao tác (chỉ vai trò);
+     * Dòng thời gian cho khách: các dòng đổi trạng thái, dòng giá chốt và các việc khách cần biết dù đơn chưa đổi
+     * trạng thái ({@link #CUSTOMER_NOTICE_ACTIONS}); không lộ người thao tác (chỉ vai trò);
      * ghi chú chỉ giữ ở các dòng viết cho khách đọc (lý do hủy / từ chối / hết hạn, giá chốt). Không nạp tài khoản
      * người thao tác.
      */
@@ -199,8 +200,17 @@ public class BookingMapper {
             BookingAuditAction.QUOTE_EXPIRED,
             BookingAuditAction.FINAL_AMOUNT_SET);
 
+    // Việc khách cần được báo dù đơn chưa đổi trạng thái. Ghi chú của các dòng này là nội bộ nên vẫn ẩn (null), giao
+    // diện hiện câu theo mã. Mã của module khác viết chuỗi: booking không phụ thuộc các module đó.
+    private static final Set<String> CUSTOMER_NOTICE_ACTIONS = Set.of(
+            BookingAuditAction.FINAL_AMOUNT_SET,
+            "SURVEYOR_ASSIGNED", "SURVEYOR_UNASSIGNED", "SURVEY_RESCHEDULED", "SURVEY_CANCELLED", "SURVEY_FAILED", "SURVEY_RESURVEY",
+            "QUOTE_SENT", "QUOTE_REVISED",
+            "SCHEDULE_RESCHEDULED", "WAIT_STARTED", "SETTLEMENT_SENT", "DEPOSIT_HELD",
+            "DEPOSIT_REFUND_CREATED", "REFUND_CREATED", "REFUND_PAID");
+
     private static boolean isCustomerVisible(BookingAuditLog entry) {
-        return entry.getNewStatus() != null || BookingAuditAction.FINAL_AMOUNT_SET.equals(entry.getAction());
+        return entry.getNewStatus() != null || CUSTOMER_NOTICE_ACTIONS.contains(entry.getAction());
     }
 
     /** Toàn bộ nhật ký cho phía quản lý, kèm tên người thao tác đã tra sẵn (users.id → họ tên). */

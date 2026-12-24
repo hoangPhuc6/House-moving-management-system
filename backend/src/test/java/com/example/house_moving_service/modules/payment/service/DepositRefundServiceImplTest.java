@@ -1,5 +1,6 @@
 package com.example.house_moving_service.modules.payment.service;
 
+import com.example.house_moving_service.modules.payment.service.impl.DepositCreditLedger;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.CancelMode;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
@@ -12,6 +13,7 @@ import com.example.house_moving_service.modules.payment.enums.PaymentType;
 import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
 import com.example.house_moving_service.modules.payment.service.impl.DepositRefundServiceImpl;
+import com.example.house_moving_service.modules.payment.service.impl.RefundServiceImpl;
 import com.example.house_moving_service.modules.payment.util.PaymentAuditAction;
 import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
@@ -50,6 +52,7 @@ class DepositRefundServiceImplTest {
     @Mock private BookingWorkflowService bookingWorkflowService;
     @Mock private BookingAuditLogger bookingAuditLogger;
     @Mock private PricingSettingsProvider pricingSettingsProvider;
+    @Mock private DepositCreditLedger creditLedger;
 
     private DepositRefundServiceImpl service;
     private Booking booking;
@@ -58,8 +61,10 @@ class DepositRefundServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new DepositRefundServiceImpl(paymentRepository, paymentMapper, bookingWorkflowService,
-                bookingAuditLogger, pricingSettingsProvider);
+        RefundServiceImpl refundService = new RefundServiceImpl(paymentRepository, paymentMapper, bookingWorkflowService,
+                bookingAuditLogger, null, creditLedger, pricingSettingsProvider, null, null);
+        service = new DepositRefundServiceImpl(paymentRepository, paymentMapper, bookingAuditLogger,
+                pricingSettingsProvider, creditLedger, refundService);
         booking = Booking.builder().id(BOOKING_ID).build();
         payments = new ArrayList<>();
         when(paymentRepository.findAllByBookingId(BOOKING_ID)).thenReturn(payments);

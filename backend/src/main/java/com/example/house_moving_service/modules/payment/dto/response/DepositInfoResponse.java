@@ -32,6 +32,10 @@ public class DepositInfoResponse {
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private BigDecimal depositAmount;
 
+    /** Cọc bảo lưu khách đang chọn dùng cho đơn; depositAmount đã trừ khoản này. */
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private BigDecimal creditApplied;
+
     /** Nội dung chuyển khoản bắt buộc, ví dụ BK20260001. */
     private String paymentCode;
 

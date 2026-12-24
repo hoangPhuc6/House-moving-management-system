@@ -20,6 +20,12 @@ public interface DepositConfirmationService {
     PaymentResponse confirmDeposit(DepositReceipt receipt);
 
     /**
+     * Chốt cọc chỉ bằng các khoản bảo lưu khách đã chọn cho đơn (tổng ≥ deposit_required), không có tiền mới. Không đủ
+     * điều kiện → ERR_DEPOSIT_NOT_ACCEPTABLE.
+     */
+    void confirmByCredit(Integer bookingId, Long customerUserId);
+
+    /**
      * Admin xác nhận một phiếu DEPOSIT đang PENDING (ví dụ khách chuyển thiếu mà Admin đồng ý nhận). Không kiểm số
      * tiền vì Admin đã quyết định; đơn phải còn chờ cọc, không thì ERR_DEPOSIT_NOT_ACCEPTABLE.
      */

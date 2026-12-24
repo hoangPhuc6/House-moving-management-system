@@ -5,12 +5,15 @@ import com.example.house_moving_service.common.dto.PageResponse;
 import com.example.house_moving_service.modules.payment.dto.request.ConfirmPaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.CreatePaymentRequest;
 import com.example.house_moving_service.modules.payment.dto.request.PaymentFilterRequest;
+import com.example.house_moving_service.modules.payment.dto.request.RefundPayeeRequest;
 import com.example.house_moving_service.modules.payment.dto.response.BookingCollectionResponse;
+import com.example.house_moving_service.modules.payment.dto.response.CancelPreviewResponse;
 import com.example.house_moving_service.modules.payment.dto.response.FinalPaymentInfoResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentSummaryResponse;
 import com.example.house_moving_service.modules.payment.dto.response.ReceivableResponse;
 import com.example.house_moving_service.modules.payment.service.PaymentManagementService;
+import com.example.house_moving_service.modules.payment.service.RefundService;
 import com.example.house_moving_service.security.access.StaffOnly;
 import com.example.house_moving_service.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +32,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -46,6 +50,7 @@ import java.util.List;
 public class ManagementPaymentController {
 
     private final PaymentManagementService paymentManagementService;
+    private final RefundService refundService;
 
     @GetMapping
     @Operation(summary = "Tìm kiếm và lọc danh sách giao dịch thanh toán",
@@ -152,6 +157,25 @@ public class ManagementPaymentController {
         PaymentResponse response = paymentManagementService.recordManualPayment(request, userDetails.getId());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Ghi nhận phiếu thanh toán thành công", response));
+    }
+
+    @GetMapping("/bookings/{bookingId}/cancel-preview")
+    @Operation(summary = "Xem trước tiền cọc nếu hủy đơn bây giờ",
+            description = "Theo từng nguyên nhân (khách yêu cầu, khách khai sai, công ty hủy): loại hủy, số hoàn, số giữ. "
+                    + "Chỉ tính, không đổi gì. Gồm cả phần cọc trả bằng khoản bảo lưu (phần đó trả lại thành khoản bảo lưu).")
+    public ResponseEntity<ApiResponse<CancelPreviewResponse>> previewCancel(@PathVariable Integer bookingId) {
+        return ResponseEntity.ok(ApiResponse.ok(refundService.previewCancel(bookingId)));
+    }
+
+    @PutMapping("/{id}/payee")
+    @Operation(summary = "Nhập tài khoản nhận tiền hoàn giúp khách",
+            description = "Chỉ phiếu REFUND đang PENDING. Khách đọc số qua điện thoại hoặc đổi tài khoản.")
+    public ResponseEntity<ApiResponse<PaymentResponse>> updateRefundPayee(
+            @PathVariable Integer id,
+            @Valid @RequestBody RefundPayeeRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success("Đã lưu tài khoản nhận tiền",
+                refundService.updatePayeeByStaff(id, request, userDetails.getId())));
     }
 
     @PostMapping("/refund")

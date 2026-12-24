@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, History } from 'lucide-react';
 import { Badge, Button, cx, Drawer, KeyValue, StatusBadge } from '@/components/ui';
 import { MaterialLinesTable, MaterialStatusBadge } from '@/features/admin/components/MaterialSlip';
+import { auditDetail, auditTitle } from '@/features/order/auditText';
 import { QuoteBreakdownTable } from '@/features/order/components/QuoteBreakdownTable';
 import { ROUTES } from '@/routes/paths';
 import { formatDateVN, formatTime, formatVND } from '@/services/format';
 import { computeTotals } from '@/services/pricing';
 import { describeCrew } from '@/services/staff';
+import { bridgeEnabled, orderRefs } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
 import { useCatalog } from '@/services/store/CatalogStore';
 import type { ActorRole, ClaimStatus, Order, SurveyMethod } from '@/types';
@@ -55,6 +57,7 @@ export const OrderLookupDrawer = ({ order, onClose }: { order: Order; onClose: (
   const { state } = useApp();
   const { catalog } = useCatalog();
   const t = computeTotals(order);
+  const bookingId = bridgeEnabled() ? orderRefs.get(order.id)?.bookingId : undefined;
   const d = order.bookingDetails;
   const vehicles = state.resources.vehicles.filter((v) => order.vehicleIds.includes(v.id));
   const crew = state.resources.staff.filter((s) => order.crewIds.includes(s.id));
@@ -85,6 +88,9 @@ export const OrderLookupDrawer = ({ order, onClose }: { order: Order; onClose: (
           )}
           {claims.length > 0 && (
             <Button size="sm" variant="secondary" icon={ArrowRight} onClick={() => go(ROUTES.admin.claims)}>Khiếu nại</Button>
+          )}
+          {bookingId !== undefined && order.depositPaid + order.balancePaid > 0 && (
+            <Button size="sm" variant="secondary" icon={ArrowRight} onClick={() => go(ROUTES.receipt(bookingId))}>Biên nhận</Button>
           )}
           <Button size="sm" variant="secondary" icon={ArrowRight} onClick={() => go(ROUTES.admin.payments)}>Thanh toán</Button>
         </div>
@@ -197,8 +203,8 @@ export const OrderLookupDrawer = ({ order, onClose }: { order: Order; onClose: (
             {[...order.auditLog].reverse().map((l) => (
               <li key={l.id} className="relative">
                 <span className={cx('absolute top-1 -left-[25px] size-2.5 rounded-full ring-4 ring-white', ACTOR_DOT[l.actorRole])} />
-                <p className="text-sm font-semibold text-slate-900">{l.action}</p>
-                <p className="mt-0.5 text-sm text-slate-600">{l.detail}</p>
+                <p className="text-sm font-semibold text-slate-900">{auditTitle(l.action)}</p>
+                <p className="mt-0.5 text-sm text-slate-600">{auditDetail(l.detail, state.resources.staff)}</p>
                 <p className="mt-1 text-xs text-slate-400">
                   {l.actor} · <span className="tabular-nums">{formatTime(l.timestamp)}</span>
                 </p>

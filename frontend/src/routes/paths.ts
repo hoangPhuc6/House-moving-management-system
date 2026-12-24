@@ -5,6 +5,7 @@ export const ROUTES = {
   home: '/',
   login: '/login',
   resetPassword: '/reset-password',
+  receipt: (bookingId: number) => `/receipt/${bookingId}`,
   customer: {
     root: '/customer',
     orders: '/customer/orders',

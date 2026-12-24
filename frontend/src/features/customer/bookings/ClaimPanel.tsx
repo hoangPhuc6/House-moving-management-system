@@ -201,7 +201,13 @@ const ClaimCard = ({ bookingId, claim, onChanged }: { bookingId: number; claim: 
           </p>
         </div>
       )}
-      {claim.status === 'APPROVED' && <p className="text-xs text-slate-500">Tiền đền MoveFlow chuyển riêng, không trừ vào số tiền thanh toán của đơn.</p>}
+      {claim.status === 'APPROVED' && <p className="text-xs text-slate-500">
+          {claim.payoutStatus === 'SUCCESS'
+            ? `Đã chuyển tiền đền${claim.payoutPaidAt ? ` lúc ${formatDateTime(claim.payoutPaidAt)}` : ''}.`
+            : claim.payoutStatus === 'PENDING'
+              ? 'Tiền đền đang chờ chuyển. Nhập tài khoản nhận ở mục "Tiền MoveFlow trả bạn" phía trên.'
+              : 'Tiền đền MoveFlow chuyển riêng, không trừ vào số tiền thanh toán của đơn.'}
+        </p>}
       {canAdd && (
         <div className="flex flex-wrap items-center gap-2">
           <FilePicker room={room} onPick={(f, e) => void add(f, e)} disabled={uploading} />

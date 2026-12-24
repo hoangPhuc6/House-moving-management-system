@@ -8,6 +8,8 @@ import type {
   FinalPaymentInfo,
   PaymentMethod,
   PaymentStatus,
+  RefundInfo,
+  RefundPayee,
   PaymentType,
   Quotation,
   SurveyTimeSlot,
@@ -101,6 +103,9 @@ export const managementSurveyApi = {
   assign: (surveyId: number, staffId: number, note?: string) =>
     http.patch<SurveySummary>(`${M}/surveys/${surveyId}/assign`, { staffId, note: note?.trim() || undefined }),
 
+  /** Gỡ người khảo sát, ngày và khung giờ giữ nguyên. */
+  unassign: (surveyId: number) => http.patch<SurveySummary>(`${M}/surveys/${surveyId}/unassign`),
+
   timeSlots: (signal?: AbortSignal) => http.get<SurveyTimeSlot[]>(`${M}/survey-time-slots`, { signal }),
 };
 
@@ -175,6 +180,8 @@ export interface BookingCollection {
   finalPaid: number;
   totalPaid: number;
   refunded: number;
+  /** Bồi thường khiếu nại đã chuyển, tính riêng với tiền hoàn. */
+  compensated: number;
   netCollected: number;
 }
 
@@ -219,13 +226,32 @@ export const managementPaymentApi = {
     http.post<CustomerPayment>(`${M}/payments/manual`, { ...body, note: body.note?.trim() || undefined }),
 
   /** Nhận phiếu PENDING (ví dụ khách chuyển thiếu); phiếu cọc thì chốt báo giá luôn. */
-  confirm: (id: number, note?: string) => http.post<CustomerPayment>(`${M}/payments/${id}/confirm`, { note: note?.trim() || undefined }),
+  confirm: (id: number, note?: string, transactionCode?: string) =>
+    http.post<CustomerPayment>(`${M}/payments/${id}/confirm`, { note: note?.trim() || undefined, transactionCode: transactionCode?.trim() || undefined }),
+
+  /** Nhập tài khoản nhận tiền giúp khách. */
+  updatePayee: (id: number, payee: RefundPayee) => http.put<CustomerPayment>(`${M}/payments/${id}/payee`, payee),
+
+  /** Hủy đơn bây giờ thì cọc xử lý thế nào, theo từng nguyên nhân. */
+  cancelPreview: (bookingId: number, signal?: AbortSignal) => http.get<CancelPreview>(`${M}/payments/bookings/${bookingId}/cancel-preview`, { signal }),
 
   reject: (id: number, reason?: string) => http.post<CustomerPayment>(`${M}/payments/${id}/reject`, undefined, { params: { reason: reason?.trim() || undefined } }),
 };
 
+export interface CancelPreview {
+  cancellable: boolean;
+  depositPaid: number;
+  startAt: string;
+  lockHours: number;
+  /** cancelMode null = chưa cọc, hủy miễn phí. */
+  options: { cause: CancelCause; cancelMode: 'REFUND_FULL' | 'REFUND_PARTIAL' | 'FORFEIT' | 'HOLD' | null; refund: number; kept: number }[];
+}
+
 /** Một dòng sổ giao dịch — payment/dto/response/PaymentSummaryResponse. */
-export interface ManagedPayment {
+export interface ManagedPayment extends RefundInfo {
+  contactName?: string;
+  contactPhone?: string;
+  note?: string;
   id: number;
   bookingId: number;
   bookingCode: string;

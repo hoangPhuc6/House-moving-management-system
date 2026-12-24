@@ -73,7 +73,9 @@ export interface DashboardResponse {
     depositCollected: number;
     finalCollected: number;
     collected: number;
+    /** Tiền hoàn đã chuyển, không gồm bồi thường. */
     refunded: number;
+    compensated: number;
     net: number;
     daily: { date: string; collected: number; refunded: number; net: number }[];
   };

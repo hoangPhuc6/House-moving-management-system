@@ -1,5 +1,5 @@
 import { http } from '@/services/httpClient';
-import type { CustomerSurvey, PhotoCategory, SurveyAttachment } from './types';
+import type { CustomerSurvey, PhotoCategory, SurveyAttachment, SurveyMethod } from './types';
 
 const base = (bookingId: number) => `/api/v1/bookings/${bookingId}/surveys`;
 
@@ -7,7 +7,7 @@ const base = (bookingId: number) => `/api/v1/bookings/${bookingId}/surveys`;
 export const surveyApi = {
   list: (bookingId: number, signal?: AbortSignal) => http.get<CustomerSurvey[]>(base(bookingId), { signal }),
 
-  reschedule: (bookingId: number, surveyId: number, body: { surveyDate: string; timeSlotId: number; reason?: string }) =>
+  reschedule: (bookingId: number, surveyId: number, body: { surveyMethod?: SurveyMethod; surveyDate?: string; timeSlotId?: number; reason?: string }) =>
     http.patch<CustomerSurvey>(`${base(bookingId)}/${surveyId}/reschedule`, body),
 
   listAttachments: (bookingId: number, surveyId: number, signal?: AbortSignal) =>

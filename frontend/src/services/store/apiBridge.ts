@@ -37,7 +37,6 @@ import {
 import type {
   AvailableStaff,
   AvailableVehicle,
-  CancelCause,
   ScheduleDetail,
   SurveyorOption,
   SurveySummary,
@@ -184,6 +183,13 @@ interface OrderSources {
   collected: BookingCollection | null;
 }
 
+/** Cọc bảo lưu có hạn 3 tháng kể từ ngày hủy (DepositCreditLedger ở backend). */
+const heldUntil = (cancelledAt: string): string => {
+  const [y, m, d] = cancelledAt.slice(0, 10).split('-').map(Number);
+  const last = new Date(y!, m! + 3, 0).getDate();
+  return new Date(y!, m! + 2, Math.min(d!, last)).toLocaleDateString('vi-VN');
+};
+
 const floorLabel = (n: number) => (n <= 0 ? 'Tầng trệt' : `Tầng ${n + 1}`);
 
 export const toOrder = ({ booking: b, survey, quotations, schedule, incident, collected }: OrderSources): Order => {
@@ -228,6 +234,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
     // API chưa trả danh sách đồ khách khai báo.
     items: [],
     requestedServices: b.services.map((s) => s.serviceName),
+    requestedQty: Object.fromEntries(b.services.map((s) => [s.serviceName, Number(s.quantity)])),
     referenceQuote: null,
     surveyAssignment: survey?.staff
       ? { assignedAt: ms(survey.assignedAt), note: '', surveyorId: staffKey(survey.staff.userId) }
@@ -265,7 +272,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
     leaderId: leader ? staffKey(leader.userId) : null,
     auditLog: auditOf(b),
     autoCancelDeadline: null,
-    depositReservedUntil: q?.validUntil ?? null,
+    depositReservedUntil: b.cancelMode === 'HOLD' && b.cancelledAt ? heldUntil(b.cancelledAt) : null,
     createdAt: ms(b.createdAt),
     bookingDetails: {
       from: {
@@ -314,6 +321,7 @@ const toClaim = (c: Claim): ClaimTicket => {
     requestedAmount: 0,
     proposedAmount: c.status === 'PENDING_APPROVAL' && c.agreedAmount != null ? Number(c.agreedAmount) : null,
     approvedAmount: c.status === 'APPROVED' && c.agreedAmount != null ? Number(c.agreedAmount) : null,
+    payoutStatus: c.payoutStatus,
     handlingNote: c.handlingNote ?? '',
     createdAt: ms(c.createdAt),
     packingEvidence: [],
@@ -491,8 +499,6 @@ const refsOf = (orderId: string): OrderRefs => {
   return r;
 };
 
-const CANCEL_CAUSE: Record<string, CancelCause> = { REFUND_FULL: 'COMPANY', REFUND_PARTIAL: 'CUSTOMER_REQUEST', FORFEIT: 'CUSTOMER_FAULT' };
-
 const addHours = (iso: string, h: number) => isoLocal(new Date(new Date(iso).getTime() + h * 3_600_000));
 
 const sameName = (a: string, b: string) => a.normalize('NFC').trim().toLowerCase() === b.normalize('NFC').trim().toLowerCase();
@@ -580,7 +586,8 @@ const requoteBody = (
     const code = services.find((x) => x.id === api?.serviceId)?.code ?? null;
     if (line.offCatalog) {
       if (quantity > 0) offCatalog.push(offCatalogLine(now));
-    } else if (api?.vehicleTypeId != null) {
+    } else if (api?.vehicleTypeId != null && api.category !== 'OUT_OF_AREA') {
+      // Dòng phí ngoài vùng cũng gắn loại xe nhưng không phải một xe, để hệ thống tự tính lại
       if (quantity > 0) vehicles.push({ vehicleTypeId: api.vehicleTypeId, quantity });
     } else if (code === 'LABOR') {
       workers = quantity;
@@ -641,6 +648,12 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     await managementSurveyApi.assign(r.surveyId, numOf(a.surveyorId), a.note);
     return `Đã phân người khảo sát cho ${a.orderId}.`;
   },
+  UNASSIGN_SURVEYOR: async (a: Extract<AppAction, { type: 'UNASSIGN_SURVEYOR' }>) => {
+    const r = refsOf(a.orderId);
+    if (!r.surveyId) throw new Error('Đơn chưa có phiếu khảo sát.');
+    await managementSurveyApi.unassign(r.surveyId);
+    return `Đã gỡ người khảo sát của ${a.orderId}, đơn chờ phân lại.`;
+  },
   SUBMIT_SURVEY: async (a: Extract<AppAction, { type: 'SUBMIT_SURVEY' }>) => {
     const r = refsOf(a.orderId);
     if (r.serviceMode === 'TRUCK_ONLY' && r.apiStatus === 'PENDING_REVIEW') {
@@ -689,11 +702,6 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     await scheduleApi.reschedule(r.scheduleId, { scheduledStartAt: start, scheduledEndAt: addHours(start, o?.estimatedHours ?? 4), reason: 'Điều phối dời lịch' });
     return `Đã dời lịch ${a.orderId}.`;
   },
-  CANCEL_ORDER: async (a: Extract<AppAction, { type: 'CANCEL_ORDER' }>) => {
-    const r = refsOf(a.orderId);
-    await managementBookingApi.cancel(r.bookingId, a.reason, CANCEL_CAUSE[a.mode] ?? 'CUSTOMER_REQUEST');
-    return `Đã hủy đơn ${a.orderId}.`;
-  },
   TRANSFER_VEHICLE: async (a: Extract<AppAction, { type: 'TRANSFER_VEHICLE' }>, _orders) => {
     const r = refsOf(a.orderId);
     if (!r.incidentId) throw new Error('Đơn không có sự cố đang chờ xử lý.');
@@ -724,7 +732,7 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
   },
   CLAIM_APPROVE_PAYOUT: async (a: Extract<AppAction, { type: 'CLAIM_APPROVE_PAYOUT' }>) => {
     await http.patch(`/api/v1/admin/claims/${claimId(a.claimId)}/approve`, {});
-    return `Đã duyệt chi bồi thường ${a.claimId}.`;
+    return `Đã duyệt chi bồi thường ${a.claimId}. Phiếu chi nằm ở trang Hoàn tiền.`;
   },
   CLAIM_SEND_BACK: async (a: Extract<AppAction, { type: 'CLAIM_SEND_BACK' }>) => {
     await http.patch(`/api/v1/admin/claims/${claimId(a.claimId)}/return`, { note: a.note.trim() });
@@ -756,11 +764,11 @@ type ActionMap = Partial<Record<AppAction['type'], (a: never, orders: Order[]) =
  * Nối xong API nào thì bỏ tên ở đây.
  */
 const NOT_WIRED: AppAction['type'][] = [
-  'UNASSIGN_SURVEYOR',
   'COORD_SEND_SURCHARGE',
   'COORD_REJECT_SURCHARGE',
   'COORD_WITHDRAW_SURCHARGE',
   'APPROVE_REFUND',
+  'CANCEL_ORDER',
   'ADD_VEHICLE',
   'UPDATE_VEHICLE',
   'REMOVE_VEHICLE',

@@ -83,7 +83,10 @@ const collectedOf = (b: BookingDetailResponse, payments: CustomerPayment[]): Boo
     payments.filter((p) => p.paymentType === type && p.status === 'SUCCESS').reduce((t, p) => t + Number(p.amount), 0);
   const depositPaid = sum('DEPOSIT');
   const finalPaid = sum('FINAL');
-  const refunded = sum('REFUND');
+  const compensated = payments
+    .filter((p) => p.refundReason === 'CLAIM' && p.status === 'SUCCESS')
+    .reduce((t, p) => t + Number(p.amount), 0);
+  const refunded = sum('REFUND') - compensated;
   return {
     bookingId: b.id,
     bookingCode: b.bookingCode,
@@ -91,7 +94,8 @@ const collectedOf = (b: BookingDetailResponse, payments: CustomerPayment[]): Boo
     finalPaid,
     totalPaid: depositPaid + finalPaid,
     refunded,
-    netCollected: depositPaid + finalPaid - refunded,
+    compensated,
+    netCollected: depositPaid + finalPaid - refunded - compensated,
   };
 };
 
@@ -210,11 +214,10 @@ const NOT_WIRED: AppAction['type'][] = [
   'CUSTOMER_REJECT_SURCHARGE',
   'CUSTOMER_ADD_SURVEY_MEDIA',
   'CUSTOMER_SUBMIT_SURVEY_MEDIA',
-  'CUSTOMER_UPDATE_SURVEY',
   'CREATE_CLAIM',
   'PAY_BALANCE',
   'PAY_DEPOSIT',
-  'RESCHEDULE',
+  'CUSTOMER_UPDATE_SURVEY',
 ];
 
 const notWired = async (): Promise<string> => {
@@ -231,7 +234,23 @@ export const CUSTOMER_ACTIONS: Partial<Record<AppAction['type'], (a: never, orde
     return 'Đã gửi yêu cầu điều chỉnh, nhân viên sẽ liên hệ và gửi báo giá mới.';
   },
   CANCEL_ORDER: async (a: Extract<AppAction, { type: 'CANCEL_ORDER' }>) => {
-    await bookingApi.cancel(bookingIdOf(a.orderId), a.reason);
-    return `Đã hủy đơn ${a.orderId}.`;
+    const hold = a.mode === 'RESERVE_3_MONTHS';
+    const bookingId = bookingIdOf(a.orderId);
+    await bookingApi.cancel(bookingId, a.reason, hold);
+    if (hold) return `Đã hủy đơn ${a.orderId}, cọc được bảo lưu 3 tháng cho lần đặt sau.`;
+    if (!a.payee) return `Đã hủy đơn ${a.orderId}.`;
+    // Đơn đã hủy rồi nên lỗi ở bước lưu tài khoản không được báo thành "hủy thất bại".
+    try {
+      const refunds = (await paymentApi.listByBooking(bookingId)).filter((p) => p.paymentType === 'REFUND' && p.status === 'PENDING');
+      for (const r of refunds) await paymentApi.updatePayee(r.id, a.payee);
+      return `Đã hủy đơn ${a.orderId}, tiền hoàn sẽ chuyển vào tài khoản bạn vừa nhập.`;
+    } catch {
+      return `Đã hủy đơn ${a.orderId}. Chưa lưu được tài khoản nhận tiền, mở lại đơn để nhập.`;
+    }
+  },
+  RESCHEDULE: async (a: Extract<AppAction, { type: 'RESCHEDULE' }>) => {
+    const r = await bookingApi.reschedule(bookingIdOf(a.orderId), `${a.newDate}T${a.newSlot}:00`);
+    const when = `${a.newSlot} ngày ${a.newDate.split('-').reverse().join('/')}`;
+    return r.teamReleased ? `Đã dời lịch sang ${when}. MoveFlow đang xếp lại xe và người cho giờ mới.` : `Đã dời lịch sang ${when}.`;
   },
 };

@@ -5,10 +5,13 @@ import { initialAdminPeriod } from '@/features/admin/hooks';
 import type { Period } from '@/features/admin/period';
 import type { AdminOutletContext } from '@/features/admin/types';
 import { useCurrentUser } from '@/features/auth/hooks';
+import { managementPaymentApi } from '@/features/coordinator/services/coordinatorApi';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
 import { isAwaitingIssue, isAwaitingReturnCheck } from '@/services/materials';
 import { computeTotals } from '@/services/pricing';
+import { bridgeEnabled } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
 import { claimsAwaiting } from '@/features/admin/components/ClaimsModule';
 
@@ -24,6 +27,9 @@ export const AdminLayout = () => {
   const paymentsToHandle = state.orders.filter(
     (o) => o.status === 'SURVEYED_PENDING_CONFIRM' || (o.status === 'PENDING_PAYMENT_OR_CLAIM' && computeTotals(o).remaining > 0),
   ).length;
+  const live = bridgeEnabled();
+  // Đếm lại mỗi lần danh sách đơn nạp lại
+  const pendingRefunds = useApiQuery((s) => managementPaymentApi.search({ paymentType: 'REFUND', status: 'PENDING', size: 1 }, s), [state.orders], live);
   const user = useCurrentUser('ADMIN');
 
   const nav: NavItem[] = [
@@ -40,7 +46,7 @@ export const AdminLayout = () => {
       to: ROUTES.admin.finance,
       label: 'Hoàn tiền',
       icon: Banknote,
-      badge: state.refunds.filter((r) => r.status === 'PENDING').length || undefined,
+      badge: (live ? pendingRefunds.data?.totalElements : state.refunds.filter((r) => r.status === 'PENDING').length) || undefined,
     },
     {
       to: ROUTES.admin.claims,
@@ -57,7 +63,7 @@ export const AdminLayout = () => {
       badge: slipsToHandle || undefined,
     },
     { to: ROUTES.admin.vehicles, label: 'Quản lý xe', icon: Truck },
-    { to: ROUTES.admin.services, label: 'Dịch vụ & bảng giá', icon: Tags },
+    { to: ROUTES.admin.services, label: 'Bảng giá & quy định', icon: Tags },
     { to: ROUTES.admin.vouchers, label: 'Voucher khuyến mãi', icon: Ticket },
     { to: ROUTES.admin.users, label: 'Tài khoản & phân quyền', icon: Users },
   ];

@@ -8,7 +8,7 @@ import { useApp, useNow } from '@/services/store/AppStore';
 import type { BookingStatus, Quotation, QuotationStatus, QuoteItemCategory } from '@/features/customer/services/types';
 import { quotationApi } from '@/features/customer/services/quotationApi';
 import { paymentApi } from '@/features/customer/services/paymentApi';
-import { formatDateTime } from './status';
+import { formatDate, formatDateTime } from './status';
 import { TransferDetails } from './TransferDetails';
 
 export const QUOTE_STATUS: Record<QuotationStatus, { label: string; tone: Tone }> = {
@@ -102,12 +102,43 @@ export const QuoteMeta = ({ q }: { q: Quotation }) => (
 export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefresh: () => void }) => {
   const info = useApiQuery((s) => paymentApi.depositInfo(bookingId, s), [bookingId]);
   const payments = useApiQuery((s) => paymentApi.listByBooking(bookingId, s), [bookingId]);
+  const credits = useApiQuery((s) => paymentApi.depositCredits(s), [bookingId]);
+  const [creditBusy, setCreditBusy] = useState(false);
+  const [creditError, setCreditError] = useState<string | null>(null);
+  const { dispatch } = useApp();
   const pendingDeposit = payments.data?.find((p) => p.paymentType === 'DEPOSIT' && p.status === 'PENDING');
 
   const refresh = () => {
     payments.reload();
     info.reload();
     onRefresh();
+  };
+
+  const toggleCredit = async (on: boolean) => {
+    setCreditBusy(true);
+    setCreditError(null);
+    try {
+      if (on) {
+        const r = await paymentApi.applyCredit(bookingId);
+        dispatch({
+          type: 'PUSH_TOAST',
+          tone: 'success',
+          message: r.confirmed ? `Đã dùng ${formatVND(r.creditApplied)} cọc bảo lưu, đơn đã được chốt.` : `Đã trừ ${formatVND(r.creditApplied)} cọc bảo lưu, bạn chuyển thêm ${formatVND(r.remaining)}.`,
+        });
+        if (r.confirmed) {
+          onRefresh();
+          return;
+        }
+      } else {
+        await paymentApi.releaseCredit(bookingId);
+      }
+      info.reload();
+      credits.reload();
+    } catch (e) {
+      setCreditError(errorMessage(e));
+    } finally {
+      setCreditBusy(false);
+    }
   };
 
   if (info.error) {
@@ -125,11 +156,29 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
     );
   }
   const d = info.data;
+  const usable = credits.data ?? [];
+  const usableTotal = usable.reduce((sum, c) => sum + c.amount, 0);
   return (
     <div className="space-y-3 rounded-2xl border border-brand/30 bg-brand/5 p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
         <QrCode className="size-4 text-brand" /> Chuyển cọc để chốt báo giá
       </p>
+      {usable.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white p-3 text-sm">
+          <div className="min-w-0">
+            <p className="font-semibold text-slate-900">
+              {d.creditApplied > 0 ? `Đã trừ ${formatVND(d.creditApplied)} cọc bảo lưu` : `Bạn có ${formatVND(usableTotal)} cọc bảo lưu`}
+            </p>
+            <p className="text-xs text-slate-500">
+              {d.creditApplied > 0 ? 'Số tiền bên dưới là phần còn phải chuyển.' : `Từ đơn ${usable.map((c) => c.sourceBookingCode).join(', ')}, dùng trước ${formatDate(usable[0]!.expiresAt)}.`}
+            </p>
+          </div>
+          <Button size="sm" variant={d.creditApplied > 0 ? 'secondary' : 'primary'} disabled={creditBusy} onClick={() => void toggleCredit(d.creditApplied === 0)}>
+            {creditBusy ? 'Đang xử lý…' : d.creditApplied > 0 ? 'Bỏ dùng' : 'Dùng cọc bảo lưu'}
+          </Button>
+        </div>
+      )}
+      {creditError && <Alert tone="danger" title={creditError} />}
       <TransferDetails
         amount={d.depositAmount}
         amountLabel="Số tiền cọc"

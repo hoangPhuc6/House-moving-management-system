@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Card, Divider, KeyValue, Modal } from '@/componen
 import { errorMessage } from '@/services/httpClient';
 import { formatVND } from '@/services/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { usePolicies } from '@/hooks/usePolicies';
 import { useApp } from '@/services/store/AppStore';
 import type { BookingStatus, FieldStage, Settlement } from '@/features/customer/services/types';
 import { settlementApi } from '@/features/customer/services/settlementApi';
@@ -26,6 +27,7 @@ export const SETTLEMENT_STATUSES: BookingStatus[] = ['IN_TRANSIT', 'PENDING_PAYM
 
 const ConfirmModal = ({ bookingId, s, open, onClose, onDone }: { bookingId: number; s: Settlement; open: boolean; onClose: () => void; onDone: () => void }) => {
   const { dispatch } = useApp();
+  const { claimWindowHours } = usePolicies();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,7 +69,7 @@ const ConfirmModal = ({ bookingId, s, open, onClose, onDone }: { bookingId: numb
         <KeyValue label="Còn phải trả" value={formatVND(Math.max(0, s.amountDue))} strong />
         <p className="pt-1 text-slate-600">
           Bạn xác nhận đã nhận đủ đồ và đồng ý số tiền trên. Chỉ xác nhận được một lần; sau đó bạn thanh toán phần còn lại.
-          Đơn trọn gói được khiếu nại trong 48 giờ kể từ lúc xác nhận.
+          Đơn trọn gói được khiếu nại trong {claimWindowHours} giờ kể từ lúc xác nhận.
         </p>
         {error && <Alert tone="danger" title={error} />}
       </div>
@@ -114,7 +116,7 @@ const FinalPayment = ({ bookingId, version }: { bookingId: number; version: numb
         {f.finalPaid > 0 && <KeyValue label="Đã thanh toán" value={`−${formatVND(f.finalPaid)}`} tone="success" />}
         <KeyValue label="Còn phải trả" value={formatVND(f.remaining)} strong />
       </div>
-      {f.amountDue < 0 && <Alert tone="info" title="Cọc nhiều hơn số phải trả">MoveFlow sẽ liên hệ hoàn lại {formatVND(-f.amountDue)}.</Alert>}
+      {f.amountDue < 0 && <Alert tone="info" title="Cọc nhiều hơn số phải trả">MoveFlow trả lại {formatVND(-f.amountDue)}, xem ở mục "Tiền MoveFlow trả bạn".</Alert>}
 
       {paidUp ? (
         f.bookingStatus === 'COMPLETED' ? (

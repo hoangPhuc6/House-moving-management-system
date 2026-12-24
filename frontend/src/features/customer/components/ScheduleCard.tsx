@@ -1,9 +1,15 @@
 import { useState } from 'react';
 import { CalendarClock, Lock, ShieldCheck, XCircle } from 'lucide-react';
 import { Button, Card, cx, Field, Input, Modal } from '@/components/ui';
-import { RESCHEDULE_LOCK_HOURS } from '@/constants/pricing';
 import { isValidStartTime, toStartTime } from '@/constants/resources';
 import { StartTimePicker } from '@/features/customer/components/StartTimePicker';
+import { minMoveDate } from '@/features/customer/booking/useBookingWizard';
+import { paymentApi } from '@/features/customer/services/paymentApi';
+import type { RefundPayee } from '@/features/customer/services/types';
+import { PayeeFields } from '@/features/payments/PayeeFields';
+import { EMPTY_PAYEE, isPayeeEmpty, isPayeeValid } from '@/features/payments/refund';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { usePolicies } from '@/hooks/usePolicies';
 import { formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import { liveRefsOf } from '@/services/store/customerBridge';
@@ -11,15 +17,29 @@ import type { Order } from '@/types';
 
 export const ScheduleCard = ({ order }: { order: Order }) => {
   const { dispatch } = useApp();
-  // Đơn thật: khách chưa có API dời ngày chuyển (chỉ Điều phối dời được) → hướng dẫn gọi tổng đài.
-  const live = liveRefsOf(order.id);
+  const { rescheduleLockHours: lockHours } = usePolicies();
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const reasonOk = cancelReason.trim().length >= 5;
-  const [newDate, setNewDate] = useState("2026-11-03");
+  const [newDate, setNewDate] = useState(order.scheduledDate);
   const [newSlot, setNewSlot] = useState(() => toStartTime(order.timeSlot));
-  const late = order.flags.hoursUntilDeparture < RESCHEDULE_LOCK_HOURS;
+  const late = order.flags.hoursUntilDeparture < lockHours;
+  // Chưa cọc thì hủy lúc nào cũng miễn phí, không có gì để mất hay bảo lưu.
+  const losesDeposit = late && order.depositPaid > 0;
+  // Có tiền hoàn thì hỏi luôn tài khoản nhận; bỏ trống vẫn hủy được, nhập sau ở trang đơn.
+  const asksPayee = order.depositPaid > 0 && !late && liveRefsOf(order.id) !== null;
+  const lastPayee = useApiQuery((s) => paymentApi.lastPayee(s), [], cancelOpen && asksPayee);
+  const [payeeDraft, setPayeeDraft] = useState<RefundPayee | null>(null);
+  const [payeeTried, setPayeeTried] = useState(false);
+  const payee = payeeDraft ?? lastPayee.data ?? EMPTY_PAYEE;
+  const newTimeError = !isValidStartTime(newSlot)
+    ? null
+    : !newDate || newDate < minMoveDate()
+      ? 'Chọn ngày từ ngày mai trở đi'
+      : newDate === order.scheduledDate && newSlot === toStartTime(order.timeSlot)
+        ? 'Chọn ngày hoặc giờ khác lịch hiện tại'
+        : null;
   const preDeparture =
     [
       "NEW_PENDING_SURVEY",
@@ -34,7 +54,7 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
         <h3 className="text-[15px] font-semibold">Đơn đã hủy</h3>
         <p className="mt-1 text-sm text-slate-500">
           {order.depositReservedUntil
-            ? `Khoản cọc được bảo lưu tới ${order.depositReservedUntil} — tự động trừ vào lần đặt tiếp theo.`
+            ? `Khoản cọc được bảo lưu tới ${order.depositReservedUntil}. Lần đặt sau, bấm "Dùng cọc bảo lưu" ở bước chuyển cọc.`
             : "Đơn hàng không còn hiệu lực."}
         </p>
       </Card>
@@ -69,14 +89,6 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
         </span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        {live ? (
-          <a
-            href="tel:19006868"
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:border-slate-300"
-          >
-            <CalendarClock className="size-4" /> Dời lịch: gọi 1900 6868
-          </a>
-        ) : (
         <Button
           variant="secondary"
           icon={late ? Lock : CalendarClock}
@@ -85,7 +97,6 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
         >
           Dời lịch
         </Button>
-        )}
         <Button
           variant="secondary"
           icon={XCircle}
@@ -98,7 +109,7 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
       {late && (
         <p className="mt-3 flex gap-2 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
           <Lock className="mt-0.5 size-3.5 shrink-0" />
-          Dưới 12h trước giờ khởi hành, vui lòng gọi Hotline để điều phối viên
+          Dưới {lockHours} giờ trước giờ khởi hành, vui lòng gọi Hotline để điều phối viên
           hỗ trợ (có áp dụng phí đổi lịch).
         </p>
       )}
@@ -116,7 +127,7 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
               Hủy bỏ
             </Button>
             <Button
-              disabled={!isValidStartTime(newSlot)}
+              disabled={!isValidStartTime(newSlot) || Boolean(newTimeError)}
               onClick={() => {
                 dispatch({
                   type: "RESCHEDULE",
@@ -133,12 +144,13 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
         }
       >
         <p className="mb-4">
-          Miễn phí đổi lịch khi còn trên 12 giờ trước giờ khởi hành.
+          Miễn phí đổi lịch khi còn trên {lockHours} giờ trước giờ khởi hành. Nếu xe hoặc người đã xếp bận ở giờ mới, MoveFlow sẽ xếp đội khác cho bạn.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Ngày mới">
             <Input
               type="date"
+              min={minMoveDate()}
               value={newDate}
               onChange={(e) => setNewDate(e.target.value)}
             />
@@ -148,9 +160,10 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
             <StartTimePicker value={newSlot} onChange={setNewSlot} />
           </div>
         </div>
+        {newTimeError && <p className="mt-3 text-xs font-medium text-slate-500">{newTimeError}</p>}
       </Modal>
 
-      {late ? (
+      {losesDeposit ? (
         <Modal
           open={cancelOpen}
           onClose={() => setCancelOpen(false)}
@@ -178,7 +191,6 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
               <Button variant="secondary" onClick={() => setCancelOpen(false)}>
                 Giữ đơn
               </Button>
-              {!live && (
               <Button
                 icon={ShieldCheck}
                 disabled={!reasonOk}
@@ -195,25 +207,22 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
               >
                 Bảo lưu cọc 3 tháng
               </Button>
-              )}
             </>
           }
         >
           <p className="text-[15px] text-slate-800">
             Bạn đang hủy đơn sát giờ vận chuyển (
-            <b className="text-rose-600">&lt;12h</b>). Khoản cọc{" "}
+            <b className="text-rose-600">dưới {lockHours} giờ</b>). Khoản cọc{" "}
             <b className="tabular-nums">
               {formatVND(order.depositPaid || order.depositRequired)}
             </b>{" "}
             sẽ <b>không được hoàn lại</b> theo chính sách.
           </p>
-          {!live && (
           <p className="mt-3">
             Bạn có muốn chuyển sang phương án{" "}
             <b className="text-brand">Bảo lưu cọc 3 tháng</b> không? Khoản cọc
             sẽ được trừ vào lần đặt lịch tiếp theo.
           </p>
-          )}
           <Field
             label="Lý do hủy đơn (bắt buộc)"
             className="mt-4"
@@ -247,11 +256,17 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
                 variant="danger"
                 disabled={!reasonOk}
                 onClick={() => {
+                  const givesPayee = asksPayee && !isPayeeEmpty(payee);
+                  if (givesPayee && !isPayeeValid(payee)) {
+                    setPayeeTried(true);
+                    return;
+                  }
                   dispatch({
                     type: "CANCEL_ORDER",
                     orderId: order.id,
                     mode: "REFUND_FULL",
                     reason: cancelReason.trim(),
+                    payee: givesPayee ? payee : undefined,
                   });
                   setCancelReason("");
                   setCancelOpen(false);
@@ -262,9 +277,13 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
             </>
           }
         >
-          Bạn đang hủy trước{" "}
-          <b className="tabular-nums">{order.flags.hoursUntilDeparture} giờ</b>{" "}
-          so với giờ khởi hành.{" "}
+          {order.flags.hoursUntilDeparture > 0 && (
+            <>
+              Bạn đang hủy trước{" "}
+              <b className="tabular-nums">{order.flags.hoursUntilDeparture} giờ</b>{" "}
+              so với giờ khởi hành.{" "}
+            </>
+          )}
           {order.depositPaid > 0 ? (
             <>
               Khoản cọc <b>{formatVND(order.depositPaid)}</b> sẽ được hoàn 100%
@@ -272,6 +291,13 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
             </>
           ) : (
             "Bạn chưa đặt cọc nên không phát sinh chi phí."
+          )}
+          {asksPayee && (
+            <div className="mt-4 rounded-xl border border-slate-200 p-3">
+              <p className="mb-3 text-[13px] font-semibold text-slate-700">Tài khoản nhận tiền hoàn</p>
+              <PayeeFields value={payee} onChange={setPayeeDraft} showErrors={payeeTried} />
+              <p className="mt-2 text-xs text-slate-500">Chưa tiện nhập thì để trống, bạn nhập sau ở trang đơn này.</p>
+            </div>
           )}
           <Field
             label="Lý do hủy đơn (bắt buộc)"

@@ -22,7 +22,7 @@ export type BookingStatus =
 
 export type HouseType = 'GROUND_FLOOR' | 'APARTMENT' | 'DEEP_ALLEY';
 
-export type CancelMode = 'REFUND_FULL' | 'REFUND_PARTIAL' | 'FORFEIT';
+export type CancelMode = 'REFUND_FULL' | 'REFUND_PARTIAL' | 'FORFEIT' | 'HOLD';
 
 export type ActorRole = 'CUSTOMER' | 'STAFF' | 'COORDINATOR' | 'ADMIN' | 'SYSTEM';
 
@@ -303,6 +303,8 @@ export interface CustomerSurvey {
   staffName: string | null;
   attachmentCount: number;
   canReschedule: boolean;
+  /** Chưa phân người thì khách tự đổi được hình thức. */
+  canChangeMethod: boolean;
   canUploadPhotos: boolean;
   createdAt: string;
 }
@@ -426,7 +428,9 @@ export interface DepositInfo {
   quotationId: number;
   quotationVersion: number;
   finalAmount: number;
+  /** Số còn phải chuyển, đã trừ cọc bảo lưu đang dùng. */
   depositAmount: number;
+  creditApplied: number;
   /** Nội dung chuyển khoản bắt buộc, ví dụ BK20260001. */
   paymentCode: string;
   bankCode: string | null;
@@ -437,7 +441,35 @@ export interface DepositInfo {
   validUntil: string | null;
 }
 
-export interface CustomerPayment {
+/** Khoản cọc bảo lưu còn hạn. */
+export interface DepositCredit {
+  id: number;
+  amount: number;
+  expiresAt: string;
+  sourceBookingCode: string;
+  reservedBookingId: number | null;
+}
+
+/** Vì sao công ty trả tiền lại (payment/enums/RefundReason). */
+export type RefundReason = 'DEPOSIT_CANCEL' | 'CLAIM' | 'OVERPAID' | 'TRANSFER_RETURNED' | 'OTHER';
+
+/** Tài khoản khách nhận tiền hoàn. */
+export interface RefundPayee {
+  bank: string;
+  accountNumber: string;
+  accountName: string;
+}
+
+/** Các trường chỉ có ở phiếu REFUND. */
+export interface RefundInfo {
+  refundReason?: RefundReason;
+  claimId?: number;
+  payeeBank?: string;
+  payeeAccountNumber?: string;
+  payeeAccountName?: string;
+}
+
+export interface CustomerPayment extends RefundInfo {
   id: number;
   bookingId: number;
   bookingCode: string;
@@ -552,6 +584,9 @@ export interface Claim {
   reportedByName: string | null;
   /** Chỉ có khi đã APPROVED / REJECTED. */
   agreedAmount: number | null;
+  /** Phiếu chi bồi thường: PENDING chờ chuyển, SUCCESS đã chuyển, FAILED Admin không trả khoản này. */
+  payoutStatus?: PaymentStatus;
+  payoutPaidAt?: string;
   handlingNote: string | null;
   approvedById: number | null;
   approvedByName: string | null;

@@ -20,8 +20,10 @@ export const RootLayout = () => {
     <div className={pathname === ROUTES.home ? 'bg-white' : 'min-h-screen bg-canvas'}>
       <ScrollToTop />
       <Outlet />
-      <DevToolbar />
-      <Toaster />
+      <div className="print:hidden">
+        <DevToolbar />
+        <Toaster />
+      </div>
     </div>
   );
 };

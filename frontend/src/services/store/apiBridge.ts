@@ -15,6 +15,7 @@ import { CUSTOMER_ACTIONS, loadCustomerSnapshot } from '@/services/store/custome
 import { FIELD_ACTIONS } from '@/services/store/fieldBridge';
 import { loadMaterialSlips, MATERIAL_ACTIONS } from '@/services/store/materialBridge';
 import { catalogApi } from '@/features/customer/services/catalogApi';
+import { formatDateTime } from '@/features/customer/bookings/status';
 import type {
   BookingDetailResponse,
   BookingStatus,
@@ -312,6 +313,7 @@ const toClaim = (c: Claim): ClaimTicket => {
   const title = c.description.split('\n')[0]?.slice(0, 80) || 'Khiếu nại';
   return {
     id: key,
+    bookingId: c.bookingId,
     orderId: c.bookingCode,
     customerName: c.reportedByName ?? '',
     title,
@@ -324,13 +326,15 @@ const toClaim = (c: Claim): ClaimTicket => {
     payoutStatus: c.payoutStatus,
     handlingNote: c.handlingNote ?? '',
     createdAt: ms(c.createdAt),
+    // Tải khi mở phiếu, xem CrewEvidence
     packingEvidence: [],
     customerEvidence: c.attachments.map((a) => ({
       id: `ca${a.id}`,
       kind: a.fileType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
       caption: 'Ảnh / video khách gửi',
-      takenAt: a.createdAt,
+      takenAt: formatDateTime(a.createdAt),
       tone: 'neutral' as const,
+      url: a.accessUrl,
     })),
   };
 };

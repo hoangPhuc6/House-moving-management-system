@@ -10,6 +10,7 @@ import type {
   PaymentStatus,
   RefundInfo,
   RefundPayee,
+  SurveyAttachment,
   PaymentType,
   Quotation,
   SurveyTimeSlot,
@@ -107,6 +108,23 @@ export const managementSurveyApi = {
   unassign: (surveyId: number) => http.patch<SurveySummary>(`${M}/surveys/${surveyId}/unassign`),
 
   timeSlots: (signal?: AbortSignal) => http.get<SurveyTimeSlot[]>(`${M}/survey-time-slots`, { signal }),
+
+  /**
+   * Ảnh / video đội chụp lúc bốc (PICKUP) và lúc giao (DROPOFF) của một đơn. Backend lưu chung với tệp khảo sát,
+   * gắn vào lần khảo sát đã nộp gần nhất lúc chụp nên phải gom từ mọi lần đã nộp.
+   */
+  crewPhotos: async (bookingId: number, signal?: AbortSignal): Promise<SurveyAttachment[]> => {
+    const surveys = await http.get<SurveySummary[]>(`${M}/bookings/${bookingId}/surveys`, { signal });
+    const lists = await Promise.all(
+      surveys
+        .filter((s) => s.status === 'SUBMITTED')
+        .map((s) => http.get<SurveyAttachment[]>(`${M}/surveys/${s.id}/attachments`, { signal })),
+    );
+    return lists
+      .flat()
+      .filter((a) => a.source === 'CREW' && a.stage !== 'SURVEY')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
 };
 
 /** Lập chuyến, xếp xe và người. */

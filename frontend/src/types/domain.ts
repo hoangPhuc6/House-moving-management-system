@@ -581,10 +581,14 @@ export interface EvidenceMedia {
   caption: string;
   takenAt: string;
   tone: 'neutral' | 'warning' | 'danger';
+  /** Đường dẫn xem tệp (có hạn); không có thì chỉ hiện khung. */
+  url?: string | null;
 }
 
 export interface ClaimTicket {
   id: string;
+  /** Id đơn ở backend; chỉ có với dữ liệu thật. */
+  bookingId?: number;
   orderId: string;
   customerName: string;
   title: string;
@@ -599,6 +603,7 @@ export interface ClaimTicket {
   /** Ghi chú xử lý mới nhất: căn cứ đề xuất, lý do từ chối, hoặc lý do Admin trả lại. */
   handlingNote: string;
   createdAt: number;
+  /** Ảnh đội chụp của dữ liệu mẫu; dữ liệu thật tải theo đơn khi mở phiếu (bookingId). */
   packingEvidence: EvidenceMedia[];
   customerEvidence: EvidenceMedia[];
 }

@@ -15,6 +15,7 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import { isTruckOnly, TRUCK_ONLY_CLAIM_SCOPE } from '@/constants/order';
+import { CrewEvidence } from '@/features/admin/components/CrewEvidence';
 import { EvidenceTile } from '@/features/admin/components/EvidenceTile';
 import { AdminPeriodPicker, OutOfPeriodNotice } from '@/features/admin/components/PeriodPicker';
 import { useAdminPeriod } from '@/features/admin/hooks';
@@ -248,12 +249,16 @@ export const ClaimsModule = ({
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
                   <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <Camera className="size-4 text-slate-500" /> Ảnh/Video lúc đóng gói (Đội xe chụp)
+                    <Camera className="size-4 text-slate-500" /> Ảnh/Video lúc bốc và lúc giao (Đội xe chụp)
                   </p>
-                  {claim.packingEvidence.length === 0 ? (
+                  {order && isTruckOnly(order) ? (
                     <p className="text-sm text-slate-600">
-                      {order && isTruckOnly(order) ? `Không có — khách tự đóng gói. ${TRUCK_ONLY_CLAIM_SCOPE.replace('bạn tự đóng gói, nên ', '')}` : 'Không có ảnh đóng gói.'}
+                      Không có — khách tự đóng gói. {TRUCK_ONLY_CLAIM_SCOPE.replace('bạn tự đóng gói, nên ', '')}
                     </p>
+                  ) : claim.bookingId != null ? (
+                    <CrewEvidence key={claim.bookingId} bookingId={claim.bookingId} />
+                  ) : claim.packingEvidence.length === 0 ? (
+                    <p className="text-sm text-slate-600">Không có ảnh đóng gói.</p>
                   ) : (
                     <div className="grid grid-cols-2 gap-2">
                       {claim.packingEvidence.map((m) => (

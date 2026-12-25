@@ -4,6 +4,7 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.identity.dto.response.StaffSummary;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
+import com.example.house_moving_service.modules.identity.enums.StaffSkill;
 import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.scheduling.dto.request.AvailabilityQuery;
 import com.example.house_moving_service.modules.scheduling.dto.response.MovingStaffAvailabilityResponse;
@@ -129,6 +130,7 @@ class MovingScheduleQueryServiceImplTest {
         assertFalse(res.get(0).available());
         assertEquals(103L, res.get(0).staffId());
         assertEquals("C", res.get(0).licenseClass());
+        assertEquals(List.of(StaffSkill.DRIVE, StaffSkill.LOAD), res.get(0).skills());
         assertEquals(MovingStaffAvailabilityResponse.BUSY_SURVEY, res.get(1).busyReason());
         assertEquals(MovingStaffAvailabilityResponse.BUSY_LEAVE, res.get(2).busyReason());
         assertTrue(res.get(3).available());
@@ -137,7 +139,8 @@ class MovingScheduleQueryServiceImplTest {
 
     private static StaffSummary staff(Long userId, Long staffId, String name, String licenseClass) {
         return StaffSummary.builder().userId(userId).staffId(staffId).staffCode("STF-" + userId).fullName(name)
-                .workStatus("ACTIVE").licenseClass(licenseClass).build();
+                .workStatus("ACTIVE").licenseClass(licenseClass)
+                .skills(licenseClass != null ? List.of(StaffSkill.DRIVE, StaffSkill.LOAD) : List.of(StaffSkill.LOAD, StaffSkill.ASSEMBLY)).build();
     }
 
     @Test

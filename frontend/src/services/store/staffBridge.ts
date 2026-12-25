@@ -7,6 +7,7 @@ import { MIN_SURVEY_INPUT } from '@/constants/pricing';
 import { authApi } from '@/features/auth/services/authApi';
 import { catalogApi } from '@/features/customer/services/catalogApi';
 import type { CatalogService, VehicleTypeCatalog } from '@/features/customer/services/types';
+import { assemblyLines, assemblyServicePattern } from '@/features/order/assembly';
 import { surveyorApi } from '@/features/staff/services/surveyorApi';
 import type { FieldSurvey, SurveySummary } from '@/features/staff/services/types';
 import { setLiveStaffId } from '@/features/staff/session';
@@ -230,6 +231,12 @@ export const submitSurveyReport = async (a: Extract<AppAction, { type: 'SUBMIT_S
     .map((x) => ({ x, svc: services.find((s) => s.name.trim().toLowerCase() === x.name.trim().toLowerCase()) }))
     .filter((e) => e.svc)
     .map((e) => ({ serviceId: e.svc!.id, quantity: e.x.qty, note: e.x.note || undefined }));
+  // Món bật "Tháo lắp" thành dòng dịch vụ có giá, để báo giá không thiếu tiền tháo lắp
+  for (const line of assemblyLines(a.items)) {
+    const svc = findService(assemblyServicePattern(line.kind));
+    if (!svc) throw new Error(`Bảng giá không có dịch vụ "${line.label}" nên chưa gửi được báo giá. Nhờ Quản trị viên bật lại dịch vụ này.`);
+    if (!extras.some((e) => e.serviceId === svc.id)) extras.push({ serviceId: svc.id, quantity: line.quantity, note: line.itemNames.join(', ').slice(0, 255) });
+  }
   const offCatalog = (p.extras ?? []).filter((x) => !services.some((s) => s.name.trim().toLowerCase() === x.name.trim().toLowerCase()));
   const note = [a.note, ...offCatalog.map((x) => `Đề xuất thêm: ${x.name} × ${x.qty} ${x.unit}${x.note ? ` (${x.note})` : ''}`)].filter(Boolean).join('\n');
   const vehicles = p.vehicles

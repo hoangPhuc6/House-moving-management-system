@@ -3,6 +3,7 @@ import { Clock, Package, Truck, Wrench, X } from 'lucide-react';
 import { cx, NumberStepper } from '@/components/ui';
 import { capacityLabel, crewHint, qtyOf, setVehicleQty, totalVehicles, VEHICLE_CAPACITIES, WORKERS_LABEL } from '@/constants/pricing';
 import { PROPOSAL_FIELDS, type ProposalField } from '@/features/order/proposal';
+import type { AssemblyLine } from '@/features/order/assembly';
 import { Block } from '@/features/staff/components/Block';
 import { pickedListCls, removeBtnCls, SuggestChip } from '@/features/order/components/surveyUi';
 import { isQuoteExtraService } from '@/services/pricing';
@@ -46,11 +47,14 @@ export const ProposalEditor = ({
   value: p,
   onChange,
   errors,
+  assembly = [],
   distanceLocked = false,
 }: {
   value: SurveyInput;
   onChange: (next: SurveyInput) => void;
   errors: { vehicles: boolean; hours: boolean };
+  /** Tháo lắp tính từ các món bật "Tháo lắp" — chỉ hiển thị, muốn đổi thì sửa ở danh sách đồ. */
+  assembly?: AssemblyLine[];
   /** Quãng đường do hệ thống tính — chỉ hiển thị. */
   distanceLocked?: boolean;
 }) => {
@@ -165,6 +169,21 @@ export const ProposalEditor = ({
       </Block>
 
       <Block title="Hạng mục đề xuất thêm" icon={Wrench} accent>
+        {assembly.length > 0 && (
+          <ul className={cx(pickedListCls, 'mb-2.5')}>
+            {assembly.map((l) => (
+              <li key={l.kind} className="flex items-start justify-between gap-3 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-800">{l.label}</p>
+                  <p className="text-xs text-slate-500">Tự tính từ món bật Tháo lắp: {l.itemNames.join(', ')}</p>
+                </div>
+                <span className="shrink-0 text-sm font-semibold text-slate-800 tabular-nums">
+                  {l.quantity} <span className="font-medium text-slate-400">{l.unit}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         {extras.length > 0 && (
           <ul className={pickedListCls}>
             {extras.map((x, i) => (

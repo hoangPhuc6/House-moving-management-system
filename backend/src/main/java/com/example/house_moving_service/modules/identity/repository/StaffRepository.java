@@ -25,7 +25,7 @@ public interface StaffRepository extends JpaRepository<Staff, Long> {
     boolean existsActiveByUserIdAndRole(@Param("userId") Long userId, @Param("roleCode") RoleCode roleCode);
 
     @Query("""
-            SELECT s FROM Staff s JOIN FETCH s.user u JOIN u.roles r
+            SELECT DISTINCT s FROM Staff s JOIN FETCH s.user u JOIN u.roles r LEFT JOIN FETCH s.skills
             WHERE s.workStatus = com.example.house_moving_service.modules.identity.enums.StaffWorkStatus.ACTIVE
               AND u.isActive = true AND r.code = :roleCode
             ORDER BY s.fullName

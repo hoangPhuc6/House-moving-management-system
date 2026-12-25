@@ -76,7 +76,7 @@ public class ManagementMovingScheduleController {
     @GetMapping("/moving-schedules/available-staff")
     @Operation(
             summary = "Nhân viên hiện trường và tình trạng rảnh trong khung giờ",
-            description = "Bắt buộc start, end. Trả mọi nhân viên role STAFF đang làm việc, kèm hạng bằng lái, available và busyReason "
+            description = "Bắt buộc start, end. Trả mọi nhân viên role STAFF đang làm việc, kèm hạng bằng lái, kỹ năng, available và busyReason "
                     + "(MOVING = trùng chuyến khác, LEAVE = lịch nghỉ, SURVEY = trùng lịch khảo sát). excludeScheduleId: bỏ qua chuyến đang sửa."
     )
     public ResponseEntity<ApiResponse<List<MovingStaffAvailabilityResponse>>> availableStaff(@ParameterObject AvailabilityQuery query) {

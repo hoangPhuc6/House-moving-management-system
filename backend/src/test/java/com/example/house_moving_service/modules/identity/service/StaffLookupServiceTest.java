@@ -4,6 +4,7 @@ import com.example.house_moving_service.modules.identity.dto.response.StaffSumma
 import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
+import com.example.house_moving_service.modules.identity.enums.StaffSkill;
 import com.example.house_moving_service.modules.identity.enums.StaffWorkStatus;
 import com.example.house_moving_service.modules.identity.repository.StaffRepository;
 import com.example.house_moving_service.modules.identity.service.impl.StaffLookupServiceImpl;
@@ -14,8 +15,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,6 +46,7 @@ class StaffLookupServiceTest {
                 .staffCode("NV-00" + userId)
                 .fullName(name)
                 .workStatus(StaffWorkStatus.ACTIVE)
+                .skills(new HashSet<>(Set.of(StaffSkill.LOAD, StaffSkill.DRIVE)))
                 .build();
     }
 
@@ -60,6 +64,7 @@ class StaffLookupServiceTest {
                 .fullName("Trần Văn Hùng")
                 .email("staff3@moveflow.vn")
                 .workStatus("ACTIVE")
+                .skills(List.of(StaffSkill.DRIVE, StaffSkill.LOAD))
                 .build());
     }
 

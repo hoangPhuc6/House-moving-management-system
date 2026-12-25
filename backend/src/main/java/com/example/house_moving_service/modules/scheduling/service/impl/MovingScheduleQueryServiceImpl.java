@@ -121,6 +121,7 @@ public class MovingScheduleQueryServiceImpl implements MovingScheduleQueryServic
                             .staffCode(m.staffCode())
                             .fullName(m.fullName())
                             .licenseClass(m.licenseClass())
+                            .skills(m.skills())
                             .available(busyReason == null)
                             .busyReason(busyReason)
                             .build();

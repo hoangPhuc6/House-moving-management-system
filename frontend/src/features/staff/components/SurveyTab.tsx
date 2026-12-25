@@ -4,6 +4,7 @@ import { Alert, Badge, Button, cx, EmptyState } from '@/components/ui';
 import { totalVehicles, vehicleLinesLabel } from '@/constants/pricing';
 import { hoursLabel } from '@/constants/resources';
 import { surveyInputFromOrder } from '@/features/coordinator/utils';
+import { assemblyLines } from '@/features/order/assembly';
 import { PhotoButton, PhotoStrip, SitePhotoGallery } from '@/features/order/components/SitePhotoGallery';
 import { SurveyItemList } from '@/features/order/components/SurveyItemList';
 import { SurveyMediaGallery } from '@/features/order/components/SurveyMediaGallery';
@@ -316,7 +317,7 @@ const ReportForm = ({ order }: { order: Order }) => {
 
       <AccessEditor value={p} onChange={setP} rows={access} onRowsChange={setAccess} capture={capture} />
 
-      <ProposalEditor value={p} onChange={setP} distanceLocked={distanceLocked} errors={{ vehicles: vehiclesErr, hours: hoursErr }} />
+      <ProposalEditor value={p} onChange={setP} assembly={assemblyLines(filled)} distanceLocked={distanceLocked} errors={{ vehicles: vehiclesErr, hours: hoursErr }} />
       {extrasErr && <p className="px-1 text-xs font-medium text-rose-600">Hạng mục đề xuất thêm cần có tên.</p>}
 
       <StickyActionBar className="md:!sticky md:bottom-4">

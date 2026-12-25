@@ -55,6 +55,7 @@ import type {
   ResourceAllocation,
   ResourceDowntime,
   StaffMember,
+  StaffSkill,
   SurveyInput,
   Vehicle,
 } from '@/types';
@@ -437,7 +438,7 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
   };
   for (const v of [...adminVehicles, ...freeVehicles]) addVehicle(v.id, v.licensePlate, v.capacityTons, null);
   const staffMap = new Map<string, StaffMember>();
-  const addStaff = (userId: number, code: string, name: string, phone: string | null, license?: string | null) => {
+  const addStaff = (userId: number, code: string, name: string, phone: string | null, license?: string | null, skills?: StaffSkill[] | null) => {
     const key = staffKey(userId);
     const prev = staffMap.get(key);
     // Bằng lái thật theo available-staff (null = không có bằng). Không rõ (undefined) thì giữ giá trị đã biết,
@@ -450,20 +451,21 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
       : prev
         ? prev.license
         : { licenseClass: 'C' as const, expiresAt: '2099-12-31' };
+    const knowsAssembly = skills ? skills.includes('ASSEMBLY') : !!prev?.skills.includes('ASSEMBLY');
     staffMap.set(key, {
       id: key,
       code: code || prev?.code || '',
       name: name || prev?.name || '',
       phone: phone ?? prev?.phone ?? '',
       userId: key,
-      // API chưa trả kỹ năng: ai cũng bốc xếp được, có bằng lái thì lái được.
-      skills: lic ? ['DRIVE', 'LOAD'] : ['LOAD'],
+      // Ai cũng bốc xếp được, có bằng lái thì lái được; tháo lắp thì theo hồ sơ nhân viên.
+      skills: [...(lic ? (['DRIVE', 'LOAD'] as const) : (['LOAD'] as const)), ...(knowsAssembly ? (['ASSEMBLY'] as const) : [])],
       license: lic,
       status: 'ACTIVE',
     });
   };
   for (const m of movers) addStaff(m.userId, m.staffCode, m.fullName, null);
-  for (const s of freeStaff) addStaff(s.userId, s.staffCode, s.fullName, null, s.licenseClass ?? null);
+  for (const s of freeStaff) addStaff(s.userId, s.staffCode, s.fullName, null, s.licenseClass ?? null, s.skills);
   for (const o of orders) {
     const sch = o.schedule?.schedule;
     if (!sch) continue;

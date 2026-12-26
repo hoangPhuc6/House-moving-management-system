@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.scheduling.dto.response;
 
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.scheduling.enums.FieldStage;
 import com.example.house_moving_service.modules.scheduling.enums.StaffAssignmentRole;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -18,6 +19,8 @@ public record FieldMovingScheduleResponse(
         Integer bookingId,
         String bookingCode,
         BookingStatus bookingStatus,
+        // Gói thuê xe không có danh sách đồ khảo sát và phiếu vật tư
+        ServiceMode serviceMode,
         FieldStage fieldStage,
         LocalDateTime scheduledStartAt,
         LocalDateTime scheduledEndAt,

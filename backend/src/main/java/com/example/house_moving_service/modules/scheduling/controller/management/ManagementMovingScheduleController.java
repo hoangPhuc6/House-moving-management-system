@@ -12,6 +12,9 @@ import com.example.house_moving_service.modules.scheduling.dto.response.Manageme
 import com.example.house_moving_service.modules.scheduling.dto.response.MovingScheduleSummaryResponse;
 import com.example.house_moving_service.modules.scheduling.dto.response.MovingStaffAvailabilityResponse;
 import com.example.house_moving_service.modules.scheduling.dto.response.VehicleResponse;
+import com.example.house_moving_service.modules.scheduling.dto.request.ManagementRescheduleBookingRequest;
+import com.example.house_moving_service.modules.scheduling.dto.response.CustomerRescheduleMovingResponse;
+import com.example.house_moving_service.modules.scheduling.service.CustomerRescheduleService;
 import com.example.house_moving_service.modules.scheduling.service.ManagementMovingScheduleService;
 import com.example.house_moving_service.modules.scheduling.service.MovingScheduleQueryService;
 import com.example.house_moving_service.security.access.StaffOnly;
@@ -49,6 +52,7 @@ public class ManagementMovingScheduleController {
 
     private final ManagementMovingScheduleService movingScheduleService;
     private final MovingScheduleQueryService movingScheduleQueryService;
+    private final CustomerRescheduleService customerRescheduleService;
 
     @GetMapping("/moving-schedules")
     @Operation(
@@ -96,6 +100,21 @@ public class ManagementMovingScheduleController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         ManagementMovingScheduleResponse response = movingScheduleService.create(bookingId, request, userDetails.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Tạo lịch vận chuyển thành công", response));
+    }
+
+    @PatchMapping("/bookings/{bookingId}/reschedule")
+    @Operation(
+            summary = "Điều phối đổi giờ đi của đơn",
+            description = "Từ lúc đặt tới trước khi đội bắt đầu, kể cả đơn chưa có chuyến hoặc đã qua giờ đi. Bắt buộc ghi lý do. "
+                    + "Giờ mới ở tương lai, sau ngày khảo sát đang hẹn (8007). Đã có chuyến thì chuyến dời theo, giữ thời lượng; "
+                    + "đội đã xếp bận ở giờ mới thì teamReleased = true và đơn chờ xếp lại."
+    )
+    public ResponseEntity<ApiResponse<CustomerRescheduleMovingResponse>> rescheduleBooking(
+            @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId,
+            @Valid @RequestBody ManagementRescheduleBookingRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success("Đã đổi giờ đi",
+                customerRescheduleService.rescheduleByManagement(bookingId, request, userDetails.getId())));
     }
 
     @GetMapping("/bookings/{bookingId}/moving-schedule")

@@ -8,6 +8,7 @@ import com.example.house_moving_service.modules.booking.service.BookingAuditLogg
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.scheduling.dto.request.CustomerRescheduleMovingRequest;
+import com.example.house_moving_service.modules.scheduling.dto.request.ManagementRescheduleBookingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerRescheduleMovingResponse;
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
 import com.example.house_moving_service.modules.scheduling.entity.ScheduleStaffAssignment;
@@ -68,6 +69,19 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
         if (owner.customerUserId() == null || !owner.customerUserId().equals(customerUserId)) {
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }
+        return move(bookingId, request.getStartAt(), request.getReason(), customerUserId, true);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CustomerRescheduleMovingResponse rescheduleByManagement(Integer bookingId,
+                                                                   ManagementRescheduleBookingRequest request,
+                                                                   Long staffUserId) {
+        return move(bookingId, request.getStartAt(), request.getReason(), staffUserId, false);
+    }
+
+    private CustomerRescheduleMovingResponse move(Integer bookingId, LocalDateTime startAt, String rawReason,
+                                                  Long actorUserId, boolean byCustomer) {
         MovingSchedule trip = movingScheduleRepository.findScheduleIdByBookingId(bookingId)
                 .flatMap(movingScheduleRepository::findByIdForUpdate)
                 .orElse(null);
@@ -80,33 +94,38 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
         }
 
         LocalDateTime current = trip != null ? trip.getScheduledStartAt() : booking.desiredStartAt();
-        LocalDateTime start = request.getStartAt().withSecond(0).withNano(0);
-        validate(bookingId, current, start);
+        LocalDateTime start = startAt.withSecond(0).withNano(0);
+        validate(bookingId, current, start, byCustomer);
 
-        boolean teamReleased = trip != null && moveTrip(trip, bookingId, start, customerUserId);
+        String who = byCustomer ? "Khách" : "Điều phối";
+        boolean teamReleased = trip != null && moveTrip(trip, bookingId, start, actorUserId, who);
         bookingWorkflowService.changeDesiredStart(bookingId, start);
-        String reason = request.getReason() != null && !request.getReason().isBlank()
-                ? ". Lý do: " + request.getReason().trim() : "";
-        bookingAuditLogger.log(bookingId, customerUserId, MovingAuditAction.SCHEDULE_RESCHEDULED,
-                "Khách dời lịch: " + current.format(TIME) + " → " + start.format(TIME) + reason);
+        String reason = rawReason != null && !rawReason.isBlank() ? ". Lý do: " + rawReason.trim() : "";
+        bookingAuditLogger.log(bookingId, actorUserId, MovingAuditAction.SCHEDULE_RESCHEDULED,
+                who + " dời lịch: " + current.format(TIME) + " → " + start.format(TIME) + reason);
         if (teamReleased && booking.status() == BookingStatus.ASSIGNED) {
-            bookingWorkflowService.transitionStatus(bookingId, BookingStatus.QUOTED_PENDING_SCHEDULE, customerUserId,
+            bookingWorkflowService.transitionStatus(bookingId, BookingStatus.QUOTED_PENDING_SCHEDULE, actorUserId,
                     MovingAuditAction.TEAM_INCOMPLETE, "Đội đã xếp bận ở giờ mới, chờ Điều phối xếp lại xe và người");
         }
-        log.info("Customer user id: {} moved booking id: {} from {} to {} (team released = {})", customerUserId, bookingId,
+        log.info("{} user id: {} moved booking id: {} from {} to {} (team released = {})", byCustomer ? "Customer" : "Staff", actorUserId, bookingId,
                 current, start, teamReleased);
         return new CustomerRescheduleMovingResponse(bookingId, start, teamReleased);
     }
 
-    private void validate(Integer bookingId, LocalDateTime current, LocalDateTime start) {
-        LocalDateTime earliest = LocalDateTime.now(clock).plusHours(lockHours());
-        if (current.isBefore(earliest)) {
+    private void validate(Integer bookingId, LocalDateTime current, LocalDateTime start, boolean byCustomer) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime earliest = now.plusHours(lockHours());
+        if (byCustomer && current.isBefore(earliest)) {
             throw new AppException(ErrorCode.ERR_MOVING_RESCHEDULE_TOO_LATE, lockHours());
         }
         if (start.isEqual(current)) {
             throw new AppException(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, "giờ mới trùng với giờ hiện tại");
         }
-        if (start.isBefore(earliest)) {
+        // Điều phối gọi khách rồi mới đổi nên không vướng mốc giờ, kể cả khi giờ đi cũ đã qua
+        if (!byCustomer && !start.isAfter(now)) {
+            throw new AppException(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME, "giờ mới phải ở tương lai");
+        }
+        if (byCustomer && start.isBefore(earliest)) {
             throw new AppException(ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME,
                     "giờ mới phải cách hiện tại ít nhất " + lockHours() + " giờ");
         }
@@ -124,7 +143,7 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
     }
 
     /** Dời chuyến, giữ thời lượng. Trả true nếu phải trả xe và người đã xếp. */
-    private boolean moveTrip(MovingSchedule trip, Integer bookingId, LocalDateTime start, Long actorUserId) {
+    private boolean moveTrip(MovingSchedule trip, Integer bookingId, LocalDateTime start, Long actorUserId, String who) {
         LocalDateTime end = start.plus(Duration.between(trip.getScheduledStartAt(), trip.getScheduledEndAt()));
         LocalDateTime now = LocalDateTime.now(clock);
         List<Vehicle> vehicles = vehicleAssignmentRepository.findAllByMovingScheduleId(trip.getId()).stream()
@@ -137,7 +156,7 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
         boolean hasTeam = !vehicles.isEmpty() || !staff.isEmpty();
         boolean release = hasTeam && !teamFree(trip.getId(), vehicles, staff, start, end);
 
-        trip.appendNote(ManagementMovingScheduleServiceImpl.TAG_RESCHEDULE, actorUserId, "Khách dời lịch: "
+        trip.appendNote(ManagementMovingScheduleServiceImpl.TAG_RESCHEDULE, actorUserId, who + " dời lịch: "
                 + trip.getScheduledStartAt().format(MovingSchedule.NOTE_TIME_FORMAT) + " → "
                 + start.format(MovingSchedule.NOTE_TIME_FORMAT) + (release ? ". Đội cũ bận ở giờ mới nên được trả" : ""), now);
         trip.setScheduledStartAt(start);

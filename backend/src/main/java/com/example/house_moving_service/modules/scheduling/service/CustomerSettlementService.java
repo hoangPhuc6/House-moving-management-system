@@ -18,4 +18,10 @@ public interface CustomerSettlementService {
      * ERR_MOVING_WAIT_RUNNING.
      */
     SettlementResponse confirm(Integer bookingId, Long customerUserId);
+
+    /**
+     * Admin xác nhận thay khách đã nhận đồ nhưng không vào ứng dụng: cùng điều kiện như {@link #confirm}, không kiểm chủ
+     * đơn. Người gọi đã bắt buộc lý do; nhật ký ghi tên Admin và lý do.
+     */
+    SettlementResponse confirmOnBehalf(Integer bookingId, String reason, Long adminUserId);
 }

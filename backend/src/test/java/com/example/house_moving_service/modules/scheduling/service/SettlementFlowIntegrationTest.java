@@ -211,6 +211,28 @@ class SettlementFlowIntegrationTest {
     }
 
     @Test
+    @DisplayName("Khách không bấm xác nhận: Admin xác nhận thay kèm lý do → HANDED_OVER, bản quyết toán được chấp nhận, nhật ký ghi rõ")
+    void adminConfirmsOnBehalf() {
+        driveToArrived();
+        Long admin = jdbc.queryForObject("SELECT id FROM users WHERE email = 'trang.pt@moveflow.vn'", Long.class);
+        assertThatThrownBy(() -> customerSettlementService.confirmOnBehalf(bookingId, "Khách đã ký biên bản giấy", admin))
+                .isInstanceOf(AppException.class);
+        Integer cartonId = jdbc.queryForObject("SELECT id FROM services WHERE name = 'Thùng carton 60x40x40 (vừa)'",
+                Integer.class);
+        QuotationResponse v2 = fieldSettlementService.send(scheduleId, CreateSettlementRequest.builder()
+                .materials(List.of(CreateRevisionRequest.ServiceLine.builder().serviceId(cartonId).quantity(BigDecimal.TEN)
+                        .build())).build(), leaderUserId);
+
+        SettlementResponse confirmed = customerSettlementService.confirmOnBehalf(bookingId, "Khách đã ký biên bản giấy", admin);
+
+        assertThat(confirmed.isConfirmed()).isTrue();
+        assertThat(bookingStatus()).isEqualTo("PENDING_PAYMENT_OR_CLAIM");
+        assertThat(jdbc.queryForObject("SELECT status FROM quotations WHERE id = ?", String.class, v2.getId())).isEqualTo("ACCEPTED");
+        assertThat(jdbc.queryForObject("SELECT detail FROM booking_audit_logs WHERE booking_id = ? AND action = 'SETTLEMENT_CONFIRMED'",
+                String.class, bookingId)).contains("Admin xác nhận quyết toán thay khách").contains("Khách đã ký biên bản giấy");
+    }
+
+    @Test
     @DisplayName("Admin nhận cọc thiếu: số khách phải trả trừ đúng số cọc đã thu, không trừ theo cọc yêu cầu")
     void amountDue_UsesCollectedDeposit() {
         driveToArrived();

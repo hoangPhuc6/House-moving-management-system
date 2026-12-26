@@ -1,9 +1,10 @@
 package com.example.house_moving_service.modules.scheduling.service;
 
 import com.example.house_moving_service.modules.scheduling.dto.request.CustomerRescheduleMovingRequest;
+import com.example.house_moving_service.modules.scheduling.dto.request.ManagementRescheduleBookingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerRescheduleMovingResponse;
 
-/** Khách tự dời lịch chuyển. */
+/** Dời giờ xe đi của đơn: khách tự dời, hoặc Điều phối dời giúp. */
 public interface CustomerRescheduleService {
 
     /**
@@ -13,4 +14,11 @@ public interface CustomerRescheduleService {
      * QUOTED_PENDING_SCHEDULE để Điều phối xếp lại.
      */
     CustomerRescheduleMovingResponse reschedule(Integer bookingId, CustomerRescheduleMovingRequest request, Long customerUserId);
+
+    /**
+     * Điều phối dời giúp, bắt buộc ghi lý do: cùng quy tắc với khách nhưng không vướng reschedule_lock_hours, dời được cả
+     * đơn đã qua giờ đi. Giờ mới phải ở tương lai và sau ngày khảo sát đang hẹn (8007).
+     */
+    CustomerRescheduleMovingResponse rescheduleByManagement(Integer bookingId, ManagementRescheduleBookingRequest request,
+                                                            Long staffUserId);
 }

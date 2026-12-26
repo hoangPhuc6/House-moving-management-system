@@ -1,4 +1,3 @@
-import { dashboardMock } from '@/constants/mockDashboard';
 import type { CatalogState, ServiceGroup, ServiceItem } from '@/types';
 
 export const SERVICE_GROUP_LABEL: Record<ServiceGroup, string> = {
@@ -59,7 +58,6 @@ export const createInitialCatalog = (): CatalogState => ({
     { id: 'tx-2', itemId: 'inv-1', type: 'OUT', quantity: 60, delta: -60, orderId: null, by: 'Phạm Thu Trang', note: 'Xuất cho các đơn trong tuần', at: Date.now() - 3 * 86_400_000 },
   ],
   payments: [],
-  // Mock data cho Dashboard báo cáo (xem constants/mockDashboard.ts).
-  feedbacks: [...dashboardMock().feedbacks],
-  history: [...dashboardMock().history],
+  feedbacks: [],
+  history: [],
 });

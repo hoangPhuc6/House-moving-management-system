@@ -1,7 +1,9 @@
 /**
  * Kỳ báo cáo của Dashboard Admin: theo THÁNG hoặc NĂM dương lịch (khớp sổ sách),
- * kèm kỳ so sánh. Mọi ngày là chuỗi ISO yyyy-mm-dd theo UTC (cùng quy ước với dữ liệu đơn).
+ * kèm kỳ so sánh. Mọi ngày là chuỗi yyyy-mm-dd theo giờ trên máy.
  */
+
+import { localISO } from '@/services/downtime';
 
 export type PeriodKind = 'month' | 'year';
 
@@ -37,7 +39,7 @@ export interface ChartBucket {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const isoOf = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
-export const todayISO = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+export const todayISO = (now = Date.now()) => localISO(new Date(now));
 const daysInMonth = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 const toTime = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
 const addDays = (iso: string, n: number) => new Date(toTime(iso) + n * 86_400_000).toISOString().slice(0, 10);
@@ -47,7 +49,7 @@ export const inWindow = (iso: string, w: DateWindow) => iso >= w.start && iso <=
 
 export const currentPeriod = (kind: PeriodKind, now = Date.now()): Period => {
   const d = new Date(now);
-  return { kind, year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 };
+  return { kind, year: d.getFullYear(), month: d.getMonth() + 1 };
 };
 
 export const periodLabel = (p: Period) => (p.kind === 'month' ? `Tháng ${pad(p.month)}/${p.year}` : `Năm ${p.year}`);

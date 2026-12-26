@@ -3,6 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, History } from 'lucide-react';
 import { Badge, Button, cx, Drawer, KeyValue, StatusBadge } from '@/components/ui';
 import { MaterialLinesTable, MaterialStatusBadge } from '@/features/admin/components/MaterialSlip';
+import { dashboardApi } from '@/features/admin/services/dashboardApi';
+import { managementPaymentApi } from '@/features/coordinator/services/coordinatorApi';
+import { formatDateTime } from '@/features/customer/bookings/status';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { auditDetail, auditTitle } from '@/features/order/auditText';
 import { QuoteBreakdownTable } from '@/features/order/components/QuoteBreakdownTable';
 import { ROUTES } from '@/routes/paths';
@@ -11,7 +15,6 @@ import { computeTotals } from '@/services/pricing';
 import { describeCrew } from '@/services/staff';
 import { bridgeEnabled, orderRefs } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
-import { useCatalog } from '@/services/store/CatalogStore';
 import type { ActorRole, ClaimStatus, Order, SurveyMethod } from '@/types';
 
 export const SERVICE_MODE_LABEL = { FULL_PACKAGE: 'Trọn gói', TRUCK_ONLY: 'Chỉ thuê xe' } as const;
@@ -55,16 +58,17 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="text-sm t
 export const OrderLookupDrawer = ({ order, onClose }: { order: Order; onClose: () => void }) => {
   const navigate = useNavigate();
   const { state } = useApp();
-  const { catalog } = useCatalog();
   const t = computeTotals(order);
   const bookingId = bridgeEnabled() ? orderRefs.get(order.id)?.bookingId : undefined;
   const d = order.bookingDetails;
   const vehicles = state.resources.vehicles.filter((v) => order.vehicleIds.includes(v.id));
   const crew = state.resources.staff.filter((s) => order.crewIds.includes(s.id));
-  const payments = catalog.payments.filter((p) => p.orderId === order.id);
+  const ledger = useApiQuery((s) => managementPaymentApi.byBooking(bookingId!, s), [bookingId], bookingId !== undefined);
+  const rating = useApiQuery((s) => dashboardApi.feedbackOf(order.id, s), [order.id], bookingId !== undefined && order.status === 'COMPLETED');
+  const payments = (ledger.data ?? []).filter((p) => p.paymentType !== 'REFUND');
   const claims = state.claims.filter((c) => c.orderId === order.id);
   const refunds = state.refunds.filter((r) => r.orderId === order.id);
-  const feedback = catalog.feedbacks.find((f) => f.orderId === order.id);
+  const feedback = rating.data;
 
   const go = (to: string) => {
     onClose();
@@ -124,10 +128,10 @@ export const OrderLookupDrawer = ({ order, onClose }: { order: Order; onClose: (
             {payments.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span>
-                  {p.kind === 'DEPOSIT' ? 'Đặt cọc' : 'Thanh toán cuối'} · <span className="text-slate-500 tabular-nums">{formatTime(p.createdAt)}</span>
+                  {p.paymentType === 'DEPOSIT' ? 'Đặt cọc' : 'Thanh toán cuối'} · <span className="text-slate-500 tabular-nums">{formatDateTime(p.createdAt)}</span>
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className="font-semibold tabular-nums">{formatVND(p.amount)}</span>
+                  <span className="font-semibold tabular-nums">{formatVND(Number(p.amount))}</span>
                   <Badge tone={p.status === 'SUCCESS' ? 'success' : p.status === 'PENDING' ? 'warning' : 'neutral'}>
                     {p.status === 'SUCCESS' ? 'Thành công' : p.status === 'PENDING' ? 'Chờ xác nhận' : p.status === 'FAILED' ? 'Từ chối' : 'Đã hủy'}
                   </Badge>
@@ -188,7 +192,7 @@ export const OrderLookupDrawer = ({ order, onClose }: { order: Order; onClose: (
           ))}
           {feedback && (
             <li>
-              <span className="font-semibold text-amber-600">{'★'.repeat(feedback.stars)}{'☆'.repeat(5 - feedback.stars)}</span>{' '}
+              <span className="font-semibold text-amber-600">{'★'.repeat(feedback.rating)}{'☆'.repeat(5 - feedback.rating)}</span>{' '}
               <span className="text-slate-600">{feedback.comment || 'Không có nhận xét'}</span>
             </li>
           )}

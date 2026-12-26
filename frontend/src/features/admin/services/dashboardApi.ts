@@ -9,4 +9,10 @@ export const dashboardApi = {
 
   recentFeedback: (size: number, signal?: AbortSignal) =>
     http.get<PageResponse<AdminFeedback>>('/api/v1/admin/feedback', { params: { page: 0, size, sort: 'createdAt,desc' }, signal }),
+
+  /** Đánh giá của một đơn (mỗi đơn tối đa một đánh giá); null khi khách chưa đánh giá. */
+  feedbackOf: (bookingCode: string, signal?: AbortSignal) =>
+    http
+      .get<PageResponse<AdminFeedback>>('/api/v1/admin/feedback', { params: { page: 0, size: 5, keyword: bookingCode }, signal })
+      .then((r) => r.items.find((f) => f.bookingCode === bookingCode) ?? null),
 };

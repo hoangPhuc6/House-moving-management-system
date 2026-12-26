@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -23,29 +24,22 @@ import {
   PageHeader,
   Stat,
 } from '@/components/ui';
-import { STATUS_META, STATUS_ORDER } from '@/constants/order';
 import { AdminPeriodPicker } from '@/features/admin/components/PeriodPicker';
 import { useAdminPeriod } from '@/features/admin/hooks';
-import { bucketOf, chartBuckets, type DateWindow, inWindow, periodKey } from '@/features/admin/period';
-import { isoDate } from '@/features/admin/utils';
+import { bucketOf, chartBuckets, periodKey } from '@/features/admin/period';
+import { dashboardApi } from '@/features/admin/services/dashboardApi';
+import type { DashboardResponse } from '@/features/admin/services/types';
+import { managementPaymentApi } from '@/features/coordinator/services/coordinatorApi';
+import { BOOKING_STATUS, formatDateTime } from '@/features/customer/bookings/status';
+import type { BookingStatus } from '@/features/customer/services/types';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { ROUTES } from '@/routes/paths';
 import { formatVND } from '@/services/format';
-import { computeTotals } from '@/services/pricing';
-import { useApp } from '@/services/store/AppStore';
-import { useCatalog } from '@/services/store/CatalogStore';
+import { errorMessage } from '@/services/httpClient';
 
 const RECENT_FEEDBACKS = 8;
-
-/** Chỉ số phát sinh trong một khoảng ngày — tính giống nhau cho kỳ hiện tại và kỳ so sánh. */
-interface FlowMetrics {
-  revenue: number;
-  completed: number;
-  cancelled: number;
-  collected: number;
-  avgRating: number | null;
-  ratingCount: number;
-  claims: number;
-  openClaims: number;
-}
+const TOP_SERVICES = 6;
+const STATUS_ROWS = Object.keys(BOOKING_STATUS) as BookingStatus[];
 
 /**
  * Mức thay đổi so với kỳ trước. invert: tăng là xấu (hủy, khiếu nại).
@@ -74,106 +68,54 @@ const withNote = (delta: ReactNode, note?: string) => (
   </span>
 );
 
-/** Dashboard Admin — số liệu theo tháng / năm dương lịch, kèm so sánh với kỳ trước. Kỳ chọn chung với các tab Admin. */
+const cancelledOf = (d: DashboardResponse) => (d.bookings.createdByStatus.CANCELLED ?? 0) + (d.bookings.createdByStatus.EXPIRED ?? 0);
+
+/**
+ * Dashboard Admin: mọi con số lấy từ GET /api/v1/admin/dashboard cho kỳ đang chọn và kỳ so sánh.
+ * Doanh thu tính theo ngày tiền về (phiếu thu thành công), không theo ngày đặt đơn.
+ */
 export const DashboardModule = () => {
-  const { state } = useApp();
-  const { catalog } = useCatalog();
   const { period, windows } = useAdminPeriod();
-  const [loading, setLoading] = useState(true);
-  const [reloadKey, setReloadKey] = useState(0);
+  const { current, previous } = windows;
 
-  // Mô phỏng thời gian gọi API thống kê để thể hiện trạng thái đang tải.
-  const loadKey = `${periodKey(period)}-${period.kind}-${reloadKey}`;
-  useEffect(() => {
-    setLoading(true);
-    const t = window.setTimeout(() => setLoading(false), 450);
-    return () => window.clearTimeout(t);
-  }, [loadKey]);
+  const report = useApiQuery(
+    async (signal) => {
+      const [cur, prev] = await Promise.all([
+        dashboardApi.get({ from: current.start, to: current.end, top: TOP_SERVICES }, signal),
+        dashboardApi.get({ from: previous.start, to: previous.end, top: 1 }, signal),
+      ]);
+      return { key: periodKey(period), cur, prev };
+    },
+    [current.start, current.end, previous.start, previous.end],
+  );
+  // Số tại thời điểm hiện tại, không theo kỳ.
+  const pending = useApiQuery((s) => managementPaymentApi.search({ status: 'PENDING', size: 100 }, s), []);
+  const feedback = useApiQuery((s) => dashboardApi.recentFeedback(RECENT_FEEDBACKS, s), []);
+  const reload = () => {
+    report.reload();
+    pending.reload();
+    feedback.reload();
+  };
 
-  const data = useMemo(() => {
-    const { current, previous } = windows;
-    const createdIn = (t: number, w: DateWindow) => inWindow(isoDate(t), w);
-    // Chỉ đơn COMPLETED có doanh thu khóa — loại đơn hủy / thất bại / chờ xác nhận. Đơn lịch sử hoàn tất coi như thu đủ.
-    const revenueRows = (w: DateWindow) => [
-      ...catalog.history.filter((h) => h.status === 'COMPLETED' && inWindow(h.date, w)).map((h) => ({ date: h.date, revenue: h.revenue, services: h.services })),
-      ...state.orders
-        .filter((o) => o.status === 'COMPLETED' && o.finalRevenue !== null && createdIn(o.createdAt, w))
-        .map((o) => ({ date: isoDate(o.createdAt), revenue: o.finalRevenue ?? 0, services: o.quoteItems.map((q) => q.name) })),
-    ];
-
-    const metrics = (w: DateWindow): FlowMetrics => {
-      const rows = revenueRows(w);
-      const orders = state.orders.filter((o) => createdIn(o.createdAt, w));
-      const archivedCancelled = catalog.history.filter((h) => h.status === 'CANCELLED' && inWindow(h.date, w)).length;
-      const fbs = catalog.feedbacks.filter((f) => createdIn(f.createdAt, w));
-      const claims = state.claims.filter((c) => createdIn(c.createdAt, w));
-      const revenue = rows.reduce((s, r) => s + r.revenue, 0);
-      return {
-        revenue,
-        completed: rows.length,
-        cancelled: archivedCancelled + orders.filter((o) => o.status === 'CANCELLED_EXPIRED').length,
-        collected:
-          catalog.history.filter((h) => h.status === 'COMPLETED' && inWindow(h.date, w)).reduce((s, h) => s + h.revenue, 0) +
-          orders.reduce((s, o) => s + o.depositPaid + o.balancePaid, 0),
-        avgRating: fbs.length ? fbs.reduce((s, f) => s + f.stars, 0) / fbs.length : null,
-        ratingCount: fbs.length,
-        claims: claims.length,
-        openClaims: claims.filter((c) => c.status === 'OPEN' || c.status === 'INVESTIGATING' || c.status === 'PENDING_APPROVAL').length,
-      };
-    };
-
-    const cur = metrics(current);
-    const prev = metrics(previous);
-    const rows = revenueRows(current);
-
-    // Biểu đồ: cột theo ngày (tháng) hoặc theo tháng (năm), đủ mọi mốc kể cả mốc không có doanh thu.
+  const data = report.data?.key === periodKey(period) ? report.data : null;
+  const series = useMemo(() => {
     const sums = new Map<string, number>();
-    rows.forEach((r) => {
-      const k = bucketOf(r.date, period.kind);
-      sums.set(k, (sums.get(k) ?? 0) + r.revenue);
+    data?.cur.revenue.daily.forEach((d) => {
+      const k = bucketOf(d.date, period.kind);
+      sums.set(k, (sums.get(k) ?? 0) + Number(d.collected));
     });
-    const series = chartBuckets(period, current).map((b) => ({ ...b, value: sums.get(b.key) ?? 0 }));
+    return chartBuckets(period, current).map((b) => ({ ...b, value: sums.get(b.key) ?? 0 }));
+  }, [data, period, current]);
 
-    const ordersInPeriod = state.orders.filter((o) => createdIn(o.createdAt, current));
-    const statusCount = STATUS_ORDER.map((s) => ({
-      status: s,
-      count:
-        ordersInPeriod.filter((o) => o.status === s).length +
-        (s === 'COMPLETED' ? catalog.history.filter((h) => h.status === 'COMPLETED' && inWindow(h.date, current)).length : 0) +
-        (s === 'CANCELLED_EXPIRED' ? catalog.history.filter((h) => h.status === 'CANCELLED' && inWindow(h.date, current)).length : 0),
-    }));
-
-    const svcCount = new Map<string, number>();
-    rows.forEach((r) => r.services.forEach((n) => svcCount.set(n, (svcCount.get(n) ?? 0) + 1)));
-    const topServices = [...svcCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-
-    const recentFeedbacks = catalog.feedbacks
-      .filter((f) => createdIn(f.createdAt, current))
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, RECENT_FEEDBACKS);
-
-    // Số liệu tại thời điểm hiện tại (không theo kỳ): công nợ của đơn đang chạy, giao dịch chờ xác nhận.
-    const active = state.orders.filter((o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED_EXPIRED');
-    const receivable = active.reduce((s, o) => s + computeTotals(o).remaining, 0);
-    const pending = catalog.payments.filter((p) => p.status === 'PENDING');
-
-    return {
-      cur,
-      prev,
-      series,
-      statusCount,
-      topServices,
-      recentFeedbacks,
-      activeCount: active.length,
-      receivable,
-      pending,
-      empty: cur.completed === 0 && cur.cancelled === 0 && ordersInPeriod.length === 0,
-    };
-  }, [windows, period, state.orders, state.claims, catalog.history, catalog.payments, catalog.feedbacks]);
-
-  const maxRev = Math.max(1, ...data.series.map((b) => b.value));
-  const maxStatus = Math.max(1, ...data.statusCount.map((s) => s.count));
-  const maxSvc = Math.max(1, ...data.topServices.map(([, c]) => c));
+  const maxRev = Math.max(1, ...series.map((b) => b.value));
+  const cur = data?.cur;
+  const prev = data?.prev;
+  const statusCount = STATUS_ROWS.map((s) => ({ status: s, count: cur?.bookings.createdByStatus[s] ?? 0 }));
+  const maxStatus = Math.max(1, ...statusCount.map((s) => s.count));
+  const topServices = cur?.topServices ?? [];
+  const maxSvc = Math.max(1, ...topServices.map((s) => s.bookingCount));
+  const pendingItems = pending.data?.items ?? [];
+  const pendingTotal = pending.data?.totalElements ?? pendingItems.length;
 
   return (
     <>
@@ -183,55 +125,78 @@ export const DashboardModule = () => {
         actions={
           <>
             <AdminPeriodPicker />
-            <Button variant="secondary" icon={RefreshCw} onClick={() => setReloadKey((k) => k + 1)} aria-label="Làm mới số liệu">
+            <Button variant="secondary" icon={RefreshCw} onClick={reload} disabled={report.loading} aria-label="Làm mới số liệu">
               <span className="hidden sm:inline">Làm mới</span>
             </Button>
           </>
         }
       />
 
-      {loading ? (
+      {report.error != null && !data ? (
+        <Alert tone="danger" title="Không tải được số liệu thống kê" action={<Button size="sm" variant="secondary" icon={RefreshCw} onClick={reload}>Thử lại</Button>}>
+          {errorMessage(report.error)}
+        </Alert>
+      ) : !cur || !prev ? (
         <Card className="flex items-center justify-center gap-3 py-24 text-sm text-slate-500" aria-busy="true">
           <Loader2 className="size-5 animate-spin text-brand" /> Đang tải số liệu thống kê…
         </Card>
-      ) : data.empty ? (
-        <Card><EmptyState icon={BarChart3} title="Không có dữ liệu trong kỳ này">Hãy chọn tháng hoặc năm khác.</EmptyState></Card>
       ) : (
         <div className="space-y-4">
+          {pendingTotal > 0 && (
+            <Alert
+              tone="warning"
+              title={`${pendingTotal} giao dịch đang chờ xác nhận`}
+              action={<Link to={ROUTES.admin.payments} className="text-sm font-semibold underline underline-offset-2">Mở trang Thanh toán</Link>}
+            >
+              Các giao dịch này chưa được tính vào số tiền đã thu.
+            </Alert>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Doanh thu" value={formatVND(data.cur.revenue)} icon={CircleDollarSign} tone="success" hint={withNote(<Delta cur={data.cur.revenue} prev={data.prev.revenue} />, `${data.cur.completed} đơn hoàn tất`)} />
-            <Stat label="Đã thu" value={formatVND(data.cur.collected)} icon={Wallet} tone="info" hint={withNote(<Delta cur={data.cur.collected} prev={data.prev.collected} />, 'cọc + thanh toán thành công')} />
-            <Stat label="Còn phải thu" value={formatVND(data.receivable)} icon={Hourglass} tone="warning" hint={`Hiện tại · ${data.activeCount} đơn đang thực hiện`} />
-            <Stat label="Giao dịch chờ xác nhận" value={data.pending.length} icon={Clock} tone="brand" hint={`Hiện tại · ${formatVND(data.pending.reduce((s, p) => s + p.amount, 0))}`} />
-            <Stat label="Hoàn tất" value={data.cur.completed} icon={CheckCircle2} tone="success" hint={withNote(<Delta cur={data.cur.completed} prev={data.prev.completed} />)} />
-            <Stat label="Đã hủy / hết hạn" value={data.cur.cancelled} icon={FileWarning} tone="danger" hint={withNote(<Delta cur={data.cur.cancelled} prev={data.prev.cancelled} invert />)} />
+            <Stat label="Đã thu trong kỳ" value={formatVND(Number(cur.revenue.collected))} icon={Wallet} tone="info" hint={withNote(<Delta cur={Number(cur.revenue.collected)} prev={Number(prev.revenue.collected)} />, 'cọc + thanh toán cuối')} />
+            <Stat
+              label="Doanh thu ròng"
+              value={formatVND(Number(cur.revenue.net))}
+              icon={CircleDollarSign}
+              tone="success"
+              hint={withNote(<Delta cur={Number(cur.revenue.net)} prev={Number(prev.revenue.net)} />, `đã trừ hoàn ${formatVND(Number(cur.revenue.refunded))}, bồi thường ${formatVND(Number(cur.revenue.compensated))}`)}
+            />
+            <Stat
+              label="Còn phải thu"
+              value={formatVND(Number(cur.receivables.totalOutstanding))}
+              icon={Hourglass}
+              tone="warning"
+              hint={`Hiện tại · ${cur.receivables.bookingCount} đơn đã bàn giao${cur.receivables.awaitingHandoverConfirm > 0 ? `, ${cur.receivables.awaitingHandoverConfirm} đơn chờ khách xác nhận` : ''}`}
+            />
+            <Stat label="Giao dịch chờ xác nhận" value={pendingTotal} icon={Clock} tone="brand" hint={`Hiện tại · ${formatVND(pendingItems.reduce((s, p) => s + Number(p.amount), 0))}`} />
+            <Stat label="Đơn đặt trong kỳ" value={cur.bookings.createdInRange} icon={CheckCircle2} tone="success" hint={withNote(<Delta cur={cur.bookings.createdInRange} prev={prev.bookings.createdInRange} />, `${cur.bookings.createdByStatus.COMPLETED ?? 0} đơn đã hoàn tất`)} />
+            <Stat label="Đã hủy / hết hạn" value={cancelledOf(cur)} icon={FileWarning} tone="danger" hint={withNote(<Delta cur={cancelledOf(cur)} prev={cancelledOf(prev)} invert />)} />
             <Stat
               label="Điểm đánh giá TB"
-              value={data.cur.avgRating === null ? '—' : `${data.cur.avgRating.toFixed(1)} / 5`}
+              value={cur.feedback.averageRating == null ? '—' : `${Number(cur.feedback.averageRating).toFixed(1)} / 5`}
               icon={Star}
               tone="warning"
-              hint={withNote(<Delta cur={data.cur.avgRating} prev={data.prev.avgRating} points />, `${data.cur.ratingCount} lượt`)}
+              hint={withNote(<Delta cur={cur.feedback.averageRating} prev={prev.feedback.averageRating} points />, `${cur.feedback.total} lượt`)}
             />
-            <Stat label="Khiếu nại" value={data.cur.claims} icon={FileWarning} tone="danger" hint={withNote(<Delta cur={data.cur.claims} prev={data.prev.claims} invert />, `${data.cur.openClaims} đang xử lý`)} />
+            <Stat label="Khiếu nại" value={cur.claims.total} icon={FileWarning} tone="danger" hint={withNote(<Delta cur={cur.claims.total} prev={prev.claims.total} invert />, `${cur.claims.unresolved} chưa xử lý xong`)} />
           </div>
 
           <Card>
             <CardHeader
-              title="Doanh thu theo thời gian"
+              title="Tiền thu theo thời gian"
               icon={BarChart3}
-              subtitle={`${period.kind === 'month' ? 'Theo ngày' : 'Theo tháng'} · ${windows.label} · tổng ${formatVND(data.cur.revenue)}`}
+              subtitle={`${period.kind === 'month' ? 'Theo ngày' : 'Theo tháng'} · ${windows.label} · tổng ${formatVND(Number(cur.revenue.collected))}`}
             />
-            {data.cur.revenue === 0 ? (
-              <EmptyState icon={BarChart3} title="Chưa có doanh thu trong kỳ" />
+            {Number(cur.revenue.collected) === 0 ? (
+              <EmptyState icon={BarChart3} title="Chưa thu khoản nào trong kỳ">Chọn tháng hoặc năm khác để xem.</EmptyState>
             ) : (
-              <div className="flex h-56 items-end gap-0.5 sm:gap-1.5" role="img" aria-label={`Biểu đồ cột doanh thu ${windows.label}`}>
-                {data.series.map((b) => {
+              <div className="flex h-56 items-end gap-0.5 sm:gap-1.5" role="img" aria-label={`Biểu đồ cột tiền thu ${windows.label}`}>
+                {series.map((b) => {
                   // Tháng ~30 cột: chỉ ghi nhãn ngày 1, 5, 10… để không chồng chữ; năm 12 cột: ghi đủ kèm giá trị.
                   const day = Number(b.label);
                   const showLabel = period.kind === 'year' || day === 1 || day % 5 === 0;
                   return (
                     <div key={b.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${b.title}: ${formatVND(b.value)}`}>
-                      {period.kind === 'year' && <span className="text-[10px] font-semibold text-slate-500 tabular-nums">{(b.value / 1_000_000).toFixed(0)}tr</span>}
+                      {period.kind === 'year' && <span className="text-[10px] font-semibold text-slate-500 tabular-nums">{(b.value / 1_000_000).toFixed(1).replace('.', ',')}tr</span>}
                       <div
                         className={cx('w-full max-w-14 rounded-t-md transition-all', b.value > 0 ? 'bg-brand/85 hover:bg-brand' : 'bg-slate-200')}
                         style={{ height: b.value > 0 ? `${Math.max(3, (b.value / maxRev) * 100)}%` : '2px' }}
@@ -246,13 +211,16 @@ export const DashboardModule = () => {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
-              <CardHeader title="Đơn hàng theo trạng thái" icon={BarChart3} />
+              <CardHeader title="Đơn hàng theo trạng thái" icon={BarChart3} subtitle="Đơn đặt trong kỳ, theo trạng thái hiện tại" />
               <ul className="space-y-2.5">
-                {data.statusCount.map(({ status, count }) => (
+                {statusCount.map(({ status, count }) => (
                   <li key={status} className="flex items-center gap-3 text-sm">
-                    <span className="w-44 shrink-0 truncate text-slate-600">{STATUS_META[status].label}</span>
+                    <span className="w-44 shrink-0 truncate text-slate-600">{BOOKING_STATUS[status].label}</span>
                     <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                      <div className={cx('h-full rounded-full', status === 'CANCELLED_EXPIRED' ? 'bg-rose-400' : status === 'COMPLETED' ? 'bg-emerald-500' : 'bg-slate-800')} style={{ width: `${(count / maxStatus) * 100}%` }} />
+                      <div
+                        className={cx('h-full rounded-full', status === 'CANCELLED' || status === 'EXPIRED' ? 'bg-rose-400' : status === 'COMPLETED' ? 'bg-emerald-500' : 'bg-slate-800')}
+                        style={{ width: `${(count / maxStatus) * 100}%` }}
+                      />
                     </div>
                     <span className="w-6 text-right font-semibold tabular-nums">{count}</span>
                   </li>
@@ -260,18 +228,18 @@ export const DashboardModule = () => {
               </ul>
             </Card>
             <Card>
-              <CardHeader title="Dịch vụ được dùng nhiều" icon={Star} />
-              {data.topServices.length === 0 ? (
+              <CardHeader title="Dịch vụ được dùng nhiều" icon={Star} subtitle="Theo số đơn đặt trong kỳ" />
+              {topServices.length === 0 ? (
                 <EmptyState icon={Star} title="Chưa có dữ liệu dịch vụ" />
               ) : (
                 <ul className="space-y-2.5">
-                  {data.topServices.map(([name, count]) => (
-                    <li key={name} className="flex items-center gap-3 text-sm">
-                      <span className="w-44 shrink-0 truncate text-slate-600">{name}</span>
+                  {topServices.map((s) => (
+                    <li key={s.serviceId} className="flex items-center gap-3 text-sm">
+                      <span className="w-44 shrink-0 truncate text-slate-600" title={s.serviceName}>{s.serviceName}</span>
                       <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full rounded-full bg-brand" style={{ width: `${(count / maxSvc) * 100}%` }} />
+                        <div className="h-full rounded-full bg-brand" style={{ width: `${(s.bookingCount / maxSvc) * 100}%` }} />
                       </div>
-                      <span className="w-6 text-right font-semibold tabular-nums">{count}</span>
+                      <span className="w-6 text-right font-semibold tabular-nums">{s.bookingCount}</span>
                     </li>
                   ))}
                 </ul>
@@ -281,19 +249,18 @@ export const DashboardModule = () => {
 
           <Card padded={false}>
             <div className="p-6 pb-4">
-              <CardHeader
-                title="Đánh giá gần đây"
-                icon={Star}
-                subtitle={`${RECENT_FEEDBACKS} đánh giá mới nhất trong khoảng đã chọn · mỗi booking chỉ có một đánh giá`}
-              />
+              <CardHeader title="Đánh giá gần đây" icon={Star} subtitle={`${RECENT_FEEDBACKS} đánh giá mới nhất, không theo kỳ đang chọn`} />
             </div>
             <ul className="divide-y divide-slate-100 border-t border-slate-100">
-              {data.recentFeedbacks.length === 0 && <li className="p-6"><EmptyState icon={Star} title="Chưa có đánh giá" /></li>}
-              {data.recentFeedbacks.map((f) => (
+              {feedback.error != null && <li className="p-6 text-sm text-rose-600">{errorMessage(feedback.error)}</li>}
+              {feedback.data?.items.length === 0 && <li className="p-6"><EmptyState icon={Star} title="Chưa có đánh giá" /></li>}
+              {feedback.data?.items.map((f) => (
                 <li key={f.id} className="flex flex-wrap items-start gap-3 px-6 py-3.5 text-sm">
-                  <div className="flex gap-0.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} className={cx('size-4', n <= f.stars ? 'fill-amber-400 text-amber-400' : 'text-slate-300')} />)}</div>
+                  <div className="flex gap-0.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} className={cx('size-4', n <= f.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300')} />)}</div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-slate-800">{f.customerName} <span className="font-normal text-slate-400 tabular-nums">· #{f.orderId}</span></p>
+                    <p className="font-medium text-slate-800">
+                      {f.customerName ?? 'Khách hàng'} <span className="font-normal text-slate-400 tabular-nums">· #{f.bookingCode} · {formatDateTime(f.createdAt)}</span>
+                    </p>
                     <p className="text-slate-500">{f.comment || 'Không có nhận xét'}</p>
                   </div>
                 </li>
@@ -301,9 +268,6 @@ export const DashboardModule = () => {
             </ul>
           </Card>
         </div>
-      )}
-      {!loading && !data.empty && data.pending.length > 0 && (
-        <Alert tone="warning" className="mt-4" title={`${data.pending.length} giao dịch đang chờ xác nhận`}>Các giao dịch này chưa được tính vào số tiền đã thu hay doanh thu.</Alert>
       )}
     </>
   );

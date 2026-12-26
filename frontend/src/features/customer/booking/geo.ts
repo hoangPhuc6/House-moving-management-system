@@ -1,67 +1,82 @@
 import type { Coordinate, HouseType } from '@/features/customer/services/types';
-import type { AddressDetail } from '@/types';
-import { FLOOR_OPTIONS, formatAddress, houseTypeOf } from './constants';
-
-/**
- * Tọa độ gần đúng (tâm phường) cho danh sách phường rút gọn ở ADMIN_AREAS.
- * Backend bắt buộc lat/lng để tính km từ bãi xe (phí ngoài vùng, bán kính khảo sát tận nơi); form chưa có bản đồ
- * nên lấy tâm phường. Sai số vài trăm mét, đủ cho bán kính 10 km / 20 km. Thay bằng chọn điểm trên bản đồ
- * (Goong, MAP_API_KEY ở backend) khi có.
- */
-const WARD_CENTERS: Record<string, Record<string, [number, number]>> = {
-  'TP. Hồ Chí Minh': {
-    'Phường Sài Gòn': [10.7769, 106.7009],
-    'Phường Bến Thành': [10.7725, 106.698],
-    'Phường Tân Định': [10.7905, 106.6905],
-    'Phường Cầu Ông Lãnh': [10.766, 106.696],
-    'Phường Bàn Cờ': [10.773, 106.68],
-    'Phường Xuân Hòa': [10.782, 106.688],
-    'Phường Nhiêu Lộc': [10.787, 106.68],
-    'Phường Tân Thuận': [10.752, 106.73],
-    'Phường Tân Hưng': [10.745, 106.7],
-    'Phường Tân Mỹ': [10.735, 106.72],
-    'Phường Phú Thuận': [10.73, 106.74],
-    'Phường Bình Thạnh': [10.803, 106.696],
-    'Phường Gia Định': [10.809, 106.693],
-    'Phường Thạnh Mỹ Tây': [10.804, 106.718],
-    'Phường Bình Quới': [10.82, 106.73],
-    'Phường Gò Vấp': [10.827, 106.688],
-    'Phường Hạnh Thông': [10.824, 106.68],
-    'Phường An Nhơn': [10.84, 106.678],
-    'Phường An Khánh': [10.787, 106.73],
-    'Phường Thủ Đức': [10.85, 106.755],
-    'Phường Linh Xuân': [10.88, 106.77],
-    'Phường Long Bình': [10.845, 106.835],
-    'Phường Thủ Dầu Một': [10.98, 106.655],
-    'Phường Vũng Tàu': [10.346, 107.084],
-  },
-  'Hà Nội': {
-    'Phường Hoàn Kiếm': [21.0285, 105.8542],
-    'Phường Cửa Nam': [21.0245, 105.843],
-    'Phường Cầu Giấy': [21.033, 105.8],
-    'Phường Nghĩa Đô': [21.045, 105.798],
-    'Phường Yên Hòa': [21.02, 105.79],
-    'Phường Đống Đa': [21.015, 105.827],
-    'Phường Láng': [21.013, 105.807],
-    'Phường Kim Liên': [21.007, 105.836],
-    'Phường Ô Chợ Dừa': [21.019, 105.824],
-    'Phường Hà Đông': [20.971, 105.778],
-    'Phường Dương Nội': [20.98, 105.75],
-  },
-  'Đà Nẵng': {
-    'Phường Hải Châu': [16.068, 108.221],
-    'Phường Hòa Cường': [16.04, 108.222],
-    'Phường Thanh Khê': [16.067, 108.19],
-    'Phường Sơn Trà': [16.08, 108.24],
-    'Phường An Hải': [16.062, 108.238],
-    'Phường Ngũ Hành Sơn': [16.0, 108.255],
-    'Phường Hội An': [15.88, 108.335],
-  },
-};
+import type { AddressDetail, Order } from '@/types';
+import { FLOOR_OPTIONS, formatAddress, HCM, houseTypeOf, PROPERTY_TYPES } from './constants';
+import { HCM_WARDS } from './wards';
 
 export const wardCenter = (province: string, ward: string): Coordinate | null => {
-  const c = WARD_CENTERS[province]?.[ward];
+  const c = province === HCM ? HCM_WARDS[ward] : undefined;
   return c ? { lat: c[0], lng: c[1] } : null;
+};
+
+const distanceKm = (a: Coordinate, b: Coordinate): number => {
+  const rad = Math.PI / 180;
+  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = (b.lat - a.lat) * rad;
+  return Math.hypot(x, y) * 6371;
+};
+
+/** Km đường bộ ước tính giữa hai phường, cùng hệ số quanh co 1,3 với cách tính dự phòng của backend. */
+export const roadKmBetween = (a: Pick<AddressDetail, 'province' | 'ward'>, b: Pick<AddressDetail, 'province' | 'ward'>): number | null => {
+  const [from, to] = [wardCenter(a.province, a.ward), wardCenter(b.province, b.ward)];
+  return from && to ? Math.max(1, Math.round(distanceKm(from, to) * 1.3)) : null;
+};
+
+/** Xa hơn mức này thì coi như khách không ở khu vực nhận đơn. */
+const MAX_WARD_DISTANCE_KM = 12;
+
+/** Phường gần tọa độ nhất (so với tâm phường); null khi ngoài khu vực nhận đơn. */
+export const nearestWard = (at: Coordinate): string | null => {
+  let best: { ward: string; km: number } | null = null;
+  for (const [ward, [lat, lng]] of Object.entries(HCM_WARDS)) {
+    const km = distanceKm(at, { lat, lng });
+    if (!best || km < best.km) best = { ward, km };
+  }
+  return best && best.km <= MAX_WARD_DISTANCE_KM ? best.ward : null;
+};
+
+/** Hỏi vị trí của trình duyệt (cần khách cho phép); lỗi được viết sẵn để hiện cho khách. */
+export const currentWard = (): Promise<string> =>
+  new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('Trình duyệt không hỗ trợ định vị, vui lòng chọn phường / xã.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const ward = nearestWard({ lat: p.coords.latitude, lng: p.coords.longitude });
+        if (ward) resolve(ward);
+        else reject(new Error('Vị trí của bạn ngoài khu vực nhận đơn, vui lòng chọn phường / xã.'));
+      },
+      (e) => reject(new Error(e.code === e.PERMISSION_DENIED ? 'Bạn chưa cho phép định vị, vui lòng chọn phường / xã.' : 'Chưa lấy được vị trí, vui lòng chọn phường / xã.')),
+      { timeout: 10_000, maximumAge: 60_000 },
+    );
+  });
+
+export type RecentAddress = Pick<AddressDetail, 'province' | 'ward' | 'street' | 'propertyType' | 'floor'>;
+
+/**
+ * Địa chỉ khách đã dùng ở các đơn trước (mới nhất trước), để chọn lại khi đặt đơn mới.
+ * Loại nhà và tầng nằm trong ghi chú địa chỉ (xem toLocationRequest) nên đọc ngược lại từ đó.
+ */
+export const recentAddresses = (orders: Pick<Order, 'bookingDetails'>[], max = 4): RecentAddress[] => {
+  const out = new Map<string, RecentAddress>();
+  for (const o of orders) {
+    for (const a of [o.bookingDetails?.from, o.bookingDetails?.to]) {
+      if (!a?.street || !wardCenter(a.province, a.ward)) continue;
+      const key = `${a.street.toLowerCase()}|${a.ward}`;
+      if (out.has(key)) continue;
+      const parts = a.note.split(' • ');
+      out.set(key, {
+        province: a.province,
+        ward: a.ward,
+        street: a.street,
+        propertyType: PROPERTY_TYPES.find((p) => parts.includes(p.label))?.label ?? PROPERTY_TYPES[0]!.label,
+        floor: FLOOR_OPTIONS.find((f) => parts.includes(f)) ?? FLOOR_OPTIONS[0]!,
+      });
+      if (out.size >= max) return [...out.values()];
+    }
+  }
+  return [...out.values()];
 };
 
 /**

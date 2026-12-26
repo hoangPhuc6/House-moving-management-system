@@ -1,7 +1,8 @@
-import { matchPath, Outlet, useLocation } from 'react-router-dom';
-import { CircleHelp, CreditCard, History, Home, LogOut, MapPin, Plus, ShieldCheck, UserRound } from 'lucide-react';
+import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { CircleHelp, History, Home, LogOut, Phone, Plus, UserRound } from 'lucide-react';
 import { useCurrentUser, useProfileModal } from '@/features/auth/hooks';
 import { useLogout } from '@/features/auth/session';
+import { HOTLINE } from '@/features/customer/booking/constants';
 import { useMyOrders } from '@/features/customer/useMyOrders';
 import { isOpenOrder, needsAction } from '@/features/customer/utils';
 import { type MobileNavItem, MobileShell } from '@/layouts/MobileShell';
@@ -13,6 +14,7 @@ export const CustomerLayout = () => {
   const logout = useLogout();
   const { openProfile, profileModal } = useProfileModal();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const user = useCurrentUser('CUSTOMER');
   const { orders: myOrders } = useMyOrders();
   const actionCount = myOrders.filter(isOpenOrder).filter(needsAction).length;
@@ -24,10 +26,8 @@ export const CustomerLayout = () => {
   ];
   const accountMenu: UserMenuItem[] = [
     { label: 'Hồ sơ cá nhân', icon: UserRound, onClick: openProfile },
-    { label: 'Địa chỉ đã lưu', icon: MapPin },
-    { label: 'Phương thức thanh toán', icon: CreditCard },
-    { label: 'Chính sách bảo hiểm', icon: ShieldCheck },
-    { label: 'Trung tâm trợ giúp', icon: CircleHelp },
+    { label: 'Chính sách & hỏi đáp', icon: CircleHelp, onClick: () => navigate(`${ROUTES.home}#faq`) },
+    { label: `Gọi hỗ trợ ${HOTLINE.display}`, icon: Phone, onClick: () => window.location.assign(HOTLINE.tel) },
     { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: logout },
   ];
 

@@ -1,12 +1,14 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { ArrowDown, Bookmark, CalendarDays, CheckCircle2, CircleDot, Home, Loader2, LocateFixed, MapPin, Plus, Route } from 'lucide-react';
 import { Alert, Badge, Field, Input, Select, cx } from '@/components/ui';
 import { isValidStartTime } from '@/constants/resources';
 import { StartTimePicker } from '@/features/customer/components/StartTimePicker';
+import { useMyOrders } from '@/features/customer/useMyOrders';
 import { errorMessage } from '@/services/httpClient';
 import { formatDateVN } from '@/services/format';
 import type { AddressDetail } from '@/types';
-import { ADMIN_AREAS, FLOOR_OPTIONS, PROPERTY_TYPES, SAVED_ADDRESSES } from './constants';
+import { ADMIN_AREAS, FLOOR_OPTIONS, HCM, PROPERTY_TYPES } from './constants';
+import { currentWard, type RecentAddress, recentAddresses } from './geo';
 import { SectionCard } from './parts';
 import { type BookingWizard, type StepErrors, minMoveDate } from './useBookingWizard';
 
@@ -25,13 +27,47 @@ const OptionalNote = ({ label, filled, children }: { label: string; filled: bool
   );
 };
 
+/** Chọn phường theo vị trí thật của trình duyệt; số nhà khách vẫn tự nhập. */
+const LocateButton = ({ onLocated }: { onLocated: (ward: string) => void }) => {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const locate = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const ward = await currentWard();
+      onLocated(ward);
+      setMessage({ ok: true, text: `Phường gần bạn nhất là ${ward.replace(/^(Phường|Xã) /, '')}. Kiểm tra lại rồi nhập số nhà` });
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : 'Chưa lấy được vị trí' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <button
+        type="button"
+        onClick={() => void locate()}
+        disabled={busy}
+        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand hover:text-brand disabled:opacity-60"
+      >
+        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <LocateFixed className="size-3.5" />} Dùng vị trí hiện tại
+      </button>
+      {message && <span className={cx('max-w-56 text-right text-[11px]', message.ok ? 'text-emerald-700' : 'text-rose-600')}>{message.text}</span>}
+    </div>
+  );
+};
+
 const AddressSection = ({
   side,
+  recent,
   value,
   errors,
   onChange,
 }: {
   side: 'from' | 'to';
+  recent: RecentAddress[];
   value: AddressDetail;
   errors: StepErrors;
   onChange: (patch: Partial<AddressDetail>) => void;
@@ -39,7 +75,7 @@ const AddressSection = ({
   const isFrom = side === 'from';
   const wards = ADMIN_AREAS[value.province] ?? [];
   const err = (k: string) => errors[`${side}.${k}`] ?? null;
-  const isSaved = (a: (typeof SAVED_ADDRESSES)[number]['address']) => a.street === value.street && a.ward === value.ward && a.province === value.province;
+  const isSaved = (a: RecentAddress) => a.street === value.street && a.ward === value.ward && a.province === value.province;
 
   return (
     <SectionCard
@@ -49,49 +85,39 @@ const AddressSection = ({
       subtitle={isFrom ? 'Nơi xe sẽ đến bốc xếp đồ đạc' : 'Nơi bàn giao và sắp xếp tài sản hoàn thiện'}
       action={
         isFrom ? (
-          <button
-            type="button"
-            onClick={() => onChange({ province: 'TP. Hồ Chí Minh', ward: 'Phường Thạnh Mỹ Tây', street: value.street || '128/4 Ung Văn Khiêm' })}
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand hover:text-brand"
-          >
-            <LocateFixed className="size-3.5" /> Dùng vị trí hiện tại
-          </button>
+          <LocateButton onLocated={(ward) => onChange({ province: HCM, ward })} />
         ) : value.ward ? (
           <Badge tone="neutral">{value.ward}</Badge>
         ) : null
       }
     >
-      {SAVED_ADDRESSES.length > 0 && (
+      {recent.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-            <Bookmark className="size-3.5" /> Địa chỉ đã lưu:
+            <Bookmark className="size-3.5" /> Địa chỉ đơn trước:
           </span>
-          {SAVED_ADDRESSES.map((s) => {
-            const sel = isSaved(s.address);
+          {recent.map((s) => {
+            const sel = isSaved(s);
             return (
               <button
-                key={s.label}
+                key={`${s.street}|${s.ward}`}
                 type="button"
                 aria-pressed={sel}
-                onClick={() => onChange(s.address)}
+                onClick={() => onChange(s)}
                 className={cx(
                   'rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
                   sel ? 'border-brand bg-orange-50 text-brand' : 'border-slate-200 text-slate-600 hover:border-slate-300',
                 )}
               >
-                {s.label}
+                {s.street}, {s.ward.replace(/^(Phường|Xã) /, '')}
               </button>
             );
           })}
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Tỉnh / Thành phố *">
-          <Select value={value.province} onChange={(e) => onChange({ province: e.target.value, ward: '' })}>
-            {Object.keys(ADMIN_AREAS).map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </Select>
+        <Field label="Tỉnh / Thành phố" hint="MoveFlow hiện nhận đơn trong TP.HCM">
+          <Input value={value.province} readOnly className="bg-slate-50 text-base text-slate-600 sm:text-sm" />
         </Field>
         <Field label="Phường / Xã *" error={err('ward')}>
           <Select value={value.ward} onChange={(e) => onChange({ ward: e.target.value })} className={cx(err('ward') && 'border-rose-400')}>
@@ -148,7 +174,7 @@ const AddressSection = ({
 
 /** Kết quả kiểm lộ trình: km thật từ backend, cờ ngoài vùng phục vụ, được khảo sát tận nơi không. */
 const RouteBanner = ({ wizard }: { wizard: BookingWizard }) => {
-  const { route, routeInfo } = wizard;
+  const { draft, route, routeInfo } = wizard;
   if (route.loading) {
     return (
       <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
@@ -184,7 +210,7 @@ const RouteBanner = ({ wizard }: { wizard: BookingWizard }) => {
             Quãng đường: <span className="text-brand tabular-nums">{routeInfo.distanceKm} km</span>
           </p>
           <p className="mt-0.5 text-slate-600">
-            Tính theo tâm phường đã chọn; số chính xác được chốt khi lập báo giá.
+            Tạm tính theo tâm phường đã chọn. {draft.serviceMode === 'FULL_PACKAGE' ? 'Người khảo sát chốt lại số km trước khi gửi báo giá.' : 'Gói thuê xe tính giá theo số km này.'}
           </p>
         </div>
         <Badge tone="brand" icon={CheckCircle2}>Đã định vị</Badge>
@@ -200,12 +226,14 @@ const RouteBanner = ({ wizard }: { wizard: BookingWizard }) => {
 
 export const StepLocation = ({ wizard, errors }: { wizard: BookingWizard; errors: StepErrors }) => {
   const { draft, update, updateAddress, routeInfo } = wizard;
+  const { orders } = useMyOrders();
+  const recent = useMemo(() => recentAddresses(orders), [orders]);
 
   return (
     <div className="space-y-4">
       <RouteBanner wizard={wizard} />
 
-      <AddressSection side="from" value={draft.from} errors={errors} onChange={(p) => updateAddress('from', p)} />
+      <AddressSection side="from" recent={recent} value={draft.from} errors={errors} onChange={(p) => updateAddress('from', p)} />
 
       <div className="flex justify-center" aria-hidden>
         <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-500 shadow-sm">
@@ -215,7 +243,7 @@ export const StepLocation = ({ wizard, errors }: { wizard: BookingWizard; errors
         </span>
       </div>
 
-      <AddressSection side="to" value={draft.to} errors={errors} onChange={(p) => updateAddress('to', p)} />
+      <AddressSection side="to" recent={recent} value={draft.to} errors={errors} onChange={(p) => updateAddress('to', p)} />
 
       <SectionCard icon={CalendarDays} title="Thời gian vận chuyển dự kiến" subtitle="Chọn ngày và giờ xe chạy để MoveFlow sắp xếp đội xe">
         <div className="grid gap-4 sm:grid-cols-[minmax(0,220px)_1fr]">

@@ -3,10 +3,8 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   ChevronDown,
-  CircleHelp,
   LogOut,
   type LucideIcon,
-  Settings,
   UserRound,
 } from 'lucide-react';
 import { cx } from '@/components/ui';
@@ -137,8 +135,6 @@ export const UserMenu = ({ user, dark = false, showName = false, items: customIt
 
   const items: UserMenuItem[] = customItems ?? [
     { label: 'Hồ sơ cá nhân', icon: UserRound, onClick: openProfile },
-    { label: 'Cài đặt', icon: Settings },
-    { label: 'Trung tâm trợ giúp', icon: CircleHelp },
     { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: logout },
   ];
 

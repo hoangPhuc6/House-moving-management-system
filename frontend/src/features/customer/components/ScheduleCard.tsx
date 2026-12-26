@@ -110,7 +110,7 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
         <p className="mt-3 flex gap-2 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
           <Lock className="mt-0.5 size-3.5 shrink-0" />
           Dưới {lockHours} giờ trước giờ khởi hành, vui lòng gọi Hotline để điều phối viên
-          hỗ trợ (có áp dụng phí đổi lịch).
+          đổi giờ giúp bạn.
         </p>
       )}
 

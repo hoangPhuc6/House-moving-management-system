@@ -25,10 +25,10 @@ export const LINKS = [
 /** Số liệu trong câu trả lời lấy từ quy định đang áp dụng. */
 export const faqsOf = (p: Policies): [string, string][] => [
   ['Báo giá có thay đổi vào ngày chuyển không?', 'Không, trừ khi hiện trường khác với khảo sát (VD: hẻm sâu hơn, đồ cần tháo lắp). Khi đó đội xe gửi báo giá điều chỉnh và chỉ tiếp tục vận chuyển sau khi bạn xác nhận trên web.'],
-  ['Báo giá được giữ trong bao lâu?', `Báo giá có hiệu lực ${p.quoteValidHours} giờ. Bạn đồng ý và đặt cọc ${p.depositPercent}% qua VietQR để giữ lịch xe; quá ${p.quoteValidHours} giờ chưa chốt, đơn tự động hủy.`],
+  ['Báo giá được giữ trong bao lâu?', `Báo giá có hiệu lực ${p.quoteValidHours} giờ. Bạn đồng ý và đặt cọc ${p.depositPercent}% qua VietQR để giữ lịch xe; quá hạn chưa cọc, đơn tự hết hạn. Xe đi trong ngày thì hạn ngắn hơn, dừng trước giờ đi 2 giờ.`],
   ['Tôi có thể dời lịch hoặc hủy đơn không?', `Bạn tự dời lịch miễn phí khi còn trên ${p.rescheduleLockHours} giờ trước giờ khởi hành. Hủy trước ${p.rescheduleLockHours} giờ được hoàn cọc 100%; dưới ${p.rescheduleLockHours} giờ có thể chọn bảo lưu cọc trong 3 tháng.`],
   ['Phí chờ được tính như thế nào?', `${p.waitFreeMinutes} phút chờ đầu tiên miễn phí.${p.waitFeePerHour ? ` Sau đó tính theo phút, ${formatVND(p.waitFeePerHour)} mỗi giờ, ghi rõ trong quyết toán.` : ''}`],
-  ['Nếu đồ đạc bị hư hỏng thì sao?', 'Sau khi bàn giao và thanh toán đủ, bạn gửi khiếu nại kèm ảnh/video và số tiền đề nghị bồi thường ở mục "Hỗ trợ sau chuyển nhà". Admin xem xét bằng chứng và duyệt số tiền bồi thường.'],
+  ['Nếu đồ đạc bị hư hỏng thì sao?', `Trong ${p.claimWindowHours} giờ kể từ lúc bạn xác nhận quyết toán, bạn mở đơn và gửi khiếu nại kèm mô tả, ảnh hoặc video. Điều phối đối chiếu với ảnh đội chụp lúc bốc hàng và lúc giao, Admin duyệt số tiền bồi thường rồi chuyển khoản cho bạn.`],
 ];
 
 export const FOOTER_COLS: { title: string; links: { label: string; href: string }[] }[] = [
@@ -61,7 +61,7 @@ export const ROLE_FLOWS: { id: string; role: string; app: string; icon: LucideIc
     summary: 'Nhận lệnh việc, cập nhật hiện trường và xử lý phát sinh ngay trên điện thoại.',
     steps: [
       { title: 'Nhận lệnh việc', desc: 'Danh sách lệnh trong ca với xe, nhân viên bốc xếp, vật tư và dụng cụ xuất kho.' },
-      { title: 'Khảo sát trực tiếp', desc: 'Khi Điều phối yêu cầu, đến nhà khách đo đạc và gửi số liệu khảo sát.' },
+      { title: 'Khảo sát & gửi báo giá', desc: 'Khi được phân, khảo sát qua ảnh, video call hoặc tại nhà khách, chốt số liệu rồi gửi báo giá.' },
       { title: 'Cập nhật tiến độ hiện trường', desc: 'Nhận vật tư tại kho → bắt đầu → đang di chuyển → đã tới nơi → lập biên bản bàn giao.' },
       { title: 'Xử lý phát sinh', desc: 'Báo sai lệch hiện trường để khách xác nhận giá điều chỉnh, bật đồng hồ chờ khách, báo xe hỏng.' },
     ],
@@ -74,7 +74,7 @@ export const ROLE_FLOWS: { id: string; role: string; app: string; icon: LucideIc
     summary: 'Quản lý vòng đời đơn, lập báo giá và phân bổ xe, nhân sự theo khung giờ.',
     steps: [
       { title: 'Hàng đợi & Kanban', desc: 'Theo dõi đơn qua 6 cột trạng thái, từ chờ khảo sát đến đóng / hủy.' },
-      { title: 'Khảo sát & lập báo giá', desc: 'Lập báo giá từ ảnh / video call hoặc cử nhân viên khảo sát trực tiếp. Mọi chỉnh sửa ghi vào Audit Log.' },
+      { title: 'Phân khảo sát & chỉnh báo giá', desc: 'Phân người khảo sát, duyệt đơn thuê xe, báo giá lại khi khách thương lượng. Mọi thay đổi ghi vào nhật ký đơn.' },
       { title: 'Điều phối nguồn lực', desc: 'Gán xe & nhân sự trên bảng theo giờ, hệ thống cảnh báo trùng lịch và chặn xe không khả dụng.' },
       { title: 'Xử lý sự cố khẩn cấp', desc: 'Khi xe hỏng giữa đường, chuyển giao phương tiện (tăng bo) sang xe thay thế.' },
     ],

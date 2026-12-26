@@ -4,16 +4,21 @@ import { DevToolbar } from '@/features/demo/components/DevToolbar';
 import { Toaster } from '@/layouts/Toaster';
 import { ROUTES } from '@/routes/paths';
 
-/** Khi chuyển trang, luôn cuộn về đầu. */
+/** Khi chuyển trang, cuộn về đầu; đường dẫn có #mục thì cuộn tới mục đó. */
 const ScrollToTop = () => {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [pathname]);
+    const target = hash ? document.getElementById(hash.slice(1)) : null;
+    if (target) target.scrollIntoView();
+    else window.scrollTo({ top: 0 });
+  }, [pathname, hash]);
   return null;
 };
 
-/** Khung ngoài cùng: nền theo trang, công cụ demo và toast. Các trang hiển thị qua <Outlet />. */
+/** Thanh công cụ mô phỏng chỉ dành cho lúc phát triển: bật bằng VITE_DEMO_TOOLS=true, bản chạy thật không hiện. */
+const SHOW_DEMO_TOOLS = import.meta.env.VITE_DEMO_TOOLS === 'true';
+
+/** Khung ngoài cùng: nền theo trang và toast. Các trang hiển thị qua <Outlet />. */
 export const RootLayout = () => {
   const { pathname } = useLocation();
   return (
@@ -21,7 +26,7 @@ export const RootLayout = () => {
       <ScrollToTop />
       <Outlet />
       <div className="print:hidden">
-        <DevToolbar />
+        {SHOW_DEMO_TOOLS && <DevToolbar />}
         <Toaster />
       </div>
     </div>

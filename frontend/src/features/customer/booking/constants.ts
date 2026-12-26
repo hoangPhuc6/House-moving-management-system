@@ -1,6 +1,7 @@
 import { Camera, MapPinned, Package, Truck, Video, type LucideIcon } from 'lucide-react';
 import type { SurveyMethod } from '@/features/customer/services/types';
 import type { AddressDetail, HouseType, ServiceMode, SurveyPreference } from '@/types';
+import { HCM_WARDS } from './wards';
 
 export const WIZARD_STEPS: { title: string; subtitle: string }[] = [
   { title: 'Địa điểm & Thời gian', subtitle: 'Xuất phát, đích & giờ dọn' },
@@ -8,72 +9,11 @@ export const WIZARD_STEPS: { title: string; subtitle: string }[] = [
   { title: 'Xác nhận & Gửi', subtitle: 'Kiểm tra & gửi đơn' },
 ];
 
-/**
- * Địa giới hành chính 2 cấp (Tỉnh / Thành phố → Phường / Xã) theo sắp xếp từ 01/07/2025.
- * Danh sách rút gọn cho bản demo — thay bằng API địa chỉ khi có backend.
- */
+/** Nơi nhận đơn (Tỉnh / Thành phố → Phường / Xã): hiện chỉ TP.HCM, bãi xe ở đây. */
+export const HCM = 'TP. Hồ Chí Minh';
 export const ADMIN_AREAS: Record<string, string[]> = {
-  'TP. Hồ Chí Minh': [
-    'Phường Sài Gòn',
-    'Phường Bến Thành',
-    'Phường Tân Định',
-    'Phường Cầu Ông Lãnh',
-    'Phường Bàn Cờ',
-    'Phường Xuân Hòa',
-    'Phường Nhiêu Lộc',
-    'Phường Tân Thuận',
-    'Phường Tân Hưng',
-    'Phường Tân Mỹ',
-    'Phường Phú Thuận',
-    'Phường Bình Thạnh',
-    'Phường Gia Định',
-    'Phường Thạnh Mỹ Tây',
-    'Phường Bình Quới',
-    'Phường Gò Vấp',
-    'Phường Hạnh Thông',
-    'Phường An Nhơn',
-    'Phường An Khánh',
-    'Phường Thủ Đức',
-    'Phường Linh Xuân',
-    'Phường Long Bình',
-    'Phường Thủ Dầu Một',
-    'Phường Vũng Tàu',
-  ],
-  'Hà Nội': [
-    'Phường Hoàn Kiếm',
-    'Phường Cửa Nam',
-    'Phường Cầu Giấy',
-    'Phường Nghĩa Đô',
-    'Phường Yên Hòa',
-    'Phường Đống Đa',
-    'Phường Láng',
-    'Phường Kim Liên',
-    'Phường Ô Chợ Dừa',
-    'Phường Hà Đông',
-    'Phường Dương Nội',
-  ],
-  'Đà Nẵng': [
-    'Phường Hải Châu',
-    'Phường Hòa Cường',
-    'Phường Thanh Khê',
-    'Phường Sơn Trà',
-    'Phường An Hải',
-    'Phường Ngũ Hành Sơn',
-    'Phường Hội An',
-  ],
+  [HCM]: Object.keys(HCM_WARDS).sort((a, b) => a.localeCompare(b, 'vi')),
 };
-
-/** Địa chỉ khách đã lưu trong tài khoản (bản demo) — chọn nhanh khi điền điểm đi / điểm đến. */
-export const SAVED_ADDRESSES: { label: string; address: Pick<AddressDetail, 'province' | 'ward' | 'street' | 'propertyType' | 'floor'> }[] = [
-  {
-    label: 'Nhà hiện tại',
-    address: { province: 'TP. Hồ Chí Minh', ward: 'Phường Thạnh Mỹ Tây', street: '128/4 Ung Văn Khiêm', propertyType: 'Nhà trong ngõ/hẻm (xe tải vào được)', floor: 'Tầng 2 (thang bộ)' },
-  },
-  {
-    label: 'Căn hộ mới',
-    address: { province: 'TP. Hồ Chí Minh', ward: 'Phường Long Bình', street: 'Căn hộ 14.08, Toà S2.03, Vinhomes Grand Park', propertyType: 'Chung cư có thang máy', floor: 'Tầng cao (thang máy)' },
-  },
-];
 
 /** Loại bất động sản & lối đi — mỗi lựa chọn quy về một HouseType để tính phụ phí. */
 export const PROPERTY_TYPES: { label: string; houseType: HouseType }[] = [
@@ -91,7 +31,7 @@ export const houseTypeOf = (propertyType: string): HouseType =>
   PROPERTY_TYPES.find((p) => p.label === propertyType)?.houseType ?? 'GROUND_FLOOR';
 
 export const emptyAddress = (): AddressDetail => ({
-  province: 'TP. Hồ Chí Minh',
+  province: HCM,
   ward: '',
   street: '',
   propertyType: PROPERTY_TYPES[0]!.label,

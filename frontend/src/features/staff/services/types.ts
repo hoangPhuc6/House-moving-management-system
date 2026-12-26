@@ -65,8 +65,10 @@ export interface QuoteServiceLine {
   note?: string;
 }
 
-/** Thân POST /api/v1/field/bookings/{bookingId}/quotations (km lấy từ lộ trình đơn). */
+/** Thân POST /api/v1/field/bookings/{bookingId}/quotations. */
 export interface FieldQuoteRequest {
+  /** Km người khảo sát chốt lại; bỏ trống thì giữ km của đơn. */
+  distanceKm?: number;
   vehicles: { vehicleTypeId: number; quantity: number }[];
   /** Tổng số người đi, gồm tài xế. */
   workers: number;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, CheckCircle2, ChevronDown, ClipboardList, Footprints, MapPin, Navigation, Phone, Plus, Pencil, Send, Trash2, Truck, Video } from 'lucide-react';
-import { Alert, Badge, Button, cx, EmptyState } from '@/components/ui';
+import { Camera, CheckCircle2, ChevronDown, ClipboardList, Footprints, MapPin, Navigation, Phone, Plus, Pencil, ReceiptText, Trash2, Truck, Video } from 'lucide-react';
+import { Alert, Badge, Button, cx, EmptyState, Toggle } from '@/components/ui';
 import { totalVehicles, vehicleLinesLabel } from '@/constants/pricing';
 import { hoursLabel } from '@/constants/resources';
 import { surveyInputFromOrder } from '@/features/coordinator/utils';
@@ -18,7 +18,6 @@ import {
   MIN_VIDEO_PHOTOS,
   missingSitePhotos,
   missingVideoPhotos,
-  REQUIRE_SURVEY_PHOTOS,
   REQUIRED_PHOTO_LABEL,
   SITE_REQUIRED_CATEGORIES,
   SURVEY_STAGE_META,
@@ -28,6 +27,9 @@ import {
 import { AccessEditor, type AccessRow, accessNotes, accessPhotos, initialAccessRows } from '@/features/staff/components/AccessEditor';
 import { Block } from '@/features/staff/components/Block';
 import { CustomerInfo } from '@/features/staff/components/CustomerInfo';
+import { FailSurveyButton } from '@/features/staff/components/FailSurveyButton';
+import { ResourceDays } from '@/features/staff/components/ResourceDays';
+import { SendQuoteModal } from '@/features/staff/components/SendQuoteModal';
 import { ProposalEditor } from '@/features/staff/components/ProposalEditor';
 import { pickedListCls, removeBtnCls, SuggestChip, ToggleChip } from '@/features/order/components/surveyUi';
 import { pendingSurveysOf, submittedSurveysOf, useCurrentStaffId } from '@/features/staff/session';
@@ -36,14 +38,42 @@ import { StickyActionBar } from '@/layouts/MobileShell';
 import { todayLocalISO } from '@/services/downtime';
 import { formatDateVN, formatTime } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
-import type { Order, SitePhoto, SurveyInput, SurveyItem } from '@/types';
+import type { AppAction, Order, SitePhoto, SurveyExtra, SurveyInput, SurveyItem } from '@/types';
 
 const KIND_ICON = { VIDEO_CALL: Video, ON_SITE: Footprints, PHOTOS: Camera, TRUCK_CONFIRM: Truck } as const;
 
 const textareaCls =
   'w-full rounded-xl border border-slate-200 p-3 text-base focus:border-brand focus:ring-4 focus:ring-brand/10 focus:outline-none sm:text-sm';
 
-/** Biểu mẫu kết quả khảo sát của một đơn — người khảo sát ghi nhận & đề xuất, không định giá. */
+/** Số liệu ban đầu theo thông tin khách khai; giữ đúng số km lẻ của đơn (surveyInputFromOrder làm tròn). */
+const initialProposal = (order: Order): SurveyInput => ({ ...surveyInputFromOrder(order), ...(order.referenceQuote?.distanceKm ? { distanceKm: order.referenceQuote.distanceKm } : {}) });
+
+/** Khoản ngoài bảng giá phải đủ tên, đơn giá và lý do thì backend mới nhận. */
+const extraIncomplete = (x: SurveyExtra) => !x.name.trim() || (!x.serviceId && (!(Number(x.unitPrice) > 0) || !x.note.trim()));
+
+/** Chạy bằng `npm run dev` thì tắt được yêu cầu ảnh để thử luồng; bản build luôn bắt buộc đủ ảnh. */
+const CAN_SKIP_PHOTOS = import.meta.env.DEV;
+const SKIP_PHOTOS_KEY = 'dev:survey-skip-photos';
+const loadSkipPhotos = () => {
+  try {
+    return CAN_SKIP_PHOTOS && localStorage.getItem(SKIP_PHOTOS_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Cuộn tới mục đang thiếu (giữa màn hình để không bị thanh dưới đáy che) và focus ô nhập còn trống trong mục đó.
+ * Chờ một khung hình để thông báo lỗi kịp hiện.
+ */
+const revealIssue = (id: string) =>
+  window.requestAnimationFrame(() => {
+    const el = document.getElementById(id);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus({ preventScroll: true });
+  });
+
+/** Biểu mẫu kết quả khảo sát của một đơn: ghi nhận đồ đạc, chốt số liệu, xem giá rồi gửi báo giá cho khách. */
 const ReportForm = ({ order }: { order: Order }) => {
   const { dispatch } = useApp();
   // Khôi phục nháp (nếu có) — chuyển trang không mất, tải lại trang chỉ mất ảnh / video.
@@ -51,14 +81,11 @@ const ReportForm = ({ order }: { order: Order }) => {
   const [restored, setRestored] = useState(saved?.restored ?? false);
   const [items, setItems] = useState<SurveyItem[]>(saved?.draft.items ?? []);
   const [note, setNote] = useState(saved?.draft.note ?? '');
-  // Quãng đường hệ thống tự tính từ hai địa chỉ — người khảo sát không sửa (trừ khi đơn chưa có số liệu).
-  const distanceLocked = (order.referenceQuote?.distanceKm ?? 0) > 0;
-  const [p, setP] = useState<SurveyInput>(() => {
-    const base = surveyInputFromOrder(order);
-    const draft = saved?.draft.proposal;
-    return draft ? { ...draft, distanceKm: distanceLocked ? base.distanceKm : draft.distanceKm } : base;
-  });
+  const systemKm = order.referenceQuote?.distanceKm || null;
+  const [p, setP] = useState<SurveyInput>(() => saved?.draft.proposal ?? initialProposal(order));
+  const [reviewing, setReviewing] = useState<Extract<AppAction, { type: 'SUBMIT_SURVEY_REPORT' }> | null>(null);
   const [tried, setTried] = useState(false);
+  const [skipPhotos, setSkipPhotos] = useState(loadSkipPhotos);
   const [savedAt, setSavedAt] = useState<number | null>(saved?.draft.savedAt ?? null);
 
   const kind = surveyStageOf(order);
@@ -91,7 +118,7 @@ const ReportForm = ({ order }: { order: Order }) => {
     clearDraft(order.id);
     setItems([]);
     setNote('');
-    const base = surveyInputFromOrder(order);
+    const base = initialProposal(order);
     const rows = initialAccessRows(base, needsPhotos);
     setP(base);
     setAccess(rows);
@@ -101,19 +128,36 @@ const ReportForm = ({ order }: { order: Order }) => {
   };
   const mediaMissing = kind === 'PHOTOS' && !isMediaSubmitted(order);
   const filled = cleanSurveyItems(items);
-  const itemsErr = tried && filled.length === 0;
-  const vehiclesErr = tried && totalVehicles(p.vehicles) === 0;
-  const hoursErr = tried && !(p.estimatedHours > 0);
-  const extrasErr = tried && (p.extras ?? []).some((x) => !x.name.trim());
   // Ảnh gắn theo từng món đồ / dòng lối đi — gom lại thành ảnh hiện trường khi gửi.
   const photos: SitePhoto[] = [
     ...filled.flatMap((it) => (it.photos ?? []).map((ph) => ({ ...ph, category: 'BIG' as const, subject: it.name }))),
     ...accessPhotos(access),
   ];
-  const photosMissing = kind === 'ON_SITE' ? missingSitePhotos(photos) : kind === 'VIDEO_CALL' ? missingVideoPhotos(photos) : null;
+  const photosMissing = skipPhotos ? null : kind === 'ON_SITE' ? missingSitePhotos(photos) : kind === 'VIDEO_CALL' ? missingVideoPhotos(photos) : null;
   const requiredCats = kind === 'ON_SITE' ? SITE_REQUIRED_CATEGORIES : kind === 'VIDEO_CALL' ? VIDEO_REQUIRED_CATEGORIES : [];
   const missingCats = requiredCats.filter((c) => !photos.some((x) => x.category === c));
   const minPhotos = kind === 'ON_SITE' ? MIN_SITE_PHOTOS : MIN_VIDEO_PHOTOS;
+
+  const toggleSkipPhotos = (skip: boolean) => {
+    setSkipPhotos(skip);
+    try {
+      localStorage.setItem(SKIP_PHOTOS_KEY, skip ? '1' : '0');
+    } catch {
+      /* chặn lưu trữ: chỉ giữ trong lần mở này */
+    }
+  };
+
+  // Các mục còn thiếu, theo thứ tự trên trang; id trùng với phần tử để cuộn tới.
+  const issues = [
+    { id: 'survey-media', label: 'Khách chưa gửi ảnh', bad: mediaMissing },
+    { id: 'survey-photos', label: kind === 'VIDEO_CALL' ? 'Ảnh chụp màn hình' : 'Ảnh hiện trường', bad: photosMissing !== null },
+    { id: 'survey-items', label: 'Danh sách đồ đạc', bad: filled.length === 0 },
+    { id: 'survey-distance', label: 'Quãng đường', bad: !(p.distanceKm > 0) },
+    { id: 'survey-hours', label: 'Thời gian dự kiến', bad: !(p.estimatedHours > 0) },
+    { id: 'survey-vehicles', label: 'Xe', bad: totalVehicles(p.vehicles) === 0 },
+    { id: 'survey-extras', label: 'Khoản ngoài bảng giá', bad: (p.extras ?? []).some(extraIncomplete) },
+  ].filter((x) => x.bad);
+  const hasErr = (id: string) => tried && issues.some((x) => x.id === id);
 
   const removeItemPhoto = (i: number, id: string) => {
     const it = items[i];
@@ -146,14 +190,16 @@ const ReportForm = ({ order }: { order: Order }) => {
       return [...xs, { ...emptySurveyItem(), name: c.name, fragile: !!c.fragile, disassemble: !!c.disassemble }];
     });
 
-  const submit = () => {
+  /** Đủ thông tin thì mở bảng xem trước giá; chưa gửi gì cho khách. Thiếu thì cuộn tới mục thiếu đầu tiên. */
+  const review = () => {
     setTried(true);
-    if (filled.length === 0 || totalVehicles(p.vehicles) === 0 || !(p.estimatedHours > 0) || mediaMissing || photosMissing) return;
-    if ((p.extras ?? []).some((x) => !x.name.trim())) return;
+    if (issues[0]) {
+      revealIssue(issues[0].id);
+      return;
+    }
     const proposal: SurveyInput = { ...p, extras: (p.extras ?? []).map((x) => ({ ...x, name: x.name.trim(), unit: x.unit.trim() || 'gói', note: x.note.trim() })) };
     const fullNote = [note.trim(), ...accessNotes(access)].filter(Boolean).join('\n');
-    dispatch({ type: 'SUBMIT_SURVEY_REPORT', orderId: order.id, items: filled, note: fullNote, photos, proposal });
-    clearDraft(order.id);
+    setReviewing({ type: 'SUBMIT_SURVEY_REPORT', orderId: order.id, items: filled, note: fullNote, photos, proposal });
   };
 
   return (
@@ -167,10 +213,12 @@ const ReportForm = ({ order }: { order: Order }) => {
         </Alert>
       )}
       {needsPhotos && (
-        <div className={cx('flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-2xl bg-white px-4 py-3 text-xs ring-1', tried && photosMissing ? 'ring-rose-300' : 'ring-slate-200')}>
+        <div
+          id="survey-photos"
+          className={cx('flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-2xl bg-white px-4 py-3 text-xs', hasErr('survey-photos') ? 'ring-2 ring-rose-400' : 'ring-1 ring-slate-200')}
+        >
           <span className="mr-1 inline-flex items-center gap-1.5 font-semibold text-slate-800">
             <Camera className="size-3.5" /> {kind === 'ON_SITE' ? 'Cần ảnh / video' : 'Cần ảnh chụp màn hình'}
-            {!REQUIRE_SURVEY_PHOTOS && <span className="font-normal text-slate-400">(đang tắt bắt buộc)</span>}
           </span>
           {requiredCats.map((c) => {
             const ok = !missingCats.includes(c);
@@ -184,155 +232,192 @@ const ReportForm = ({ order }: { order: Order }) => {
           <span className={cx('ml-auto font-semibold tabular-nums', photos.length >= minPhotos ? 'text-emerald-600' : 'text-slate-400')}>
             {photos.length}/{minPhotos} tệp
           </span>
-          <span className="w-full text-slate-400">Bấm nút máy ảnh cạnh từng món đồ / vị trí để chụp hoặc tải lên.</span>
+          {hasErr('survey-photos') && <span className="w-full font-medium text-rose-600">{photosMissing}</span>}
+          <span className="w-full text-slate-500">
+            {skipPhotos ? 'Đang tắt yêu cầu ảnh để thử, thiếu ảnh vẫn xem giá và gửi được.' : 'Bấm nút máy ảnh cạnh từng món đồ / vị trí để chụp hoặc tải lên.'}
+          </span>
+          {CAN_SKIP_PHOTOS && (
+            <span className="w-full border-t border-slate-100 pt-2 text-slate-700">
+              <Toggle checked={!skipPhotos} onChange={(on) => toggleSkipPhotos(!on)} label="Bắt buộc ảnh (công tắc này chỉ hiện khi chạy dev)" />
+            </span>
+          )}
         </div>
       )}
 
-      <Block
-        title="Danh sách đồ đạc"
-        icon={ClipboardList}
-        accent
-        right={filled.length > 0 && <Badge tone="neutral">{surveyItemsTotal(filled)} món</Badge>}
-      >
-        <p className="mb-1.5 text-xs text-slate-500">Bấm để thêm nhanh, bấm lại để tăng số lượng</p>
-        <div className="flex flex-wrap gap-1.5">
-          {COMMON_SURVEY_ITEMS.map((c) => (
-            <SuggestChip key={c.name} onClick={() => quickAdd(c)}>
-              {c.name}
-            </SuggestChip>
-          ))}
-        </div>
+      <div id="survey-items">
+        <Block
+          title="Danh sách đồ đạc"
+          icon={ClipboardList}
+          accent
+          right={filled.length > 0 && <Badge tone="neutral">{surveyItemsTotal(filled)} món</Badge>}
+        >
+          <p className="mb-1.5 text-xs text-slate-500">Bấm để thêm nhanh, bấm lại để tăng số lượng</p>
+          <div className="flex flex-wrap gap-1.5">
+            {COMMON_SURVEY_ITEMS.map((c) => (
+              <SuggestChip key={c.name} onClick={() => quickAdd(c)}>
+                {c.name}
+              </SuggestChip>
+            ))}
+          </div>
 
-        {items.length > 0 && (
-          <ul className={cx('mt-3', pickedListCls)}>
-            {items.map((it, i) => (
-              <li key={i} className="px-2.5 py-2">
-                <div className="flex items-center gap-1.5">
-                  <input
-                    value={it.name}
-                    onChange={(e) => patchItem(i, { name: e.target.value })}
-                    placeholder="Tên đồ (VD: Giường 1m8)"
-                    aria-invalid={tried && !it.name.trim()}
-                    className={cx(
-                      'h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-base focus:border-brand focus:outline-none sm:text-sm',
-                      tried && !it.name.trim() ? 'border-rose-400' : 'border-slate-200 bg-white',
-                    )}
-                  />
-                  <div className="flex h-9 shrink-0 items-center rounded-lg border border-slate-200 bg-white">
-                    <button
-                      type="button"
-                      onClick={() => patchItem(i, { qty: Math.max(1, it.qty - 1) })}
-                      disabled={it.qty <= 1}
-                      aria-label="Giảm"
-                      className="w-8 text-base font-semibold text-slate-600 disabled:text-slate-300"
-                    >
-                      −
-                    </button>
-                    <span className="w-7 text-center text-sm font-semibold tabular-nums">{it.qty}</span>
-                    <button
-                      type="button"
-                      onClick={() => patchItem(i, { qty: Math.min(200, it.qty + 1) })}
-                      aria-label="Tăng"
-                      className="w-8 text-base font-semibold text-slate-600"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <PhotoButton
-                    count={it.photos?.length ?? 0}
-                    capture={capture}
-                    onAdd={(added) => patchItem(i, { photos: [...(it.photos ?? []), ...added] })}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeItem(i)}
-                    aria-label="Xóa món này"
-                    className={removeBtnCls}
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                </div>
-                <div className="mt-1 flex gap-1 pl-1">
-                  <ToggleChip on={it.fragile} onClick={() => patchItem(i, { fragile: !it.fragile })}>Dễ vỡ</ToggleChip>
-                  <ToggleChip on={it.disassemble} onClick={() => patchItem(i, { disassemble: !it.disassemble })}>Tháo lắp</ToggleChip>
-                  <ToggleChip on={!!it.note?.trim() || noteOpen === i} onClick={() => toggleNote(i)}>Ghi chú</ToggleChip>
-                </div>
-                <PhotoStrip photos={it.photos ?? []} onRemove={(id) => removeItemPhoto(i, id)} className="mt-1.5 pl-1" />
-                {noteOpen === i ? (
-                  <div className="mt-1.5 space-y-1.5 rounded-lg bg-white p-2 ring-1 ring-slate-200">
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        value={it.note ?? ''}
-                        onChange={(e) => patchItem(i, { note: e.target.value })}
-                        onKeyDown={(e) => e.key === 'Enter' && closeNote()}
-                        placeholder="VD: tủ 3 cánh cao 2m2, kính cửa tủ đã nứt"
-                        autoFocus
-                        className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-base focus:border-brand focus:outline-none sm:text-sm"
-                      />
-                      <button type="button" onClick={closeNote} className="h-9 shrink-0 rounded-lg bg-brand/10 px-3 text-sm font-semibold text-brand hover:bg-brand/15">
-                        Xong
+          {items.length > 0 && (
+            <ul className={cx('mt-3', pickedListCls)}>
+              {items.map((it, i) => (
+                <li key={i} className="px-2.5 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={it.name}
+                      onChange={(e) => patchItem(i, { name: e.target.value })}
+                      placeholder="Tên đồ (VD: Giường 1m8)"
+                      aria-invalid={tried && !it.name.trim()}
+                      className={cx(
+                        'h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-base focus:border-brand focus:outline-none sm:text-sm',
+                        tried && !it.name.trim() ? 'border-rose-400' : 'border-slate-200 bg-white',
+                      )}
+                    />
+                    <div className="flex h-9 shrink-0 items-center rounded-lg border border-slate-200 bg-white">
+                      <button
+                        type="button"
+                        onClick={() => patchItem(i, { qty: Math.max(1, it.qty - 1) })}
+                        disabled={it.qty <= 1}
+                        aria-label="Giảm"
+                        className="w-8 text-base font-semibold text-slate-600 disabled:text-slate-300"
+                      >
+                        −
+                      </button>
+                      <span className="w-7 text-center text-sm font-semibold tabular-nums">{it.qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => patchItem(i, { qty: Math.min(200, it.qty + 1) })}
+                        aria-label="Tăng"
+                        className="w-8 text-base font-semibold text-slate-600"
+                      >
+                        +
                       </button>
                     </div>
-                    <div className="flex flex-wrap gap-1">
-                      {COMMON_ITEM_NOTES.filter((n) => !it.note?.includes(n)).map((n) => (
-                        <SuggestChip key={n} size="sm" onClick={() => patchItem(i, { note: it.note?.trim() ? `${it.note.trim()}; ${n}` : n })}>
-                          {n}
-                        </SuggestChip>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  it.note?.trim() && (
+                    <PhotoButton
+                      count={it.photos?.length ?? 0}
+                      capture={capture}
+                      onAdd={(added) => patchItem(i, { photos: [...(it.photos ?? []), ...added] })}
+                    />
                     <button
                       type="button"
-                      onClick={() => setNoteOpen(i)}
-                      className="mt-0.5 flex w-full items-center gap-1.5 truncate pl-1 text-left text-xs text-slate-500 hover:text-slate-700"
+                      onClick={() => removeItem(i)}
+                      aria-label="Xóa món này"
+                      className={removeBtnCls}
                     >
-                      <Pencil className="size-3 shrink-0" />
-                      <span className="truncate">{it.note}</span>
+                      <Trash2 className="size-4" />
                     </button>
-                  )
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <button
-          type="button"
-          onClick={() => setItems((xs) => [...xs, emptySurveyItem()])}
-          className="mt-2 inline-flex h-9 items-center gap-1 text-sm font-semibold text-brand"
-        >
-          <Plus className="size-4" /> Thêm món khác
-        </button>
-        {itemsErr && <p className="mt-1 text-xs font-medium text-rose-600">Thêm ít nhất một món đồ đã khảo sát</p>}
-        <p className="mt-3 mb-1.5 text-sm font-medium text-slate-700">Ghi chú hiện trường</p>
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          rows={3}
-          placeholder="VD: Hẻm 3m xe 2 tấn vào được, tủ gỗ lớn cần 4 người khiêng, chung cư cần đăng ký thang máy hàng"
-          className={textareaCls}
-        />
-      </Block>
+                  </div>
+                  <div className="mt-1 flex gap-1 pl-1">
+                    <ToggleChip on={it.fragile} onClick={() => patchItem(i, { fragile: !it.fragile })}>Dễ vỡ</ToggleChip>
+                    <ToggleChip on={it.disassemble} onClick={() => patchItem(i, { disassemble: !it.disassemble })}>Tháo lắp</ToggleChip>
+                    <ToggleChip on={!!it.note?.trim() || noteOpen === i} onClick={() => toggleNote(i)}>Ghi chú</ToggleChip>
+                  </div>
+                  <PhotoStrip photos={it.photos ?? []} onRemove={(id) => removeItemPhoto(i, id)} className="mt-1.5 pl-1" />
+                  {noteOpen === i ? (
+                    <div className="mt-1.5 space-y-1.5 rounded-lg bg-white p-2 ring-1 ring-slate-200">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          value={it.note ?? ''}
+                          onChange={(e) => patchItem(i, { note: e.target.value })}
+                          onKeyDown={(e) => e.key === 'Enter' && closeNote()}
+                          placeholder="VD: tủ 3 cánh cao 2m2, kính cửa tủ đã nứt"
+                          autoFocus
+                          className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-base focus:border-brand focus:outline-none sm:text-sm"
+                        />
+                        <button type="button" onClick={closeNote} className="h-9 shrink-0 rounded-lg bg-brand/10 px-3 text-sm font-semibold text-brand hover:bg-brand/15">
+                          Xong
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {COMMON_ITEM_NOTES.filter((n) => !it.note?.includes(n)).map((n) => (
+                          <SuggestChip key={n} size="sm" onClick={() => patchItem(i, { note: it.note?.trim() ? `${it.note.trim()}; ${n}` : n })}>
+                            {n}
+                          </SuggestChip>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    it.note?.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setNoteOpen(i)}
+                        className="mt-0.5 flex w-full items-center gap-1.5 truncate pl-1 text-left text-xs text-slate-500 hover:text-slate-700"
+                      >
+                        <Pencil className="size-3 shrink-0" />
+                        <span className="truncate">{it.note}</span>
+                      </button>
+                    )
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            onClick={() => setItems((xs) => [...xs, emptySurveyItem()])}
+            className="mt-2 inline-flex h-9 items-center gap-1 text-sm font-semibold text-brand"
+          >
+            <Plus className="size-4" /> Thêm món khác
+          </button>
+          {hasErr('survey-items') && <p className="mt-1 text-xs font-medium text-rose-600">Thêm ít nhất một món đồ đã khảo sát</p>}
+          <p className="mt-3 mb-1.5 text-sm font-medium text-slate-700">Ghi chú hiện trường</p>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            placeholder="VD: Hẻm 3m xe 2 tấn vào được, tủ gỗ lớn cần 4 người khiêng, chung cư cần đăng ký thang máy hàng"
+            className={textareaCls}
+          />
+        </Block>
+      </div>
 
       <AccessEditor value={p} onChange={setP} rows={access} onRowsChange={setAccess} capture={capture} />
 
-      <ProposalEditor value={p} onChange={setP} assembly={assemblyLines(filled)} distanceLocked={distanceLocked} errors={{ vehicles: vehiclesErr, hours: hoursErr }} />
-      {extrasErr && <p className="px-1 text-xs font-medium text-rose-600">Hạng mục đề xuất thêm cần có tên.</p>}
+      <ResourceDays order={order} proposal={p} />
+
+      <ProposalEditor value={p} onChange={setP} assembly={assemblyLines(filled)} systemKm={systemKm} errors={{ distance: hasErr('survey-distance'), vehicles: hasErr('survey-vehicles'), hours: hasErr('survey-hours'), extras: hasErr('survey-extras') }} />
 
       <StickyActionBar className="md:!sticky md:bottom-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-slate-500">{savedAt ? `Nháp tự lưu lúc ${formatTime(savedAt)}` : 'Đề xuất gửi Điều phối lập báo giá'}</p>
-            <p className="truncate text-sm font-semibold text-slate-900 tabular-nums">
-              {vehicleLinesLabel(p.vehicles)} · đội {Math.max(p.workers, totalVehicles(p.vehicles), 1)} người · {p.distanceKm} km{p.estimatedHours > 0 ? ` · ${hoursLabel(p.estimatedHours)}` : ''}
-            </p>
+            {tried && issues.length > 0 ? (
+              <div role="alert" className="text-xs">
+                <p className="font-semibold text-rose-600">Chưa xem giá được, còn thiếu:</p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {issues.map((x) => (
+                    <button key={x.id} type="button" onClick={() => revealIssue(x.id)} className="h-7 rounded-full bg-rose-50 px-2.5 font-semibold text-rose-700 ring-1 ring-rose-200 ring-inset hover:bg-rose-100">
+                      {x.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-slate-500">{savedAt ? `Nháp tự lưu lúc ${formatTime(savedAt)} · chưa gửi khách` : 'Xem giá trước, chưa gửi khách'}</p>
+                <p className="truncate text-sm font-semibold text-slate-900 tabular-nums">
+                  {vehicleLinesLabel(p.vehicles)} · đội {Math.max(p.workers, totalVehicles(p.vehicles), 1)} người · {p.distanceKm} km{p.estimatedHours > 0 ? ` · ${hoursLabel(p.estimatedHours)}` : ''}
+                </p>
+              </>
+            )}
           </div>
-          <Button size="lg" icon={Send} onClick={submit} disabled={mediaMissing}>
-            Gửi kết quả
+          <Button size="lg" icon={ReceiptText} onClick={review}>
+            Xem báo giá
           </Button>
         </div>
       </StickyActionBar>
+      {reviewing && (
+        <SendQuoteModal
+          order={order}
+          report={reviewing}
+          onClose={() => setReviewing(null)}
+          onSend={() => {
+            dispatch(reviewing);
+            setReviewing(null);
+          }}
+        />
+      )}
     </>
   );
 };
@@ -496,16 +581,17 @@ export const SurveyTab = () => {
         )}
         {a.note && <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{a.note}</p>}
 
-        {kind === 'PHOTOS' &&
-          (isMediaSubmitted(target) ? (
-            <div className="mt-3">
+        {kind === 'PHOTOS' && (
+          <div id="survey-media" className="mt-3">
+            {isMediaSubmitted(target) ? (
               <SurveyMediaGallery order={target} />
-            </div>
-          ) : (
-            <Alert tone="warning" title="Khách chưa gửi ảnh / video" className="mt-3">
-              {target.customerPhotos.length > 0 ? `Khách đã tải ${target.customerPhotos.length} tệp nhưng chưa bấm gửi.` : 'Khách chưa tải tệp nào.'} Gọi nhắc khách nếu cần.
-            </Alert>
-          ))}
+            ) : (
+              <Alert tone="warning" title="Khách chưa gửi ảnh / video">
+                {target.customerPhotos.length > 0 ? `Khách đã tải ${target.customerPhotos.length} tệp nhưng chưa bấm gửi.` : 'Khách chưa tải tệp nào.'} Gọi nhắc khách nếu cần.
+              </Alert>
+            )}
+          </div>
+        )}
 
         <div className={cx('mt-3 grid gap-2', kind === 'ON_SITE' ? 'grid-cols-2' : 'grid-cols-1')}>
           <a
@@ -525,6 +611,7 @@ export const SurveyTab = () => {
             </a>
           )}
         </div>
+        <FailSurveyButton order={target} />
       </Block>
 
       <ReportForm key={target.id} order={target} />

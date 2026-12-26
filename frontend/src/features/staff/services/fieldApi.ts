@@ -53,6 +53,7 @@ export interface FieldSchedule {
   bookingId: number;
   bookingCode: string;
   bookingStatus: BookingStatus;
+  serviceMode: 'FULL_PACKAGE' | 'TRUCK_ONLY';
   fieldStage: FieldStage;
   scheduledStartAt: string;
   scheduledEndAt?: string;

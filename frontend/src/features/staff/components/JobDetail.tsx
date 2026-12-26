@@ -286,7 +286,7 @@ export const JobDetail = ({ order }: { order: Order }) => {
                 variant="danger"
                 size="lg"
                 icon={Siren}
-                className="h-16 flex-col !gap-1 text-xs leading-tight whitespace-normal"
+                className="h-16 flex-col !gap-1 !text-xs leading-tight !whitespace-normal"
                 disabled={order.flags.isVehicleIncident}
                 onClick={() => setIncidentOpen(true)}
               >
@@ -299,7 +299,7 @@ export const JobDetail = ({ order }: { order: Order }) => {
                   variant="dark"
                   size="lg"
                   icon={StopCircle}
-                  className="h-16 flex-col !gap-1 text-xs leading-tight whitespace-normal"
+                  className="h-16 flex-col !gap-1 !text-xs leading-tight !whitespace-normal"
                   onClick={() =>
                     dispatch({ type: "STOP_WAIT_TIMER", orderId: order.id })
                   }
@@ -314,7 +314,7 @@ export const JobDetail = ({ order }: { order: Order }) => {
                   variant="secondary"
                   size="lg"
                   icon={Timer}
-                  className="h-16 flex-col !gap-1 text-xs leading-tight whitespace-normal"
+                  className="h-16 flex-col !gap-1 !text-xs leading-tight !whitespace-normal"
                   onClick={() =>
                     dispatch({ type: "START_WAIT_TIMER", orderId: order.id })
                   }

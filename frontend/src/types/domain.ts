@@ -667,12 +667,14 @@ export type CartonSize = 'S' | 'M' | 'L';
  * hoặc nhập tự do (VD "Cẩu tủ qua ban công"). Điều phối định giá khi lập báo giá.
  */
 export interface SurveyExtra {
-  /** Dịch vụ bảng giá tương ứng; null = khoản nhập tay, Điều phối định giá ngoài bảng giá. */
+  /** Dịch vụ bảng giá tương ứng; null = khoản ngoài bảng giá, người khảo sát nhập đơn giá và lý do. */
   serviceId: string | null;
   name: string;
   qty: number;
   unit: string;
   note: string;
+  /** Chỉ khoản ngoài bảng giá. */
+  unitPrice?: number;
 }
 
 export interface SurveyInput {
@@ -776,7 +778,7 @@ export type AppAction =
   | { type: 'ASSIGN_RESOURCES'; orderId: string; vehicleIds: string[]; crew: CrewAssignment[]; materialPlan: MaterialLine[] }
   /** Admin tạo / sửa hồ sơ nhân viên (kỹ năng, bằng lái, tình trạng). */
   | { type: 'UPSERT_STAFF'; staff: StaffMember }
-  | { type: 'RESCHEDULE'; orderId: string; newDate: string; newSlot: string }
+  | { type: 'RESCHEDULE'; orderId: string; newDate: string; newSlot: string; reason?: string }
   | {
       type: 'CANCEL_ORDER';
       orderId: string;

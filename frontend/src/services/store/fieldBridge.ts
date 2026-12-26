@@ -151,8 +151,7 @@ const toJob = ({ d, incident, slip, wait, items }: JobSources, sent: Record<stri
   }));
   const leader = staff.find((s) => s.leader) ?? null;
   const myVehicle = vehicles.find((v) => v.licensePlate === d.myLicensePlate) ?? vehicles[0] ?? null;
-  // API chuyến không trả gói dịch vụ: có phiếu vật tư hoặc danh sách đồ khảo sát = trọn gói, còn lại = chỉ thuê xe.
-  const serviceMode = slip || items.length > 0 ? 'FULL_PACKAGE' : 'TRUCK_ONLY';
+  const serviceMode = d.serviceMode;
   const settlementSent = d.fieldStage === 'ARRIVED' ? (sent[String(d.id)] ?? null) : null;
   let status: OrderStatus = STATUS[d.bookingStatus] ?? 'ASSIGNED';
   if (wait?.running) status = 'PAUSED_WAITING_CUSTOMER';
@@ -267,9 +266,10 @@ export const loadFieldJobs = async (): Promise<FieldJobsSnapshot> => {
       const incident = incidents.find((i) => i.status === 'REPORTED') ?? null;
       if (!d.iAmLeader) return { d, incident, slip: null, wait: null, items: [] };
       const [slip, wait, items] = await Promise.all([
-        optional(fieldApi.materialSlip(d.id)),
+        // Chỉ thuê xe: không có phiếu vật tư và danh sách đồ khảo sát (gọi sẽ báo lỗi)
+        d.serviceMode === 'TRUCK_ONLY' ? null : optional(fieldApi.materialSlip(d.id)),
         optional(fieldApi.wait(d.id)),
-        optional(fieldApi.items(d.id)),
+        d.serviceMode === 'TRUCK_ONLY' ? null : optional(fieldApi.items(d.id)),
       ]);
       return { d, incident, slip, wait, items: items ?? [] };
     }),

@@ -14,6 +14,7 @@ import com.example.house_moving_service.modules.payment.dto.response.PaymentSumm
 import com.example.house_moving_service.modules.payment.dto.response.ReceivableResponse;
 import com.example.house_moving_service.modules.payment.service.PaymentManagementService;
 import com.example.house_moving_service.modules.payment.service.RefundService;
+import com.example.house_moving_service.security.access.AdminOnly;
 import com.example.house_moving_service.security.access.StaffOnly;
 import com.example.house_moving_service.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -44,7 +45,7 @@ import java.util.List;
 @RequestMapping("/api/v1/management/payments")
 @Slf4j
 @StaffOnly
-@Tag(name = "Management - Payments", description = "APIs quản lý, đối soát và xác nhận thanh toán dành cho Quản trị viên & Điều phối viên")
+@Tag(name = "Management - Payments", description = "Tra cứu thanh toán (Quản trị viên, Điều phối viên); xác nhận, từ chối, thu tay và hoàn tiền chỉ Quản trị viên")
 @SecurityRequirement(name = "bearerAuth")
 @RequiredArgsConstructor
 public class ManagementPaymentController {
@@ -121,6 +122,7 @@ public class ManagementPaymentController {
     }
 
     @PostMapping("/{id}/confirm")
+    @AdminOnly
     @Operation(summary = "Xác nhận giao dịch thanh toán thành công",
             description = "Dành cho nhân viên/kế toán xác nhận giao dịch Tiền mặt (CASH) hoặc Chuyển khoản (BANK_TRANSFER). Chuyển trạng thái giao dịch sang SUCCESS và cập nhật số bút toán.")
     public ResponseEntity<ApiResponse<PaymentResponse>> confirmPayment(
@@ -134,6 +136,7 @@ public class ManagementPaymentController {
     }
 
     @PostMapping("/{id}/reject")
+    @AdminOnly
     @Operation(summary = "Từ chối giao dịch thanh toán",
             description = "Đánh dấu giao dịch thanh toán là thất bại (FAILED) khi không nhận được tiền, sai cú pháp chuyển khoản hoặc hóa đơn không hợp lệ.")
     public ResponseEntity<ApiResponse<PaymentResponse>> rejectPayment(
@@ -148,6 +151,7 @@ public class ManagementPaymentController {
     }
 
     @PostMapping("/manual")
+    @AdminOnly
     @Operation(summary = "Lập phiếu thu thanh toán thủ công tại quầy",
             description = "Nhân viên trực tiếp tạo một phiếu thu cho khách hàng khi thu tiền mặt hoặc nhận chuyển khoản trực tiếp tại văn phòng.")
     public ResponseEntity<ApiResponse<PaymentResponse>> recordManualPayment(
@@ -179,6 +183,7 @@ public class ManagementPaymentController {
     }
 
     @PostMapping("/refund")
+    @AdminOnly
     @Operation(summary = "Khởi tạo phiếu hoàn tiền cho đơn hàng",
             description = "Tạo giao dịch hoàn tiền (REFUND) cho khách hàng trong trường hợp hủy đơn có cọc hoặc đền bù thiệt hại dịch vụ.")
     public ResponseEntity<ApiResponse<PaymentResponse>> createRefund(

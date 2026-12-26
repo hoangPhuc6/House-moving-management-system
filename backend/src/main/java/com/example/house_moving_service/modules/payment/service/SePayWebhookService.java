@@ -66,11 +66,9 @@ public class SePayWebhookService {
             log.warn("SePay webhook missing id or amount, skip: {}", tx);
             return;
         }
-        String ownAccount = properties.getAccountNumber();
-        if (ownAccount != null && !ownAccount.isBlank() && tx.getAccountNumber() != null
-                && !ownAccount.trim().equals(tx.getAccountNumber().trim())) {
-            log.warn("SePay webhook id: {} for account {} is not the configured account, skip", tx.getId(),
-                    tx.getAccountNumber());
+        if (!isOwnAccount(tx)) {
+            log.warn("SePay webhook id: {} for account {}, sub account {} is not the configured account, skip",
+                    tx.getId(), tx.getAccountNumber(), tx.getSubAccount());
             return;
         }
 
@@ -106,6 +104,19 @@ public class SePayWebhookService {
                 null,
                 buildNote(tx),
                 false));
+    }
+
+    /**
+     * Tiền vào đúng tài khoản đã cấu hình. Tài khoản cấu hình có thể là tài khoản ảo (BIDV cá nhân chỉ báo tiền vào qua
+     * tài khoản ảo): khi đó SePay gửi số chính ở accountNumber, số ảo ở subAccount.
+     */
+    private boolean isOwnAccount(SePayWebhookRequest tx) {
+        String own = properties.getAccountNumber();
+        if (own == null || own.isBlank() || tx.getAccountNumber() == null) {
+            return true;
+        }
+        return own.trim().equalsIgnoreCase(tx.getAccountNumber().trim())
+                || (tx.getSubAccount() != null && own.trim().equalsIgnoreCase(tx.getSubAccount().trim()));
     }
 
     private static LocalDateTime parseTime(String value) {

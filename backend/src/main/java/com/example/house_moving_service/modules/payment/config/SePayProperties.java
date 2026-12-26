@@ -15,7 +15,7 @@ public class SePayProperties {
     /** Mã ngân hàng theo SePay / VietQR, ví dụ MBBank, Vietcombank. Trống = chưa cấu hình, không tạo link QR. */
     private String bankCode = "";
 
-    /** Số tài khoản nhận cọc. Webhook của tài khoản khác bị bỏ qua. */
+    /** Số tài khoản nhận cọc, hiện trên QR; là số tài khoản ảo nếu ngân hàng chỉ báo tiền qua đó. Tài khoản khác bị bỏ qua. */
     private String accountNumber = "";
 
     /** Tên chủ tài khoản, hiện cho khách đối chiếu. */

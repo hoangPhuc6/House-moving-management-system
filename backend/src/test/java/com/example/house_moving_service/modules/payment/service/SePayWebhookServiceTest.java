@@ -106,6 +106,18 @@ class SePayWebhookServiceTest {
     }
 
     @Test
+    @DisplayName("handle: cấu hình số tài khoản ảo → nhận theo subAccount, tài khoản ảo khác thì bỏ qua")
+    void handle_virtualAccount() {
+        properties.setAccountNumber("96247ABC01");
+
+        service.handle(incoming().subAccount("96247ABC99").build());
+        verify(depositConfirmationService, never()).confirmDeposit(any());
+
+        service.handle(incoming().subAccount("96247ABC01").build());
+        verify(depositConfirmationService).confirmDeposit(any());
+    }
+
+    @Test
     @DisplayName("handle: tiền ra, không có mã, mã lạ, sai tài khoản → bỏ qua")
     void handle_ignored() {
         service.handle(incoming().transferType("out").build());

@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Optional;
 import java.util.EnumSet;
 import java.util.Set;
@@ -185,6 +186,22 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
                 "Giá chốt: " + NoteFormat.money(finalAmount) + " đ"
                         + (previous != null ? " (trước đó " + NoteFormat.money(previous) + " đ)" : ""));
         log.info("Booking id: {} final amount {} -> {}", bookingId, previous, finalAmount);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void confirmDistance(Integer bookingId, BigDecimal distanceKm, Long actorUserId) {
+        BookingRoute route = findRoute(bookingId);
+        BigDecimal km = distanceKm.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal previous = route.getEstimatedDistanceKm();
+        if (previous != null && previous.compareTo(km) == 0) {
+            return;
+        }
+        route.setEstimatedDistanceKm(km);
+        bookingRouteRepository.save(route);
+        bookingAuditLogger.log(bookingId, actorUserId, BookingAuditAction.ROUTE_DISTANCE_CONFIRMED,
+                "Chốt lại quãng đường: " + (previous != null ? NoteFormat.number(previous) + " → " : "")
+                        + NoteFormat.number(km) + " km");
     }
 
     /**

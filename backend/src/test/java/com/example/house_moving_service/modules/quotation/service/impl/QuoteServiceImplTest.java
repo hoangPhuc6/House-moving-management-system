@@ -12,6 +12,7 @@ import com.example.house_moving_service.modules.booking.service.BookingAuditLogg
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.service.UserLookupService;
+import com.example.house_moving_service.modules.pricing.config.PricingProperties;
 import com.example.house_moving_service.modules.pricing.dto.PricingSettingsSnapshot;
 import com.example.house_moving_service.modules.pricing.dto.RouteDistances;
 import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
@@ -102,7 +103,7 @@ class QuoteServiceImplTest {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new QuoteServiceImpl(quotationRepository, writer, assembler, bookingWorkflowService, bookingAuditLogger,
                 quotePricingService, truckOnlyEstimateService, pricingSettingsProvider, surveyCompletionChecker,
-                surveyQuoteGateway, new QuoteVoucherDiscount(voucherLookupService), clock);
+                surveyQuoteGateway, new QuoteVoucherDiscount(voucherLookupService), new PricingProperties(), clock);
 
         booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-2030-0001").serviceMode(ServiceMode.FULL_PACKAGE).build();
         when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(booking);
@@ -288,14 +289,92 @@ class QuoteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Đơn thuê xe không gửi báo giá trọn gói → 4002")
-    void createQuote_TruckOnly_Throws() {
-        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+    @DisplayName("Đơn thuê xe chưa duyệt không lập báo giá tay → 4002")
+    void createQuote_TruckOnlyNotApproved_Throws() {
+        bookingIn(BookingStatus.PENDING_REVIEW);
         booking.setServiceMode(ServiceMode.TRUCK_ONLY);
 
         assertThatThrownBy(() -> service.createQuote(BOOKING_ID, request(), STAFF_ID))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("Khách từ chối báo giá thuê xe: Điều phối báo giá lại không cần khảo sát; nhân viên → 1006")
+    void createQuote_TruckOnlyRequote() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        booking.setServiceMode(ServiceMode.TRUCK_ONLY);
+        when(surveyCompletionChecker.isLatestSurveyCompleted(BOOKING_ID)).thenReturn(false);
+        Quotation rejected = storedQuotation(1, QuotationStatus.REJECTED, NOW.plusHours(2));
+        when(quotePricingService.price(any())).thenReturn(result("900000"));
+
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, request(), STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_FORBIDDEN);
+
+        when(bookingAuditLogger.resolveActorRole(6L)).thenReturn(ActorRole.COORDINATOR);
+        service.createQuote(BOOKING_ID, request(), 6L);
+
+        assertThat(rejected.getStatus()).isEqualTo(QuotationStatus.SUPERSEDED);
+        assertThat(stored.get(1).getStatus()).isEqualTo(QuotationStatus.SENT);
+        verify(surveyQuoteGateway, never()).submitLatestSurvey(any(), any());
+    }
+
+    @Test
+    @DisplayName("Xe đi trong vòng 24 giờ: hạn báo giá dừng trước giờ đi 2 tiếng; sát hơn 2 tiếng → 6009")
+    void createQuote_ValidUntilBeforeStart() {
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+        startingAt(NOW.plusHours(10));
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+        assertThat(stored.get(0).getValidUntil()).isEqualTo(NOW.plusHours(8));
+
+        startingAt(NOW.plusDays(5));
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+        assertThat(stored.get(1).getValidUntil()).isEqualTo(NOW.plusHours(24));
+
+        startingAt(NOW.plusHours(2));
+        assertThatThrownBy(() -> service.createQuote(BOOKING_ID, request(), STAFF_ID))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_QUOTATION_START_TOO_SOON);
+    }
+
+    private void startingAt(LocalDateTime start) {
+        BookingSnapshot snapshot = BookingSnapshot.builder().id(BOOKING_ID).status(BookingStatus.NEW_PENDING_SURVEY)
+                .customerUserId(CUSTOMER_ID).desiredStartAt(start).build();
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(snapshot);
+        when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(snapshot);
+    }
+
+    @Test
+    @DisplayName("Người khảo sát chốt lại km: ghi vào lộ trình trước khi tính giá; không gửi thì giữ km của đơn")
+    void createQuote_ConfirmsDistance() {
+        bookingIn(BookingStatus.NEW_PENDING_SURVEY);
+        when(quotePricingService.price(any())).thenReturn(result("1950000"));
+        service.createQuote(BOOKING_ID, request(), STAFF_ID);
+        verify(bookingWorkflowService, never()).confirmDistance(any(), any(), any());
+
+        CreateQuoteRequest withKm = request();
+        withKm.setDistanceKm(new BigDecimal("18.5"));
+        service.createQuote(BOOKING_ID, withKm, STAFF_ID);
+        var order = org.mockito.Mockito.inOrder(bookingWorkflowService, quotePricingService);
+        order.verify(bookingWorkflowService).confirmDistance(BOOKING_ID, new BigDecimal("18.5"), STAFF_ID);
+        order.verify(quotePricingService).price(any());
+    }
+
+    @Test
+    @DisplayName("Báo giá không cần cọc (voucher giảm hết): khách chấp nhận là đơn sang chờ xếp xe; có cọc thì vẫn chờ cọc")
+    void accept_ZeroDeposit_MovesToScheduling() {
+        bookingIn(BookingStatus.SURVEYED_PENDING_CONFIRM);
+        Quotation paid = storedQuotation(1, QuotationStatus.SENT, NOW.plusHours(3));
+        paid.setDepositRequired(new BigDecimal("300000"));
+        service.acceptQuotation(BOOKING_ID, paid.getId(), CUSTOMER_ID);
+        verify(bookingWorkflowService, never()).transitionStatus(any(), any(), any(), any(), any());
+
+        Quotation free = storedQuotation(2, QuotationStatus.SENT, NOW.plusHours(3));
+        free.setDepositRequired(BigDecimal.ZERO);
+        service.acceptQuotation(BOOKING_ID, free.getId(), CUSTOMER_ID);
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.QUOTED_PENDING_SCHEDULE),
+                eq(CUSTOMER_ID), eq(QuotationAuditAction.QUOTE_ACCEPTED), anyString());
     }
 
     @Test

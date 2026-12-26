@@ -15,6 +15,7 @@ import com.example.house_moving_service.modules.pricing.dto.TruckOnlyOrder;
 import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingInput;
 import com.example.house_moving_service.modules.pricing.engine.model.PricingResult;
+import com.example.house_moving_service.modules.pricing.config.PricingProperties;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
 import com.example.house_moving_service.modules.pricing.service.QuotePricingService;
 import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimateService;
@@ -37,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -62,6 +64,8 @@ public class QuoteServiceImpl implements QuoteService {
     /** Chỉ Điều phối / Admin được nhập giảm giá. */
     private static final Set<ActorRole> DISCOUNT_ROLES = EnumSet.of(ActorRole.COORDINATOR, ActorRole.ADMIN);
 
+    private static final DateTimeFormatter START_FORMAT = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
+
     private final QuotationRepository quotationRepository;
     private final QuotationVersionWriter versionWriter;
     private final QuotationResponseAssembler responseAssembler;
@@ -73,6 +77,7 @@ public class QuoteServiceImpl implements QuoteService {
     private final SurveyCompletionChecker surveyCompletionChecker;
     private final SurveyQuoteGateway surveyQuoteGateway;
     private final QuoteVoucherDiscount quoteVoucherDiscount;
+    private final PricingProperties pricingProperties;
     private final Clock clock;
 
     @Override
@@ -83,14 +88,19 @@ public class QuoteServiceImpl implements QuoteService {
         // 1. Khóa đơn rồi mới kiểm trạng thái: 2 người gửi cùng lúc thì người sau chờ, version không trùng
         BookingSnapshot snapshot = bookingWorkflowService.lockForUpdate(bookingId);
         Booking booking = bookingWorkflowService.getReference(bookingId);
-        if (booking.getServiceMode() != ServiceMode.FULL_PACKAGE || !QUOTABLE_STATUSES.contains(snapshot.status())) {
+        // Đơn thuê xe: hệ thống lập bản đầu lúc duyệt; ở đây chỉ báo giá lại sau khi khách thương lượng
+        boolean truckOnly = booking.getServiceMode() == ServiceMode.TRUCK_ONLY;
+        if (truckOnly ? snapshot.status() != BookingStatus.SURVEYED_PENDING_CONFIRM
+                : !QUOTABLE_STATUSES.contains(snapshot.status())) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
+        LocalDateTime validUntil = validUntil(snapshot.desiredStartAt());
 
         // 2. Quyền: role đã chặn ở controller; nhân viên chỉ gửi cho đơn mình khảo sát (lần mới nhất);
         //    giảm giá chỉ Điều phối / Admin. Đơn có voucher: số giảm tính theo voucher, không giảm tay thêm
         ActorRole actorRole = bookingAuditLogger.resolveActorRole(actorUserId);
-        if (actorRole == ActorRole.STAFF && !surveyQuoteGateway.isLatestSurveyor(bookingId, actorUserId)) {
+        if (actorRole == ActorRole.STAFF
+                && (truckOnly || !surveyQuoteGateway.isLatestSurveyor(bookingId, actorUserId))) {
             throw new AppException(ErrorCode.ERR_FORBIDDEN);
         }
         VoucherDiscountRule voucher = quoteVoucherDiscount.ruleOf(snapshot).orElse(null);
@@ -102,13 +112,16 @@ public class QuoteServiceImpl implements QuoteService {
             throw new AppException(ErrorCode.ERR_FORBIDDEN);
         }
 
-        // 3. Khảo sát lần mới nhất phải xong
-        if (!surveyCompletionChecker.isLatestSurveyCompleted(bookingId)) {
+        // 3. Khảo sát lần mới nhất phải xong (đơn thuê xe không khảo sát)
+        if (!truckOnly && !surveyCompletionChecker.isLatestSurveyCompleted(bookingId)) {
             throw new AppException(ErrorCode.ERR_SURVEY_RESULT_INCOMPLETE, "lần khảo sát mới nhất chưa hoàn tất");
         }
 
-        // 4. Tính giá: km từ lộ trình, còn lại từ người lập; có voucher thì số giảm tính từ tổng trước giảm
+        // 4. Tính giá: km từ lộ trình (người lập chốt lại thì ghi vào lộ trình trước), còn lại từ người lập; có voucher thì số giảm tính từ tổng trước giảm
         //    (kiểm lại min_order_value), cọc vẫn do engine tính trên tổng sau giảm
+        if (request.getDistanceKm() != null) {
+            bookingWorkflowService.confirmDistance(bookingId, request.getDistanceKm(), actorUserId);
+        }
         BookingRouteResponse route = bookingWorkflowService.getRoute(bookingId);
         PricingInput input = toPricingInput(request, route, discount);
         PricingResult result = voucher == null
@@ -117,9 +130,9 @@ public class QuoteServiceImpl implements QuoteService {
 
         // 5. Chốt lần khảo sát mới nhất (SUBMITTED, khóa danh sách đồ và ảnh) trong transaction này, rồi lưu version
         //    mới ghi survey_id của lần đó (bản SENT / REJECTED cũ → SUPERSEDED)
-        Integer surveyId = surveyQuoteGateway.submitLatestSurvey(bookingId, actorUserId);
+        Integer surveyId = truckOnly ? null : surveyQuoteGateway.submitLatestSurvey(bookingId, actorUserId);
         Quotation quotation = versionWriter.saveNewVersion(bookingId, result, surveyId, actorUserId,
-                validUntil(), QuoteVoucherDiscount.noteWithReason(trimToNull(request.getNote()), voucher, result));
+                validUntil, QuoteVoucherDiscount.noteWithReason(trimToNull(request.getNote()), voucher, result));
 
         // 6. Báo giá đầu: đơn sang chờ khách chốt và cọc; báo giá lại: giữ trạng thái, chỉ ghi nhật ký
         String detail = "Báo giá phiên bản " + quotation.getVersion() + ": " + NoteFormat.money(quotation.getFinalAmount())
@@ -139,12 +152,12 @@ public class QuoteServiceImpl implements QuoteService {
     public QuotationResponse createSystemQuoteForTruckOnly(Integer bookingId, TruckOnlyOrder order, RouteDistances route) {
         // Đơn đã được khóa trong transaction duyệt; cùng hàm tính với lúc khách đặt nên giá khớp giá khách đã xem
         // Voucher khách giữ lúc đặt đơn trừ ngay vào báo giá hệ thống, tính như createQuote
-        VoucherDiscountRule voucher = quoteVoucherDiscount.ruleOf(bookingWorkflowService.getSnapshot(bookingId))
-                .orElse(null);
+        BookingSnapshot snapshot = bookingWorkflowService.getSnapshot(bookingId);
+        VoucherDiscountRule voucher = quoteVoucherDiscount.ruleOf(snapshot).orElse(null);
         PricingResult result = voucher == null
                 ? truckOnlyEstimateService.price(order, route)
                 : truckOnlyEstimateService.price(order, route, quoteVoucherDiscount.discountOf(voucher));
-        Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, null, validUntil(),
+        Quotation quotation = versionWriter.saveNewVersion(bookingId, result, null, null, validUntil(snapshot.desiredStartAt()),
                 QuoteVoucherDiscount.noteWithReason(null, voucher, result));
 
         bookingAuditLogger.log(bookingId, null, QuotationAuditAction.QUOTE_SENT,
@@ -179,7 +192,19 @@ public class QuoteServiceImpl implements QuoteService {
     @Transactional(rollbackFor = Exception.class)
     public QuotationResponse acceptQuotation(Integer bookingId, Integer quotationId, Long currentUserId) {
         log.info("Customer {} accepting quotation {} of booking {}", currentUserId, quotationId, bookingId);
-        Quotation quotation = findRespondable(bookingId, quotationId, currentUserId, true);
+        ensureOwner(bookingWorkflowService.getSnapshot(bookingId), currentUserId);
+        return accept(bookingId, quotationId, currentUserId, "Khách chấp nhận");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QuotationResponse acceptOnBehalf(Integer bookingId, Integer quotationId, Long adminUserId) {
+        log.info("Admin {} accepting quotation {} of booking {} on behalf of customer", adminUserId, quotationId, bookingId);
+        return accept(bookingId, quotationId, adminUserId, "Admin xác nhận thay khách");
+    }
+
+    private QuotationResponse accept(Integer bookingId, Integer quotationId, Long actorUserId, String who) {
+        Quotation quotation = findRespondable(bookingId, quotationId, true);
         if (quotation.getValidUntil() != null && !quotation.getValidUntil().isAfter(LocalDateTime.now(clock))) {
             throw new AppException(ErrorCode.ERR_QUOTATION_EXPIRED);
         }
@@ -194,10 +219,15 @@ public class QuoteServiceImpl implements QuoteService {
         quotation.setAcceptedAt(LocalDateTime.now(clock));
         Quotation saved = quotationRepository.save(quotation);
 
-        bookingWorkflowService.recordAcceptedQuote(bookingId, saved.getFinalAmount(), currentUserId);
-        bookingAuditLogger.log(bookingId, currentUserId, QuotationAuditAction.QUOTE_ACCEPTED,
-                "Khách chấp nhận báo giá phiên bản " + saved.getVersion() + ": "
+        bookingWorkflowService.recordAcceptedQuote(bookingId, saved.getFinalAmount(), actorUserId);
+        bookingAuditLogger.log(bookingId, actorUserId, QuotationAuditAction.QUOTE_ACCEPTED,
+                who + " báo giá phiên bản " + saved.getVersion() + ": "
                         + NoteFormat.money(saved.getFinalAmount()) + " đ");
+        // Voucher giảm hết: không có gì để cọc, chấp nhận là giữ lịch luôn (không thì đơn kẹt ở chờ cọc)
+        if (saved.getValidUntil() != null && saved.getDepositRequired() != null && saved.getDepositRequired().signum() == 0) {
+            bookingWorkflowService.transitionStatus(bookingId, BookingStatus.QUOTED_PENDING_SCHEDULE, actorUserId,
+                    QuotationAuditAction.QUOTE_ACCEPTED, "Báo giá không cần cọc, chờ xếp xe");
+        }
         log.info("Quotation id: {} (version {}) of booking id: {} accepted", saved.getId(), saved.getVersion(), bookingId);
         return responseAssembler.toResponse(saved);
     }
@@ -207,7 +237,8 @@ public class QuoteServiceImpl implements QuoteService {
     public QuotationResponse rejectQuotation(Integer bookingId, Integer quotationId,
                                              RejectQuotationRequest request, Long currentUserId) {
         log.info("Customer {} rejecting quotation {} of booking {}", currentUserId, quotationId, bookingId);
-        Quotation quotation = findRespondable(bookingId, quotationId, currentUserId, false);
+        ensureOwner(bookingWorkflowService.getSnapshot(bookingId), currentUserId);
+        Quotation quotation = findRespondable(bookingId, quotationId, false);
 
         quotation.setStatus(QuotationStatus.REJECTED);
         Quotation saved = quotationRepository.save(quotation);
@@ -220,14 +251,13 @@ public class QuoteServiceImpl implements QuoteService {
     }
 
     /**
-     * Báo giá khách được phản hồi: chủ đơn; đơn đang có báo giá; báo giá là version mới nhất và đang SENT.
+     * Báo giá phản hồi được (người gọi đã kiểm chủ đơn): đơn đang có báo giá; báo giá là version mới nhất và đang SENT.
      * Đơn được khóa để không chạy song song với job hết hạn hay lập version mới.
      *
      * @param accepting khi chấp nhận: bản lập trước khi cọc (có valid_until) chỉ chấp nhận được lúc đơn còn chờ cọc
      */
-    private Quotation findRespondable(Integer bookingId, Integer quotationId, Long currentUserId, boolean accepting) {
+    private Quotation findRespondable(Integer bookingId, Integer quotationId, boolean accepting) {
         BookingSnapshot snapshot = bookingWorkflowService.lockForUpdate(bookingId);
-        ensureOwner(snapshot, currentUserId);
         if (!RESPONDABLE_STATUSES.contains(snapshot.status())) {
             throw new AppException(ErrorCode.ERR_BOOKING_INVALID_STATUS);
         }
@@ -266,9 +296,23 @@ public class QuoteServiceImpl implements QuoteService {
         }
     }
 
-    private LocalDateTime validUntil() {
+    /**
+     * Hạn chốt và cọc: quote_valid_hours kể từ bây giờ, nhưng luôn trước giờ xe đi min-lead-hours. Không có mốc sau thì
+     * khách cọc được khi giờ đi đã qua, đơn không còn xếp chuyến được.
+     */
+    private LocalDateTime validUntil(LocalDateTime startAt) {
+        LocalDateTime now = LocalDateTime.now(clock);
         Integer hours = pricingSettingsProvider.get().quoteValidHours();
-        return LocalDateTime.now(clock).plusHours(hours != null ? hours : 24);
+        LocalDateTime byPolicy = now.plusHours(hours != null ? hours : 24);
+        if (startAt == null) {
+            return byPolicy;
+        }
+        LocalDateTime lastChance = startAt.minusHours(pricingProperties.getMinLeadHours());
+        if (!lastChance.isAfter(now)) {
+            throw new AppException(ErrorCode.ERR_QUOTATION_START_TOO_SOON, startAt.format(START_FORMAT),
+                    pricingProperties.getMinLeadHours());
+        }
+        return lastChance.isBefore(byPolicy) ? lastChance : byPolicy;
     }
 
     private static PricingInput toPricingInput(CreateQuoteRequest request, BookingRouteResponse route, BigDecimal discount) {

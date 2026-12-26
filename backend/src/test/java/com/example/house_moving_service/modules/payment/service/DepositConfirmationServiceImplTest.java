@@ -151,6 +151,20 @@ class DepositConfirmationServiceImplTest {
     }
 
     @Test
+    @DisplayName("Giờ xe đi đã qua lúc khách chuyển: lưu phiếu PENDING, đơn không sang chờ xếp xe")
+    void paidAfterStart_notAccepted() {
+        when(bookingWorkflowService.lockForUpdate(BOOKING_ID)).thenReturn(BookingSnapshot.builder().id(BOOKING_ID)
+                .bookingCode("BK-2026-0007").status(BookingStatus.SURVEYED_PENDING_CONFIRM)
+                .desiredStartAt(PAID_AT.minusMinutes(5)).build());
+
+        service.confirmDeposit(webhook(400_000));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(savedPayment().getNote()).contains("đã qua giờ xe đi");
+        verify(bookingWorkflowService, never()).transitionStatus(anyInt(), any(), any(), anyString(), anyString());
+    }
+
+    @Test
     @DisplayName("Chuyển trước hạn, webhook tới sau hạn: vẫn nhận cọc theo giờ khách chuyển")
     void paidBeforeDeadline_accepted() {
         when(quoteDepositService.findDepositQuote(BOOKING_ID)).thenReturn(Optional.of(new DepositQuote(55, 1,

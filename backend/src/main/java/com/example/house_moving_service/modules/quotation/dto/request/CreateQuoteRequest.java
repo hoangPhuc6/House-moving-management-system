@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.quotation.dto.request;
 
 import com.example.house_moving_service.modules.pricing.enums.QuoteItemCategory;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
@@ -18,7 +19,7 @@ import java.util.List;
 
 /**
  * Gửi báo giá trọn gói sau khảo sát. Giống đầu vào xem trước giá (POST /api/v1/pricing/preview) nhưng không có km:
- * km lấy từ lộ trình của đơn (booking_routes). Kiểm tra chi tiết (loại xe, sức chở, vật tư, khoản ngoài bảng giá,
+ * km lấy từ lộ trình của đơn (booking_routes), trừ khi người lập chốt lại số km ở distanceKm. Kiểm tra chi tiết (loại xe, sức chở, vật tư, khoản ngoài bảng giá,
  * giảm giá...) do engine giá làm và trả mã lỗi 3xxx.
  */
 @Getter
@@ -27,6 +28,11 @@ import java.util.List;
 @AllArgsConstructor
 @Builder
 public class CreateQuoteRequest {
+
+    /** Km điểm đi → điểm đến người lập chốt lại; trống = giữ số hệ thống tính lúc đặt đơn. */
+    @DecimalMin(value = "0.1", message = "Quãng đường tối thiểu 0,1 km")
+    @DecimalMax(value = "2000", message = "Quãng đường tối đa 2.000 km")
+    private BigDecimal distanceKm;
 
     @NotEmpty(message = "Phải chọn ít nhất 1 xe")
     @Valid

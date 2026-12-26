@@ -60,6 +60,7 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
   const ledgerAll = (ledgerQ.data?.items ?? []).map((p) => ({ ...p, amount: Number(p.amount) }));
   const ledger = ledgerAll.filter((p) => inPeriodTs(ts(p.createdAt)) && matches(query, p.bookingCode, nameOf.get(p.bookingCode)));
   const pendingAll = ledgerAll.filter((p) => p.status === 'PENDING' && matches(query, p.bookingCode));
+  const pendingDepositCodes = new Set(ledgerAll.filter((p) => p.status === 'PENDING' && p.paymentType === 'DEPOSIT').map((p) => p.bookingCode));
   const collected = ledger.filter((p) => p.status === 'SUCCESS' && p.paymentType !== 'REFUND').reduce((s, p) => s + p.amount, 0);
 
   const debtors = (debtQ.data?.items ?? [])
@@ -97,14 +98,14 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <Stat label="Đã thu thành công" value={formatVND(collected)} icon={Wallet} tone="success" hint="Cọc + thanh toán cuối trong kỳ" />
         <Stat label="Còn phải thu" value={formatVND(receivable)} icon={CircleDollarSign} tone="warning" hint={`${debtors.length} đơn còn nợ`} />
-        <Stat label="Chờ xử lý" value={awaitingDeposit.length + pendingAll.length} icon={Clock} tone="brand" hint={`${awaitingDeposit.length} đơn chờ cọc · ${pendingAll.length} phiếu chờ xác nhận`} />
+        <Stat label="Chờ xử lý" value={awaitingDeposit.length + pendingAll.length} icon={Clock} tone="brand" hint={`${awaitingDeposit.length} đơn chưa cọc · ${pendingAll.length} phiếu chờ xác nhận`} />
       </div>
 
       <div className="space-y-4">
-        {/* Đơn chờ cọc: Admin xác nhận đã nhận tiền thay cho SePay */}
+        {/* Đơn đã gửi báo giá mà chưa nhận cọc: SePay báo tiền về thì tự rời danh sách, Admin chỉ ghi tay khi cần */}
         <Card padded={false}>
           <div className="p-6 pb-4">
-            <CardHeader title="Đơn chờ đặt cọc" icon={QrCode} subtitle="Khách đã nhận báo giá. Khi thấy tiền cọc vào tài khoản (hoặc thu tiền mặt), bấm xác nhận để chốt báo giá và chuyển đơn sang chờ xếp xe." />
+            <CardHeader title="Đơn đã báo giá, khách chưa cọc" icon={QrCode} subtitle="Danh sách để theo dõi, chưa có tiền vào. Khách chuyển đúng QR thì SePay tự xác nhận và đơn rời khỏi đây. Chỉ ghi nhận bằng tay khi thu tiền mặt hoặc SePay không báo về." />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
@@ -114,12 +115,13 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
                   <th className="px-3 py-3 text-right">Tổng báo giá</th>
                   <th className="px-3 py-3 text-right">Tiền cọc</th>
                   <th className="px-3 py-3">Hạn cọc</th>
+                  <th className="px-3 py-3">Tiền cọc về</th>
                   <th className="px-6 py-3 text-right">Xử lý</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {awaitingDeposit.length === 0 && (
-                  <tr><td colSpan={5} className="p-6"><EmptyState icon={CheckCircle2} title="Không có đơn chờ cọc" /></td></tr>
+                  <tr><td colSpan={6} className="p-6"><EmptyState icon={CheckCircle2} title="Không có đơn nào chưa cọc" /></td></tr>
                 )}
                 {awaitingDeposit.map(({ o, ref }) => {
                   const q = ref!.quotation;
@@ -137,15 +139,18 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
                           <Badge tone={expired ? 'danger' : 'warning'} dot>{expired ? 'Đã hết hạn' : formatTime(ts(q.validUntil))}</Badge>
                         ) : '—'}
                       </td>
+                      <td className="px-3 py-3.5">
+                        {pendingDepositCodes.has(o.id) ? <Badge tone="warning" dot>Có phiếu cần duyệt bên dưới</Badge> : <Badge tone="neutral" dot>Chưa có</Badge>}
+                      </td>
                       <td className="px-6 py-3.5 text-right">
                         <Button
                           size="sm"
-                          variant="success"
-                          icon={CheckCircle2}
+                          variant="secondary"
+                          icon={Wallet}
                           disabled={expired || o.depositRequired <= 0}
                           onClick={() => setTarget({ bookingId: ref!.bookingId, bookingCode: o.id, customerName: o.customerName, type: 'DEPOSIT', amount: o.depositRequired })}
                         >
-                          Xác nhận đã nhận cọc
+                          Ghi nhận bằng tay
                         </Button>
                       </td>
                     </tr>
@@ -331,7 +336,7 @@ const RecordModal = ({ target, onClose, onDone }: { target: RecordTarget | null;
     <Modal
       open
       onClose={onClose}
-      title={deposit ? `Xác nhận đã nhận cọc · #${target.bookingCode}` : `Ghi nhận thanh toán cuối · #${target.bookingCode}`}
+      title={deposit ? `Ghi nhận cọc bằng tay · #${target.bookingCode}` : `Ghi nhận thanh toán cuối · #${target.bookingCode}`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>Hủy</Button>

@@ -22,6 +22,7 @@ import com.example.house_moving_service.modules.booking.repository.BookingRouteR
 import com.example.house_moving_service.modules.booking.repository.BookingServiceRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingVehicleRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingAuditLogRepository;
+import com.example.house_moving_service.modules.booking.service.TripCapacityGateway;
 import com.example.house_moving_service.modules.booking.service.TripScheduleGateway;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingPeopleLookup;
@@ -55,8 +56,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -73,6 +77,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
     private final PricingSettingsProvider pricingSettingsProvider;
     private final SurveyLookupService surveyLookupService;
     private final TripScheduleGateway tripScheduleGateway;
+    private final TripCapacityGateway tripCapacityGateway;
     private final Clock clock;
     private final BookingMapper bookingMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -206,8 +211,8 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         BookingStatus oldStatus = booking.getStatus();
 
         if (request.getDecision() == ReviewDecision.APPROVE) {
-            // TODO(M6): kiểm khung giờ còn đủ xe (đúng loại, số lượng) và đủ người bằng hàm của phần xếp lịch;
-            //  chưa có thì Điều phối tự xác nhận trước khi bấm duyệt
+            TruckOnlyBookingApprovedEvent approved = toTruckOnlyApprovedEvent(booking, staffUserId);
+            ensureCapacity(booking, approved.order());
             booking.setStatus(BookingStatus.SURVEYED_PENDING_CONFIRM);
             bookingRepository.save(booking);
             bookingAuditLogger.logStatusChange(bookingId, staffUserId, BookingAuditAction.REVIEW_APPROVED,
@@ -215,7 +220,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
                     BookingStatus.SURVEYED_PENDING_CONFIRM);
             // Phần báo giá lập báo giá hệ thống (created_by = null) từ dữ liệu đã lưu, chạy cùng transaction này:
             // lỗi tính giá thì thao tác duyệt rollback
-            eventPublisher.publishEvent(toTruckOnlyApprovedEvent(booking, staffUserId));
+            eventPublisher.publishEvent(approved);
         } else {
             // Từ chối: hủy đơn; chưa cọc nên không có cancel_mode
             booking.setStatus(BookingStatus.CANCELLED);
@@ -232,6 +237,19 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         List<com.example.house_moving_service.modules.booking.entity.BookingService> services = bookingServiceRepository.findAllByBookingId(bookingId);
         List<BookingAuditLog> histories = bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(bookingId);
         return toManagementDetail(booking, route, services, histories);
+    }
+
+    /** Duyệt là hứa với khách còn xe và người: khung giờ khách thuê thiếu thì không duyệt được. */
+    private void ensureCapacity(Booking booking, TruckOnlyOrder order) {
+        LocalDateTime start = booking.getDesiredStartAt();
+        LocalDateTime end = start.plusMinutes(order.rentalHours().multiply(BigDecimal.valueOf(60)).longValue());
+        Map<Integer, Integer> vehicles = order.vehicles().stream()
+                .collect(Collectors.toMap(VehicleItem::vehicleTypeId, VehicleItem::quantity, Integer::sum, LinkedHashMap::new));
+        List<String> shortages = tripCapacityGateway.findShortages(start, end, vehicles,
+                order.workers() != null ? order.workers() : 0);
+        if (!shortages.isEmpty()) {
+            throw new AppException(ErrorCode.ERR_BOOKING_CAPACITY_SHORTAGE, String.join("; ", shortages));
+        }
     }
 
     /**

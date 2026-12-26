@@ -110,6 +110,9 @@ class BookingManagementServiceTest {
     @Mock
     private TripScheduleGateway tripScheduleGateway;
 
+    @Mock
+    private TripCapacityGateway tripCapacityGateway;
+
     @InjectMocks
     private BookingManagementServiceImpl bookingManagementService;
 
@@ -397,10 +400,18 @@ class BookingManagementServiceTest {
                 .serviceMode(ServiceMode.TRUCK_ONLY)
                 .status(BookingStatus.PENDING_REVIEW)
                 .rentalHours(new BigDecimal("4"))
+                .desiredStartAt(LocalDateTime.of(2030, 3, 1, 8, 0))
                 .build();
     }
 
     private void stubReload(Booking booking) {
+        stubStoredOrder();
+        when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(200)).thenReturn(Collections.emptyList());
+        when(bookingMapper.toDetailResponse(any(), any(), any(), any())).thenAnswer(inv -> BookingDetailResponse.builder()
+                .id(200).status(((Booking) inv.getArgument(0)).getStatus()).build());
+    }
+
+    private void stubStoredOrder() {
         // Lộ trình, xe, dịch vụ đã lưu lúc đặt: dùng để dựng dữ liệu báo giá hệ thống khi duyệt
         when(bookingRouteRepository.findByBookingId(200)).thenReturn(Optional.of(BookingRoute.builder().id(1)
                 .pickupFloor(3).dropoffFloor(0)
@@ -413,9 +424,6 @@ class BookingManagementServiceTest {
                         .service(Service.builder().id(1).code(SystemServiceCode.LABOR.name()).build()).quantity(2).build(),
                 com.example.house_moving_service.modules.booking.entity.BookingService.builder()
                         .service(Service.builder().id(7).code("BOX_M").build()).quantity(10).note("Thùng vừa").build()));
-        when(bookingAuditLogRepository.findAllByBookingIdOrderByCreatedAtAscIdAsc(200)).thenReturn(Collections.emptyList());
-        when(bookingMapper.toDetailResponse(any(), any(), any(), any())).thenAnswer(inv -> BookingDetailResponse.builder()
-                .id(200).status(((Booking) inv.getArgument(0)).getStatus()).build());
     }
 
     @Test
@@ -451,6 +459,25 @@ class BookingManagementServiceTest {
         assertThat(approved.route().distanceKm()).isEqualByComparingTo("12.40");
         assertThat(approved.route().depotToDropoffKm()).isEqualByComparingTo("15.20");
         verify(bookingVehicleRepository, atLeastOnce()).findAllByBookingIdOrderByIdAsc(200);
+    }
+
+    @Test
+    @DisplayName("Khung giờ thiếu xe hoặc người → 4010, đơn vẫn chờ duyệt, không lập báo giá")
+    void review_ApproveWithoutCapacity() {
+        Booking booking = pendingTruckOnly();
+        when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
+        stubStoredOrder();
+        LocalDateTime start = LocalDateTime.of(2030, 3, 1, 8, 0);
+        when(tripCapacityGateway.findShortages(start, start.plusHours(4), java.util.Map.of(2, 1), 2))
+                .thenReturn(List.of("Xe 2 tấn cần 1, còn 0"));
+
+        assertThatThrownBy(() -> bookingManagementService.reviewTruckOnlyBooking(200,
+                ReviewBookingRequest.builder().decision(ReviewDecision.APPROVE).build(), adminUserId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_BOOKING_CAPACITY_SHORTAGE)
+                .hasMessageContaining("Xe 2 tấn cần 1, còn 0");
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING_REVIEW);
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test

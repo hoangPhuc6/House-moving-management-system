@@ -6,11 +6,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
-import org.springframework.mail.MailSender;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+
+import java.nio.charset.StandardCharsets;
 
 /**
  * Gửi thư tài khoản. Chưa khai SMTP_HOST thì không gửi mà in liên kết ra console của backend, để máy của người phát
@@ -20,12 +22,14 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Slf4j
 public class AccountMailer {
 
-    private final ObjectProvider<MailSender> mailSender;
+    private static final String SENDER_NAME = "MoveFlow";
+
+    private final ObjectProvider<JavaMailSender> mailSender;
     private final AccountProperties properties;
     private final String smtpHost;
     private final String smtpUsername;
 
-    public AccountMailer(ObjectProvider<MailSender> mailSender, AccountProperties properties,
+    public AccountMailer(ObjectProvider<JavaMailSender> mailSender, AccountProperties properties,
                          @Value("${spring.mail.host:}") String smtpHost,
                          @Value("${spring.mail.username:}") String smtpUsername) {
         this.mailSender = mailSender;
@@ -50,27 +54,20 @@ public class AccountMailer {
     }
 
     private void send(PasswordLinkIssuedEvent event) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(properties.getMailFrom().isBlank() ? smtpUsername : properties.getMailFrom());
-        message.setTo(event.email());
-        message.setSubject(event.firstTime() ? "MoveFlow - Đặt mật khẩu cho tài khoản mới" : "MoveFlow - Đặt lại mật khẩu");
-        message.setText(body(event));
+        String validity = event.firstTime() ? properties.getSetupHours() + " giờ" : properties.getResetMinutes() + " phút";
+        PasswordMailContent content = PasswordMailContent.of(event.fullName(), event.link(), event.firstTime(), validity);
+        String from = properties.getMailFrom().isBlank() ? smtpUsername : properties.getMailFrom();
         try {
-            mailSender.getObject().send(message);
+            mailSender.getObject().send(message -> {
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+                helper.setFrom(from, SENDER_NAME);
+                helper.setTo(event.email());
+                helper.setSubject(content.subject());
+                helper.setText(content.text(), content.html());
+            });
             log.info("Password mail sent");
         } catch (MailException e) {
             log.error("Không gửi được thư mật khẩu: {}", e.getMessage());
         }
-    }
-
-    private String body(PasswordLinkIssuedEvent event) {
-        String intro = event.firstTime()
-                ? "MoveFlow vừa tạo tài khoản cho bạn. Mở liên kết dưới đây để đặt mật khẩu (hiệu lực "
-                        + properties.getSetupHours() + " giờ):"
-                : "Bạn vừa yêu cầu đặt lại mật khẩu MoveFlow. Mở liên kết dưới đây để đặt mật khẩu mới (hiệu lực "
-                        + properties.getResetMinutes() + " phút):";
-        return "Chào " + event.fullName() + ",\n\n" + intro + "\n\n" + event.link()
-                + "\n\nNếu không phải bạn yêu cầu, hãy bỏ qua thư này, mật khẩu hiện tại không thay đổi."
-                + "\n\nMoveFlow\n";
     }
 }

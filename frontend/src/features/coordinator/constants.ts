@@ -7,7 +7,7 @@ export const COLUMNS: { title: string; statuses: OrderStatus[]; accent: string }
     accent: "bg-blue-500",
   },
   {
-    title: "Chờ chốt (24h)",
+    title: "Chờ khách chốt",
     statuses: ["SURVEYED_PENDING_CONFIRM"],
     accent: "bg-amber-500",
   },
@@ -33,5 +33,3 @@ export const COLUMNS: { title: string; statuses: OrderStatus[]; accent: string }
     accent: "bg-slate-400",
   },
 ];
-
-export const HOURS = Array.from({ length: 14 }, (_, i) => 7 + i);

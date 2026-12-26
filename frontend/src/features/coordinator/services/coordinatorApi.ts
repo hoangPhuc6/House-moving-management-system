@@ -70,6 +70,10 @@ export const managementBookingApi = {
   /** Lập lại báo giá trọn gói trước khi khách cọc; Điều phối được nhập giảm giá (đơn có voucher thì không). */
   createQuote: (bookingId: number, body: CoordinatorQuoteRequest) => http.post<Quotation>(`${M}/bookings/${bookingId}/quotations`, body),
 
+  /** Đổi giờ đi (đã có chuyến hay chưa đều được), bắt buộc lý do. teamReleased: đội cũ bận ở giờ mới nên phải xếp lại. */
+  reschedule: (id: number, startAt: string, reason: string) =>
+    http.patch<{ bookingId: number; startAt: string; teamReleased: boolean }>(`${M}/bookings/${id}/reschedule`, { startAt, reason: reason.trim() }),
+
   /** Hủy được tới hết IN_TRANSIT; cause quyết định hoàn cọc. */
   cancel: (id: number, reason: string, cause: CancelCause) =>
     http.patch<BookingDetailResponse>(`${M}/bookings/${id}/cancel`, { reason: reason.trim(), cause }),
@@ -136,20 +140,17 @@ export const scheduleApi = {
   create: (bookingId: number, body: { scheduledStartAt: string; scheduledEndAt: string; note?: string }) =>
     http.post<ScheduleDetail>(`${M}/bookings/${bookingId}/moving-schedules`, body),
 
-  availableVehicles: (start: string, end: string, signal?: AbortSignal) =>
-    http.get<AvailableVehicle[]>(`${M}/moving-schedules/available-vehicles`, { params: { start, end }, signal }),
+  availableVehicles: (start: string, end: string, signal?: AbortSignal, excludeScheduleId?: number | null) =>
+    http.get<AvailableVehicle[]>(`${M}/moving-schedules/available-vehicles`, { params: { start, end, excludeScheduleId: excludeScheduleId ?? undefined }, signal }),
 
-  availableStaff: (start: string, end: string, signal?: AbortSignal) =>
-    http.get<AvailableStaff[]>(`${M}/moving-schedules/available-staff`, { params: { start, end }, signal }),
+  availableStaff: (start: string, end: string, signal?: AbortSignal, excludeScheduleId?: number | null) =>
+    http.get<AvailableStaff[]>(`${M}/moving-schedules/available-staff`, { params: { start, end, excludeScheduleId: excludeScheduleId ?? undefined }, signal }),
 
   assignVehicles: (scheduleId: number, vehicleIds: number[]) =>
     http.put<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/vehicles`, { vehicleIds }),
 
   assignStaff: (scheduleId: number, assignments: AssignStaffItem[]) =>
     http.put<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/staff`, { assignments }),
-
-  reschedule: (scheduleId: number, body: { scheduledStartAt: string; scheduledEndAt: string; reason: string }) =>
-    http.patch<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/reschedule`, body),
 
   /** Chuyến giao với khoảng ngày (yyyy-MM-dd), sắp theo giờ bắt đầu. */
   list: (f: { from: string; to: string; size?: number }, signal?: AbortSignal) =>

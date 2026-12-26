@@ -8,6 +8,7 @@ import { IncidentPanel } from '@/features/coordinator/components/IncidentPanel';
 import { OrderLogPanel } from '@/features/coordinator/components/OrderLogPanel';
 import { OrderOverviewPanel } from '@/features/coordinator/components/OrderOverviewPanel';
 import { QuotePanel } from '@/features/coordinator/components/QuotePanel';
+import { RescheduleButton } from '@/features/coordinator/components/RescheduleButton';
 import { defaultSectionOf, sectionsOf } from '@/features/coordinator/orderSections';
 import type { OrderSection } from '@/features/coordinator/types';
 import type { BookingStatus } from '@/features/customer/services/types';
@@ -106,6 +107,7 @@ export const CoordinatorOrderDetail = ({ order }: { order: Order }) => {
               <ReceiptText className="size-4" /> Biên nhận
             </Link>
           )}
+          {refs !== undefined && section !== 'dispatch' && <RescheduleButton order={order} />}
           {cancellable && (
             <Button variant="secondary" icon={XCircle} className="text-rose-600 hover:border-rose-200 hover:bg-rose-50" onClick={() => setCancelling(true)}>
               Hủy đơn
@@ -146,7 +148,7 @@ export const CoordinatorOrderDetail = ({ order }: { order: Order }) => {
       <div key={`${order.id}-${section}`} className="anim-enter">
         {section === 'overview' && <OrderOverviewPanel order={order} />}
         {section === 'quote' && <QuotePanel order={order} />}
-        {section === 'dispatch' && <DispatchPanel order={order} />}
+        {section === 'dispatch' && <DispatchPanel key={`${order.scheduledDate}-${order.timeSlot}-${order.vehicleIds.join()}-${order.crewIds.join()}`} order={order} />}
         {section === 'incident' && <IncidentPanel order={order} />}
         {section === 'log' && <OrderLogPanel order={order} />}
       </div>

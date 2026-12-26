@@ -13,10 +13,12 @@ import {
   Tooltip,
 } from '@/components/ui';
 import { FIELD_STAGE_LABEL } from '@/constants/order';
+import { useSlotAvailability } from '@/features/coordinator/useSlotAvailability';
 import { PLATE_REGEX, VEHICLE_INCIDENT_KINDS } from '@/constants/resources';
 import { formatTime } from '@/services/format';
 import { addDaysISO, dayMonth, downtimeOn, todayLocalISO } from '@/services/downtime';
 import { hasSkill, isActiveStaff } from '@/services/staff';
+import { bridgeEnabled } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
 import type { Order } from '@/types';
 
@@ -27,16 +29,19 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
   const [plate, setPlate] = useState("");
   const [driver, setDriver] = useState("");
   const today = todayLocalISO();
+  const slot = useSlotAvailability(order);
   const [repairUntil, setRepairUntil] = useState(() => addDaysISO(todayLocalISO(), 2));
   const [submitted, setSubmitted] = useState(false);
   const vehicle = state.resources.vehicles.find(
     (v) => v.id === order.vehicleId,
   );
-  const transferable = [
-    "ASSIGNED",
-    "IN_TRANSIT",
-    "PAUSED_WAITING_CUSTOMER",
-  ].includes(order.status);
+  // Dữ liệu thật: tăng bo là cách xử lý một sự cố Trưởng nhóm đã báo; chưa báo thì đổi xe ở mục Điều phối xe.
+  const live = bridgeEnabled();
+  const transferable =
+    ["ASSIGNED", "IN_TRANSIT", "PAUSED_WAITING_CUSTOMER"].includes(order.status) && (!live || order.flags.isVehicleIncident);
+  /** Người đang lái xe hỏng: người vẫn khỏe thì giữ nguyên, chỉ đổi xe. */
+  const currentDriverId = order.crew.find((c) => c.role === 'DRIVER' && c.vehicleId === order.vehicleId)?.staffId ?? null;
+  const currentDriver = state.resources.staff.find((s) => s.id === currentDriverId);
   // Tài xế thay thế: có kỹ năng lái, đang làm, bằng còn hạn vào ngày chuyển (hạng bằng kiểm khi xác nhận theo xe thay thế).
   const drivers = state.resources.staff.filter(
     (s) =>
@@ -44,6 +49,7 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
       isActiveStaff(s) &&
       !!s.license &&
       s.license.expiresAt >= order.scheduledDate &&
+      (s.id === currentDriverId || (!order.crewIds.includes(s.id) && !slot.staffBusyReason(s.id))) &&
       !downtimeOn(state.resources.downtimes, "STAFF", s.id, today),
   );
   const plateNorm = plate.trim().toUpperCase();
@@ -54,7 +60,7 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
       : plateNorm === vehicle?.plateNumber
         ? "Biển số trùng xe đang hỏng"
         : null;
-  const driverError = !driver.trim() ? "Bắt buộc chọn tài xế mới" : null;
+  const driverError = !driver.trim() ? "Bắt buộc chọn tài xế" : null;
   const repairError = !repairUntil ? "Ghi ngày dự kiến sửa xong" : repairUntil < today ? "Không được trước hôm nay" : null;
 
   return (
@@ -81,8 +87,9 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
             </Alert>
           ) : (
             <Alert tone="info">
-              Đơn chưa báo sự cố. Bạn vẫn có thể chủ động tăng bo khi đơn đang
-              thực hiện.
+              {live
+                ? 'Đơn chưa báo sự cố. Khi xe hỏng, Trưởng nhóm bấm Báo sự cố xe trên lệnh việc rồi bạn chọn xe và tài xế thay ở đây.'
+                : 'Đơn chưa báo sự cố. Bạn vẫn có thể chủ động tăng bo khi đơn đang thực hiện.'}
             </Alert>
           )}
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
@@ -107,7 +114,7 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
           </div>
           <Tooltip
             enabled={!transferable}
-            content="Chỉ chuyển giao khi đơn đã gán lệnh hoặc đang vận chuyển."
+            content={live ? 'Chỉ chuyển giao khi Trưởng nhóm đã báo sự cố xe.' : 'Chỉ chuyển giao khi đơn đã gán lệnh hoặc đang vận chuyển.'}
           >
             <Button
               className="mt-5"
@@ -118,6 +125,7 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
               onClick={() => {
                 setOpen(true);
                 setSubmitted(false);
+                setDriver(currentDriver?.name ?? "");
               }}
             >
               Chuyển giao phương tiện (Tăng bo)
@@ -159,9 +167,8 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
         }
       >
         <p className="mb-4">
-          Đơn <b className="tabular-nums">#{order.id}</b> đang{" "}
-          <b>{order.status}</b>. Cả hai trường dưới đây là bắt buộc trước khi
-          cập nhật trạng thái đơn.
+          Chọn xe thay cho <b className="tabular-nums">{vehicle?.plateNumber ?? "xe hỏng"}</b> của đơn{" "}
+          <b className="tabular-nums">#{order.id}</b>. Tài xế vẫn chạy được thì giữ nguyên người.
         </p>
         <div className="space-y-4">
           <Field
@@ -180,7 +187,7 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
           <div className="flex flex-wrap gap-1.5">
             {state.resources.vehicles
               .filter(
-                (v) => v.status === "AVAILABLE" && v.id !== order.vehicleId && !downtimeOn(state.resources.downtimes, "VEHICLE", v.id, today),
+                (v) => (slot.known ? slot.isVehicleFree(v.id) : v.status === "AVAILABLE") && v.id !== order.vehicleId && !downtimeOn(state.resources.downtimes, "VEHICLE", v.id, today),
               )
               .map((v) => (
                 <button
@@ -193,7 +200,7 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
                 </button>
               ))}
           </div>
-          <Field label="Tài xế mới *" error={submitted ? driverError : null}>
+          <Field label="Tài xế lái xe thay thế *" error={submitted ? driverError : null}>
             <Select
               value={driver}
               onChange={(e) => setDriver(e.target.value)}
@@ -202,7 +209,7 @@ export const IncidentPanel = ({ order }: { order: Order }) => {
               <option value="">— Chọn tài xế —</option>
               {drivers.map((d) => (
                 <option key={d.id} value={d.name}>
-                  {d.name} ({d.code}) · bằng {d.license?.licenseClass}
+                  {d.name} ({d.code}) · bằng {d.license?.licenseClass}{d.id === currentDriverId ? ' · đang lái xe này' : ''}
                 </option>
               ))}
             </Select>

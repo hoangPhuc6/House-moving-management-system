@@ -102,7 +102,7 @@ export const QuotePanel = ({ order }: { order: Order }) => {
                   <Alert tone="warning" icon={MessageSquareWarning} title="Khách yêu cầu thương lượng" className="mx-6 mt-6">
                     <span className="block whitespace-pre-line">“{order.negotiation.message}”</span>
                     <span className="mt-1 block text-xs opacity-80">
-                      Gửi lúc <span className="tabular-nums">{formatTime(order.negotiation.requestedAt)}</span> · Bộ đếm 24h đang tạm dừng — sửa báo giá bên dưới rồi gửi lại cho khách.
+                      Gửi lúc <span className="tabular-nums">{formatTime(order.negotiation.requestedAt)}</span> · Hạn đặt cọc đang tạm dừng — sửa báo giá bên dưới rồi gửi lại cho khách.
                     </span>
                   </Alert>
                 )}

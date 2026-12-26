@@ -45,9 +45,6 @@ export const hasCustomerSurcharge = (order: Order): boolean => order.surcharges.
 export const surchargesWithStatus = (order: Order, ...statuses: SurchargeStatus[]): Surcharge[] =>
   order.surcharges.filter((s) => statuses.includes(s.status));
 
-/** Khoản Điều phối cần xử lý: NV mới đề xuất hoặc khách vừa từ chối. */
-export const surchargesNeedingReview = (order: Order): Surcharge[] => surchargesWithStatus(order, 'PROPOSED', 'REJECTED_BY_CUSTOMER');
-
 export const surchargeAmount = (s: Pick<Surcharge, 'quantity' | 'unitPrice'>): number => s.quantity * s.unitPrice;
 
 /** Đơn giá hệ thống cho loại SYSTEM — km tính theo cước của xe được gán cho đơn. */

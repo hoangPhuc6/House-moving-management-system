@@ -65,9 +65,11 @@ public class MovingScheduleMapper {
                                                        ScheduleStaffAssignment mine,
                                                        List<ScheduleStaffAssignment> staff,
                                                        List<ScheduleVehicleAssignment> vehicles,
-                                                       List<RevisionSummary> revisions) {
+                                                       List<RevisionSummary> revisions,
+                                                       boolean materialsRequired) {
         return fieldBase(schedule, booking, mine)
                 .revisions(revisions)
+                .materialsRequired(materialsRequired)
                 .contactName(booking.contactName())
                 .contactPhone(booking.contactPhone())
                 .route(route)
@@ -120,7 +122,8 @@ public class MovingScheduleMapper {
     /** Chỉ thông tin khách cần: bước hiện trường, các mốc giờ, biển số xe, họ tên và số điện thoại Leader. */
     public CustomerMovingTripResponse toCustomerTrip(MovingSchedule schedule,
                                                      List<ScheduleStaffAssignment> staff,
-                                                     List<ScheduleVehicleAssignment> vehicles) {
+                                                     List<ScheduleVehicleAssignment> vehicles,
+                                                     boolean materialsRequired) {
         LeaderContact leader = staff.stream()
                 .filter(a -> a.isActive() && a.isLeader())
                 .findFirst()
@@ -142,6 +145,7 @@ public class MovingScheduleMapper {
                         .map(a -> a.getVehicle().getLicensePlate())
                         .toList())
                 .leader(leader)
+                .materialsRequired(materialsRequired)
                 .build();
     }
 

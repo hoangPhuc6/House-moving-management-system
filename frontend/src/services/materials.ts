@@ -109,7 +109,7 @@ export const withAddedLines = (slip: MaterialSlip, added: MaterialLine[]): Mater
 export const canIssueFor = (order: Order): boolean => order.status === 'ASSIGNED' || order.status === 'QUOTED_PENDING_SCHEDULE';
 
 /** Phiếu nháp chờ thủ kho duyệt & xuất (dùng cho badge menu và tab Kho). */
-export const isAwaitingIssue = (order: Order): boolean => order.materials.status === 'DRAFT' && canIssueFor(order);
+export const isAwaitingIssue = (order: Order): boolean => order.materials.status === 'DRAFT' && order.materials.lines.length > 0 && canIssueFor(order);
 
 /** Đội đã khai vật tư, chờ kho kiểm nhận hàng trả (dùng cho badge menu và tab Kho). */
 export const isAwaitingReturnCheck = (order: Order): boolean => order.materials.status === 'USAGE_REPORTED';

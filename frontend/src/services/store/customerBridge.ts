@@ -184,6 +184,7 @@ export const loadCustomerSnapshot = async (): Promise<Snapshot> => {
     return {
       ...base,
       fieldStage: settlement?.fieldStage ?? trip?.fieldStage ?? base.fieldStage,
+      usesMaterials: trip?.materialsRequired,
       flags: { ...base.flags, waitingMinutes: trip?.waitingMinutes ?? 0, waitFee },
       finalRevenue: base.finalRevenue !== null ? base.finalRevenue + waitFee : null,
       vehicleId: vehicleIds[0] ?? null,

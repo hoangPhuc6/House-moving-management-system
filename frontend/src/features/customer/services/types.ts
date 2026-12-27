@@ -514,6 +514,8 @@ export interface Settlement {
 /** Chuyến của đơn cho khách — scheduling/dto/response/CustomerMovingTripResponse (các trường FE dùng). */
 export interface CustomerTrip {
   id: number;
+  /** false = đơn không lấy gì ở kho, bỏ bước nhận vật tư. */
+  materialsRequired?: boolean;
   fieldStage: FieldStage;
   waitingMinutes?: number;
   waitFee?: number;

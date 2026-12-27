@@ -71,6 +71,8 @@ export interface FieldSchedule {
   logs?: FieldLogEntry[];
   /** Bản phát sinh đã báo tại điểm đi, mới nhất trước; chỉ Leader có. */
   revisions?: FieldRevision[];
+  /** false = đơn không lấy gì ở kho, bỏ bước nhận vật tư. */
+  materialsRequired?: boolean;
 }
 
 /** quotation/dto/response/RevisionSummary */

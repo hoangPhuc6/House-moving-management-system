@@ -135,7 +135,8 @@ export const loadMaterialSlips = async (codeOf: (bookingId: number) => string | 
     const code = codeOf(p.bookingId) ?? p.bookingCode;
     slipRefs.set(code, { bookingId: p.bookingId, slipId: null, status: null });
   }
-  for (const s of suggestions) if (s) out.set(s.bookingId, draftOf(s));
+  // Báo giá không có vật tư lấy từ kho: không có phiếu để lập, đội xe bắt đầu làm luôn
+  for (const s of suggestions) if (s?.lines.length) out.set(s.bookingId, draftOf(s));
   for (const d of details) {
     if (!d) continue;
     slipRefs.set(codeOf(d.bookingId) ?? d.bookingCode, { bookingId: d.bookingId, slipId: d.id, status: d.status });

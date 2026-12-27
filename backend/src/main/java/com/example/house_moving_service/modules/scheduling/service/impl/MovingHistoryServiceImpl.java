@@ -4,6 +4,7 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.inventory.service.MaterialSlipLookupService;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerMovingHistoryResponse;
 import com.example.house_moving_service.modules.scheduling.dto.response.ManagementMovingHistoryResponse;
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
@@ -31,6 +32,7 @@ public class MovingHistoryServiceImpl implements MovingHistoryService {
     private final VehicleIncidentRepository incidentRepository;
     private final BookingWorkflowService bookingWorkflowService;
     private final MovingScheduleMapper movingScheduleMapper;
+    private final MaterialSlipLookupService materialSlipLookupService;
 
     @Override
     @Transactional(readOnly = true)
@@ -46,7 +48,8 @@ public class MovingHistoryServiceImpl implements MovingHistoryService {
                 .bookingStatus(booking.status())
                 .trip(schedule.map(s -> movingScheduleMapper.toCustomerTrip(s,
                                 staffAssignmentRepository.findAllWithStaffByScheduleIds(List.of(s.getId())),
-                                vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(List.of(s.getId()))))
+                                vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(List.of(s.getId())),
+                                materialSlipLookupService.needsPickup(bookingId)))
                         .orElse(null))
                 .vehicleIncidents(incidentsOf(schedule).stream().map(movingScheduleMapper::toCustomerIncident).toList())
                 .build();

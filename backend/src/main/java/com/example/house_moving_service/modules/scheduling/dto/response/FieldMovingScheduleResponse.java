@@ -39,6 +39,8 @@ public record FieldMovingScheduleResponse(
         List<MovingVehicleResponse> vehicles,
         List<MovingLogEntry> logs,
         // Bản phát sinh đội đã báo tại điểm đi và phản hồi của khách, mới nhất trước (chỉ Leader)
-        List<RevisionSummary> revisions
+        List<RevisionSummary> revisions,
+        // false: đơn không lấy gì ở kho, bỏ bước nhận vật tư
+        Boolean materialsRequired
 ) {
 }

@@ -6,6 +6,7 @@ import type {
   PricingPreviewRequest,
   PricingResult,
   ResourceAvailability,
+  SlotCheck,
   SurveyAttachment,
   SurveyItem,
   SurveyItemRequest,
@@ -41,6 +42,13 @@ export const surveyorApi = {
 
   resourceAvailability: (id: number, params: { from?: string; to?: string; startTime?: string; endTime?: string } = {}, signal?: AbortSignal) =>
     http.get<ResourceAvailability>(`${F}/${id}/resource-availability`, { params, signal }),
+
+  /** vehicleTypeIds: mỗi xe một id, VD [1, 1, 2] = hai xe loại 1 và một xe loại 2. */
+  slotCheck: (id: number, params: { vehicleTypeIds: number[]; workers: number; hours: number; date?: string }, signal?: AbortSignal) =>
+    http.get<SlotCheck>(`${F}/${id}/slot-check`, { params: { ...params, vehicleTypeIds: params.vehicleTypeIds.join(',') || undefined }, signal }),
+
+  /** Đổi giờ đi sau khi hỏi khách, chỉ khi chưa gửi báo giá. */
+  changeMovingTime: (id: number, startAt: string, reason: string) => http.patch<void>(`${F}/${id}/moving-time`, { startAt, reason: reason.trim() }),
 
   /** Khách vắng, không vào được nhà…: lịch → CANCELLED, hệ thống tạo lần khảo sát mới chờ phân. */
   fail: (id: number, reason: string) => http.patch<SurveySummary>(`${F}/${id}/fail`, { reason: reason.trim() }),

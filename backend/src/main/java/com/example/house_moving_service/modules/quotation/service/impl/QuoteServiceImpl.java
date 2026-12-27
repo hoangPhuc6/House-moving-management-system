@@ -22,6 +22,7 @@ import com.example.house_moving_service.modules.pricing.service.TruckOnlyEstimat
 import com.example.house_moving_service.modules.quotation.dto.request.CreateQuoteRequest;
 import com.example.house_moving_service.modules.quotation.dto.request.RejectQuotationRequest;
 import com.example.house_moving_service.modules.quotation.dto.response.QuotationResponse;
+import com.example.house_moving_service.modules.quotation.dto.response.TripNeeds;
 import com.example.house_moving_service.modules.quotation.entity.Quotation;
 import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
 import com.example.house_moving_service.modules.quotation.repository.QuotationRepository;
@@ -40,7 +41,9 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -77,6 +80,7 @@ public class QuoteServiceImpl implements QuoteService {
     private final SurveyCompletionChecker surveyCompletionChecker;
     private final SurveyQuoteGateway surveyQuoteGateway;
     private final QuoteVoucherDiscount quoteVoucherDiscount;
+    private final QuoteSlotGuard quoteSlotGuard;
     private final PricingProperties pricingProperties;
     private final Clock clock;
 
@@ -127,6 +131,9 @@ public class QuoteServiceImpl implements QuoteService {
         PricingResult result = voucher == null
                 ? quotePricingService.price(input)
                 : quotePricingService.price(input, quoteVoucherDiscount.discountOf(voucher));
+
+        // Trùng giờ với đơn đã cọc khác mà hết xe / người thì chưa gửi: đổi giờ đi với khách hoặc đổi loại xe trước
+        quoteSlotGuard.ensureFree(bookingId, snapshot.desiredStartAt(), needsOf(request));
 
         // 5. Chốt lần khảo sát mới nhất (SUBMITTED, khóa danh sách đồ và ảnh) trong transaction này, rồi lưu version
         //    mới ghi survey_id của lần đó (bản SENT / REJECTED cũ → SUPERSEDED)
@@ -207,6 +214,10 @@ public class QuoteServiceImpl implements QuoteService {
         Quotation quotation = findRespondable(bookingId, quotationId, true);
         if (quotation.getValidUntil() != null && !quotation.getValidUntil().isAfter(LocalDateTime.now(clock))) {
             throw new AppException(ErrorCode.ERR_QUOTATION_EXPIRED);
+        }
+        // Bản trước cọc: đơn khác có thể vừa lấy mất xe trong lúc khách cân nhắc. Bản phát sinh thì đội đã đi rồi
+        if (quotation.getValidUntil() != null && !quoteSlotGuard.shortagesOf(quotation).isEmpty()) {
+            throw new AppException(ErrorCode.ERR_BOOKING_SLOT_FULL);
         }
 
         // Bản ACCEPTED trước (báo giá đầu khi chấp nhận bản phát sinh / quyết toán) hết hiệu lực
@@ -313,6 +324,12 @@ public class QuoteServiceImpl implements QuoteService {
                     pricingProperties.getMinLeadHours());
         }
         return lastChance.isBefore(byPolicy) ? lastChance : byPolicy;
+    }
+
+    private static TripNeeds needsOf(CreateQuoteRequest request) {
+        Map<Integer, Integer> vehicles = new LinkedHashMap<>();
+        request.getVehicles().forEach(v -> vehicles.merge(v.getVehicleTypeId(), v.getQuantity(), Integer::sum));
+        return new TripNeeds(vehicles, request.getWorkers() != null ? request.getWorkers() : 0, request.getEstimatedHours());
     }
 
     private static PricingInput toPricingInput(CreateQuoteRequest request, BookingRouteResponse route, BigDecimal discount) {

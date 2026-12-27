@@ -246,7 +246,7 @@ public class BookingManagementServiceImpl implements BookingManagementService {
         Map<Integer, Integer> vehicles = order.vehicles().stream()
                 .collect(Collectors.toMap(VehicleItem::vehicleTypeId, VehicleItem::quantity, Integer::sum, LinkedHashMap::new));
         List<String> shortages = tripCapacityGateway.findShortages(start, end, vehicles,
-                order.workers() != null ? order.workers() : 0);
+                order.workers() != null ? order.workers() : 0, booking.getId());
         if (!shortages.isEmpty()) {
             throw new AppException(ErrorCode.ERR_BOOKING_CAPACITY_SHORTAGE, String.join("; ", shortages));
         }

@@ -26,6 +26,7 @@ const ACTION_LABEL: Record<string, string> = {
   QUOTE_REVISED: 'Có báo giá điều chỉnh',
   QUOTE_ACCEPTED: 'Báo giá đã được chấp nhận',
   QUOTE_REJECTED: 'Báo giá bị từ chối',
+  SLOT_FULL: 'Khung giờ đã kín, cần đổi giờ đi',
   QUOTE_EXPIRED: 'Báo giá đã hết hạn',
   FINAL_AMOUNT_SET: 'Đã chốt giá',
   // Thanh toán

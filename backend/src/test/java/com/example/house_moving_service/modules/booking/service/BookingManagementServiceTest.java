@@ -468,7 +468,7 @@ class BookingManagementServiceTest {
         when(bookingRepository.findByIdForUpdate(200)).thenReturn(Optional.of(booking));
         stubStoredOrder();
         LocalDateTime start = LocalDateTime.of(2030, 3, 1, 8, 0);
-        when(tripCapacityGateway.findShortages(start, start.plusHours(4), java.util.Map.of(2, 1), 2))
+        when(tripCapacityGateway.findShortages(start, start.plusHours(4), java.util.Map.of(2, 1), 2, 200))
                 .thenReturn(List.of("Xe 2 tấn cần 1, còn 0"));
 
         assertThatThrownBy(() -> bookingManagementService.reviewTruckOnlyBooking(200,

@@ -63,6 +63,8 @@ public enum ErrorCode {
     ERR_BOOKING_SERVICE_NOT_ALLOWED(4008, HttpStatus.BAD_REQUEST, "Dịch vụ \"%s\" do Điều phối chọn khi lập báo giá, khách không chọn lúc đặt đơn"),
     ERR_BOOKING_CUSTOMER_FAULT_NOT_ALLOWED(4009, HttpStatus.BAD_REQUEST, "Không hủy do khách khai sai được: %s"),
     ERR_BOOKING_CAPACITY_SHORTAGE(4010, HttpStatus.CONFLICT, "Khung giờ khách chọn không đủ xe hoặc người: %s"),
+    // Câu cho khách, không lộ số xe và người của công ty
+    ERR_BOOKING_SLOT_FULL(4011, HttpStatus.CONFLICT, "Giờ này không còn đủ xe hoặc người. Vui lòng chọn giờ khác hoặc gọi tổng đài để được hỗ trợ"),
     ERR_SURVEY_NOT_FOUND(5001, HttpStatus.NOT_FOUND, "Không tìm thấy lịch khảo sát với ID: %s"),
     ERR_SURVEY_INVALID_STATUS(5002, HttpStatus.BAD_REQUEST, "Trạng thái khảo sát hiện tại không cho phép thực hiện thao tác này"),
     ERR_SURVEY_ACTIVE_EXISTS(5003, HttpStatus.CONFLICT, "Đơn hàng đã có lịch khảo sát đang hoạt động"),

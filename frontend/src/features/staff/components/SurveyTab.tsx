@@ -35,8 +35,10 @@ import { FailSurveyButton } from '@/features/staff/components/FailSurveyButton';
 import { ResourceDays } from '@/features/staff/components/ResourceDays';
 import { SendQuoteModal } from '@/features/staff/components/SendQuoteModal';
 import { ProposalEditor } from '@/features/staff/components/ProposalEditor';
+import { ChangeMovingTimeModal, type MoveTarget, SlotConflictAlert } from '@/features/staff/components/SlotConflict';
 import { pickedListCls, removeBtnCls, SuggestChip, ToggleChip } from '@/features/order/components/surveyUi';
 import { pendingSurveysOf, submittedSurveysOf, useCurrentStaffId } from '@/features/staff/session';
+import { useSlotCheck } from '@/features/staff/useSlotCheck';
 import { clearDraft, draftMediaCount, loadDraft, saveDraft } from '@/features/staff/surveyDraft';
 import { StickyActionBar } from '@/layouts/MobileShell';
 import { todayLocalISO } from '@/services/downtime';
@@ -91,6 +93,10 @@ const ReportForm = ({ order }: { order: Order }) => {
   const [tried, setTried] = useState(false);
   const [skipPhotos, setSkipPhotos] = useState(loadSkipPhotos);
   const [savedAt, setSavedAt] = useState<number | null>(saved?.draft.savedAt ?? null);
+
+  const slot = useSlotCheck(order, p);
+  const conflict = (slot.data?.shortages.length ?? 0) > 0;
+  const [moving, setMoving] = useState<MoveTarget | null>(null);
 
   const kind = surveyStageOf(order);
   // Tận nơi: đồ đạc, lối đi, chỗ đỗ xe phải có ảnh; video call: ảnh chụp màn hình lối đi & chỗ đỗ xe.
@@ -208,6 +214,7 @@ const ReportForm = ({ order }: { order: Order }) => {
 
   return (
     <>
+      <SlotConflictAlert order={order} check={slot.data} onMove={setMoving} />
       {restored && (
         <Alert tone="info" title="Đã khôi phục nháp khảo sát">
           Phần chữ & số đã nhập được giữ lại.{needsPhotos ? ' Ảnh / video chụp trước khi tải lại trang không giữ được — hãy chụp lại.' : ''}{' '}
@@ -379,7 +386,7 @@ const ReportForm = ({ order }: { order: Order }) => {
 
       <AccessEditor value={p} onChange={setP} rows={access} onRowsChange={setAccess} capture={capture} />
 
-      <ResourceDays order={order} proposal={p} />
+      <ResourceDays order={order} proposal={p} onMove={(date) => setMoving({ date, time: order.timeSlot.slice(0, 5) })} />
 
       <ProposalEditor value={p} onChange={setP} assembly={assemblyLines(filled)} systemKm={systemKm} errors={{ distance: hasErr('survey-distance'), vehicles: hasErr('survey-vehicles'), hours: hasErr('survey-hours'), extras: hasErr('survey-extras') }} />
 
@@ -399,6 +406,7 @@ const ReportForm = ({ order }: { order: Order }) => {
               </div>
             ) : (
               <>
+                {conflict && <p className="text-xs font-semibold text-rose-600">Trùng lịch, đổi giờ đi trước khi gửi báo giá</p>}
                 <p className="text-xs text-slate-500">{savedAt ? `Nháp tự lưu lúc ${formatTime(savedAt)} · chưa gửi khách` : 'Xem giá trước, chưa gửi khách'}</p>
                 <p className="truncate text-sm font-semibold text-slate-900 tabular-nums">
                   {vehicleLinesLabel(p.vehicles)} · đội {Math.max(p.workers, totalVehicles(p.vehicles), 1)} người · {p.distanceKm} km{p.estimatedHours > 0 ? ` · ${hoursLabel(p.estimatedHours)}` : ''}
@@ -416,12 +424,17 @@ const ReportForm = ({ order }: { order: Order }) => {
           order={order}
           report={reviewing}
           onClose={() => setReviewing(null)}
+          onMove={(t) => {
+            setReviewing(null);
+            setMoving(t);
+          }}
           onSend={() => {
             dispatch(reviewing);
             setReviewing(null);
           }}
         />
       )}
+      {moving && <ChangeMovingTimeModal order={order} proposal={p} target={moving} onClose={() => setMoving(null)} />}
     </>
   );
 };

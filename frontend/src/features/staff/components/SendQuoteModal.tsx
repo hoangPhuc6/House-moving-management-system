@@ -1,5 +1,7 @@
 import { Loader2, Send } from 'lucide-react';
 import { Alert, Button, Modal } from '@/components/ui';
+import { type MoveTarget, SlotConflictAlert } from '@/features/staff/components/SlotConflict';
+import { useSlotCheck } from '@/features/staff/useSlotCheck';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { formatVND } from '@/services/format';
 import { errorMessage } from '@/services/httpClient';
@@ -12,13 +14,18 @@ export const SendQuoteModal = ({
   report,
   onClose,
   onSend,
+  onMove,
 }: {
   order: Order;
   report: Extract<AppAction, { type: 'SUBMIT_SURVEY_REPORT' }>;
   onClose: () => void;
   onSend: () => void;
+  onMove: (t: MoveTarget) => void;
 }) => {
   const { data, error, reload } = useApiQuery((s) => previewSurveyQuote(order.id, report.proposal, report.items, s), [order.id, report]);
+  // Hỏi lại ngay lúc gửi: đơn khác có thể vừa cọc trong lúc khảo sát
+  const slot = useSlotCheck(order, report.proposal);
+  const conflict = (slot.data?.shortages.length ?? 0) > 0;
   return (
     <Modal
       open
@@ -29,12 +36,13 @@ export const SendQuoteModal = ({
           <Button variant="secondary" onClick={onClose}>
             Sửa lại
           </Button>
-          <Button icon={Send} disabled={!data} onClick={onSend}>
+          <Button icon={Send} disabled={!data || conflict || (slot.loading && !slot.data)} onClick={onSend}>
             Gửi báo giá cho khách
           </Button>
         </>
       }
     >
+      <SlotConflictAlert order={order} check={slot.data} onMove={onMove} className="mb-4" />
       {error != null && (
         <Alert tone="danger" title="Chưa tính được giá" action={<Button size="sm" variant="secondary" onClick={reload}>Thử lại</Button>}>
           {errorMessage(error)}

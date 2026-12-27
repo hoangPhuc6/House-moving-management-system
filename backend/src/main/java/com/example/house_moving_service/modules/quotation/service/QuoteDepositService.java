@@ -23,4 +23,10 @@ public interface QuoteDepositService {
      * @param actorUserId Admin xác nhận tay; null = SePay tự xác nhận (nhật ký ghi SYSTEM)
      */
     void acceptOnDeposit(Integer bookingId, Integer quotationId, Long actorUserId);
+
+    /**
+     * Trước khi khách chuyển cọc: khung giờ còn đủ xe và người không. Đơn khác cọc trước lấy mất rồi thì báo 4011 để khách
+     * đổi giờ, không chuyển tiền cho một chuyến không có xe.
+     */
+    void ensureSlotFree(Integer bookingId);
 }

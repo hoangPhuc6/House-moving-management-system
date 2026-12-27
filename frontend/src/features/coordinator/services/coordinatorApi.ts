@@ -36,6 +36,7 @@ import type {
   SurveyorOption,
   SurveySummary,
   VehicleIncident,
+  TripCapacity,
 } from './types';
 
 export type CoordinatorQuoteRequest = FieldQuoteRequest & { discountAmount?: number };
@@ -160,6 +161,14 @@ export const scheduleApi = {
 
   availableStaff: (start: string, end: string, signal?: AbortSignal, excludeScheduleId?: number | null) =>
     http.get<AvailableStaff[]>(`${M}/moving-schedules/available-staff`, { params: { start, end, excludeScheduleId: excludeScheduleId ?? undefined }, signal }),
+
+  /** Xe và người còn nhận thêm được trong khung giờ, đã chừa phần của đơn đã cọc chưa xếp đội. */
+  capacity: (start: string, end: string, excludeBookingId?: number, signal?: AbortSignal) =>
+    http.get<TripCapacity>(`${M}/moving-schedules/capacity`, { params: { start, end, excludeBookingId }, signal }),
+
+  /** Xe và người còn thiếu nếu đơn đi lúc startAt (theo báo giá đã chấp nhận), rỗng = đủ. */
+  shortagesAt: (bookingId: number, startAt: string, signal?: AbortSignal) =>
+    http.get<string[]>(`${M}/bookings/${bookingId}/shortages`, { params: { startAt }, signal }),
 
   assignVehicles: (scheduleId: number, vehicleIds: number[]) =>
     http.put<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/vehicles`, { vehicleIds }),

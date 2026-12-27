@@ -4,10 +4,9 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.scheduling.dto.request.AvailabilityQuery;
-import com.example.house_moving_service.modules.scheduling.dto.response.MovingStaffAvailabilityResponse;
-import com.example.house_moving_service.modules.scheduling.dto.response.VehicleResponse;
-import com.example.house_moving_service.modules.scheduling.service.MovingScheduleQueryService;
+import com.example.house_moving_service.modules.scheduling.dto.response.TripCapacity;
+import com.example.house_moving_service.modules.scheduling.service.TripCapacityService.Window;
+import com.example.house_moving_service.modules.scheduling.service.TripCapacityService;
 import com.example.house_moving_service.modules.survey.dto.response.ResourceAvailabilityResponse;
 import com.example.house_moving_service.modules.survey.dto.response.ResourceAvailabilityResponse.Day;
 import com.example.house_moving_service.modules.survey.dto.response.ResourceAvailabilityResponse.VehicleTypeCount;
@@ -20,14 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -37,31 +32,33 @@ public class SurveyResourceAvailabilityServiceImpl implements SurveyResourceAvai
 
     private final BookingSurveyRepository bookingSurveyRepository;
     private final BookingWorkflowService bookingWorkflowService;
-    // Xe / nhân viên rảnh theo khung giờ: phần xếp lịch tính (trùng chuyến, trùng lịch khảo sát)
-    private final MovingScheduleQueryService movingScheduleQueryService;
+    // Phần xếp lịch tính: trùng chuyến, lịch nghỉ, lịch khảo sát và các đơn đã cọc chưa xếp đội
+    private final TripCapacityService tripCapacityService;
     private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
     public ResourceAvailabilityResponse getAvailability(Integer surveyId, Long userId, LocalDate from, LocalDate to,
                                                         LocalTime startTime, LocalTime endTime) {
-        BookingSurvey survey = bookingSurveyRepository.findById(surveyId)
-                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_NOT_FOUND, surveyId));
-        if (survey.getSurveyorUserId() == null || !survey.getSurveyorUserId().equals(userId)) {
-            throw new AppException(ErrorCode.ERR_SURVEY_FORBIDDEN);
-        }
+        BookingSurvey survey = findMine(surveyId, userId);
+        Integer bookingId = survey.getBooking().getId();
 
         LocalDate today = LocalDate.now(clock);
         LocalDate first = from != null ? from : today;
         LocalDate last = to != null ? to : first.plusDays(DEFAULT_DAYS - 1);
         validate(today, first, last, startTime, endTime);
 
+        List<LocalDate> dates = first.datesUntil(last.plusDays(1)).toList();
+        List<Window> windows = dates.stream().map(d -> new Window(
+                startTime != null ? d.atTime(startTime) : d.atStartOfDay(),
+                endTime != null ? d.atTime(endTime) : d.plusDays(1).atStartOfDay())).toList();
+        List<TripCapacity> capacities = tripCapacityService.capacityOf(windows, bookingId);
         List<Day> days = new ArrayList<>();
-        for (LocalDate date = first; !date.isAfter(last); date = date.plusDays(1)) {
-            days.add(day(date, startTime, endTime));
+        for (int i = 0; i < dates.size(); i++) {
+            days.add(day(dates.get(i), windows.get(i), capacities.get(i)));
         }
 
-        BookingSnapshot booking = bookingWorkflowService.getSnapshot(survey.getBooking().getId());
+        BookingSnapshot booking = bookingWorkflowService.getSnapshot(bookingId);
         return ResourceAvailabilityResponse.builder()
                 .surveyId(surveyId)
                 .bookingId(booking.id())
@@ -88,27 +85,24 @@ public class SurveyResourceAvailabilityServiceImpl implements SurveyResourceAvai
         }
     }
 
-    private Day day(LocalDate date, LocalTime startTime, LocalTime endTime) {
-        LocalDateTime windowStart = startTime != null ? date.atTime(startTime) : date.atStartOfDay();
-        LocalDateTime windowEnd = endTime != null ? date.atTime(endTime) : date.plusDays(1).atStartOfDay();
-        AvailabilityQuery query = AvailabilityQuery.builder().start(windowStart).end(windowEnd).build();
-
-        List<MovingStaffAvailabilityResponse> staff = movingScheduleQueryService.findStaffAvailability(query);
-        Map<Integer, VehicleTypeCount> byType = new LinkedHashMap<>();
-        for (VehicleResponse vehicle : movingScheduleQueryService.findAvailableVehicles(query)) {
-            byType.merge(vehicle.vehicleTypeId(),
-                    new VehicleTypeCount(vehicle.vehicleTypeId(), vehicle.vehicleTypeName(), 1),
-                    (a, b) -> new VehicleTypeCount(a.vehicleTypeId(), a.vehicleTypeName(), a.available() + 1));
+    private BookingSurvey findMine(Integer surveyId, Long userId) {
+        BookingSurvey survey = bookingSurveyRepository.findById(surveyId)
+                .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_NOT_FOUND, surveyId));
+        if (survey.getSurveyorUserId() == null || !survey.getSurveyorUserId().equals(userId)) {
+            throw new AppException(ErrorCode.ERR_SURVEY_FORBIDDEN);
         }
+        return survey;
+    }
 
+    private static Day day(LocalDate date, Window window, TripCapacity capacity) {
         return Day.builder()
                 .date(date)
-                .windowStart(windowStart)
-                .windowEnd(windowEnd)
-                .availableStaff((int) staff.stream().filter(MovingStaffAvailabilityResponse::available).count())
-                .totalStaff(staff.size())
-                .vehicles(byType.values().stream()
-                        .sorted(Comparator.comparing(VehicleTypeCount::vehicleTypeId))
+                .windowStart(window.start())
+                .windowEnd(window.end())
+                .availableStaff(capacity.staff())
+                .totalStaff(capacity.totalStaff())
+                .vehicles(capacity.vehicles().stream()
+                        .map(v -> new VehicleTypeCount(v.vehicleTypeId(), v.vehicleTypeName(), v.available()))
                         .toList())
                 .build();
     }

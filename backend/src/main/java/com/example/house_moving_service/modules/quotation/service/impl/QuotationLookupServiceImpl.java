@@ -1,7 +1,10 @@
 package com.example.house_moving_service.modules.quotation.service.impl;
 
+import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.quotation.dto.response.EffectiveQuotation;
+import com.example.house_moving_service.modules.quotation.dto.response.HeldOrder;
 import com.example.house_moving_service.modules.quotation.dto.response.RevisionSummary;
+import com.example.house_moving_service.modules.quotation.dto.response.TripNeeds;
 import com.example.house_moving_service.modules.quotation.entity.Quotation;
 import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
 import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper;
@@ -61,6 +64,25 @@ public class QuotationLookupServiceImpl implements QuotationLookupService {
                         .note(q.getNote())
                         .createdAt(q.getCreatedAt())
                         .build())
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<TripNeeds> findTripNeeds(Integer bookingId) {
+        return findEffective(bookingId)
+                .or(() -> quotationRepository.findTopByBookingIdAndStatusOrderByVersionDesc(bookingId, QuotationStatus.SENT)
+                        .map(quotationMapper::toEffective))
+                .map(TripNeeds::of);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HeldOrder> findHeldOrders() {
+        return quotationRepository.findAllWithItemsByStatusAndBookingStatus(QuotationStatus.ACCEPTED,
+                        BookingStatus.QUOTED_PENDING_SCHEDULE).stream()
+                .map(q -> new HeldOrder(q.getBooking().getId(), q.getBooking().getDesiredStartAt(),
+                        TripNeeds.of(quotationMapper.toEffective(q))))
                 .toList();
     }
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { CalendarRange, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, XCircle } from 'lucide-react';
-import { cx } from '@/components/ui';
+import { CalendarClock, CalendarRange, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Loader2, XCircle } from 'lucide-react';
+import { Button, cx } from '@/components/ui';
 import { capacityLabel } from '@/constants/pricing';
 import { ESTIMATED_JOB_HOURS } from '@/constants/resources';
 import { shortDate, weekdayOf } from '@/features/order/surveyStage';
@@ -33,10 +33,10 @@ const dayLabel = (iso: string) => `${weekdayOf(iso)} ${shortDate(iso)}`;
 const typeLabel = (name: string) => name.replace(/^Xe tải\s*/i, '').replace('.', ',');
 
 /**
- * Lịch ngày còn xe và người theo giờ khách muốn đi, để người khảo sát thương lượng ngày trước khi gửi báo giá.
+ * Lịch ngày còn xe và người theo giờ khách muốn đi (đã chừa xe cho đơn đã cọc chưa xếp đội), để người khảo sát thương lượng ngày trước khi gửi báo giá.
  * Mỗi ô so với xe và số người đang đề xuất; bấm một ngày để xem cần bao nhiêu, còn bao nhiêu.
  */
-export const ResourceDays = ({ order, proposal }: { order: Order; proposal: SurveyInput }) => {
+export const ResourceDays = ({ order, proposal, onMove }: { order: Order; proposal: SurveyInput; onMove: (date: string) => void }) => {
   const [open, setOpen] = useState(true);
   const [week, setWeek] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -53,11 +53,11 @@ export const ResourceDays = ({ order, proposal }: { order: Order; proposal: Surv
   const endMinutes = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) + Math.round((proposal.estimatedHours > 0 ? proposal.estimatedHours : ESTIMATED_JOB_HOURS) * 60);
   // API nhận một khung giờ trong ngày nên chuyến qua nửa đêm xét tới 23:59
   const end = endMinutes >= 1440 ? '23:59' : `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
-  // Bấm + / − số giờ liên tục thì chờ dừng tay mới hỏi lại
-  const endTime = useDebounced(end);
+  // Bấm + / − số giờ liên tục thì chờ dừng tay mới hỏi lại; giờ đi vừa đổi thì hai đầu phải đổi cùng lúc
+  const [startTime, endTime] = useDebounced(`${start}|${end}`).split('|') as [string, string];
   const { data, error, loading } = useApiQuery(
-    (s) => surveyorApi.resourceAvailability(surveyId, { from, to, startTime: start, endTime }, s),
-    [surveyId, from, to, start, endTime],
+    (s) => surveyorApi.resourceAvailability(surveyId, { from, to, startTime, endTime }, s),
+    [surveyId, from, to, startTime, endTime],
     surveyId > 0 && open,
   );
   if (surveyId === 0) return null;
@@ -206,7 +206,11 @@ export const ResourceDays = ({ order, proposal }: { order: Order; proposal: Surv
                   ))}
                 </div>
               )}
-              {selected.date !== wanted && <p className="mt-2 text-xs text-slate-500">Khách đồng ý đổi sang ngày này thì báo Điều phối bấm Đổi giờ đi.</p>}
+              {selected.date !== wanted && selectedLack.length === 0 && (
+                <Button size="sm" variant="secondary" icon={CalendarClock} className="mt-3" onClick={() => onMove(selected.date)}>
+                  Khách đồng ý, đổi sang {dayLabel(selected.date)}
+                </Button>
+              )}
             </div>
           )}
         </>

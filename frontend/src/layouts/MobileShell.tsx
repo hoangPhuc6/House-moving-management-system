@@ -45,7 +45,7 @@ export const MobileShell = ({ nav, user, tone = 'light', headerExtra, notificati
 
   return (
     <div className="min-h-screen">
-      <header className={cx('sticky top-0 z-40 border-b backdrop-blur-xl', dark ? 'border-white/5 bg-[#0F172A]/95 text-white' : 'border-slate-200/80 bg-white/90')}>
+      <header className={cx('sticky top-(--notice-h) z-40 border-b backdrop-blur-xl', dark ? 'border-white/5 bg-[#0F172A]/95 text-white' : 'border-slate-200/80 bg-white/90')}>
         <div className={cx('mx-auto flex h-14 items-center gap-3 px-4 md:h-16 md:gap-6', headerWidth)}>
           <Link to={ROUTES.home} aria-label="Về trang chủ">
             <Logo dark={dark} compact />

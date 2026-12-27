@@ -62,7 +62,7 @@ export const IncidentList = ({ onOpen }: { onOpen: (id: string, s?: OrderSection
 
         <Card padded={false}>
           <div className="p-5 pb-2">
-            <CardHeader title={`Đang thực hiện (${running.length})`} icon={Truck} subtitle="Có thể chủ động tăng bo khi cần" />
+            <CardHeader title={`Đang thực hiện (${running.length})`} icon={Truck} subtitle="Trưởng nhóm báo sự cố thì đơn chuyển lên danh sách trên" />
           </div>
           {running.length === 0 ? (
             <div className="pb-4">

@@ -3,12 +3,6 @@ import { FLOOR_OPTIONS, houseTypeOf } from '@/features/customer/booking/constant
 import { parseCapacityTons } from '@/services/dispatch';
 import type { AddressDetail, Order, SurveyInput } from '@/types';
 
-export const parseShift = (shift: string | null): [number, number] | null => {
-  if (!shift) return null;
-  const m = shift.match(/(\d{2}):\d{2}\s*-\s*(\d{2}):\d{2}/);
-  return m ? [Number(m[1]), Number(m[2])] : null;
-};
-
 /** Số lầu phải khiêng thang bộ theo lựa chọn "Tầng" của khách (thang máy / tầng trệt = 0). */
 const stairFloors = (a: AddressDetail): number => {
   const idx = FLOOR_OPTIONS.indexOf(a.floor);

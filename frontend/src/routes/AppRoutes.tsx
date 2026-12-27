@@ -24,7 +24,6 @@ import { CoordinatorOrderDetailPage } from '@/pages/coordinator/CoordinatorOrder
 import { CoordinatorOrdersPage } from '@/pages/coordinator/CoordinatorOrdersPage';
 import { CoordinatorQueuePage } from '@/pages/coordinator/CoordinatorQueuePage';
 import { CoordinatorSchedulePage } from '@/pages/coordinator/CoordinatorSchedulePage';
-import { CoordinatorSurchargePage } from '@/pages/coordinator/CoordinatorSurchargePage';
 import { CustomerCreatePage } from '@/pages/customer/CustomerCreatePage';
 import { CustomerHistoryPage } from '@/pages/customer/CustomerHistoryPage';
 import { CustomerOrderDetailPage } from '@/pages/customer/CustomerOrderDetailPage';
@@ -85,7 +84,8 @@ export const AppRoutes = () => (
           {/* Đường dẫn cũ — chuyển về danh sách đơn. */}
           <Route path="editor" element={<Navigate to="../orders" replace />} />
           <Route path="dispatch" element={<Navigate to="../schedule" replace />} />
-          <Route path="surcharge" element={<CoordinatorSurchargePage />} />
+          {/* Phát sinh hiện trường: Trưởng nhóm gửi báo giá điều chỉnh thẳng cho khách, Điều phối không duyệt nữa. */}
+          <Route path="surcharge" element={<Navigate to="../orders" replace />} />
         </Route>
       </Route>
 

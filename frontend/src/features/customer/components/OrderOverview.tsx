@@ -169,8 +169,8 @@ export const OrderOverview = ({ order }: { order: Order }) => {
 
       <p className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
         <Headphones className="size-3.5" /> Cần hỗ trợ? Tổng đài 24/7{" "}
-        <a href="tel:19006868" className="inline-flex items-center gap-1 font-semibold text-slate-900 hover:text-brand">
-          <Phone className="size-3.5" /> 1900 6868
+        <a href="tel:" className="inline-flex items-center gap-1 font-semibold text-slate-900 hover:text-brand">
+          <Phone className="size-3.5" /> 1900 xxxx
         </a>
       </p>
     </div>

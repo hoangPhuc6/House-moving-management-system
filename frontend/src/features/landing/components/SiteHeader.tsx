@@ -23,7 +23,7 @@ export const SiteHeader = ({ onLogin, onBook }: { onLogin: () => void; onBook: (
   }, [menu]);
 
   return (
-    <header className={cx('fixed inset-x-0 top-0 z-50 transition-colors duration-200', scrolled || menu ? 'border-b border-white/10 bg-obsidian/90 backdrop-blur-xl' : 'bg-transparent')}>
+    <header className={cx('fixed inset-x-0 top-(--notice-h) z-50 transition-colors duration-200', scrolled || menu ? 'border-b border-white/10 bg-obsidian/90 backdrop-blur-xl' : 'bg-transparent')}>
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <Logo dark />
         <nav className="hidden items-center gap-8 text-sm font-medium text-white/60 md:flex">
@@ -50,7 +50,7 @@ export const SiteHeader = ({ onLogin, onBook }: { onLogin: () => void; onBook: (
             <button type="button" onClick={onBook} className="h-12 rounded-xl bg-brand font-semibold text-white">Đặt lịch chuyển nhà</button>
             <button type="button" onClick={onLogin} className="h-12 rounded-xl border border-white/15 font-semibold text-white">Đăng nhập</button>
           </div>
-          <a href="tel:19006868" className="mt-8 flex items-center gap-2 text-sm text-white/60"><Phone className="size-4" /> Hotline 1900 6868</a>
+          <a href="tel:" className="mt-8 flex items-center gap-2 text-sm text-white/60"><Phone className="size-4" /> Hotline 1900 xxxx</a>
         </div>
       )}
     </header>

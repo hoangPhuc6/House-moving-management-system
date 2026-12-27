@@ -15,6 +15,7 @@ import { CUSTOMER_ACTIONS, loadCustomerSnapshot } from '@/services/store/custome
 import { FIELD_ACTIONS } from '@/services/store/fieldBridge';
 import { loadMaterialSlips, MATERIAL_ACTIONS } from '@/services/store/materialBridge';
 import { catalogApi } from '@/features/customer/services/catalogApi';
+import { formatDateTime } from '@/features/customer/bookings/status';
 import type {
   BookingDetailResponse,
   BookingStatus,
@@ -54,6 +55,7 @@ import type {
   ResourceAllocation,
   ResourceDowntime,
   StaffMember,
+  StaffSkill,
   SurveyInput,
   Vehicle,
 } from '@/types';
@@ -240,7 +242,8 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
       ? { assignedAt: ms(survey.assignedAt), note: '', surveyorId: staffKey(survey.staff.userId) }
       : null,
     surveyReport: null,
-    estimatedHours: q?.estimatedHours != null ? Number(q.estimatedHours) : null,
+    // Đơn thuê xe chưa duyệt chưa có báo giá: lấy số giờ khách thuê
+    estimatedHours: q?.estimatedHours != null ? Number(q.estimatedHours) : b.rentalHours != null ? Number(b.rentalHours) : null,
     vehicleIncident: incident ? { kind: incident.kind, note: incident.description ?? '', reportedAt: ms(incident.reportedAt) } : null,
     negotiation: rejected ? negotiationOf(b) : null,
     surveyMethod: q ? (survey?.surveyMethod ?? (b.serviceMode === 'TRUCK_ONLY' ? 'TRUCK_CONFIRM' : null)) : null,
@@ -265,13 +268,14 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
       hoursUntilDeparture: Math.round(hoursUntil * 10) / 10,
     },
     fieldStage: schedule?.schedule.fieldStage ?? 'NOT_STARTED',
-    vehicleId: activeVehicles[0] ? vehicleKey(activeVehicles[0].vehicleId) : null,
+    // Đang có sự cố thì xe chính là xe hỏng (đơn nhiều xe)
+    vehicleId: incident ? vehicleKey(incident.vehicleId) : activeVehicles[0] ? vehicleKey(activeVehicles[0].vehicleId) : null,
     vehicleIds: activeVehicles.map((v) => vehicleKey(v.vehicleId)),
     crewIds: crew.map((c) => c.staffId),
     crew,
     leaderId: leader ? staffKey(leader.userId) : null,
     auditLog: auditOf(b),
-    autoCancelDeadline: null,
+    autoCancelDeadline: b.status === 'SURVEYED_PENDING_CONFIRM' && !rejected && q?.validUntil ? ms(q.validUntil) : null,
     depositReservedUntil: b.cancelMode === 'HOLD' && b.cancelledAt ? heldUntil(b.cancelledAt) : null,
     createdAt: ms(b.createdAt),
     bookingDetails: {
@@ -312,6 +316,7 @@ const toClaim = (c: Claim): ClaimTicket => {
   const title = c.description.split('\n')[0]?.slice(0, 80) || 'Khiếu nại';
   return {
     id: key,
+    bookingId: c.bookingId,
     orderId: c.bookingCode,
     customerName: c.reportedByName ?? '',
     title,
@@ -324,13 +329,15 @@ const toClaim = (c: Claim): ClaimTicket => {
     payoutStatus: c.payoutStatus,
     handlingNote: c.handlingNote ?? '',
     createdAt: ms(c.createdAt),
+    // Tải khi mở phiếu, xem CrewEvidence
     packingEvidence: [],
     customerEvidence: c.attachments.map((a) => ({
       id: `ca${a.id}`,
       kind: a.fileType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
       caption: 'Ảnh / video khách gửi',
-      takenAt: a.createdAt,
+      takenAt: formatDateTime(a.createdAt),
       tone: 'neutral' as const,
+      url: a.accessUrl,
     })),
   };
 };
@@ -433,7 +440,7 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
   };
   for (const v of [...adminVehicles, ...freeVehicles]) addVehicle(v.id, v.licensePlate, v.capacityTons, null);
   const staffMap = new Map<string, StaffMember>();
-  const addStaff = (userId: number, code: string, name: string, phone: string | null, license?: string | null) => {
+  const addStaff = (userId: number, code: string, name: string, phone: string | null, license?: string | null, skills?: StaffSkill[] | null) => {
     const key = staffKey(userId);
     const prev = staffMap.get(key);
     // Bằng lái thật theo available-staff (null = không có bằng). Không rõ (undefined) thì giữ giá trị đã biết,
@@ -446,24 +453,26 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
       : prev
         ? prev.license
         : { licenseClass: 'C' as const, expiresAt: '2099-12-31' };
+    const knowsAssembly = skills ? skills.includes('ASSEMBLY') : !!prev?.skills.includes('ASSEMBLY');
     staffMap.set(key, {
       id: key,
       code: code || prev?.code || '',
       name: name || prev?.name || '',
       phone: phone ?? prev?.phone ?? '',
       userId: key,
-      // API chưa trả kỹ năng: ai cũng bốc xếp được, có bằng lái thì lái được.
-      skills: lic ? ['DRIVE', 'LOAD'] : ['LOAD'],
+      // Ai cũng bốc xếp được, có bằng lái thì lái được; tháo lắp thì theo hồ sơ nhân viên.
+      skills: [...(lic ? (['DRIVE', 'LOAD'] as const) : (['LOAD'] as const)), ...(knowsAssembly ? (['ASSEMBLY'] as const) : [])],
       license: lic,
       status: 'ACTIVE',
     });
   };
   for (const m of movers) addStaff(m.userId, m.staffCode, m.fullName, null);
-  for (const s of freeStaff) addStaff(s.userId, s.staffCode, s.fullName, null, s.licenseClass ?? null);
+  for (const s of freeStaff) addStaff(s.userId, s.staffCode, s.fullName, null, s.licenseClass ?? null, s.skills);
   for (const o of orders) {
     const sch = o.schedule?.schedule;
     if (!sch) continue;
-    const running = ['ASSIGNED', 'IN_TRANSIT'].includes(o.booking.status);
+    // Chỉ xe đang chạy mới là bận lúc này; xe đã xếp cho ngày khác vẫn nhận chuyến khác giờ (màn xếp xe hỏi backend theo khung giờ).
+    const running = o.booking.status === 'IN_TRANSIT';
     for (const v of sch.vehicles) if (v.status === 'ASSIGNED') addVehicle(v.vehicleId, v.licensePlate, v.capacityTons, running ? o.booking.bookingCode : null);
     for (const s of sch.staff) if (s.status === 'ASSIGNED') addStaff(s.userId, s.staffCode, s.fullName, s.phoneNumber);
   }
@@ -694,23 +703,28 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     }
     return `Đã gán xe & đội cho ${a.orderId}.`;
   },
-  RESCHEDULE: async (a: Extract<AppAction, { type: 'RESCHEDULE' }>, orders) => {
-    const r = refsOf(a.orderId);
-    if (!r.scheduleId) throw new Error('Đơn chưa có lịch chuyến để dời.');
-    const o = orders.find((x) => x.id === a.orderId);
-    const start = `${a.newDate}T${a.newSlot.slice(0, 5)}:00`;
-    await scheduleApi.reschedule(r.scheduleId, { scheduledStartAt: start, scheduledEndAt: addHours(start, o?.estimatedHours ?? 4), reason: 'Điều phối dời lịch' });
-    return `Đã dời lịch ${a.orderId}.`;
+  RESCHEDULE: async (a: Extract<AppAction, { type: 'RESCHEDULE' }>) => {
+    const r = await managementBookingApi.reschedule(refsOf(a.orderId).bookingId, `${a.newDate}T${a.newSlot.slice(0, 5)}:00`, a.reason ?? '');
+    const when = `${a.newSlot.slice(0, 5)} ngày ${a.newDate.split('-').reverse().join('/')}`;
+    return r.teamReleased ? `Đã đổi giờ đi ${a.orderId} sang ${when}. Đội cũ bận giờ này, cần xếp lại xe và người.` : `Đã đổi giờ đi ${a.orderId} sang ${when}.`;
   },
-  TRANSFER_VEHICLE: async (a: Extract<AppAction, { type: 'TRANSFER_VEHICLE' }>, _orders) => {
+  TRANSFER_VEHICLE: async (a: Extract<AppAction, { type: 'TRANSFER_VEHICLE' }>, orders) => {
     const r = refsOf(a.orderId);
     if (!r.incidentId) throw new Error('Đơn không có sự cố đang chờ xử lý.');
     const snap = lastSnapshot;
-    const vehicle = snap?.resources.vehicles.find((v) => v.plateNumber === a.plateNumber);
+    const known = snap?.resources.vehicles.find((v) => v.plateNumber === a.plateNumber);
+    const now = new Date();
+    const vehicleId = known
+      ? numOf(known.id)
+      : (await scheduleApi.availableVehicles(isoLocal(now), isoLocal(new Date(now.getTime() + 3_600_000)))).find((v) => v.licensePlate === a.plateNumber)?.id;
+    // Gửi thiếu xe thì backend hiểu là sửa tại chỗ, nên biển số lạ phải báo lỗi chứ không bỏ qua.
+    if (!vehicleId) throw new Error(`Không có xe ${a.plateNumber} trong đội xe. Chọn biển số trong danh sách gợi ý.`);
     const driver = snap?.resources.staff.find((s) => s.name === a.driverName);
+    if (!driver) throw new Error('Không tìm thấy tài xế đã chọn. Tải lại trang rồi thử lại.');
     await incidentApi.resolve(r.incidentId, {
-      replacementVehicleId: vehicle ? numOf(vehicle.id) : undefined,
-      replacementDriverUserId: driver ? numOf(driver.id) : undefined,
+      replacementVehicleId: vehicleId,
+      // Tài xế cũ đi theo xe thay: backend tự chuyển người đang gắn với xe hỏng, gửi lại sẽ bị coi là trùng
+      replacementDriverUserId: orders.find((o) => o.id === a.orderId)?.crewIds.includes(driver.id) ? undefined : numOf(driver.id),
       repairUntil: a.repairUntil || undefined,
     });
     return `Đã xử lý sự cố xe của ${a.orderId}.`;

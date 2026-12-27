@@ -9,7 +9,7 @@ export const SiteFooter = () => (
         <Logo dark />
         <p className="mt-4 max-w-xs text-sm text-white/50">Hệ thống quản lý & điều phối dịch vụ chuyển nhà — minh bạch từ báo giá đến bàn giao.</p>
         <div className="mt-6 space-y-2 text-sm text-white/60">
-          <p className="flex items-center gap-2"><Phone className="size-4" /> 1900 6868</p>
+          <p className="flex items-center gap-2"><Phone className="size-4" /> 1900 xxxx</p>
         </div>
       </div>
       {FOOTER_COLS.map(({ title, links }) => (

@@ -1,7 +1,9 @@
 package com.example.house_moving_service.modules.quotation.service;
 
 import com.example.house_moving_service.modules.quotation.dto.response.EffectiveQuotation;
+import com.example.house_moving_service.modules.quotation.dto.response.RevisionSummary;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -29,4 +31,7 @@ public interface QuotationLookupService {
      * Leader gửi lại (version mới, hoặc gửi lại không đổi tiền thì bản bị từ chối → SUPERSEDED).
      */
     boolean isLatestRejected(Integer bookingId);
+
+    /** Các bản lập sau cọc (valid_until = null: phát sinh, quyết toán), mới nhất trước. */
+    List<RevisionSummary> findRevisions(Integer bookingId);
 }

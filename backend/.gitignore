@@ -44,3 +44,5 @@ build/
 /CLAUDE.local.md
 /Claude outputs
 /.claude/
+# Log chạy thử
+*.log

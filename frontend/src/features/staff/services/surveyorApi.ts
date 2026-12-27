@@ -39,7 +39,7 @@ export const surveyorApi = {
   },
   deleteAttachment: (id: number, attachmentId: number) => http.delete<void>(`${F}/${id}/attachments/${attachmentId}`),
 
-  resourceAvailability: (id: number, params: { from?: string; to?: string } = {}, signal?: AbortSignal) =>
+  resourceAvailability: (id: number, params: { from?: string; to?: string; startTime?: string; endTime?: string } = {}, signal?: AbortSignal) =>
     http.get<ResourceAvailability>(`${F}/${id}/resource-availability`, { params, signal }),
 
   /** Khách vắng, không vào được nhà…: lịch → CANCELLED, hệ thống tạo lần khảo sát mới chờ phân. */

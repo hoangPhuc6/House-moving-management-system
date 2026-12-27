@@ -20,6 +20,8 @@ public final class BookingAuditAction {
     public static final String QUOTE_EXPIRED = "QUOTE_EXPIRED";
     /** Giá đã chốt của đơn (final_amount) được ghi khi một báo giá chuyển ACCEPTED (phần báo giá gọi). */
     public static final String FINAL_AMOUNT_SET = "FINAL_AMOUNT_SET";
+    /** Người lập báo giá chốt lại quãng đường điểm đi → điểm đến. */
+    public static final String ROUTE_DISTANCE_CONFIRMED = "ROUTE_DISTANCE_CONFIRMED";
     /**
      * Mã chung khi module khác đổi trạng thái đơn qua changeStatus mà chưa có mã riêng.
      * Chủ module nên đổi sang mã của mình.

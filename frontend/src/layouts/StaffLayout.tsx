@@ -1,5 +1,6 @@
 import { Outlet, useNavigate } from 'react-router-dom';
-import { CalendarDays, CircleHelp, ClipboardList, HandCoins, LogOut, Ruler, UserRound } from 'lucide-react';
+import { ClipboardList, HandCoins, LogOut, Phone, Ruler, UserRound } from 'lucide-react';
+import { HOTLINE } from '@/features/customer/booking/constants';
 import { isOpenJob } from '@/features/staff/constants';
 import { canAccessSurvey, pendingSurveysOf, useCurrentStaffId } from '@/features/staff/session';
 import { useCurrentUser, useProfileModal } from '@/features/auth/hooks';
@@ -34,8 +35,7 @@ export const StaffLayout = () => {
   const accountMenu: UserMenuItem[] = [
     { label: 'Hồ sơ cá nhân', icon: UserRound, onClick: openProfile },
     { label: 'Phiếu lương', icon: HandCoins, onClick: () => navigate(ROUTES.staff.payslips) },
-    { label: 'Lịch làm việc', icon: CalendarDays },
-    { label: 'Trung tâm trợ giúp', icon: CircleHelp },
+    { label: 'Gọi điều phối', icon: Phone, onClick: () => window.location.assign(HOTLINE.tel) },
     { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: logout },
   ];
 

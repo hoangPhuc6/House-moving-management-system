@@ -69,6 +69,12 @@ public interface BookingWorkflowService {
     void changeDesiredStart(Integer bookingId, LocalDateTime startAt);
 
     /**
+     * Người lập báo giá chốt lại km điểm đi → điểm đến (booking_routes.estimated_distance_km); số cũ và mới ghi vào nhật
+     * ký ROUTE_DISTANCE_CONFIRMED. Trùng số đang có thì không làm gì.
+     */
+    void confirmDistance(Integer bookingId, BigDecimal distanceKm, Long actorUserId);
+
+    /**
      * Khóa dòng đơn (SELECT ... FOR UPDATE) đến hết transaction của người gọi rồi trả snapshot, để người gọi kiểm tra
      * trạng thái trước khi ghi. Phải gọi trong một transaction đang mở.
      */

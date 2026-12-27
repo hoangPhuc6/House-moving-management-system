@@ -1,8 +1,10 @@
 package com.example.house_moving_service.modules.identity.dto.response;
 
+import com.example.house_moving_service.modules.identity.enums.StaffSkill;
 import lombok.Builder;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Thông tin tóm tắt một nhân viên, trả cho module khác qua StaffLookupService.
@@ -18,6 +20,8 @@ public record StaffSummary(
         String workStatus,
         // Hạng bằng lái (null = không lái xe tải) và ngày hết hạn, dùng khi phân công tài xế
         String licenseClass,
-        LocalDate licenseExpiresAt
+        LocalDate licenseExpiresAt,
+        // Kỹ năng đã khai trong hồ sơ, theo thứ tự của StaffSkill
+        List<StaffSkill> skills
 ) {
 }

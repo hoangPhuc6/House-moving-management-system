@@ -1,8 +1,10 @@
 package com.example.house_moving_service.modules.identity.service;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.identity.dto.request.ChangePasswordRequest;
 import com.example.house_moving_service.modules.identity.dto.request.LoginRequest;
 import com.example.house_moving_service.modules.identity.dto.request.RegisterRequest;
 import com.example.house_moving_service.modules.identity.dto.response.AuthResponse;
@@ -28,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+        // BCrypt chỉ nhận tối đa 72 byte
+        private static final int MAX_PASSWORD_BYTES = 72;
 
         private final UserRepository userRepository;
         private final CustomerRepository customerRepository;
@@ -104,6 +109,28 @@ public class AuthService {
                 String refreshToken = refreshTokenService.createRefreshToken(user);
 
                 return userMapper.toAuthResponse(user, token, refreshToken);
+        }
+
+        /**
+         * Đổi mật khẩu của người đang đăng nhập. Mọi thiết bị khác phải đăng nhập lại; trả phiên mới để thiết bị đang
+         * dùng không bị đẩy ra.
+         */
+        @Transactional
+        public AuthResponse changePassword(String email, ChangePasswordRequest request) {
+                User user = userRepository.findByEmail(email)
+                                .orElseThrow(() -> new AppException(ErrorCode.ERR_UNAUTHORIZED));
+                if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+                        throw new AppException(ErrorCode.ERR_CURRENT_PASSWORD_WRONG);
+                }
+                if (request.getNewPassword().getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+                        throw new AppException(ErrorCode.ERR_INVALID_INPUT,
+                                        "mật khẩu quá dài (tối đa 72 ký tự không dấu)");
+                }
+                user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+                userRepository.save(user);
+                refreshTokenService.revokeAllOfUser(user.getId());
+                return userMapper.toAuthResponse(user, tokenProvider.generateToken(user),
+                                refreshTokenService.createRefreshToken(user));
         }
 
         // Token hết hạn bị xóa trong lúc kiểm: vẫn commit dù ném lỗi

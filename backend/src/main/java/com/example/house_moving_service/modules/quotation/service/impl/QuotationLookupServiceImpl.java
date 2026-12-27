@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.quotation.service.impl;
 
 import com.example.house_moving_service.modules.quotation.dto.response.EffectiveQuotation;
+import com.example.house_moving_service.modules.quotation.dto.response.RevisionSummary;
 import com.example.house_moving_service.modules.quotation.entity.Quotation;
 import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
 import com.example.house_moving_service.modules.quotation.mapper.QuotationMapper;
@@ -10,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -46,5 +48,19 @@ public class QuotationLookupServiceImpl implements QuotationLookupService {
         return quotationRepository.findTopByBookingIdOrderByVersionDesc(bookingId)
                 .map(q -> q.getStatus() == QuotationStatus.REJECTED)
                 .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RevisionSummary> findRevisions(Integer bookingId) {
+        return quotationRepository.findAllByBookingIdAndValidUntilIsNullOrderByVersionDesc(bookingId).stream()
+                .map(q -> RevisionSummary.builder()
+                        .version(q.getVersion())
+                        .status(q.getStatus())
+                        .finalAmount(q.getFinalAmount())
+                        .note(q.getNote())
+                        .createdAt(q.getCreatedAt())
+                        .build())
+                .toList();
     }
 }

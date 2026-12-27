@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Lock, MessageSquareWarning, Plus, ReceiptText, RotateCcw, Send, Trash2, Undo2 } from 'lucide-react';
-import { Alert, Button, Card, cx, EmptyState, Field, Input, Select } from '@/components/ui';
+import { ClipboardList, Lock, MessageSquareWarning, Plus, ReceiptText, RotateCcw, Send, Trash2, Undo2 } from 'lucide-react';
+import { Alert, Button, Card, CardHeader, cx, EmptyState, Field, Input, Select } from '@/components/ui';
+import { managementSurveyApi } from '@/features/coordinator/services/coordinatorApi';
 import { SurveyPanel } from '@/features/coordinator/components/SurveyPanel';
+import { SurveyFindings } from '@/features/order/components/SurveyFindings';
 import { SurveyRecordCard } from '@/features/order/components/SurveyRecordCard';
 import { formatTime, formatVND, uid } from '@/services/format';
 import { isQuoteExtraService, lineTotal, QUOTE_EXTRA_GROUPS, quoteItemFromService } from '@/services/pricing';
-import { bridgeEnabled } from '@/services/store/apiBridge';
+import { bridgeEnabled, orderRefs } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
 import { useCatalog } from '@/services/store/CatalogStore';
 import type { Order, QuoteItem, QuoteItemPatch } from '@/types';
@@ -44,6 +46,9 @@ export const QuotePanel = ({ order }: { order: Order }) => {
   const merged = order.quoteItems.map((it) => ({ ...it, ...(draft.find((d) => d.id === it.id) ?? {}) }));
   const kept = merged.filter((it) => !removedIds.includes(it.id));
   const allLines = [...kept, ...added];
+  // Đơn có voucher: số giảm do hệ thống tính lại theo voucher, không giảm tay thêm được
+  const refs = bridgeEnabled() ? orderRefs.get(order.id) : undefined;
+  const hasVoucher = !!refs?.hasVoucher;
   const dirty =
     discountPct !== order.discountPercent ||
     removedIds.length > 0 ||
@@ -102,7 +107,7 @@ export const QuotePanel = ({ order }: { order: Order }) => {
                   <Alert tone="warning" icon={MessageSquareWarning} title="Khách yêu cầu thương lượng" className="mx-6 mt-6">
                     <span className="block whitespace-pre-line">“{order.negotiation.message}”</span>
                     <span className="mt-1 block text-xs opacity-80">
-                      Gửi lúc <span className="tabular-nums">{formatTime(order.negotiation.requestedAt)}</span> · Bộ đếm 24h đang tạm dừng — sửa báo giá bên dưới rồi gửi lại cho khách.
+                      Gửi lúc <span className="tabular-nums">{formatTime(order.negotiation.requestedAt)}</span> · Hạn đặt cọc đang tạm dừng — sửa báo giá bên dưới rồi gửi lại cho khách.
                     </span>
                   </Alert>
                 )}
@@ -114,7 +119,7 @@ export const QuotePanel = ({ order }: { order: Order }) => {
                 )}
                 {editable && (
                   <p className="mx-6 mt-6 text-xs text-slate-500">
-                    Đơn giá theo bảng giá được khóa — chỉ khoản <b>ngoài bảng giá</b> sửa được đơn giá. Thương lượng giá với khách bằng <b>giảm giá toàn đơn</b>.
+                    Đơn giá theo bảng giá được khóa — chỉ khoản <b>ngoài bảng giá</b> sửa được đơn giá. {hasVoucher ? 'Đơn đã áp voucher: thương lượng bằng cách bớt số lượng hoặc bỏ dòng.' : <>Thương lượng giá với khách bằng <b>giảm giá toàn đơn</b>.</>}
                   </p>
                 )}
                 <div className="mt-3 overflow-x-auto">
@@ -277,12 +282,12 @@ export const QuotePanel = ({ order }: { order: Order }) => {
             {order.status !== 'NEW_PENDING_SURVEY' && order.quoteItems.length > 0 && (
             <>
             <div className="flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 p-6">
-              <Field label="Giảm giá toàn đơn (%)" hint="Áp dụng cho tổng báo giá, không chiết khấu từng hạng mục" className="w-full sm:w-64">
+              <Field label="Giảm giá toàn đơn (%)" hint={hasVoucher ? 'Đơn đã áp voucher, số giảm do hệ thống tính nên không sửa tay được' : 'Áp dụng cho tổng báo giá, không chiết khấu từng hạng mục'} className="w-full sm:w-64">
                 <input
                   type="number"
                   min={0}
                   max={100}
-                  disabled={!editable}
+                  disabled={!editable || hasVoucher}
                   className={cellInput}
                   value={discountPct}
                   onChange={(e) => setDiscountPct(Math.min(100, Math.max(0, Number(e.target.value))))}
@@ -332,6 +337,12 @@ export const QuotePanel = ({ order }: { order: Order }) => {
           </Card>
 
           {order.surveyRecord && <SurveyRecordCard record={order.surveyRecord} audience="internal" />}
+          {refs && refs.serviceMode === 'FULL_PACKAGE' && order.status !== 'NEW_PENDING_SURVEY' && (
+            <Card>
+              <CardHeader title="Kết quả khảo sát" icon={ClipboardList} subtitle="Đồ đạc và ảnh làm căn cứ báo giá" />
+              <SurveyFindings loadKey={refs.bookingId} load={(s) => managementSurveyApi.findings(refs.bookingId, s)} />
+            </Card>
+          )}
         </div>
   );
 };

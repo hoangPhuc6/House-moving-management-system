@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Send } from 'lucide-react';
-import { Alert, Button, Field, Input } from '@/components/ui';
+import { Alert, Badge, Button, cx, Field, Input } from '@/components/ui';
+import { orderShift } from '@/constants/resources';
 import { managementBookingApi } from '@/features/coordinator/services/coordinatorApi';
+import { slotOf, useWindowAvailability } from '@/features/coordinator/useSlotAvailability';
 import { bookingApi } from '@/features/customer/services/bookingApi';
 import { catalogApi } from '@/features/customer/services/catalogApi';
+import { shortDate, weekdayOf } from '@/features/order/surveyStage';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { MIN_SURVEY_INPUT } from '@/constants/pricing';
 import { formatVND } from '@/services/format';
@@ -32,6 +35,44 @@ const loadReview = async (bookingId: number, signal: AbortSignal) => {
     signal,
   );
   return { booking, estimate };
+};
+
+/** Xe, tài xế, người trong khung giờ khách thuê so với đơn cần. Backend chặn duyệt khi thiếu, bảng này để thấy trước. */
+const CapacityCheck = ({ order, vehicles, workers, rentalHours }: { order: Order; vehicles: { capacity: number; qty: number }[]; workers: number; rentalHours: number }) => {
+  const slot = useWindowAvailability(slotOf({ ...order, estimatedHours: rentalHours }));
+  const trucks = vehicles.reduce((n, v) => n + v.qty, 0);
+  const free = slot.staff.filter((s) => s.available);
+  const rows = [
+    ...vehicles.map((v) => ({ label: `Xe ${String(v.capacity).replace('.', ',')} tấn`, need: v.qty, have: slot.vehicles.filter((x) => x.capacityTons === v.capacity).length })),
+    { label: 'Tài xế', need: trucks, have: free.filter((s) => s.licenseClass).length },
+    { label: 'Nhân viên (gồm tài xế)', need: Math.max(workers, trucks), have: free.length },
+  ];
+  const short = slot.known && rows.some((r) => r.have < r.need);
+  return (
+    <div className={cx('rounded-xl border p-4 text-sm', short ? 'border-rose-200 bg-rose-50/50' : 'border-slate-200')}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold text-slate-900">
+          Xe và người còn trống <span className="font-normal text-slate-500 tabular-nums">· {orderShift({ ...order, estimatedHours: rentalHours })}, {weekdayOf(order.scheduledDate)} {shortDate(order.scheduledDate)}</span>
+        </p>
+        {slot.known && <Badge tone={short ? 'danger' : 'success'}>{short ? 'Đang thiếu' : 'Đủ để nhận đơn'}</Badge>}
+      </div>
+      {!slot.known ? (
+        <p className="mt-2 text-slate-500">{slot.loading ? 'Đang kiểm tra lịch…' : 'Chưa kiểm tra được lịch xe và người.'}</p>
+      ) : (
+        <ul className="mt-2 grid gap-x-6 sm:grid-cols-2">
+          {rows.map((r) => (
+            <li key={r.label} className="flex justify-between py-1.5">
+              <span className="text-slate-600">{r.label}</span>
+              <span className={cx('font-semibold tabular-nums', r.have < r.need ? 'text-rose-600' : 'text-emerald-700')}>
+                cần {r.need} · còn {r.have}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {short && <p className="mt-2 text-rose-700">Gọi khách đổi giờ đi, hoặc hủy đơn nếu không sắp được.</p>}
+    </div>
+  );
 };
 
 /**
@@ -68,6 +109,14 @@ export const TruckReviewForm = ({ order }: { order: Order }) => {
           </p>
           <p className="mt-1 text-xs text-slate-500">Thuê {Number(data?.booking.rentalHours ?? 0)} giờ. Đơn có voucher thì hệ thống trừ thêm khi gửi báo giá.</p>
         </div>
+      )}
+      {data && (
+        <CapacityCheck
+          order={order}
+          vehicles={order.bookingDetails?.vehicles ?? []}
+          workers={order.bookingDetails?.laborCount ?? 0}
+          rentalHours={Number(data.booking.rentalHours ?? 0)}
+        />
       )}
       <Field label="Ghi chú duyệt (tùy chọn)">
         <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: Đã gọi xác nhận khách, đường vào xe 1,25 tấn được" />

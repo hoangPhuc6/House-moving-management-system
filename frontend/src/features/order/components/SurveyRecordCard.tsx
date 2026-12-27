@@ -56,8 +56,7 @@ export const SurveyRecordCard = ({ record, audience = 'customer' }: { record: Su
       {record.photos.length > 0 && <SitePhotoGallery photos={record.photos} />}
       {audience === 'customer' && (
         <p className="text-xs leading-relaxed text-slate-500">
-          Khi duyệt báo giá, bạn xác nhận các thông tin trên là đúng. Nếu thực tế ngày chuyển khác (thêm lầu, hẻm sâu hơn, thêm đồ…), đội xe sẽ báo phát
-          sinh kèm ảnh và điều phối viên gửi bạn xác nhận trước khi tính thêm.
+          Khi duyệt báo giá, bạn xác nhận các thông tin trên là đúng. Nếu thực tế ngày chuyển khác (thêm đồ, cần tháo lắp thêm…), trưởng nhóm gửi báo giá điều chỉnh để bạn xác nhận trước khi tính thêm.
         </p>
       )}
     </Card>

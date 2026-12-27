@@ -26,6 +26,7 @@ import {
   Tooltip,
 } from '@/components/ui';
 import { MaterialLinesTable, MaterialSlipActions, MaterialStatusBadge, ReturnMaterialsModal } from '@/features/admin/components/MaterialSlip';
+import { AwaitingHandoverCard } from '@/features/admin/components/AwaitingHandoverCard';
 import { AdminPeriodPicker, OutOfPeriodNotice } from '@/features/admin/components/PeriodPicker';
 import { useAdminPeriod } from '@/features/admin/hooks';
 import { matches } from '@/features/admin/utils';
@@ -108,6 +109,7 @@ export const SettlementModule = ({ query }: { query: string }) => {
         title="Kiểm soát vật tư & đóng hồ sơ"
         actions={<AdminPeriodPicker />}
       />
+      {live && <AwaitingHandoverCard orders={state.orders} query={query} />}
       <OutOfPeriodNotice count={pendingAll.length - pending.length} what="hồ sơ chờ đóng" />
       <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Stat

@@ -61,12 +61,16 @@ class CustomerSurveyServiceTest {
     @Mock
     private SurveyRadiusPolicy surveyRadiusPolicy;
 
+    @Mock
+    private com.example.house_moving_service.modules.survey.repository.SurveyItemRepository surveyItemRepository;
+
     private CustomerSurveyServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new CustomerSurveyServiceImpl(bookingWorkflowService, bookingSurveyRepository, new SurveyMapper(),
-                surveyScheduleValidator, bookingAuditLogger, surveyAttachmentRepository, surveyRadiusPolicy);
+                surveyScheduleValidator, bookingAuditLogger, surveyAttachmentRepository, surveyRadiusPolicy,
+                surveyItemRepository);
     }
 
     private void givenBookingOwnedBy(Long customerUserId) {

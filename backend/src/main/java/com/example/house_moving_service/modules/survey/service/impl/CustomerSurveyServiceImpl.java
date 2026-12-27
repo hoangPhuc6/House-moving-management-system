@@ -1,6 +1,8 @@
 package com.example.house_moving_service.modules.survey.service.impl;
 
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
+import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
+import com.example.house_moving_service.modules.survey.repository.SurveyItemRepository;
 import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolicy;
 import java.math.BigDecimal;
 import com.example.house_moving_service.modules.survey.repository.SurveyAttachmentRepository;
@@ -45,6 +47,7 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
     private final BookingAuditLogger bookingAuditLogger;
     private final SurveyAttachmentRepository surveyAttachmentRepository;
     private final SurveyRadiusPolicy surveyRadiusPolicy;
+    private final SurveyItemRepository surveyItemRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -113,6 +116,11 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
     private CustomerSurveyResponse toResponse(BookingSurvey survey) {
         CustomerSurveyResponse response = surveyMapper.toCustomerResponse(survey);
         response.setAttachmentCount(surveyAttachmentRepository.countBySurveyId(survey.getId()));
+        if (survey.getStatus() == SurveyStatus.SUBMITTED) {
+            response.setItems(surveyItemRepository.findAllBySurveyIdOrderByIdAsc(survey.getId()).stream()
+                    .map(surveyMapper::toItemResponse)
+                    .toList());
+        }
         response.setCanReschedule(CustomerSurveyRules.canReschedule(survey));
         response.setCanChangeMethod(CustomerSurveyRules.canChangeMethod(survey));
         response.setCanUploadPhotos(CustomerSurveyRules.canUploadPhotos(survey));

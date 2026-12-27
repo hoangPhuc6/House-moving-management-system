@@ -26,17 +26,17 @@ export const PHOTO_CATEGORIES: { key: SitePhotoCategory; label: string; short: s
   },
   {
     key: 'ACCESS',
-    label: 'Lối đi, cầu thang, thang máy',
+    label: 'Lối đi, hẻm, cầu thang, thang máy',
     short: 'lối đi',
     customerHint: 'Hành lang, cửa ra vào, thang bộ / thang máy',
     siteHint: 'Độ rộng cửa, chiếu nghỉ, thang máy',
   },
   {
     key: 'PARKING',
-    label: 'Cổng, hẻm, chỗ đỗ xe',
+    label: 'Cổng, chỗ đỗ xe',
     short: 'chỗ đỗ xe',
-    customerHint: 'Giúp chọn loại xe & tính phí trung chuyển',
-    siteHint: 'Căn cứ chọn loại xe & phí trung chuyển',
+    customerHint: 'Giúp chọn loại xe phù hợp',
+    siteHint: 'Căn cứ chọn loại xe',
   },
 ];
 
@@ -53,12 +53,6 @@ export const SITE_PHOTO_CHECKLIST: { key: SitePhotoCategory; label: string; hint
   hint: siteHint,
 }));
 
-/**
- * TẠM TẮT khi đang test: không chặn gửi kết quả khảo sát / báo giá vì thiếu ảnh.
- * Bật lại (true) trước khi demo / bàn giao.
- */
-export const REQUIRE_SURVEY_PHOTOS = false;
-
 /** Tổng số ảnh hiện trường tối thiểu để hoàn tất khảo sát. */
 export const MIN_SITE_PHOTOS = 5;
 
@@ -73,7 +67,6 @@ export const REQUIRED_PHOTO_LABEL = Object.fromEntries(PHOTO_CATEGORIES.map((c) 
 
 /** Khảo sát tận nơi: lý do chưa gửi được kết quả vì thiếu ảnh hiện trường; null khi đã đủ. */
 export const missingSitePhotos = (photos: { category: SitePhotoCategory }[]): string | null => {
-  if (!REQUIRE_SURVEY_PHOTOS) return null;
   const missing = SITE_REQUIRED_CATEGORIES.filter((c) => !photos.some((p) => p.category === c));
   if (missing.length > 0) return `Còn thiếu ảnh: ${missing.map((c) => REQUIRED_PHOTO_LABEL[c]).join(', ')}.`;
   if (photos.length < MIN_SITE_PHOTOS) return `Cần tối thiểu ${MIN_SITE_PHOTOS} ảnh / video (mới có ${photos.length}).`;
@@ -86,7 +79,6 @@ export const VIDEO_REQUIRED_CATEGORIES: SitePhotoCategory[] = ['ACCESS', 'PARKIN
 
 /** Lý do chưa đủ ảnh chụp màn hình video call; null khi đã đủ. */
 export const missingVideoPhotos = (photos: { category: SitePhotoCategory }[]): string | null => {
-  if (!REQUIRE_SURVEY_PHOTOS) return null;
   const missing = VIDEO_REQUIRED_CATEGORIES.filter((c) => !photos.some((p) => p.category === c));
   if (missing.length > 0) return `Còn thiếu ảnh: ${missing.map((c) => REQUIRED_PHOTO_LABEL[c]).join(', ')}.`;
   if (photos.length < MIN_VIDEO_PHOTOS) return `Cần tối thiểu ${MIN_VIDEO_PHOTOS} ảnh chụp màn hình (mới có ${photos.length}).`;

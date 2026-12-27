@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 
 /**
  * Kiểm chủ đơn trước (đọc snapshot, không khóa) để không lộ / không khóa chuyến của đơn người khác; sau đó khóa chuyến
@@ -56,6 +57,18 @@ public class CustomerSettlementServiceImpl implements CustomerSettlementService 
     @Transactional(rollbackFor = Exception.class)
     public SettlementResponse confirm(Integer bookingId, Long customerUserId) {
         requireOwner(bookingId, customerUserId);
+        return confirm(bookingId, customerUserId, id -> quoteService.acceptQuotation(bookingId, id, customerUserId),
+                "Khách xác nhận quyết toán, bắt đầu tính hạn khiếu nại");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SettlementResponse confirmOnBehalf(Integer bookingId, String reason, Long adminUserId) {
+        return confirm(bookingId, adminUserId, id -> quoteService.acceptOnBehalf(bookingId, id, adminUserId),
+                "Admin xác nhận quyết toán thay khách, bắt đầu tính hạn khiếu nại. Lý do: " + reason.trim());
+    }
+
+    private SettlementResponse confirm(Integer bookingId, Long actorUserId, IntConsumer acceptPending, String note) {
         Integer scheduleId = scheduleIdOf(bookingId);
         FieldStage stage = leaderGuard.lockFieldStage(scheduleId);
         if (stage != FieldStage.ARRIVED) {
@@ -75,17 +88,17 @@ public class CustomerSettlementServiceImpl implements CustomerSettlementService 
 
         // Xác nhận một lần: có bản quyết toán đang chờ thì khách chấp nhận luôn bản đó
         Optional<Integer> pendingId = quotationLookupService.findPendingRevisionId(bookingId);
-        pendingId.ifPresent(id -> quoteService.acceptQuotation(bookingId, id, customerUserId));
+        pendingId.ifPresent(acceptPending::accept);
 
         LocalDateTime now = LocalDateTime.now(clock);
         if (movingScheduleRepository.confirmHandover(scheduleId, now) == 0) {
             throw new AppException(ErrorCode.ERR_MOVING_INVALID_STATUS);
         }
-        bookingWorkflowService.transitionStatus(bookingId, BookingStatus.PENDING_PAYMENT_OR_CLAIM, customerUserId,
-                MovingAuditAction.SETTLEMENT_CONFIRMED, "Khách xác nhận quyết toán, bắt đầu tính hạn khiếu nại");
-        eventPublisher.publishEvent(new HandoverConfirmedEvent(bookingId, customerUserId));
-        log.info("Customer {} confirmed settlement of booking id: {} (schedule id: {}, accepted pending version: {})",
-                customerUserId, bookingId, scheduleId, pendingId.isPresent());
+        bookingWorkflowService.transitionStatus(bookingId, BookingStatus.PENDING_PAYMENT_OR_CLAIM, actorUserId,
+                MovingAuditAction.SETTLEMENT_CONFIRMED, note);
+        eventPublisher.publishEvent(new HandoverConfirmedEvent(bookingId, actorUserId));
+        log.info("User {} confirmed settlement of booking id: {} (schedule id: {}, accepted pending version: {})",
+                actorUserId, bookingId, scheduleId, pendingId.isPresent());
         return view(bookingId, scheduleId);
     }
 

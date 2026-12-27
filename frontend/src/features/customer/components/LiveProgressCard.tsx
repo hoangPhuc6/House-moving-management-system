@@ -115,7 +115,7 @@ export const LiveProgressCard = ({
           </p>
         </div>
         <a
-          href={`tel:${(leader?.phone || "19006868").replace(/\s/g, "")}`}
+          href={`tel:${(leader?.phone || "").replace(/\s/g, "")}`}
           className="grid size-10 place-items-center rounded-xl border border-slate-200 text-slate-700"
           aria-label="Gọi đội xe"
         >

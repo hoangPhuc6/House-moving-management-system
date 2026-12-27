@@ -42,6 +42,7 @@ const ACTION_LABEL: Record<string, string> = {
   // Vận chuyển
   SCHEDULE_CREATED: 'Đã lập lịch vận chuyển',
   SCHEDULE_RESCHEDULED: 'Đã dời lịch vận chuyển',
+  ROUTE_DISTANCE_CONFIRMED: 'Đã chốt lại quãng đường',
   TEAM_CHANGED: 'Đã thay đổi xe hoặc đội',
   TEAM_ASSIGNED: 'Đã xếp đủ xe và đội',
   TEAM_INCOMPLETE: 'Đội chưa đủ, cần xếp lại',

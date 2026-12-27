@@ -6,6 +6,7 @@ import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.scheduling.dto.request.CustomerRescheduleMovingRequest;
+import com.example.house_moving_service.modules.scheduling.dto.request.ManagementRescheduleBookingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerRescheduleMovingResponse;
 import com.example.house_moving_service.modules.survey.SurveyDbFixture;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
@@ -127,5 +128,22 @@ class CustomerRescheduleIntegrationTest {
 
         Integer running = fixture.booking("BK-MOVE-07", OLD, BookingStatus.IN_TRANSIT).getId();
         assertError(() -> move(running, NEW), ErrorCode.ERR_BOOKING_INVALID_STATUS);
+    }
+
+    @Test
+    @DisplayName("Điều phối đổi giờ: được cả khi sát giờ hoặc giờ cũ đã qua, ghi rõ người đổi; giờ mới phải ở tương lai")
+    void byCoordinator() {
+        Long coordinator = jdbc.queryForObject("SELECT id FROM users WHERE email = 'chau.lm@moveflow.vn'", Long.class);
+        Integer id = fixture.booking("BK-MOVE-08", LocalDateTime.now().minusHours(3), BookingStatus.ASSIGNED).getId();
+        Integer tripId = trip(id, LocalDateTime.now().minusHours(3));
+        service.rescheduleByManagement(id, new ManagementRescheduleBookingRequest(NEW, "Khách kẹt thang máy"), coordinator);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(jdbc.queryForObject("SELECT scheduled_start_at FROM moving_schedules WHERE id = ?", LocalDateTime.class, tripId)).isEqualTo(NEW);
+        assertThat(jdbc.queryForObject("SELECT detail FROM booking_audit_logs WHERE booking_id = ? AND action = 'SCHEDULE_RESCHEDULED'",
+                String.class, id)).startsWith("Điều phối dời lịch: ").endsWith("Lý do: Khách kẹt thang máy");
+        assertError(() -> service.rescheduleByManagement(id,
+                new ManagementRescheduleBookingRequest(LocalDateTime.now().minusMinutes(5), "x"), coordinator),
+                ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME);
     }
 }

@@ -1,6 +1,5 @@
 import type { Tone } from '@/components/ui';
 import { VEHICLE_PRICING } from '@/constants/pricing';
-import { SURVEY_UNIT_PRICES } from '@/services/pricing';
 import type { Order, ServiceGroup, Surcharge, SurchargeStatus, SurchargeType, Vehicle } from '@/types';
 
 /** SYSTEM: hệ thống tự tính đơn giá · CATALOG: chọn dịch vụ trong bảng giá · MANUAL: nhập tay (Điều phối được sửa). */
@@ -20,7 +19,11 @@ export const SURCHARGE_TYPE_META: Record<
   OTHER: { label: 'Khác', mode: 'MANUAL', unit: 'gói', qtyLabel: 'Số lượng', example: { surveyed: '', actual: '' } },
 };
 
-export const SURCHARGE_TYPES = Object.keys(SURCHARGE_TYPE_META) as SurchargeType[];
+/** Công ty không thu phí theo tầng lầu, hẻm (nhân công tính theo giờ làm), nên đội không báo phát sinh theo các loại này. */
+const NOT_CHARGED: SurchargeType[] = ['EXTRA_FLOOR', 'NO_ELEVATOR', 'LONG_CARRY'];
+
+/** Các loại sai lệch đội được chọn khi báo phát sinh. */
+export const SURCHARGE_TYPES = (Object.keys(SURCHARGE_TYPE_META) as SurchargeType[]).filter((t) => !NOT_CHARGED.includes(t));
 
 export const SURCHARGE_STATUS_META: Record<SurchargeStatus, { label: string; tone: Tone }> = {
   PROPOSED: { label: 'Chờ Điều phối duyệt', tone: 'warning' },
@@ -45,19 +48,11 @@ export const hasCustomerSurcharge = (order: Order): boolean => order.surcharges.
 export const surchargesWithStatus = (order: Order, ...statuses: SurchargeStatus[]): Surcharge[] =>
   order.surcharges.filter((s) => statuses.includes(s.status));
 
-/** Khoản Điều phối cần xử lý: NV mới đề xuất hoặc khách vừa từ chối. */
-export const surchargesNeedingReview = (order: Order): Surcharge[] => surchargesWithStatus(order, 'PROPOSED', 'REJECTED_BY_CUSTOMER');
-
 export const surchargeAmount = (s: Pick<Surcharge, 'quantity' | 'unitPrice'>): number => s.quantity * s.unitPrice;
 
 /** Đơn giá hệ thống cho loại SYSTEM — km tính theo cước của xe được gán cho đơn. */
 export const systemUnitPrice = (type: SurchargeType, order: Order, vehicles: Vehicle[]): number => {
   switch (type) {
-    case 'EXTRA_FLOOR':
-    case 'NO_ELEVATOR':
-      return SURVEY_UNIT_PRICES.perFloor;
-    case 'LONG_CARRY':
-      return SURVEY_UNIT_PRICES.perAlleySegment;
     case 'EXTRA_DISTANCE': {
       const cap = vehicles.find((v) => v.id === order.vehicleId)?.capacityTons;
       return (cap !== undefined ? VEHICLE_PRICING[cap]?.perKm : undefined) ?? VEHICLE_PRICING[2]!.perKm;

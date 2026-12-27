@@ -4,6 +4,7 @@ import com.example.house_moving_service.modules.identity.entity.Role;
 import com.example.house_moving_service.modules.identity.entity.Staff;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.enums.RoleCode;
+import com.example.house_moving_service.modules.identity.enums.StaffSkill;
 import com.example.house_moving_service.modules.identity.enums.StaffWorkStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -101,6 +102,18 @@ class StaffRepositoryTest {
 
         assertThat(userIds).contains(hungUserId, thinhUserId);
         assertThat(userIds).doesNotContain(coordinatorUserId, resignedId, lockedId);
+    }
+
+    @Test
+    @DisplayName("findAllActiveByRole: kèm kỹ năng, mỗi người một dòng dù có nhiều kỹ năng")
+    void testFindAllActiveByRole_WithSkills() {
+        Long khoiUserId = userRepository.findByEmail("khoi.pm@moveflow.vn").orElseThrow().getId();
+
+        List<Staff> staff = staffRepository.findAllActiveByRole(RoleCode.STAFF);
+
+        assertThat(staff).extracting(Staff::getUserId).doesNotHaveDuplicates();
+        assertThat(staff).filteredOn(s -> s.getUserId().equals(khoiUserId)).singleElement()
+                .satisfies(s -> assertThat(s.getSkills()).containsExactlyInAnyOrder(StaffSkill.LOAD, StaffSkill.ASSEMBLY));
     }
 
     private Long createStaff(String email, boolean accountActive, StaffWorkStatus workStatus) {

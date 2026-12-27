@@ -581,10 +581,14 @@ export interface EvidenceMedia {
   caption: string;
   takenAt: string;
   tone: 'neutral' | 'warning' | 'danger';
+  /** Đường dẫn xem tệp (có hạn); không có thì chỉ hiện khung. */
+  url?: string | null;
 }
 
 export interface ClaimTicket {
   id: string;
+  /** Id đơn ở backend; chỉ có với dữ liệu thật. */
+  bookingId?: number;
   orderId: string;
   customerName: string;
   title: string;
@@ -599,6 +603,7 @@ export interface ClaimTicket {
   /** Ghi chú xử lý mới nhất: căn cứ đề xuất, lý do từ chối, hoặc lý do Admin trả lại. */
   handlingNote: string;
   createdAt: number;
+  /** Ảnh đội chụp của dữ liệu mẫu; dữ liệu thật tải theo đơn khi mở phiếu (bookingId). */
   packingEvidence: EvidenceMedia[];
   customerEvidence: EvidenceMedia[];
 }
@@ -662,12 +667,14 @@ export type CartonSize = 'S' | 'M' | 'L';
  * hoặc nhập tự do (VD "Cẩu tủ qua ban công"). Điều phối định giá khi lập báo giá.
  */
 export interface SurveyExtra {
-  /** Dịch vụ bảng giá tương ứng; null = khoản nhập tay, Điều phối định giá ngoài bảng giá. */
+  /** Dịch vụ bảng giá tương ứng; null = khoản ngoài bảng giá, người khảo sát nhập đơn giá và lý do. */
   serviceId: string | null;
   name: string;
   qty: number;
   unit: string;
   note: string;
+  /** Chỉ khoản ngoài bảng giá. */
+  unitPrice?: number;
 }
 
 export interface SurveyInput {
@@ -771,7 +778,7 @@ export type AppAction =
   | { type: 'ASSIGN_RESOURCES'; orderId: string; vehicleIds: string[]; crew: CrewAssignment[]; materialPlan: MaterialLine[] }
   /** Admin tạo / sửa hồ sơ nhân viên (kỹ năng, bằng lái, tình trạng). */
   | { type: 'UPSERT_STAFF'; staff: StaffMember }
-  | { type: 'RESCHEDULE'; orderId: string; newDate: string; newSlot: string }
+  | { type: 'RESCHEDULE'; orderId: string; newDate: string; newSlot: string; reason?: string }
   | {
       type: 'CANCEL_ORDER';
       orderId: string;

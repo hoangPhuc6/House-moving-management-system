@@ -90,7 +90,7 @@ const WaitingLine = ({ order, s, primary }: { order: Order; s: Surcharge; primar
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={2}
-            placeholder="Lý do bạn không đồng ý khoản này (VD: hẻm đã báo khi khảo sát)…"
+            placeholder="Lý do bạn không đồng ý khoản này (VD: món này đã báo khi khảo sát)…"
             className={cx(controlBase, 'h-auto py-2', submitted && !note.trim() && 'border-rose-400')}
           />
           {submitted && !note.trim() && <p className="text-xs text-rose-600">Vui lòng nhập lý do.</p>}

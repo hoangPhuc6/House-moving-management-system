@@ -98,7 +98,8 @@ app:
   map:
     enabled: true
     provider: GOONG
-    api-key: ${MAP_API_KEY}
+    # Để trống = chưa có khóa Goong: km tính theo đường chim bay x hệ số quanh co
+    api-key: ${MAP_API_KEY:}
     connect-timeout-ms: 2000
     read-timeout-ms: 3000
 

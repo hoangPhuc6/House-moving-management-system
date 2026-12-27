@@ -29,7 +29,6 @@ export const ROUTES = {
     schedule: '/coordinator/schedule',
     incident: '/coordinator/incident',
     claims: '/coordinator/claims',
-    surcharge: '/coordinator/surcharge',
   },
   admin: {
     root: '/admin',

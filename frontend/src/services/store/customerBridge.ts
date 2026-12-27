@@ -221,7 +221,7 @@ const NOT_WIRED: AppAction['type'][] = [
 ];
 
 const notWired = async (): Promise<string> => {
-  throw new Error('Thao tác này chưa có trên hệ thống. Vui lòng gọi 1900 6868 để được hỗ trợ.');
+  throw new Error('Thao tác này chưa có trên hệ thống. Vui lòng gọi 1900 xxxx để được hỗ trợ.');
 };
 
 export const CUSTOMER_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: Order[]) => Promise<string>>> = {

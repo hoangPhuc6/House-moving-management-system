@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.scheduling.mapper;
 import com.example.house_moving_service.modules.booking.dto.response.BookingRouteResponse;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.identity.entity.Staff;
+import com.example.house_moving_service.modules.quotation.dto.response.RevisionSummary;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerMovingTripResponse;
 import com.example.house_moving_service.modules.scheduling.dto.response.FieldMovingScheduleResponse;
 import com.example.house_moving_service.modules.scheduling.dto.response.LeaderContact;
@@ -63,8 +64,10 @@ public class MovingScheduleMapper {
     public FieldMovingScheduleResponse toFieldResponse(MovingSchedule schedule, BookingSnapshot booking, BookingRouteResponse route,
                                                        ScheduleStaffAssignment mine,
                                                        List<ScheduleStaffAssignment> staff,
-                                                       List<ScheduleVehicleAssignment> vehicles) {
+                                                       List<ScheduleVehicleAssignment> vehicles,
+                                                       List<RevisionSummary> revisions) {
         return fieldBase(schedule, booking, mine)
+                .revisions(revisions)
                 .contactName(booking.contactName())
                 .contactPhone(booking.contactPhone())
                 .route(route)
@@ -82,6 +85,7 @@ public class MovingScheduleMapper {
                 .bookingId(schedule.getBooking().getId())
                 .bookingCode(schedule.getBooking().getBookingCode())
                 .bookingStatus(schedule.getBooking().getStatus())
+                .serviceMode(schedule.getBooking().getServiceMode())
                 .fieldStage(schedule.currentFieldStage())
                 .scheduledStartAt(schedule.getScheduledStartAt())
                 .scheduledEndAt(schedule.getScheduledEndAt())
@@ -101,6 +105,7 @@ public class MovingScheduleMapper {
                 .bookingId(booking.id())
                 .bookingCode(booking.bookingCode())
                 .bookingStatus(booking.status())
+                .serviceMode(schedule.getBooking().getServiceMode())
                 .fieldStage(schedule.currentFieldStage())
                 .scheduledStartAt(schedule.getScheduledStartAt())
                 .scheduledEndAt(schedule.getScheduledEndAt())

@@ -31,7 +31,9 @@ import { parseCapacityTons } from '@/services/dispatch';
 import { downtimeLabel, downtimeOn, todayLocalISO } from '@/services/downtime';
 import { formatTime } from '@/services/format';
 import { isActiveStaff, WORK_STATUS_META } from '@/services/staff';
-import { bridgeEnabled } from '@/services/store/apiBridge';
+import { bridgeEnabled, orderRefs } from '@/services/store/apiBridge';
+import { managementSurveyApi } from '@/features/coordinator/services/coordinatorApi';
+import { SurveyFindings } from '@/features/order/components/SurveyFindings';
 import { useApp } from '@/services/store/AppStore';
 import type { Order } from '@/types';
 
@@ -234,6 +236,7 @@ export const SurveyPanel = ({ order }: { order: Order }) => {
   const phase = surveyPhaseOf(order);
   const Icon = KIND_ICON[kind];
   const d = order.bookingDetails;
+  const bookingId = bridgeEnabled() ? orderRefs.get(order.id)?.bookingId : undefined;
 
   const header = (
     <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
@@ -264,6 +267,9 @@ export const SurveyPanel = ({ order }: { order: Order }) => {
       {header}
       <PhaseSteps current={phase === 'ASSIGN' ? 0 : phase === 'SURVEYING' ? 1 : 2} />
       {phase !== 'QUOTE' && <KindContext order={order} kind={kind} />}
+      {bookingId !== undefined && order.customerPhotos.length > 0 && (
+        <SurveyFindings loadKey={`${bookingId}:${order.customerPhotos.length}`} load={(s) => managementSurveyApi.findings(bookingId, s)} />
+      )}
       {phase === 'ASSIGN' && <AssignForm order={order} />}
       {phase === 'SURVEYING' && <SurveyingStatus order={order} kind={kind} />}
       {phase === 'QUOTE' && (

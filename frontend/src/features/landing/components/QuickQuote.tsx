@@ -1,18 +1,17 @@
 import { type ReactNode, useMemo, useState } from 'react';
-import { ArrowRight, Building2, ChevronDown, CircleDot, Home, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, Building2, CircleDot, Home, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { cx } from '@/components/ui';
 import {
   ADMIN_AREAS,
   DRAFT_STORAGE_KEY,
   PROPERTY_TYPES,
   emptyAddress,
-  formatAddress,
   isAddressComplete,
 } from '@/features/customer/booking/constants';
+import { roadKmBetween } from '@/features/customer/booking/geo';
 import { landingPriceApi } from '@/features/landing/priceApi';
 import { estimate, priceRange } from '@/features/landing/utils';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { estimateDistanceKm } from '@/services/referenceQuote';
 import { formatVND } from '@/services/format';
 import type { AddressDetail } from '@/types';
 
@@ -61,21 +60,7 @@ const AddressBlock = ({
         <span className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-white/80 uppercase">
           <Icon className="size-3.5 text-brand" /> {title}
         </span>
-        <label className="relative flex items-center">
-          <span className="sr-only">Tỉnh / Thành phố</span>
-          <select
-            value={value.province}
-            onChange={(e) => onChange({ province: e.target.value, ward: '' })}
-            className="h-7 appearance-none rounded-lg border border-white/10 bg-white/[0.04] pr-7 pl-2.5 text-xs font-semibold text-white/80 hover:border-white/20 focus:border-brand/60 focus:outline-none"
-          >
-            {Object.keys(ADMIN_AREAS).map((p) => (
-              <option key={p} value={p} className="text-slate-900">
-                {p}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-white/50" />
-        </label>
+        <span className="text-xs font-semibold text-white/60">{value.province}</span>
       </div>
       <div className="grid gap-2.5 sm:grid-cols-2">
         <QuickField label="Phường / Xã" error={wardErr}>
@@ -144,8 +129,8 @@ export const QuickQuote = ({ onBook }: { onBook: () => void }) => {
   const ready = isAddressComplete({ ...emptyAddress(), ...from }) && isAddressComplete({ ...emptyAddress(), ...to });
   const result = useMemo(() => {
     if (!ready) return null;
-    const km = estimateDistanceKm(formatAddress({ ...emptyAddress(), ...from }), formatAddress({ ...emptyAddress(), ...to }));
-    return estimate(km);
+    const km = roadKmBetween(from, to);
+    return km === null ? null : estimate(km);
   }, [ready, from, to]);
   // Giá theo bảng giá đang áp dụng; không gọi được backend thì dùng số tính sẵn ở trên.
   const live = useApiQuery((s) => landingPriceApi.estimate(result!.km, s), [result?.km], submitted && result !== null).data?.byDistance;
@@ -224,7 +209,7 @@ export const QuickQuote = ({ onBook }: { onBook: () => void }) => {
               </span>
             ))}
           </div>
-          <p className="mt-3 text-[11px] text-white/40">Chưa gồm phụ phí tầng lầu, hẻm sâu, lối đi — được chốt sau khảo sát.</p>
+          <p className="mt-3 text-[11px] text-white/40">Chưa gồm vật tư, tháo lắp và giờ làm thêm, được chốt sau khảo sát.</p>
         </div>
       )}
       {!submitted && (

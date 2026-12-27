@@ -22,7 +22,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import type { SurveyMethod } from '@/features/customer/services/types';
 import type { Order, SurveyMediaKey, SurveyPreference } from '@/types';
 
-const HOTLINE_TEL = 'tel:19006868';
+const HOTLINE_TEL = 'tel:';
 
 const PREP_TIPS: Record<'VIDEO_CALL' | 'ON_SITE', string[]> = {
   VIDEO_CALL: ['Sạc đầy điện thoại, bật Zalo / Messenger theo số đã đăng ký', 'Mở sẵn các phòng, tủ lớn cần chuyển', 'Chuẩn bị quay hành lang, thang máy / thang bộ và cổng hẻm'],
@@ -225,7 +225,9 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
   const openModal = (initial?: SurveyPreference) => setModal({ open: true, initial });
 
   if (kind === 'TRUCK_CONFIRM') {
-    const vehicle = order.requestedServices.find((n) => parseCapacityTons(n) !== null);
+    const vehicle =
+      order.requestedServices.find((n) => parseCapacityTons(n) !== null) ??
+      (d?.vehicles?.length ? d.vehicles.map((v) => `${v.qty} xe ${String(v.capacity).replace('.', ',')} tấn`).join(' + ') : undefined);
     const labor = d?.laborCount ?? 0;
     return (
       <Card className="space-y-4">
@@ -258,7 +260,7 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
           </div>
         </div>
         <a href={HOTLINE_TEL} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-slate-300">
-          <Phone className="size-4" /> Gọi điều phối 1900 6868
+          <Phone className="size-4" /> Gọi điều phối 1900 xxxx
         </a>
       </Card>
     );
@@ -403,7 +405,7 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
             </>
           ) : (
             <a href={HOTLINE_TEL} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-slate-300">
-              <Phone className="size-4" /> Cần đổi lịch? Gọi 1900 6868
+              <Phone className="size-4" /> Cần đổi lịch? Gọi 1900 xxxx
             </a>
           )
         ) : canChange ? (
@@ -417,7 +419,7 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
           </>
         ) : (
           <a href={HOTLINE_TEL} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:border-slate-300">
-            <Phone className="size-4" /> Cần đổi lịch? Gọi 1900 6868
+            <Phone className="size-4" /> Cần đổi lịch? Gọi 1900 xxxx
           </a>
         )}
       </div>

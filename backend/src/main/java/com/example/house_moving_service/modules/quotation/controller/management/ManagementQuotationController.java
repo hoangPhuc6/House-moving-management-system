@@ -40,10 +40,10 @@ public class ManagementQuotationController {
 
         @PostMapping
         @Operation(summary = "Gửi báo giá trọn gói",
-                description = "Tính giá theo bảng giá hiện tại (km lấy từ lộ trình của đơn) và lưu version mới ở SENT, "
-                        + "hạn = bây giờ + quote_valid_hours. Đơn NEW_PENDING_SURVEY → SURVEYED_PENDING_CONFIRM; "
+                description = "Tính giá theo bảng giá hiện tại (km lấy từ lộ trình của đơn, gửi distanceKm để chốt lại) và lưu version mới ở SENT, "
+                        + "hạn = bây giờ + quote_valid_hours nhưng trước giờ xe đi ít nhất min-lead-hours (sát hơn → 6009). Đơn NEW_PENDING_SURVEY → SURVEYED_PENDING_CONFIRM; "
                         + "đơn đã ở SURVEYED_PENDING_CONFIRM (báo giá lại trước khi cọc) giữ trạng thái, bản SENT / REJECTED cũ → SUPERSEDED. "
-                        + "Lần khảo sát mới nhất phải hoàn tất (5012). Giảm giá chỉ Điều phối / Admin. Lỗi tính giá trả mã 3xxx.")
+                        + "Đơn thuê xe chỉ báo giá lại được khi đang chờ cọc. Lần khảo sát mới nhất phải hoàn tất (5012). Giảm giá chỉ Điều phối / Admin. Lỗi tính giá trả mã 3xxx.")
         public ResponseEntity<ApiResponse<QuotationResponse>> createQuote(
                         @Parameter(description = "ID đơn hàng", required = true) @PathVariable Integer bookingId,
                         @Valid @RequestBody CreateQuoteRequest request,

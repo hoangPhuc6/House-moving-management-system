@@ -3,13 +3,14 @@ import { Clock, Package, Truck, Wrench, X } from 'lucide-react';
 import { cx, NumberStepper } from '@/components/ui';
 import { capacityLabel, crewHint, qtyOf, setVehicleQty, totalVehicles, VEHICLE_CAPACITIES, WORKERS_LABEL } from '@/constants/pricing';
 import { PROPOSAL_FIELDS, type ProposalField } from '@/features/order/proposal';
+import type { AssemblyLine } from '@/features/order/assembly';
 import { Block } from '@/features/staff/components/Block';
 import { pickedListCls, removeBtnCls, SuggestChip } from '@/features/order/components/surveyUi';
 import { isQuoteExtraService } from '@/services/pricing';
 import { useCatalog } from '@/services/store/CatalogStore';
 import type { SurveyExtra, SurveyInput } from '@/types';
 
-const inputCls = 'h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-base focus:border-brand focus:outline-none sm:text-sm';
+const inputCls = 'h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-base focus:border-brand focus:outline-none aria-invalid:border-rose-400 sm:text-sm';
 
 const Chip = SuggestChip;
 
@@ -30,7 +31,9 @@ const Row = ({ label, hint, children, onRemove }: { label: ReactNode; hint?: str
   </div>
 );
 
-/** Gợi ý hạng mục nhập tay hay gặp khi khảo sát (ngoài bảng giá — Điều phối định giá). */
+const kmText = (km: number) => String(km).replace('.', ',');
+
+/** Gợi ý hạng mục nhập tay hay gặp khi khảo sát (ngoài bảng giá). */
 const COMMON_CUSTOM_EXTRAS: Pick<SurveyExtra, 'name' | 'unit'>[] = [
   { name: 'Cẩu / kéo đồ qua ban công', unit: 'lần' },
   { name: 'Đăng ký thang máy hàng', unit: 'lần' },
@@ -46,13 +49,16 @@ export const ProposalEditor = ({
   value: p,
   onChange,
   errors,
-  distanceLocked = false,
+  assembly = [],
+  systemKm = null,
 }: {
   value: SurveyInput;
   onChange: (next: SurveyInput) => void;
-  errors: { vehicles: boolean; hours: boolean };
-  /** Quãng đường do hệ thống tính — chỉ hiển thị. */
-  distanceLocked?: boolean;
+  errors: { distance: boolean; vehicles: boolean; hours: boolean; extras: boolean };
+  /** Tháo lắp tính từ các món bật "Tháo lắp" — chỉ hiển thị, muốn đổi thì sửa ở danh sách đồ. */
+  assembly?: AssemblyLine[];
+  /** Quãng đường hệ thống tính, để người khảo sát đối chiếu khi chốt lại. */
+  systemKm?: number | null;
 }) => {
   const { catalog } = useCatalog();
   const set = <K extends keyof SurveyInput>(k: K, v: SurveyInput[K]) => onChange({ ...p, [k]: v });
@@ -112,18 +118,27 @@ export const ProposalEditor = ({
     <>
       <Block title="Thời gian & nhân sự" icon={Clock} accent>
         <div className="divide-y divide-slate-100">
-          {distanceLocked ? (
-            <Row label="Quãng đường" hint="Hệ thống tự tính từ địa chỉ điểm đi & điểm đến">
-              <div className="flex h-11 items-center justify-center rounded-xl bg-slate-50 text-sm font-semibold text-slate-700 tabular-nums">
-                {p.distanceKm} <span className="ml-1 font-medium text-slate-400">km</span>
+          <div id="survey-distance">
+            <Row label="Quãng đường" hint={systemKm ? `Hệ thống tính ${kmText(systemKm)} km theo tâm phường — sửa nếu thực tế khác` : 'Đơn chưa có quãng đường tự tính'}>
+              <div className="relative">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0.1}
+                  max={2000}
+                  step={0.1}
+                  value={p.distanceKm || ''}
+                  onChange={(e) => set('distanceKm', Math.max(0, Math.round(Number(e.target.value) * 10) / 10))}
+                  aria-label="Quãng đường (km)"
+                  aria-invalid={errors.distance}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white pr-10 pl-3 text-right text-base font-semibold text-slate-900 tabular-nums focus:border-brand focus:ring-4 focus:ring-brand/10 focus:outline-none aria-invalid:border-rose-400 sm:text-sm"
+                />
+                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm font-medium text-slate-400">km</span>
               </div>
             </Row>
-          ) : (
-            <Row label="Quãng đường" hint="Đơn chưa có quãng đường tự tính — ước lượng giúp Điều phối">
-              <NumberStepper value={p.distanceKm} onChange={(v) => set('distanceKm', v)} min={1} max={200} suffix="km" />
-            </Row>
-          )}
-          <div>
+            {errors.distance && <p className="-mt-1 pb-2 text-xs font-medium text-rose-600">Nhập quãng đường của chuyến</p>}
+          </div>
+          <div id="survey-hours">
             <Row label="Thời gian dự kiến *">
               <NumberStepper value={p.estimatedHours} onChange={(v) => set('estimatedHours', v)} max={24} step={0.5} suffix="giờ" />
             </Row>
@@ -137,36 +152,52 @@ export const ProposalEditor = ({
         </div>
       </Block>
 
-      <Block title="Xe *" icon={Truck} accent>
-        {vehicleLines.length > 0 && (
-          <div className={pickedListCls}>
-            {vehicleLines.map((l) => (
-              <Row key={l.capacity} label={`Xe ${String(l.capacity).replace('.', ',')} tấn`} onRemove={() => set('vehicles', setVehicleQty(p.vehicles, l.capacity, 0))}>
-                <NumberStepper value={l.qty} onChange={(v) => set('vehicles', setVehicleQty(p.vehicles, l.capacity, v))} min={1} max={5} suffix="xe" />
-              </Row>
-            ))}
-          </div>
-        )}
-        {missingCaps.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {missingCaps.map((cap) => (
-              <Chip key={cap} onClick={() => set('vehicles', setVehicleQty(p.vehicles, cap, 1))}>
-                {capacityLabel(cap).replace(/^xe/, 'Xe')}
-              </Chip>
-            ))}
-          </div>
-        )}
-        {errors.vehicles && <p className="mt-1 text-xs font-medium text-rose-600">Đề xuất ít nhất một xe</p>}
-
-      </Block>
+      <div id="survey-vehicles">
+        <Block title="Xe *" icon={Truck} accent>
+          {vehicleLines.length > 0 && (
+            <div className={pickedListCls}>
+              {vehicleLines.map((l) => (
+                <Row key={l.capacity} label={`Xe ${String(l.capacity).replace('.', ',')} tấn`} onRemove={() => set('vehicles', setVehicleQty(p.vehicles, l.capacity, 0))}>
+                  <NumberStepper value={l.qty} onChange={(v) => set('vehicles', setVehicleQty(p.vehicles, l.capacity, v))} min={1} max={5} suffix="xe" />
+                </Row>
+              ))}
+            </div>
+          )}
+          {missingCaps.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {missingCaps.map((cap) => (
+                <Chip key={cap} onClick={() => set('vehicles', setVehicleQty(p.vehicles, cap, 1))}>
+                  {capacityLabel(cap).replace(/^xe/, 'Xe')}
+                </Chip>
+              ))}
+            </div>
+          )}
+          {errors.vehicles && <p className="mt-1 text-xs font-medium text-rose-600">Đề xuất ít nhất một xe</p>}
+        </Block>
+      </div>
 
       <Block title="Vật tư đóng gói" icon={Package} accent>
         {renderGroup('MATERIAL')}
       </Block>
 
       <Block title="Hạng mục đề xuất thêm" icon={Wrench} accent>
+        {assembly.length > 0 && (
+          <ul className={cx(pickedListCls, 'mb-2.5')}>
+            {assembly.map((l) => (
+              <li key={l.kind} className="flex items-start justify-between gap-3 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-800">{l.label}</p>
+                  <p className="text-xs text-slate-500">Tự tính từ món bật Tháo lắp: {l.itemNames.join(', ')}</p>
+                </div>
+                <span className="shrink-0 text-sm font-semibold text-slate-800 tabular-nums">
+                  {l.quantity} <span className="font-medium text-slate-400">{l.unit}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         {extras.length > 0 && (
-          <ul className={pickedListCls}>
+          <ul id="survey-extras" className={pickedListCls}>
             {extras.map((x, i) => (
               <li key={i} className="space-y-1.5 px-2.5 py-2">
                 <div className="flex items-center gap-1.5">
@@ -177,6 +208,7 @@ export const ProposalEditor = ({
                       value={x.name}
                       onChange={(e) => patchExtra(i, { name: e.target.value })}
                       placeholder="Tên hạng mục"
+                      aria-invalid={errors.extras && !x.name.trim()}
                       className={cx(inputCls, 'flex-1')}
                     />
                   )}
@@ -187,20 +219,33 @@ export const ProposalEditor = ({
                 </div>
                 <div className="flex gap-1.5">
                   {!x.serviceId && (
-                    <input value={x.unit} onChange={(e) => patchExtra(i, { unit: e.target.value })} placeholder="Đơn vị" className={cx(inputCls, 'w-24')} />
+                    <>
+                      <input value={x.unit} onChange={(e) => patchExtra(i, { unit: e.target.value })} placeholder="Đơn vị" aria-label="Đơn vị" className={cx(inputCls, 'w-20')} />
+                      <input
+                        inputMode="numeric"
+                        value={x.unitPrice ? x.unitPrice.toLocaleString('vi-VN') : ''}
+                        onChange={(e) => patchExtra(i, { unitPrice: Number(e.target.value.replace(/\D/g, '')) || undefined })}
+                        placeholder="Đơn giá *"
+                        aria-label="Đơn giá (đồng)"
+                        aria-invalid={errors.extras && !(Number(x.unitPrice) > 0)}
+                        className={cx(inputCls, 'w-28 text-right tabular-nums')}
+                      />
+                    </>
                   )}
                   <input
                     value={x.note}
                     onChange={(e) => patchExtra(i, { note: e.target.value })}
-                    placeholder={x.serviceId ? 'Ghi chú (VD: tủ 3 cánh, 2 máy lạnh treo tường)' : 'Lý do / mô tả cho Điều phối định giá'}
+                    placeholder={x.serviceId ? 'Ghi chú (VD: tủ 3 cánh, 2 máy lạnh treo tường)' : 'Lý do, khách đọc được *'}
+                    aria-invalid={errors.extras && !x.serviceId && !x.note.trim()}
                     className={cx(inputCls, 'flex-1')}
                   />
                 </div>
-                {!x.serviceId && <p className="text-[11px] text-slate-500">Ngoài bảng giá — Điều phối định giá khi lập báo giá.</p>}
+                {!x.serviceId && <p className="text-[11px] text-slate-500">Ngoài bảng giá: khách thấy rõ đơn giá và lý do trong báo giá.</p>}
               </li>
             ))}
           </ul>
         )}
+        {errors.extras && <p className="mt-1.5 text-xs font-medium text-rose-600">Khoản ngoài bảng giá cần đủ tên, đơn giá và lý do.</p>}
         <div className={cx('flex flex-wrap gap-2', extras.length > 0 && 'mt-2.5')}>
           {serviceSuggestions.map((s) => (
             <Chip key={s.id} onClick={() => setExtras([...extras, { serviceId: s.id, name: s.name, qty: 1, unit: s.unit, note: '' }])}>

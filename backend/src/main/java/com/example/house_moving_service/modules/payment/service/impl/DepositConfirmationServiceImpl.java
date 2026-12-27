@@ -154,6 +154,10 @@ public class DepositConfirmationServiceImpl implements DepositConfirmationServic
         if (paidAt != null && quote.validUntil() != null && !quote.validUntil().isAfter(paidAt)) {
             return "báo giá của đơn " + booking.bookingCode() + " đã quá hạn chốt và cọc";
         }
+        // Dời giờ đi lên sớm hơn sau khi gửi báo giá: hạn báo giá còn mà giờ đi đã qua
+        if (paidAt != null && booking.desiredStartAt() != null && !booking.desiredStartAt().isAfter(paidAt)) {
+            return "đơn " + booking.bookingCode() + " đã qua giờ xe đi";
+        }
         if (paidAt != null && amount.compareTo(quote.depositRequired()) < 0) {
             return "chuyển thiếu: nhận " + NoteFormat.money(amount) + " đ, cần "
                     + NoteFormat.money(quote.depositRequired()) + " đ";

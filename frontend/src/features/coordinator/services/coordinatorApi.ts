@@ -1,3 +1,5 @@
+import { currentSurveyOf, type SurveyFindingsData } from '@/features/order/components/SurveyFindings';
+import type { SurveyItem as ApiSurveyItem } from '@/features/staff/services/types';
 import { http, type PageResponse } from '@/services/httpClient';
 import type {
   BookingDetailResponse,
@@ -10,6 +12,7 @@ import type {
   PaymentStatus,
   RefundInfo,
   RefundPayee,
+  SurveyAttachment,
   PaymentType,
   Quotation,
   SurveyTimeSlot,
@@ -69,6 +72,10 @@ export const managementBookingApi = {
   /** Lập lại báo giá trọn gói trước khi khách cọc; Điều phối được nhập giảm giá (đơn có voucher thì không). */
   createQuote: (bookingId: number, body: CoordinatorQuoteRequest) => http.post<Quotation>(`${M}/bookings/${bookingId}/quotations`, body),
 
+  /** Đổi giờ đi (đã có chuyến hay chưa đều được), bắt buộc lý do. teamReleased: đội cũ bận ở giờ mới nên phải xếp lại. */
+  reschedule: (id: number, startAt: string, reason: string) =>
+    http.patch<{ bookingId: number; startAt: string; teamReleased: boolean }>(`${M}/bookings/${id}/reschedule`, { startAt, reason: reason.trim() }),
+
   /** Hủy được tới hết IN_TRANSIT; cause quyết định hoàn cọc. */
   cancel: (id: number, reason: string, cause: CancelCause) =>
     http.patch<BookingDetailResponse>(`${M}/bookings/${id}/cancel`, { reason: reason.trim(), cause }),
@@ -107,6 +114,36 @@ export const managementSurveyApi = {
   unassign: (surveyId: number) => http.patch<SurveySummary>(`${M}/surveys/${surveyId}/unassign`),
 
   timeSlots: (signal?: AbortSignal) => http.get<SurveyTimeSlot[]>(`${M}/survey-time-slots`, { signal }),
+
+  detail: (surveyId: number, signal?: AbortSignal) => http.get<{ id: number; items: ApiSurveyItem[] }>(`${M}/surveys/${surveyId}`, { signal }),
+
+  /** Danh sách đồ và ảnh của lần khảo sát đang dùng cho báo giá. */
+  findings: async (bookingId: number, signal?: AbortSignal): Promise<SurveyFindingsData | null> => {
+    const s = currentSurveyOf(await http.get<SurveySummary[]>(`${M}/bookings/${bookingId}/surveys`, { signal }));
+    if (!s) return null;
+    const [detail, files] = await Promise.all([
+      managementSurveyApi.detail(s.id, signal),
+      http.get<SurveyAttachment[]>(`${M}/surveys/${s.id}/attachments`, { signal }),
+    ]);
+    return { items: detail.items ?? [], files };
+  },
+
+  /**
+   * Ảnh / video đội chụp lúc bốc (PICKUP) và lúc giao (DROPOFF) của một đơn. Backend lưu chung với tệp khảo sát,
+   * gắn vào lần khảo sát đã nộp gần nhất lúc chụp nên phải gom từ mọi lần đã nộp.
+   */
+  crewPhotos: async (bookingId: number, signal?: AbortSignal): Promise<SurveyAttachment[]> => {
+    const surveys = await http.get<SurveySummary[]>(`${M}/bookings/${bookingId}/surveys`, { signal });
+    const lists = await Promise.all(
+      surveys
+        .filter((s) => s.status === 'SUBMITTED')
+        .map((s) => http.get<SurveyAttachment[]>(`${M}/surveys/${s.id}/attachments`, { signal })),
+    );
+    return lists
+      .flat()
+      .filter((a) => a.source === 'CREW' && a.stage !== 'SURVEY')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
 };
 
 /** Lập chuyến, xếp xe và người. */
@@ -118,20 +155,17 @@ export const scheduleApi = {
   create: (bookingId: number, body: { scheduledStartAt: string; scheduledEndAt: string; note?: string }) =>
     http.post<ScheduleDetail>(`${M}/bookings/${bookingId}/moving-schedules`, body),
 
-  availableVehicles: (start: string, end: string, signal?: AbortSignal) =>
-    http.get<AvailableVehicle[]>(`${M}/moving-schedules/available-vehicles`, { params: { start, end }, signal }),
+  availableVehicles: (start: string, end: string, signal?: AbortSignal, excludeScheduleId?: number | null) =>
+    http.get<AvailableVehicle[]>(`${M}/moving-schedules/available-vehicles`, { params: { start, end, excludeScheduleId: excludeScheduleId ?? undefined }, signal }),
 
-  availableStaff: (start: string, end: string, signal?: AbortSignal) =>
-    http.get<AvailableStaff[]>(`${M}/moving-schedules/available-staff`, { params: { start, end }, signal }),
+  availableStaff: (start: string, end: string, signal?: AbortSignal, excludeScheduleId?: number | null) =>
+    http.get<AvailableStaff[]>(`${M}/moving-schedules/available-staff`, { params: { start, end, excludeScheduleId: excludeScheduleId ?? undefined }, signal }),
 
   assignVehicles: (scheduleId: number, vehicleIds: number[]) =>
     http.put<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/vehicles`, { vehicleIds }),
 
   assignStaff: (scheduleId: number, assignments: AssignStaffItem[]) =>
     http.put<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/staff`, { assignments }),
-
-  reschedule: (scheduleId: number, body: { scheduledStartAt: string; scheduledEndAt: string; reason: string }) =>
-    http.patch<ScheduleDetail>(`${M}/moving-schedules/${scheduleId}/reschedule`, body),
 
   /** Chuyến giao với khoảng ngày (yyyy-MM-dd), sắp theo giờ bắt đầu. */
   list: (f: { from: string; to: string; size?: number }, signal?: AbortSignal) =>

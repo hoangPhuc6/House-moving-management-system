@@ -159,6 +159,37 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    @DisplayName("Đổi mật khẩu: sai mật khẩu hiện tại → 400; đúng → phiên cũ hết hiệu lực, phiên mới và mật khẩu mới dùng được")
+    void changePassword() throws Exception {
+        register(EMAIL, "0901234567").andExpect(status().isCreated());
+        String body = login(EMAIL);
+        String access = JsonPath.read(body, "$.data.accessToken");
+        String oldRefresh = JsonPath.read(body, "$.data.refreshToken");
+
+        changePassword(access, "sai-mat-khau", "matkhauMoi456").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(1013));
+        changePassword(access, PASSWORD, "123").andExpect(status().isBadRequest());
+
+        String changed = changePassword(access, PASSWORD, "matkhauMoi456").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        entityManager.flush();
+        entityManager.clear();
+
+        refresh(oldRefresh).andExpect(status().isUnauthorized());
+        refresh(JsonPath.read(changed, "$.data.refreshToken")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + EMAIL + "\",\"password\":\"matkhauMoi456\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions changePassword(String access, String current, String next)
+            throws Exception {
+        return mockMvc.perform(post("/api/users/me/password").header("Authorization", "Bearer " + access)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"" + current + "\",\"newPassword\":\"" + next + "\"}"));
+    }
+
+    @Test
     @DisplayName("Refresh token bịa → 401, không phải 500")
     void unknownRefreshToken() throws Exception {
         refresh("token-khong-co").andExpect(status().isUnauthorized());

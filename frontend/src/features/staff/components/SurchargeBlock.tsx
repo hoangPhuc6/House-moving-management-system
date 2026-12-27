@@ -13,10 +13,11 @@ import {
 import { SurchargeDetails } from '@/features/order/components/SurchargeDetails';
 import { photosFromFiles, SitePhotoGrid } from '@/features/order/components/SitePhotoGallery';
 import { Block } from '@/features/staff/components/Block';
+import type { FieldRevision } from '@/features/staff/services/fieldApi';
 import { formatTime, formatVND } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import { useCatalog } from '@/services/store/CatalogStore';
-import { liveFieldOf } from '@/services/store/fieldBridge';
+import { canReportRevision, liveFieldOf } from '@/services/store/fieldBridge';
 import type { EvidencePhoto, Order, ServiceItem, SurchargeDraft, SurchargeType, Vehicle } from '@/types';
 
 /** Danh sách phát sinh của lệnh (gom theo lần báo) + nút báo sai lệch. */
@@ -24,10 +25,15 @@ export const SurchargeBlock = ({ order, canReport }: { order: Order; canReport: 
   const { dispatch } = useApp();
   const [open, setOpen] = useState(false);
   const reports = groupSurchargesByReport(order.surcharges).reverse();
+  const live = liveFieldOf(order.id);
 
   return (
     <Block title="Phát sinh hiện trường" icon={AlertOctagon}>
-      {reports.length === 0 ? (
+      {live && live.revisions.length > 0 ? (
+        <RevisionList revisions={live.revisions} />
+      ) : live && !live.leader ? (
+        <p className="text-sm text-slate-500">Trưởng nhóm báo sai lệch với khách khi tới điểm đi.</p>
+      ) : reports.length === 0 ? (
         <p className="text-sm text-slate-500">Chưa có sai lệch nào so với khảo sát.</p>
       ) : (
         <ul className="space-y-3">
@@ -74,10 +80,42 @@ export const SurchargeBlock = ({ order, canReport }: { order: Order; canReport: 
           Báo cáo sai lệch hiện trường
         </Button>
       )}
+      {live?.leader && !canReport && !canReportRevision(order) && (
+        <p className="mt-3 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">Đã bắt đầu làm. Vật tư, dịch vụ dùng thêm từ giờ thì khai khi bàn giao và gửi quyết toán.</p>
+      )}
       {open && <SurchargeForm order={order} onClose={() => setOpen(false)} />}
     </Block>
   );
 };
+
+const REVISION_STATUS: Record<string, { label: string; tone: 'info' | 'success' | 'danger' | 'neutral'; hint: string }> = {
+  SENT: { label: 'Chờ khách xác nhận', tone: 'info', hint: 'Chưa bắt đầu làm được tới khi khách phản hồi.' },
+  ACCEPTED: { label: 'Khách đã đồng ý', tone: 'success', hint: 'Làm theo nội dung đã báo.' },
+  REJECTED: { label: 'Khách từ chối', tone: 'danger', hint: 'Làm theo báo giá cũ, hoặc báo lại sau khi thống nhất với khách.' },
+  SUPERSEDED: { label: 'Đã thay bằng bản mới', tone: 'neutral', hint: '' },
+};
+
+/** Các bản phát sinh đã gửi khách và phản hồi, mới nhất trên cùng. */
+const RevisionList = ({ revisions }: { revisions: FieldRevision[] }) => (
+  <ul className="space-y-3">
+    {revisions.map((r) => {
+      const s = REVISION_STATUS[r.status] ?? { label: r.status, tone: 'neutral' as const, hint: '' };
+      return (
+        <li key={r.version} className="space-y-1 rounded-xl border border-slate-200 p-3 text-sm">
+          <p className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-slate-500 tabular-nums">Báo lúc {formatTime(new Date(r.createdAt).getTime())}</span>
+            <Badge tone={s.tone}>{s.label}</Badge>
+          </p>
+          {r.note && <p className="text-slate-800">{r.note}</p>}
+          <p className="text-slate-600">
+            Tổng báo giá mới: <b className="text-slate-900 tabular-nums">{formatVND(Number(r.finalAmount))}</b>
+          </p>
+          {s.hint && <p className="text-xs text-slate-500">{s.hint}</p>}
+        </li>
+      );
+    })}
+  </ul>
+);
 
 interface LineState {
   key: string;
@@ -115,7 +153,7 @@ interface LinePricing {
 /** Đơn giá & tên dòng theo cách tính của loại phụ phí. */
 const priceLine = (l: LineState, order: Order, vehicles: Vehicle[], services: ServiceItem[]): LinePricing => {
   const meta = SURCHARGE_TYPE_META[l.type];
-  if (meta.mode === 'SYSTEM') return { name: meta.label, unit: meta.unit, unitPrice: systemUnitPrice(l.type, order, vehicles), service: null, options: [] };
+  if (meta.mode === 'SYSTEM') return { name: meta.label, unit: meta.unit, unitPrice: liveFieldOf(order.id)?.kmPrice ?? systemUnitPrice(l.type, order, vehicles), service: null, options: [] };
   if (meta.mode === 'CATALOG') {
     const options = services.filter((s) => s.active && meta.catalogGroups?.includes(s.group));
     const service = options.find((s) => s.id === l.serviceId) ?? options[0] ?? null;
@@ -146,7 +184,7 @@ const SurchargeForm = ({ order, onClose }: { order: Order; onClose: () => void }
   const live = !!liveFieldOf(order.id);
   const [note, setNote] = useState('');
   // "Khảo sát ghi" điền sẵn từ biên bản khảo sát của đơn — NV chỉ cần ghi thực tế.
-  const [lines, setLines] = useState<LineState[]>(() => [newLine('LONG_CARRY', surveyedFromRecord('LONG_CARRY', order))]);
+  const [lines, setLines] = useState<LineState[]>(() => [newLine('EXTRA_ITEMS', surveyedFromRecord('EXTRA_ITEMS', order))]);
   const [submitted, setSubmitted] = useState(false);
 
   const priced = lines.map((l) => ({ l, p: priceLine(l, order, state.resources.vehicles, catalog.services) }));
@@ -229,7 +267,7 @@ const SurchargeForm = ({ order, onClose }: { order: Order; onClose: () => void }
     >
       <div className="space-y-5">
         {multi && (
-          <Field label="Ghi chú chung (tùy chọn)" hint="Điều liên quan nhiều dòng — VD: xe phải đỗ ngoài đường lớn nên phát sinh cả hẻm lẫn khiêng xa.">
+          <Field label="Ghi chú chung (tùy chọn)" hint="Điều liên quan nhiều dòng — VD: khách mua thêm tủ nên phát sinh cả tháo lắp lẫn vật tư.">
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -360,7 +398,7 @@ const SurchargeForm = ({ order, onClose }: { order: Order; onClose: () => void }
               );
             })}
           </ol>
-          <Button variant="soft" block icon={Plus} className="mt-3" onClick={() => setLines((ls) => [...ls, newLine('EXTRA_FLOOR', surveyedFromRecord('EXTRA_FLOOR', order))])}>
+          <Button variant="soft" block icon={Plus} className="mt-3" onClick={() => setLines((ls) => [...ls, newLine('DISASSEMBLY', surveyedFromRecord('DISASSEMBLY', order))])}>
             Thêm sai lệch khác
           </Button>
         </div>

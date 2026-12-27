@@ -20,6 +20,7 @@ import { Block } from '@/features/staff/components/Block';
 import { CustomerInfo } from '@/features/staff/components/CustomerInfo';
 import { HandoverModal } from '@/features/staff/components/HandoverModal';
 import { SurchargeBlock } from '@/features/staff/components/SurchargeBlock';
+import { PickupBlock, PickupModal } from '@/features/staff/components/PickupBlock';
 import { MaterialsBlock, useMaterialReceipt } from '@/features/staff/components/MaterialsBlock';
 import { needsToolReturn, RUNNING, STAGE_ICONS } from '@/features/staff/constants';
 import { StickyActionBar } from '@/layouts/MobileShell';
@@ -29,7 +30,7 @@ import { VEHICLE_STANDARD_EQUIPMENT } from '@/services/materials';
 import { TRIP_ROLE_LABEL } from '@/services/staff';
 import { waitFee } from '@/services/pricing';
 import { useApp } from '@/services/store/AppStore';
-import { liveFieldOf } from '@/services/store/fieldBridge';
+import { canReportRevision, hasPendingRevision, liveFieldOf, missingPickup } from '@/services/store/fieldBridge';
 import type { FieldStage, Order, VehicleIncidentKind } from '@/types';
 
 /** Lý do đang khóa theo trạng thái các khoản phát sinh. */
@@ -55,10 +56,13 @@ export const JobDetail = ({ order }: { order: Order }) => {
   const next = nextFieldStage(order);
   const doneCount = stages.filter((s) => isFieldStageDone(order, s.stage)).length;
   const locked = isSurchargeBlocking(order);
+  const revisionPending = hasPendingRevision(order.id);
   const paused = order.status === "PAUSED_WAITING_CUSTOMER";
   const active = RUNNING.includes(order.status);
   const nextLocked =
-    !!next && (next.stage === "WORKING" || next.stage === "MOVING") && locked;
+    !!next &&
+    (((next.stage === "WORKING" || next.stage === "MOVING") && locked) ||
+      (next.stage === "WORKING" && revisionPending));
   const incidentBlock =
     !!next && next.stage === "MOVING" && order.flags.isVehicleIncident;
   // Bước "Nhận vật tư tại kho": nút chính xác nhận luôn phiếu vật tư (kiểm từng dòng + tick đã kiểm tra).
@@ -72,6 +76,9 @@ export const JobDetail = ({ order }: { order: Order }) => {
   // Dữ liệu thật: phí chờ do backend tính; bàn giao = ghi tình trạng lúc giao rồi gửi quyết toán cho khách.
   const live = liveFieldOf(order.id);
   const [handoverOpen, setHandoverOpen] = useState(false);
+  // "edit": Trưởng nhóm tự mở; "advance": mở vì còn món chưa ghi tình trạng mà xe sắp rời điểm đi
+  const [pickupOpen, setPickupOpen] = useState<"edit" | "advance" | null>(null);
+  const beforeLeaving = stageIdx < FIELD_STAGE_ORDER.indexOf("MOVING");
   const settlementSent = !!live?.settlementSent && next?.stage === "HANDED_OVER";
   const waitFeeText = formatVND(live ? Number(live.wait?.estimatedFee ?? 0) : waitFee(order.flags.waitingMinutes));
   const advance = () => {
@@ -82,6 +89,10 @@ export const JobDetail = ({ order }: { order: Order }) => {
     }
     if (receivingStep) {
       if (!receipt.submit()) materialsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (next.stage === "MOVING" && missingPickup(order.id).length > 0) {
+      setPickupOpen("advance");
       return;
     }
     dispatch({ type: "ADVANCE_FIELD_STAGE", orderId: order.id, stage: next.stage });
@@ -273,8 +284,10 @@ export const JobDetail = ({ order }: { order: Order }) => {
         <MaterialsBlock key={`${order.id}-${order.materials.status}`} order={order} receipt={receipt} />
       </div>
 
+      <PickupBlock order={order} editable={active && !paused && !!live?.leader && beforeLeaving} onEdit={() => setPickupOpen("edit")} />
+
       {(order.surcharges.length > 0 || (active && order.fieldStage !== "HANDED_OVER")) && (
-        <SurchargeBlock order={order} canReport={active && order.fieldStage !== "HANDED_OVER"} />
+        <SurchargeBlock order={order} canReport={active && (live ? live.leader && canReportRevision(order) : order.fieldStage !== "HANDED_OVER")} />
       )}
 
       {/* Exceptions */}
@@ -286,7 +299,7 @@ export const JobDetail = ({ order }: { order: Order }) => {
                 variant="danger"
                 size="lg"
                 icon={Siren}
-                className="h-16 flex-col !gap-1 text-xs leading-tight whitespace-normal"
+                className="h-16 flex-col !gap-1 !text-xs leading-tight !whitespace-normal"
                 disabled={order.flags.isVehicleIncident}
                 onClick={() => setIncidentOpen(true)}
               >
@@ -299,7 +312,7 @@ export const JobDetail = ({ order }: { order: Order }) => {
                   variant="dark"
                   size="lg"
                   icon={StopCircle}
-                  className="h-16 flex-col !gap-1 text-xs leading-tight whitespace-normal"
+                  className="h-16 flex-col !gap-1 !text-xs leading-tight !whitespace-normal"
                   onClick={() =>
                     dispatch({ type: "STOP_WAIT_TIMER", orderId: order.id })
                   }
@@ -314,7 +327,7 @@ export const JobDetail = ({ order }: { order: Order }) => {
                   variant="secondary"
                   size="lg"
                   icon={Timer}
-                  className="h-16 flex-col !gap-1 text-xs leading-tight whitespace-normal"
+                  className="h-16 flex-col !gap-1 !text-xs leading-tight !whitespace-normal"
                   onClick={() =>
                     dispatch({ type: "START_WAIT_TIMER", orderId: order.id })
                   }
@@ -391,7 +404,9 @@ export const JobDetail = ({ order }: { order: Order }) => {
             )}
             {blocked
               ? nextLocked
-                ? "Khóa: chờ xử lý phát sinh"
+                ? revisionPending
+                  ? "Khóa: chờ khách xác nhận phát sinh"
+                  : "Khóa: chờ xử lý phát sinh"
                 : materialBlock
                   ? "Khóa: chờ kho xuất vật tư"
                   : "Khóa: chờ xe thay thế"
@@ -419,6 +434,13 @@ export const JobDetail = ({ order }: { order: Order }) => {
           <CheckCircle2 className="size-5" />{" "}
           {FIELD_STAGE_LABEL[order.fieldStage]} — lệnh đã kết thúc.
         </div>
+      )}
+      {pickupOpen && (
+        <PickupModal
+          order={order}
+          onClose={() => setPickupOpen(null)}
+          onSaved={pickupOpen === "advance" ? () => dispatch({ type: "ADVANCE_FIELD_STAGE", orderId: order.id, stage: "MOVING" }) : undefined}
+        />
       )}
       {handoverOpen && <HandoverModal order={order} onClose={() => setHandoverOpen(false)} />}
       <Modal

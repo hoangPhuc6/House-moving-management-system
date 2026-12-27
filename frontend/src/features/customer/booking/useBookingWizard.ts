@@ -15,6 +15,7 @@ import { CARTON_LABEL, isCarton } from '@/features/order/requestedServices';
 import type { AddressDetail } from '@/types';
 import {
   DRAFT_STORAGE_KEY,
+  HCM,
   PHONE_REGEX,
   RENTAL_HOURS,
   emptyAddress,
@@ -114,7 +115,10 @@ const readDraft = (): WizardDraft | null => {
   try {
     const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
     if (!raw) return null;
-    const draft = { ...defaultDraft(), ...(JSON.parse(raw) as Partial<WizardDraft>), agreed: false };
+    const saved = { ...defaultDraft(), ...(JSON.parse(raw) as Partial<WizardDraft>), agreed: false };
+    // Nháp cũ có thể chọn tỉnh / phường không còn nhận đơn: giữ số nhà, bắt chọn lại phường
+    const known = (a: AddressDetail): AddressDetail => (wardCenter(a.province, a.ward) ? a : { ...a, province: HCM, ward: '' });
+    const draft = { ...saved, from: known(saved.from), to: known(saved.to) };
     // Nháp cũ lưu khung giờ "07:00 - 09:00": lấy giờ đầu khung
     return { ...draft, timeSlot: toStartTime(draft.timeSlot) };
   } catch {

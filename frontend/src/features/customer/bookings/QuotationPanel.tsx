@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronDown, Clock, FileText, Hourglass, Loader2, QrCode, RefreshCw, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, Divider, Field, KeyValue, Modal, type Tone, cx } from '@/components/ui';
 import { errorMessage } from '@/services/httpClient';
@@ -98,6 +98,9 @@ export const QuoteMeta = ({ q }: { q: Quotation }) => (
   </p>
 );
 
+/** Chu kỳ tự hỏi lại xem SePay đã báo tiền về chưa, trong lúc khách đang mở khung QR. */
+const DEPOSIT_POLL_MS = 4_000;
+
 /** Khung chuyển cọc qua QR cho bản lập trước khi cọc: chuyển cọc = chấp nhận báo giá. */
 export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefresh: () => void }) => {
   const info = useApiQuery((s) => paymentApi.depositInfo(bookingId, s), [bookingId]);
@@ -108,11 +111,48 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
   const { dispatch } = useApp();
   const pendingDeposit = payments.data?.find((p) => p.paymentType === 'DEPOSIT' && p.status === 'PENDING');
 
-  const refresh = () => {
-    payments.reload();
-    info.reload();
-    onRefresh();
+  const [checking, setChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState<{ tone: 'warning' | 'danger'; text: string } | null>(null);
+  const confirmed = useRef(false);
+  /** Số tiền cọc đã nhận; có thì thay khung QR bằng màn hình thành công để khách không chuyển thêm. */
+  const [paidAmount, setPaidAmount] = useState<number | null>(null);
+
+  /** Hỏi backend đã có phiếu cọc chưa. manual = khách bấm nút: luôn trả lời, kể cả khi chưa thấy tiền. */
+  const check = async (manual: boolean) => {
+    if (confirmed.current) return;
+    if (manual) {
+      setChecking(true);
+      setCheckResult(null);
+    }
+    try {
+      const deposits = (await paymentApi.listByBooking(bookingId)).filter((p) => p.paymentType === 'DEPOSIT');
+      const paid = deposits.find((p) => p.status === 'SUCCESS');
+      if (confirmed.current) return;
+      if (paid) {
+        confirmed.current = true;
+        setPaidAmount(paid.amount);
+        dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã nhận cọc ${formatVND(paid.amount)}, đơn chuyển sang chờ xếp xe.` });
+        onRefresh();
+      } else if (deposits.some((p) => p.status === 'PENDING')) {
+        setCheckResult(null);
+        if (!pendingDeposit) payments.reload();
+      } else if (manual) {
+        setCheckResult({ tone: 'warning', text: 'Tiền thường về sau vài giây đến vài phút, trang này tự cập nhật khi nhận được. Nếu đã bị trừ tiền mà chờ lâu, hãy kiểm tra lại số tiền và nội dung chuyển khoản.' });
+      }
+    } catch (e) {
+      if (manual) setCheckResult({ tone: 'danger', text: errorMessage(e) });
+    } finally {
+      if (manual) setChecking(false);
+    }
   };
+  const checkRef = useRef(check);
+  checkRef.current = check;
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (!document.hidden) void checkRef.current(false);
+    }, DEPOSIT_POLL_MS);
+    return () => window.clearInterval(t);
+  }, [bookingId]);
 
   const toggleCredit = async (on: boolean) => {
     setCreditBusy(true);
@@ -126,6 +166,8 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
           message: r.confirmed ? `Đã dùng ${formatVND(r.creditApplied)} cọc bảo lưu, đơn đã được chốt.` : `Đã trừ ${formatVND(r.creditApplied)} cọc bảo lưu, bạn chuyển thêm ${formatVND(r.remaining)}.`,
         });
         if (r.confirmed) {
+          confirmed.current = true;
+          setPaidAmount(r.creditApplied);
           onRefresh();
           return;
         }
@@ -141,6 +183,18 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
     }
   };
 
+  if (paidAmount !== null) {
+    return (
+      <div role="status" className="flex flex-col items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-8 text-center">
+        <CheckCircle2 className="size-14 text-emerald-600" />
+        <p className="text-lg font-bold text-slate-900">Đặt cọc thành công</p>
+        <p className="text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">{formatVND(paidAmount)}</p>
+        <p className="max-w-sm text-sm text-slate-600">
+          Báo giá{info.data ? ` của đơn ${info.data.bookingCode}` : ''} đã được chốt. MoveFlow sẽ xếp xe và đội cho bạn, bạn không cần chuyển thêm.
+        </p>
+      </div>
+    );
+  }
   if (info.error) {
     return (
       <Alert tone="danger" title="Chưa tải được thông tin cọc" action={<Button size="sm" variant="secondary" icon={RefreshCw} onClick={info.reload}>Thử lại</Button>}>
@@ -200,8 +254,13 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
           Đang chờ MoveFlow xác nhận. Bạn không cần chuyển thêm.
         </Alert>
       )}
-      <Button variant="secondary" size="sm" icon={RefreshCw} onClick={refresh} disabled={payments.loading || info.loading}>
-        Tôi đã chuyển khoản, kiểm tra lại
+      {checkResult && (
+        <Alert tone={checkResult.tone} title={checkResult.tone === 'warning' ? 'Chưa thấy tiền cọc về' : 'Chưa kiểm tra được'}>
+          {checkResult.text}
+        </Alert>
+      )}
+      <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => void check(true)} disabled={checking}>
+        {checking ? 'Đang kiểm tra…' : 'Tôi đã chuyển khoản, kiểm tra lại'}
       </Button>
     </div>
   );

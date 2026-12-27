@@ -3,6 +3,7 @@
  * Đơn hàng, lộ trình, khảo sát của khách dùng chung kiểu ở @/features/customer/services/types.
  */
 import type { BookingStatus, FieldStage, ServiceMode, SurveyMethod, SurveyStatus, SurveyTimeSlot } from '@/features/customer/services/types';
+import type { StaffSkill } from '@/types';
 
 export type { BookingStatus, FieldStage, ServiceMode, SurveyMethod, SurveyStatus, SurveyTimeSlot };
 
@@ -136,6 +137,8 @@ export interface AvailableStaff {
   fullName: string;
   /** Hạng bằng lái; không có = không lái xe được. */
   licenseClass?: string | null;
+  /** Kỹ năng khai trong hồ sơ nhân viên. */
+  skills?: StaffSkill[] | null;
   available: boolean;
   busyReason?: string | null;
 }

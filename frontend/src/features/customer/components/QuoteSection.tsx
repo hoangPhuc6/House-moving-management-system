@@ -14,7 +14,9 @@ import { auditDetail, auditTitle } from '@/features/order/auditText';
 import { AutoCancelCountdown } from '@/features/order/components/AutoCancelCountdown';
 import { SurveyRecordCard } from '@/features/order/components/SurveyRecordCard';
 import { StickyActionBar } from '@/layouts/MobileShell';
+import { quotationApi } from '@/features/customer/services/quotationApi';
 import { formatTime, formatVND } from '@/services/format';
+import { errorMessage } from '@/services/httpClient';
 import { computeTotals, lineTotal } from '@/services/pricing';
 import { useApp } from '@/services/store/AppStore';
 import { liveRefsOf } from '@/services/store/customerBridge';
@@ -42,6 +44,22 @@ export const QuoteSection = ({ order }: { order: Order }) => {
   // Đang chờ Điều phối phản hồi thương lượng → tạm khóa đặt cọc cho tới khi có báo giá mới.
   const negotiating = awaitingConfirm && Boolean(order.negotiation);
   const canDeposit = awaitingConfirm && !negotiating;
+  // Voucher giảm hết: không có tiền cọc để chuyển, khách bấm đồng ý là giữ lịch.
+  const freeQuoteId = canDeposit && order.depositRequired === 0 ? (live?.depositQuotationId ?? null) : null;
+  const [accepting, setAccepting] = useState(false);
+  const acceptFree = async () => {
+    if (!live || freeQuoteId === null) return;
+    setAccepting(true);
+    try {
+      await quotationApi.accept(live.bookingId, freeQuoteId);
+      dispatch({ type: 'PUSH_TOAST', tone: 'success', message: 'Đã đồng ý báo giá. MoveFlow đang xếp xe và người cho bạn.' });
+      await reload?.();
+    } catch (e) {
+      dispatch({ type: 'PUSH_TOAST', tone: 'danger', message: errorMessage(e) });
+    } finally {
+      setAccepting(false);
+    }
+  };
 
   return (
     <section
@@ -209,17 +227,17 @@ export const QuoteSection = ({ order }: { order: Order }) => {
             <p className="text-sm font-semibold text-slate-900">Chờ báo giá mới</p>
             <p className="mt-1 text-xs text-slate-500">Bạn có thể đặt cọc sau khi nhận báo giá đã điều chỉnh.</p>
             <a
-              href="tel:19006868"
+              href="tel:"
               className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:border-slate-300"
             >
-              <Phone className="size-4" /> Gọi 1900 6868
+              <Phone className="size-4" /> Gọi 1900 xxxx
             </a>
           </Card>
         ) : canDeposit ? (
           <StickyActionBar className="lg:mt-0">
             <div className="flex items-center gap-3 md:flex-col md:items-stretch">
               <div className="min-w-0 flex-1 md:mb-1">
-                <p className="text-xs text-slate-500">Đặt cọc giữ lịch</p>
+                <p className="text-xs text-slate-500">{freeQuoteId !== null ? 'Không cần đặt cọc' : 'Đặt cọc giữ lịch'}</p>
                 <p className="text-lg font-bold tabular-nums">
                   {formatVND(order.depositRequired)}
                 </p>
@@ -234,9 +252,15 @@ export const QuoteSection = ({ order }: { order: Order }) => {
               >
                 <span className="hidden md:inline">Thương lượng báo giá</span>
               </Button>
-              <Button size="lg" icon={QrCode} onClick={() => setQrOpen(true)}>
-                Đồng ý & Đặt cọc
-              </Button>
+              {freeQuoteId !== null ? (
+                <Button size="lg" icon={CheckCircle2} disabled={accepting} onClick={() => void acceptFree()}>
+                  {accepting ? 'Đang gửi…' : 'Đồng ý báo giá'}
+                </Button>
+              ) : (
+                <Button size="lg" icon={QrCode} onClick={() => setQrOpen(true)}>
+                  Đồng ý & Đặt cọc
+                </Button>
+              )}
             </div>
           </StickyActionBar>
         ) : (
@@ -333,10 +357,10 @@ export const QuoteSection = ({ order }: { order: Order }) => {
         footer={
           <>
             <a
-              href="tel:19006868"
+              href="tel:"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800"
             >
-              <Phone className="size-4" /> Gọi 1900 6868
+              <Phone className="size-4" /> Gọi 1900 xxxx
             </a>
             {(canDeposit || !live) && (
             <Button
@@ -365,7 +389,7 @@ export const QuoteSection = ({ order }: { order: Order }) => {
           </p>
         )}
         {!canDeposit && live ? (
-          <p className="text-sm text-slate-600">Gọi tổng đài 1900 6868 (24/7) để được hỗ trợ về báo giá và đơn hàng.</p>
+          <p className="text-sm text-slate-600">Gọi tổng đài 1900 xxxx (24/7) để được hỗ trợ về báo giá và đơn hàng.</p>
         ) : (
         <Field label={canDeposit ? "Bạn muốn điều chỉnh điều gì?" : "Bạn muốn trao đổi điều gì?"}>
           <textarea

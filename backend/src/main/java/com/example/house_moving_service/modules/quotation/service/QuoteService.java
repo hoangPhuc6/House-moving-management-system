@@ -13,7 +13,9 @@ public interface QuoteService {
     /**
      * Gửi báo giá trọn gói (version mới, SENT). Đơn NEW_PENDING_SURVEY chuyển SURVEYED_PENDING_CONFIRM; đơn đã ở
      * SURVEYED_PENDING_CONFIRM (báo giá lại trước khi cọc) giữ trạng thái. Bản SENT / REJECTED cũ → SUPERSEDED.
-     * Km lấy từ lộ trình của đơn; hạn = bây giờ + pricing_settings.quote_valid_hours.
+     * Km lấy từ lộ trình của đơn, người lập gửi distanceKm thì ghi số đó vào lộ trình trước khi tính. Hạn = bây giờ +
+     * pricing_settings.quote_valid_hours, không muộn hơn giờ xe đi trừ app.pricing.min-lead-hours (đã sát hơn → 6009).
+     * Đơn thuê xe: Điều phối / Admin báo giá lại khi đơn đang chờ cọc (khách thương lượng), không cần khảo sát.
      */
     QuotationResponse createQuote(Integer bookingId, CreateQuoteRequest request, Long actorUserId);
 
@@ -35,9 +37,13 @@ public interface QuoteService {
 
     /**
      * Khách chấp nhận: phải là version mới nhất, SENT, còn hạn. Báo giá → ACCEPTED, bản ACCEPTED cũ → SUPERSEDED,
-     * ghi giá chốt vào đơn (recordAcceptedQuote); không đổi trạng thái đơn.
+     * ghi giá chốt vào đơn (recordAcceptedQuote); không đổi trạng thái đơn, trừ báo giá có số cọc 0 đ: đơn sang
+     * QUOTED_PENDING_SCHEDULE luôn.
      */
     QuotationResponse acceptQuotation(Integer bookingId, Integer quotationId, Long currentUserId);
+
+    /** Như {@link #acceptQuotation}, Admin làm thay khi xác nhận bàn giao giúp khách; nhật ký ghi tên Admin. */
+    QuotationResponse acceptOnBehalf(Integer bookingId, Integer quotationId, Long adminUserId);
 
     /** Khách từ chối: version mới nhất, SENT. Báo giá → REJECTED, đơn giữ trạng thái chờ báo giá lại. */
     QuotationResponse rejectQuotation(Integer bookingId, Integer quotationId, RejectQuotationRequest request, Long currentUserId);

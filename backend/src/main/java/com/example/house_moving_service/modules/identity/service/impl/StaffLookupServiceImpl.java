@@ -71,6 +71,7 @@ public class StaffLookupServiceImpl implements StaffLookupService {
                 .workStatus(staff.getWorkStatus() != null ? staff.getWorkStatus().name() : null)
                 .licenseClass(staff.getLicenseClass())
                 .licenseExpiresAt(staff.getLicenseExpiresAt())
+                .skills(staff.getSkills().stream().sorted().toList())
                 .build();
     }
 }

@@ -10,6 +10,7 @@ import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.enums.ServiceMode;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.booking.service.TripCapacityGateway;
 import com.example.house_moving_service.modules.identity.entity.User;
 import com.example.house_moving_service.modules.identity.service.UserLookupService;
 import com.example.house_moving_service.modules.pricing.config.PricingProperties;
@@ -88,6 +89,7 @@ class QuoteServiceImplTest {
     @Mock private SurveyCompletionChecker surveyCompletionChecker;
     @Mock private VoucherLookupService voucherLookupService;
     @Mock private SurveyQuoteGateway surveyQuoteGateway;
+    @Mock private TripCapacityGateway tripCapacityGateway;
 
     private QuoteServiceImpl service;
     private Booking booking;
@@ -103,7 +105,8 @@ class QuoteServiceImplTest {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
         service = new QuoteServiceImpl(quotationRepository, writer, assembler, bookingWorkflowService, bookingAuditLogger,
                 quotePricingService, truckOnlyEstimateService, pricingSettingsProvider, surveyCompletionChecker,
-                surveyQuoteGateway, new QuoteVoucherDiscount(voucherLookupService), new PricingProperties(), clock);
+                surveyQuoteGateway, new QuoteVoucherDiscount(voucherLookupService),
+                new QuoteSlotGuard(tripCapacityGateway, new QuotationMapper()), new PricingProperties(), clock);
 
         booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-2030-0001").serviceMode(ServiceMode.FULL_PACKAGE).build();
         when(bookingWorkflowService.getReference(BOOKING_ID)).thenReturn(booking);

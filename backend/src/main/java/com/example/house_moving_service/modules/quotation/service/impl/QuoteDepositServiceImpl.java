@@ -34,6 +34,7 @@ public class QuoteDepositServiceImpl implements QuoteDepositService {
     private final QuotationRepository quotationRepository;
     private final BookingWorkflowService bookingWorkflowService;
     private final BookingAuditLogger bookingAuditLogger;
+    private final QuoteSlotGuard quoteSlotGuard;
     private final Clock clock;
 
     @Override
@@ -46,10 +47,26 @@ public class QuoteDepositServiceImpl implements QuoteDepositService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public void ensureSlotFree(Integer bookingId) {
+        quotationRepository.findTopByBookingIdOrderByVersionDesc(bookingId)
+                .filter(q -> q.getValidUntil() != null && DEPOSIT_STATUSES.contains(q.getStatus()))
+                .filter(q -> !quoteSlotGuard.shortagesOf(q).isEmpty())
+                .ifPresent(q -> {
+                    throw new AppException(ErrorCode.ERR_BOOKING_SLOT_FULL);
+                });
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void acceptOnDeposit(Integer bookingId, Integer quotationId, Long actorUserId) {
         Quotation quotation = quotationRepository.findByIdAndBookingId(quotationId, bookingId)
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_QUOTATION_NOT_FOUND, quotationId));
+        // Tiền đã về thì vẫn nhận; hai khách cùng chuyển một lúc thì để lại dấu cho Điều phối gọi đổi giờ
+        if (!quoteSlotGuard.shortagesOf(quotation).isEmpty()) {
+            bookingAuditLogger.log(bookingId, null, QuotationAuditAction.SLOT_FULL,
+                    "Khung giờ này đã kín xe hoặc người lúc nhận cọc. Điều phối sẽ gọi khách để chốt giờ khác");
+        }
         if (quotation.getStatus() == QuotationStatus.ACCEPTED) {
             // Khách đã bấm chấp nhận trước khi cọc: final_amount đã ghi lúc đó
             return;

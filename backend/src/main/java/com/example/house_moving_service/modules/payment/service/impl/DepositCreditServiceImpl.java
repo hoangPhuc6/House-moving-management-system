@@ -56,6 +56,7 @@ public class DepositCreditServiceImpl implements DepositCreditService {
         DepositQuote quote = quoteDepositService.findDepositQuote(bookingId)
                 .filter(q -> q.validUntil() == null || q.validUntil().isAfter(now))
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE));
+        quoteDepositService.ensureSlotFree(bookingId);
         List<DepositCredit> credits = creditRepository.lockUsable(customerUserId, now);
         if (credits.isEmpty()) {
             throw new AppException(ErrorCode.ERR_DEPOSIT_CREDIT_NOT_AVAILABLE);

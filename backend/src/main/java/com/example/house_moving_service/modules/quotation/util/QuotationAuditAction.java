@@ -15,6 +15,9 @@ public final class QuotationAuditAction {
     /** Khách từ chối báo giá. */
     public static final String QUOTE_REJECTED = "QUOTE_REJECTED";
 
+    /** Nhận cọc khi khung giờ đã bị đơn khác lấy trước: Điều phối phải gọi khách đổi giờ. */
+    public static final String SLOT_FULL = "SLOT_FULL";
+
     private QuotationAuditAction() {
     }
 }

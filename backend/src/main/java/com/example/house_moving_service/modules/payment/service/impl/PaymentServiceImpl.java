@@ -83,6 +83,7 @@ public class PaymentServiceImpl implements PaymentService {
                 log.warn("Booking id: {} already has a successful deposit payment", booking.getId());
                 throw new AppException(ErrorCode.ERR_PAYMENT_ALREADY_PROCESSED);
             }
+            quoteDepositService.ensureSlotFree(booking.getId());
         }
 
         // Thanh toán cuối: chỉ mở khi khách đã xác nhận quyết toán, không vượt số còn phải trả; phiếu chờ Admin xác nhận
@@ -210,6 +211,7 @@ public class PaymentServiceImpl implements PaymentService {
         DepositQuote quote = quoteDepositService.findDepositQuote(bookingId)
                 .filter(q -> q.validUntil() == null || q.validUntil().isAfter(LocalDateTime.now()))
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_DEPOSIT_NOT_AVAILABLE));
+        quoteDepositService.ensureSlotFree(bookingId);
 
         String paymentCode = PaymentCode.fromBookingCode(booking.getBookingCode());
         BigDecimal credit = creditLedger.reserved(bookingId, LocalDateTime.now());

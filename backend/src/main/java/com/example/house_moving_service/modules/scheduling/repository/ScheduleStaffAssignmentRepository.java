@@ -95,6 +95,39 @@ public interface ScheduleStaffAssignmentRepository extends JpaRepository<Schedul
                 TripActivity.ACTIVE_BOOKING_STATUSES, TripActivity.RELEASED_STAGE);
     }
 
+    /** Một nhân viên đang bị một chuyến giữ trong khoảng giờ. */
+    interface StaffBusy {
+        Long getStaffId();
+
+        LocalDateTime getStartAt();
+
+        LocalDateTime getEndAt();
+    }
+
+    /** Mọi nhân viên đang ở chuyến khác giao với [start, end), cùng quy ước với findConflictingStaffIds. */
+    @Query("""
+            SELECT a.staff.id AS staffId, s.scheduledStartAt AS startAt, s.scheduledEndAt AS endAt
+            FROM ScheduleStaffAssignment a
+            JOIN a.movingSchedule s JOIN s.booking b
+            WHERE a.status = :assigned
+              AND b.status IN :activeStatuses
+              AND s.fieldStage <> :releasedStage
+              AND s.id <> :excludeScheduleId
+              AND s.scheduledStartAt < :end
+              AND s.scheduledEndAt > :start
+            """)
+    List<StaffBusy> findBusy(@Param("start") LocalDateTime start,
+                             @Param("end") LocalDateTime end,
+                             @Param("excludeScheduleId") Integer excludeScheduleId,
+                             @Param("assigned") AssignmentStatus assigned,
+                             @Param("activeStatuses") Collection<BookingStatus> activeStatuses,
+                             @Param("releasedStage") FieldStage releasedStage);
+
+    default List<StaffBusy> findBusy(LocalDateTime start, LocalDateTime end, Integer excludeScheduleId) {
+        return findBusy(start, end, excludeScheduleId, AssignmentStatus.ASSIGNED, TripActivity.ACTIVE_BOOKING_STATUSES,
+                TripActivity.RELEASED_STAGE);
+    }
+
     /** Mã đơn của các chuyến còn giữ nhân viên (staff.id) này và giao với [start, end). */
     @Query("""
             SELECT DISTINCT b.bookingCode FROM ScheduleStaffAssignment a

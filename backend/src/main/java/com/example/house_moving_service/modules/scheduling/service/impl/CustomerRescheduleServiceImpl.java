@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.pricing.service.PricingSettingsProvider;
+import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
 import com.example.house_moving_service.modules.scheduling.dto.request.CustomerRescheduleMovingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.ManagementRescheduleBookingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerRescheduleMovingResponse;
@@ -20,6 +21,7 @@ import com.example.house_moving_service.modules.scheduling.repository.MovingSche
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleStaffAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.repository.ScheduleVehicleAssignmentRepository;
 import com.example.house_moving_service.modules.scheduling.service.CustomerRescheduleService;
+import com.example.house_moving_service.modules.scheduling.service.TripCapacityService;
 import com.example.house_moving_service.modules.scheduling.util.MovingAuditAction;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.service.SurveyLookupService;
@@ -45,6 +47,8 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
     private static final Set<BookingStatus> ALLOWED = EnumSet.of(BookingStatus.NEW_PENDING_SURVEY,
             BookingStatus.PENDING_REVIEW, BookingStatus.SURVEYED_PENDING_CONFIRM, BookingStatus.QUOTED_PENDING_SCHEDULE,
             BookingStatus.ASSIGNED);
+    /** Đã cọc: giờ mới phải còn xe, nếu không khách mất chuyến đã giữ. */
+    private static final Set<BookingStatus> COMMITTED = EnumSet.of(BookingStatus.QUOTED_PENDING_SCHEDULE, BookingStatus.ASSIGNED);
     private static final Set<SurveyStatus> OPEN_SURVEY = EnumSet.of(SurveyStatus.PENDING, SurveyStatus.ASSIGNED);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -58,6 +62,8 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
     private final PricingSettingsProvider pricingSettingsProvider;
     private final ResourceLocks resourceLocks;
     private final ResourceConflictChecker conflictChecker;
+    private final TripCapacityService tripCapacityService;
+    private final QuotationLookupService quotationLookupService;
     private final Clock clock;
 
     @Override
@@ -69,7 +75,7 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
         if (owner.customerUserId() == null || !owner.customerUserId().equals(customerUserId)) {
             throw new AppException(ErrorCode.ERR_BOOKING_FORBIDDEN);
         }
-        return move(bookingId, request.getStartAt(), request.getReason(), customerUserId, true);
+        return move(bookingId, request.getStartAt(), request.getReason(), customerUserId, Mover.CUSTOMER);
     }
 
     @Override
@@ -77,11 +83,38 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
     public CustomerRescheduleMovingResponse rescheduleByManagement(Integer bookingId,
                                                                    ManagementRescheduleBookingRequest request,
                                                                    Long staffUserId) {
-        return move(bookingId, request.getStartAt(), request.getReason(), staffUserId, false);
+        return move(bookingId, request.getStartAt(), request.getReason(), staffUserId, Mover.COORDINATOR);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CustomerRescheduleMovingResponse rescheduleBySurveyor(Integer bookingId, ManagementRescheduleBookingRequest request,
+                                                                 Long surveyorUserId) {
+        return move(bookingId, request.getStartAt(), request.getReason(), surveyorUserId, Mover.SURVEYOR);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> findShortagesAt(Integer bookingId, LocalDateTime startAt) {
+        return quotationLookupService.findTripNeeds(bookingId)
+                .map(needs -> tripCapacityService.findShortages(startAt, needs, bookingId))
+                .orElse(List.of());
+    }
+
+    /** Ai dời, tên ghi trong nhật ký đơn. */
+    private enum Mover {
+        CUSTOMER("Khách"), COORDINATOR("Điều phối"), SURVEYOR("Nhân viên khảo sát");
+
+        private final String label;
+
+        Mover(String label) {
+            this.label = label;
+        }
     }
 
     private CustomerRescheduleMovingResponse move(Integer bookingId, LocalDateTime startAt, String rawReason,
-                                                  Long actorUserId, boolean byCustomer) {
+                                                  Long actorUserId, Mover mover) {
+        boolean byCustomer = mover == Mover.CUSTOMER;
         MovingSchedule trip = movingScheduleRepository.findScheduleIdByBookingId(bookingId)
                 .flatMap(movingScheduleRepository::findByIdForUpdate)
                 .orElse(null);
@@ -96,8 +129,11 @@ public class CustomerRescheduleServiceImpl implements CustomerRescheduleService 
         LocalDateTime current = trip != null ? trip.getScheduledStartAt() : booking.desiredStartAt();
         LocalDateTime start = startAt.withSecond(0).withNano(0);
         validate(bookingId, current, start, byCustomer);
+        if (byCustomer && COMMITTED.contains(booking.status()) && !findShortagesAt(bookingId, start).isEmpty()) {
+            throw new AppException(ErrorCode.ERR_BOOKING_SLOT_FULL);
+        }
 
-        String who = byCustomer ? "Khách" : "Điều phối";
+        String who = mover.label;
         boolean teamReleased = trip != null && moveTrip(trip, bookingId, start, actorUserId, who);
         bookingWorkflowService.changeDesiredStart(bookingId, start);
         String reason = rawReason != null && !rawReason.isBlank() ? ". Lý do: " + rawReason.trim() : "";

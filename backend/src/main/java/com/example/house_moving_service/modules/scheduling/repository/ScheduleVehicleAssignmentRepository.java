@@ -66,6 +66,41 @@ public interface ScheduleVehicleAssignmentRepository extends JpaRepository<Sched
                 TripActivity.ACTIVE_BOOKING_STATUSES, TripActivity.RELEASED_STAGE);
     }
 
+    /** Một xe đang bị một chuyến giữ trong khoảng giờ. */
+    interface VehicleBusy {
+        Integer getVehicleTypeId();
+
+        Integer getVehicleId();
+
+        LocalDateTime getStartAt();
+
+        LocalDateTime getEndAt();
+    }
+
+    /** Mọi xe đang bị chuyến khác giữ giao với [start, end), cùng quy ước với findConflictingVehicleIds. */
+    @Query("""
+            SELECT v.vehicleType.id AS vehicleTypeId, v.id AS vehicleId, s.scheduledStartAt AS startAt, s.scheduledEndAt AS endAt
+            FROM ScheduleVehicleAssignment a
+            JOIN a.vehicle v JOIN a.movingSchedule s JOIN s.booking b
+            WHERE a.status = :assigned
+              AND b.status IN :activeStatuses
+              AND s.fieldStage <> :releasedStage
+              AND s.id <> :excludeScheduleId
+              AND s.scheduledStartAt < :end
+              AND s.scheduledEndAt > :start
+            """)
+    List<VehicleBusy> findBusy(@Param("start") LocalDateTime start,
+                               @Param("end") LocalDateTime end,
+                               @Param("excludeScheduleId") Integer excludeScheduleId,
+                               @Param("assigned") AssignmentStatus assigned,
+                               @Param("activeStatuses") Collection<BookingStatus> activeStatuses,
+                               @Param("releasedStage") FieldStage releasedStage);
+
+    default List<VehicleBusy> findBusy(LocalDateTime start, LocalDateTime end, Integer excludeScheduleId) {
+        return findBusy(start, end, excludeScheduleId, AssignmentStatus.ASSIGNED, TripActivity.ACTIVE_BOOKING_STATUSES,
+                TripActivity.RELEASED_STAGE);
+    }
+
     /** Mã đơn của các chuyến còn giữ xe này và giao với [start, end) (để báo lỗi cụ thể). */
     @Query("""
             SELECT DISTINCT b.bookingCode FROM ScheduleVehicleAssignment a

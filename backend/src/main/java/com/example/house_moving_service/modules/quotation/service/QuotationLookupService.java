@@ -1,7 +1,9 @@
 package com.example.house_moving_service.modules.quotation.service;
 
 import com.example.house_moving_service.modules.quotation.dto.response.EffectiveQuotation;
+import com.example.house_moving_service.modules.quotation.dto.response.HeldOrder;
 import com.example.house_moving_service.modules.quotation.dto.response.RevisionSummary;
+import com.example.house_moving_service.modules.quotation.dto.response.TripNeeds;
 
 import java.util.List;
 import java.util.Optional;
@@ -34,4 +36,10 @@ public interface QuotationLookupService {
 
     /** Các bản lập sau cọc (valid_until = null: phát sinh, quyết toán), mới nhất trước. */
     List<RevisionSummary> findRevisions(Integer bookingId);
+
+    /** Xe, người, số giờ đơn cần: theo báo giá đã chấp nhận, chưa có thì theo bản đang chờ khách; chưa báo giá → empty. */
+    Optional<TripNeeds> findTripNeeds(Integer bookingId);
+
+    /** Mọi đơn đã cọc đang chờ xếp đội (QUOTED_PENDING_SCHEDULE), kèm xe và người theo báo giá đã chấp nhận. */
+    List<HeldOrder> findHeldOrders();
 }

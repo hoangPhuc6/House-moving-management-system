@@ -22,9 +22,9 @@ public record ResourceAvailabilityResponse(
     /**
      * Một ngày, xét trong khung [windowStart, windowEnd).
      *
-     * @param availableStaff số nhân viên hiện trường không vướng chuyến hay lịch khảo sát nào trong khung
+     * @param availableStaff số nhân viên hiện trường còn nhận chuyến được trong khung, đã chừa người cho đơn đã cọc chưa xếp đội
      * @param totalStaff     số nhân viên hiện trường đang làm việc
-     * @param vehicles       số xe rảnh theo loại xe; loại không còn xe nào thì không có trong danh sách
+     * @param vehicles       số xe còn theo loại xe, đã chừa xe cho đơn đã cọc chưa xếp đội; loại không còn xe nào thì không có trong danh sách
      */
     @Builder
     public record Day(

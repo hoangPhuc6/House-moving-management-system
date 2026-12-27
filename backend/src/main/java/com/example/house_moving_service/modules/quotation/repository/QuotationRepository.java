@@ -48,6 +48,12 @@ public interface QuotationRepository extends JpaRepository<Quotation, Integer> {
                                                       @Param("pendingStatuses") Collection<QuotationStatus> pendingStatuses,
                                                       @Param("pendingConfirm") BookingStatus pendingConfirm);
 
+    /** Báo giá đang có hiệu lực (kèm đơn và các dòng) của mọi đơn ở một trạng thái. */
+    @Query("SELECT DISTINCT q FROM Quotation q JOIN FETCH q.booking b LEFT JOIN FETCH q.items "
+            + "WHERE q.status = :status AND b.status = :bookingStatus")
+    List<Quotation> findAllWithItemsByStatusAndBookingStatus(@Param("status") QuotationStatus status,
+                                                             @Param("bookingStatus") BookingStatus bookingStatus);
+
     /** Một dòng (id, họ tên) của bảng users. */
     interface UserNameView {
         Long getId();

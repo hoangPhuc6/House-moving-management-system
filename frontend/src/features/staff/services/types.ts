@@ -61,6 +61,17 @@ export interface ResourceAvailability {
   }[];
 }
 
+/** GET /api/v1/field/surveys/{id}/slot-check: giờ khách chọn còn xe và người không, giờ nào trong ngày còn. */
+export interface SlotCheck {
+  bookingId: number;
+  desiredStartAt: string;
+  /** Những gì thiếu ở giờ hiện tại, rỗng = đủ. */
+  shortages: string[];
+  date: string;
+  /** Các giờ đi chẵn trong ngày date còn đủ, dạng "HH:mm". */
+  freeStartTimes: string[];
+}
+
 export interface QuoteServiceLine {
   serviceId: number;
   quantity: number;

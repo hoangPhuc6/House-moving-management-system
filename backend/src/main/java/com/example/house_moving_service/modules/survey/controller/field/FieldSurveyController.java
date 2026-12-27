@@ -1,5 +1,9 @@
 package com.example.house_moving_service.modules.survey.controller.field;
 
+import com.example.house_moving_service.modules.quotation.dto.response.TripNeeds;
+import com.example.house_moving_service.modules.scheduling.dto.request.ManagementRescheduleBookingRequest;
+import com.example.house_moving_service.modules.scheduling.dto.response.CustomerRescheduleMovingResponse;
+import com.example.house_moving_service.modules.survey.dto.response.SurveySlotCheckResponse;
 import com.example.house_moving_service.modules.survey.enums.PhotoCategory;
 import com.example.house_moving_service.modules.survey.dto.request.AttachmentUploadInfo;
 import com.example.house_moving_service.common.dto.ApiResponse;
@@ -12,6 +16,7 @@ import com.example.house_moving_service.modules.survey.dto.response.SurveySummar
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
 import com.example.house_moving_service.modules.survey.service.FieldSurveyService;
 import com.example.house_moving_service.modules.survey.service.SurveyAttachmentService;
+import com.example.house_moving_service.modules.survey.service.SurveyMovingTimeService;
 import com.example.house_moving_service.modules.survey.service.SurveyResourceAvailabilityService;
 import com.example.house_moving_service.modules.survey.dto.response.ResourceAvailabilityResponse;
 import com.example.house_moving_service.security.access.MoverOnly;
@@ -39,9 +44,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/field/surveys")
@@ -54,6 +62,7 @@ public class FieldSurveyController {
     private final FieldSurveyService fieldSurveyService;
     private final SurveyAttachmentService surveyAttachmentService;
     private final SurveyResourceAvailabilityService surveyResourceAvailabilityService;
+    private final SurveyMovingTimeService surveyMovingTimeService;
 
     @GetMapping
     @Operation(
@@ -110,6 +119,42 @@ public class FieldSurveyController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.ok(surveyResourceAvailabilityService.getAvailability(
                 id, userDetails.getId(), from, to, startTime, endTime)));
+    }
+
+    @GetMapping("/{id}/slot-check")
+    @Operation(
+            summary = "Giờ khách chọn còn xe và người không",
+            description = "Theo xe, số người và số giờ đang đề xuất. shortages rỗng = đủ. freeStartTimes: các giờ chẵn trong ngày "
+                    + "date (mặc định ngày khách chọn) còn đủ. Đơn đã cọc chưa xếp đội cũng tính là đang giữ xe và người."
+    )
+    public ResponseEntity<ApiResponse<SurveySlotCheckResponse>> checkSlot(
+            @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
+            @Parameter(description = "ID loại xe, mỗi xe một lần: 1,1,2 = hai xe loại 1 và một xe loại 2")
+            @RequestParam(required = false) List<Integer> vehicleTypeIds,
+            @Parameter(description = "Số người đi, gồm tài xế") @RequestParam(defaultValue = "0") int workers,
+            @RequestParam BigDecimal hours,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        Map<Integer, Integer> vehicles = new LinkedHashMap<>();
+        if (vehicleTypeIds != null) {
+            vehicleTypeIds.forEach(typeId -> vehicles.merge(typeId, 1, Integer::sum));
+        }
+        return ResponseEntity.ok(ApiResponse.ok(surveyMovingTimeService.check(id, userDetails.getId(),
+                new TripNeeds(vehicles, workers, hours), date)));
+    }
+
+    @PatchMapping("/{id}/moving-time")
+    @Operation(
+            summary = "Đổi giờ đi của đơn đang khảo sát",
+            description = "Hỏi khách trước rồi mới đổi, bắt buộc ghi lý do. Chỉ khi lịch của mình đang ASSIGNED, tức chưa gửi báo giá. "
+                    + "Giờ mới ở tương lai và sau ngày khảo sát đang hẹn (8007)."
+    )
+    public ResponseEntity<ApiResponse<CustomerRescheduleMovingResponse>> changeMovingTime(
+            @Parameter(description = "ID lịch khảo sát", required = true) @PathVariable Integer id,
+            @Valid @RequestBody ManagementRescheduleBookingRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success("Đã đổi giờ đi",
+                surveyMovingTimeService.changeMovingTime(id, userDetails.getId(), request)));
     }
 
     @PatchMapping("/{id}/fail")

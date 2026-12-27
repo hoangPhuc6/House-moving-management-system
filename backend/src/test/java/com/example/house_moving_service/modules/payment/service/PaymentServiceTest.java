@@ -16,6 +16,7 @@ import com.example.house_moving_service.modules.payment.enums.PaymentType;
 import com.example.house_moving_service.modules.payment.mapper.PaymentMapper;
 import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
 import com.example.house_moving_service.modules.payment.service.impl.PaymentServiceImpl;
+import com.example.house_moving_service.modules.quotation.service.QuoteDepositService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -42,6 +43,9 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
+
+    @Mock
+    private QuoteDepositService quoteDepositService;
 
     @Mock
     private PaymentRepository paymentRepository;

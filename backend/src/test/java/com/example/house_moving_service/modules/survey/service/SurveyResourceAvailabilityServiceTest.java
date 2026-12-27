@@ -5,10 +5,10 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
-import com.example.house_moving_service.modules.scheduling.dto.request.AvailabilityQuery;
-import com.example.house_moving_service.modules.scheduling.dto.response.MovingStaffAvailabilityResponse;
-import com.example.house_moving_service.modules.scheduling.dto.response.VehicleResponse;
-import com.example.house_moving_service.modules.scheduling.service.MovingScheduleQueryService;
+import com.example.house_moving_service.modules.scheduling.dto.response.TripCapacity.VehicleLeft;
+import com.example.house_moving_service.modules.scheduling.dto.response.TripCapacity;
+import com.example.house_moving_service.modules.scheduling.service.TripCapacityService.Window;
+import com.example.house_moving_service.modules.scheduling.service.TripCapacityService;
 import com.example.house_moving_service.modules.survey.dto.response.ResourceAvailabilityResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
@@ -17,13 +17,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -36,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -50,7 +49,7 @@ class SurveyResourceAvailabilityServiceTest {
 
     @Mock private BookingSurveyRepository bookingSurveyRepository;
     @Mock private BookingWorkflowService bookingWorkflowService;
-    @Mock private MovingScheduleQueryService movingScheduleQueryService;
+    @Mock private TripCapacityService tripCapacityService;
 
     private SurveyResourceAvailabilityServiceImpl service;
 
@@ -58,25 +57,17 @@ class SurveyResourceAvailabilityServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(9, 0).atZone(ZONE).toInstant(), ZONE);
         service = new SurveyResourceAvailabilityServiceImpl(bookingSurveyRepository, bookingWorkflowService,
-                movingScheduleQueryService, clock);
+                tripCapacityService, clock);
 
         BookingSurvey survey = BookingSurvey.builder().id(30).booking(Booking.builder().id(1).build()).build();
         ReflectionTestUtils.setField(survey, "surveyorUserId", SURVEYOR);
         when(bookingSurveyRepository.findById(30)).thenReturn(Optional.of(survey));
         when(bookingWorkflowService.getSnapshot(1)).thenReturn(BookingSnapshot.builder().id(1)
                 .desiredStartAt(LocalDateTime.of(2026, 12, 12, 8, 0)).build());
-        when(movingScheduleQueryService.findStaffAvailability(any())).thenReturn(List.of(
-                staff(1L, true), staff(2L, false), staff(3L, true)));
-        when(movingScheduleQueryService.findAvailableVehicles(any())).thenReturn(List.of(
-                vehicle(11, 2, "Xe 2 tấn"), vehicle(12, 1, "Xe 1 tấn"), vehicle(13, 2, "Xe 2 tấn")));
-    }
-
-    private static MovingStaffAvailabilityResponse staff(Long userId, boolean available) {
-        return MovingStaffAvailabilityResponse.builder().userId(userId).available(available).build();
-    }
-
-    private static VehicleResponse vehicle(int id, int typeId, String typeName) {
-        return VehicleResponse.builder().id(id).vehicleTypeId(typeId).vehicleTypeName(typeName).build();
+        TripCapacity capacity = new TripCapacity(List.of(new VehicleLeft(1, "Xe 1 tấn", BigDecimal.ONE, 1),
+                new VehicleLeft(2, "Xe 2 tấn", BigDecimal.TWO, 2)), 1, 2, 3);
+        when(tripCapacityService.capacityOf(any(), any()))
+                .thenAnswer(inv -> inv.<List<Window>>getArgument(0).stream().map(w -> capacity).toList());
     }
 
     private void assertInvalid(LocalDate from, LocalDate to, LocalTime start, LocalTime end) {
@@ -101,7 +92,6 @@ class SurveyResourceAvailabilityServiceTest {
         assertThat(first.vehicles()).containsExactly(
                 new ResourceAvailabilityResponse.VehicleTypeCount(1, "Xe 1 tấn", 1),
                 new ResourceAvailabilityResponse.VehicleTypeCount(2, "Xe 2 tấn", 2));
-        verify(movingScheduleQueryService, times(7)).findStaffAvailability(any());
     }
 
     @Test
@@ -110,10 +100,8 @@ class SurveyResourceAvailabilityServiceTest {
         LocalDate day = TODAY.plusDays(2);
         service.getAvailability(30, SURVEYOR, day, day, LocalTime.of(7, 0), LocalTime.of(12, 0));
 
-        ArgumentCaptor<AvailabilityQuery> query = ArgumentCaptor.forClass(AvailabilityQuery.class);
-        verify(movingScheduleQueryService).findAvailableVehicles(query.capture());
-        assertThat(query.getValue().getStart()).isEqualTo(day.atTime(7, 0));
-        assertThat(query.getValue().getEnd()).isEqualTo(day.atTime(12, 0));
+        // Bỏ phần xe của chính đơn đang khảo sát (id 1)
+        verify(tripCapacityService).capacityOf(List.of(new Window(day.atTime(7, 0), day.atTime(12, 0))), 1);
     }
 
     @Test
@@ -122,7 +110,7 @@ class SurveyResourceAvailabilityServiceTest {
         assertThatThrownBy(() -> service.getAvailability(30, 99L, null, null, null, null))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_SURVEY_FORBIDDEN);
-        verify(movingScheduleQueryService, never()).findStaffAvailability(any());
+        verify(tripCapacityService, never()).capacityOf(any(), any());
     }
 
     @Test

@@ -3,7 +3,9 @@ import { CalendarClock } from 'lucide-react';
 import { Alert, Button, Field, Input, Modal } from '@/components/ui';
 import { isValidStartTime, orderShift, toStartTime } from '@/constants/resources';
 import { slotOf, useWindowAvailability } from '@/features/coordinator/useSlotAvailability';
+import { scheduleApi } from '@/features/coordinator/services/coordinatorApi';
 import { StartTimePicker } from '@/features/customer/components/StartTimePicker';
+import { useApiQuery } from '@/hooks/useApiQuery';
 import { todayLocalISO } from '@/services/downtime';
 import { orderRefs } from '@/services/store/apiBridge';
 import { useApp } from '@/services/store/AppStore';
@@ -33,6 +35,10 @@ export const RescheduleButton = ({ order }: { order: Order }) => {
   const window = open && !error && order.crewIds.length > 0 ? slotOf(next) : null;
   const slot = useWindowAvailability(window, orderRefs.get(order.id)?.scheduleId);
   const teamBusy = window !== null && slot.known && (order.vehicleIds.some((id) => !slot.isVehicleFree(id)) || order.crewIds.some((id) => slot.staffBusyReason(id)));
+
+  // Đơn đã có báo giá: giờ mới có thể đang được một đơn đã cọc khác giữ mà chưa xếp xe
+  const bookingId = orderRefs.get(order.id)?.bookingId ?? 0;
+  const { data: shortages } = useApiQuery((s) => scheduleApi.shortagesAt(bookingId, `${date}T${time}:00`, s), [bookingId, date, time], open && !error && bookingId > 0);
 
   const start = () => {
     setDate(order.scheduledDate);
@@ -85,6 +91,11 @@ export const RescheduleButton = ({ order }: { order: Order }) => {
             <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="VD: Khách chưa nhận được nhà mới, xin dời 1 ngày" />
           </Field>
           {error && !same && <p className="text-xs font-medium text-rose-600">{error}</p>}
+          {!error && shortages && shortages.length > 0 && (
+            <Alert tone="danger" title="Giờ mới không đủ xe hoặc người">
+              Còn thiếu: {shortages.join('; ')}. Chọn giờ khác, hoặc đổi giờ đơn đang giữ xe trước.
+            </Alert>
+          )}
           {teamBusy && (
             <Alert tone="warning" title="Đội đã xếp bận ở giờ mới">
               Đổi giờ thì hệ thống trả xe và người, đơn quay về chờ xếp lại.

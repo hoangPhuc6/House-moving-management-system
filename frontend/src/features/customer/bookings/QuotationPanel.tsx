@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronDown, Clock, FileText, Hourglass, Loader2, QrCode, RefreshCw, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, Divider, Field, KeyValue, Modal, type Tone, cx } from '@/components/ui';
-import { errorMessage } from '@/services/httpClient';
+import { ApiError, errorMessage } from '@/services/httpClient';
 import { formatVND } from '@/services/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useApp, useNow } from '@/services/store/AppStore';
@@ -100,6 +100,9 @@ export const QuoteMeta = ({ q }: { q: Quotation }) => (
 
 /** Chu kỳ tự hỏi lại xem SePay đã báo tiền về chưa, trong lúc khách đang mở khung QR. */
 const DEPOSIT_POLL_MS = 4_000;
+/** Cứ ngần này lần hỏi thì kiểm lại khung giờ: khách khác cọc trước thì phải ẩn QR ngay. */
+const SLOT_POLL_EVERY = 4;
+const SLOT_FULL_CODE = 4011;
 
 /** Khung chuyển cọc qua QR cho bản lập trước khi cọc: chuyển cọc = chấp nhận báo giá. */
 export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefresh: () => void }) => {
@@ -145,14 +148,21 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
       if (manual) setChecking(false);
     }
   };
+  const reloadInfo = info.reload;
   const checkRef = useRef(check);
   checkRef.current = check;
   useEffect(() => {
+    let ticks = 0;
     const t = window.setInterval(() => {
-      if (!document.hidden) void checkRef.current(false);
+      if (document.hidden) return;
+      ticks += 1;
+      const recheckSlot = ticks % SLOT_POLL_EVERY === 0;
+      void checkRef.current(false).then(() => {
+        if (recheckSlot && !confirmed.current) reloadInfo();
+      });
     }, DEPOSIT_POLL_MS);
     return () => window.clearInterval(t);
-  }, [bookingId]);
+  }, [bookingId, reloadInfo]);
 
   const toggleCredit = async (on: boolean) => {
     setCreditBusy(true);
@@ -193,6 +203,13 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
           Báo giá{info.data ? ` của đơn ${info.data.bookingCode}` : ''} đã được chốt. MoveFlow sẽ xếp xe và đội cho bạn, bạn không cần chuyển thêm.
         </p>
       </div>
+    );
+  }
+  if (info.error instanceof ApiError && info.error.code === SLOT_FULL_CODE) {
+    return (
+      <Alert tone="danger" title="Khung giờ này vừa hết xe, bạn khoan chuyển cọc">
+        Có khách khác đặt cọc trước cho đúng giờ của bạn. Đóng cửa sổ này, bấm <b>Dời lịch</b> để chọn giờ khác rồi mở lại để đặt cọc. Báo giá giữ nguyên. Nếu đã lỡ chuyển tiền, MoveFlow sẽ gọi bạn để chốt giờ khác.
+      </Alert>
     );
   }
   if (info.error) {

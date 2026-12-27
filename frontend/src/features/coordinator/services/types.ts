@@ -130,6 +130,15 @@ export interface AvailableVehicle {
   note: string | null;
 }
 
+/** GET /api/v1/management/moving-schedules/capacity. */
+export interface TripCapacity {
+  /** Loại không còn xe nào thì không có trong danh sách. */
+  vehicles: { vehicleTypeId: number; vehicleTypeName: string; capacityTons: number; available: number }[];
+  drivers: number;
+  staff: number;
+  totalStaff: number;
+}
+
 export interface AvailableStaff {
   userId: number;
   staffId: number;

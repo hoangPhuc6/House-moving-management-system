@@ -1,0 +1,90 @@
+# Chạy toàn bộ hệ thống trên server. Chỉ cổng 80 và 443 mở ra ngoài.
+#
+#   cd deploy
+#   cp .env.example .env        # rồi điền
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml logs -f backend
+#
+# Không chạy "down -v" trên server: lệnh đó xóa luôn dữ liệu.
+
+name: moveflow
+
+services:
+  postgres:
+    image: postgres:17.11
+    environment:
+      POSTGRES_DB: house_moving_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Thiếu DB_PASSWORD trong deploy/.env}
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    user: "0:0"
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Thiếu MINIO_ACCESS_KEY trong deploy/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Thiếu MINIO_SECRET_KEY trong deploy/.env}
+    volumes:
+      - minio-data:/data
+    restart: unless-stopped
+
+  backend:
+    build: ../backend
+    image: moveflow-backend:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      SERVER_PORT: 8080
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: house_moving_db
+      DB_USERNAME: postgres
+      JWT_SECRET: ${JWT_SECRET:?Thiếu JWT_SECRET trong deploy/.env}
+      STORAGE_PROVIDER: MINIO
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: https://${DOMAIN}
+      MINIO_BUCKET: house-moving
+      FRONTEND_BASE_URL: https://${DOMAIN}
+      API_SERVER_URL: https://${DOMAIN}
+      # Caddy nhận HTTPS rồi gọi backend bằng HTTP: cần đọc X-Forwarded-* để không bị chặn CORS nhầm
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # Container mặc định giờ UTC; lịch chuyến và báo giá tính theo giờ Việt Nam
+      JAVA_TOOL_OPTIONS: -Duser.timezone=Asia/Ho_Chi_Minh
+      SPRING_JPA_SHOW_SQL: "false"
+    restart: unless-stopped
+
+  web:
+    build: ../frontend
+    image: moveflow-web:local
+    depends_on:
+      - backend
+      - minio
+    environment:
+      DOMAIN: ${DOMAIN:?Thiếu DOMAIN trong deploy/.env}
+      MINIO_BUCKET: house-moving
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  minio-data:
+  caddy-data:
+  caddy-config:

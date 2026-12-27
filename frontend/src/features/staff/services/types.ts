@@ -39,6 +39,8 @@ export interface FieldSurvey {
     contactPhone: string;
     desiredStartAt: string;
     note: string | null;
+    /** Dịch vụ khách chọn lúc đặt. */
+    requestedServices?: string[];
   };
   route: BookingRouteResponse | null;
   items: SurveyItem[];

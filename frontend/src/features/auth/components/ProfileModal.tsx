@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Field, Input, Modal } from '@/components/ui';
+import { ChangePasswordForm } from '@/features/auth/components/ChangePasswordForm';
 import { PHONE_REGEX } from '@/features/auth/constants';
 import { authApi } from '@/features/auth/services/authApi';
 import { rememberProfile } from '@/features/auth/session';
@@ -147,6 +148,11 @@ export const ProfileModal = ({ open, onClose }: { open: boolean; onClose: () => 
             )}
           </div>
         </form>
+      )}
+      {p && (
+        <div className="mt-5 border-t border-slate-100 pt-5">
+          <ChangePasswordForm />
+        </div>
       )}
     </Modal>
   );

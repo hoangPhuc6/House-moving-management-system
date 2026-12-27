@@ -69,6 +69,17 @@ export interface FieldSchedule {
   staff?: FieldStaff[];
   vehicles?: FieldVehicle[];
   logs?: FieldLogEntry[];
+  /** Bản phát sinh đã báo tại điểm đi, mới nhất trước; chỉ Leader có. */
+  revisions?: FieldRevision[];
+}
+
+/** quotation/dto/response/RevisionSummary */
+export interface FieldRevision {
+  version: number;
+  status: 'SENT' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED' | 'EXPIRED' | string;
+  finalAmount: number;
+  note?: string;
+  createdAt: string;
 }
 
 /** scheduling/dto/response/FieldStageResponse */

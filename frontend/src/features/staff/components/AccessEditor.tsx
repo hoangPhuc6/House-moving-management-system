@@ -22,7 +22,7 @@ export interface AccessRow {
 
 const KIND_META: Record<AccessKind, { label: string; placeholder: string; category: SitePhotoCategory }> = {
   PARKING: { label: 'Chỗ đỗ xe / cổng', placeholder: 'VD: đỗ được xe 2 tấn trước cổng', category: 'PARKING' },
-  ALLEY: { label: 'Hẻm / khiêng bộ', placeholder: '', category: 'PARKING' },
+  ALLEY: { label: 'Hẻm / khiêng bộ', placeholder: '', category: 'ACCESS' },
   STAIRS: { label: 'Thang bộ', placeholder: '', category: 'ACCESS' },
   ELEVATOR: { label: 'Thang máy', placeholder: 'VD: thang máy hàng, phải đăng ký BQL', category: 'ACCESS' },
   OTHER: { label: 'Khác', placeholder: 'Mô tả', category: 'ACCESS' },
@@ -38,11 +38,17 @@ const rowLabel = (r: AccessRow) => (r.kind === 'OTHER' ? r.label.trim() || 'Khá
 
 export const newAccessRow = (end: AccessEnd, kind: AccessKind): AccessRow => ({ key: uid('acc'), end, kind, label: '', note: '', photos: [] });
 
-/** Dòng khởi tạo: các số liệu đã có (từ thông tin khách) + chỗ đỗ xe hai đầu khi cần ảnh. */
+const DEFAULT_ACCESS_LABEL = 'Lối đi vào nhà';
+
+/**
+ * Dòng khởi tạo: các số liệu đã có (từ thông tin khách) + chỗ đỗ xe hai đầu khi cần ảnh. Ảnh lối đi là bắt buộc nên nhà
+ * không có hẻm, thang bộ cũng có sẵn một dòng để chụp.
+ */
 export const initialAccessRows = (p: SurveyInput, withParking: boolean): AccessRow[] =>
   (['from', 'to'] as AccessEnd[]).flatMap((end) => [
     ...(withParking ? [newAccessRow(end, 'PARKING')] : []),
     ...(['ALLEY', 'STAIRS'] as AccessKind[]).filter((k) => p[numKey(k, end)!] > 0).map((k) => newAccessRow(end, k)),
+    ...(withParking && end === 'from' && p.floorsFrom + p.alleyFrom === 0 ? [{ ...newAccessRow(end, 'OTHER'), label: DEFAULT_ACCESS_LABEL }] : []),
   ]);
 
 /** Ảnh / video của các dòng lối đi, gắn nhóm checklist & tên vị trí. */
@@ -51,7 +57,7 @@ export const accessPhotos = (rows: AccessRow[]): SitePhoto[] =>
 
 /** Ghi chú lối đi gộp vào ghi chú hiện trường khi gửi. */
 export const accessNotes = (rows: AccessRow[]): string[] =>
-  rows.filter((r) => r.note.trim() || (r.kind === 'OTHER' && r.label.trim())).map((r) => `${END_LABEL[r.end]} — ${rowLabel(r)}${r.note.trim() ? `: ${r.note.trim()}` : ''}`);
+  rows.filter((r) => r.note.trim() || (r.kind === 'OTHER' && r.label.trim() && r.label.trim() !== DEFAULT_ACCESS_LABEL)).map((r) => `${END_LABEL[r.end]} — ${rowLabel(r)}${r.note.trim() ? `: ${r.note.trim()}` : ''}`);
 
 const inputCls = 'h-9 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-base focus:border-brand focus:outline-none sm:text-sm';
 

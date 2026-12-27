@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 // Thông tin đơn hàng người khảo sát cần khi đi khảo sát: liên hệ ai, khách muốn chuyển khi nào, khách dặn gì
 @Getter
@@ -22,4 +23,6 @@ public class FieldBookingInfo {
     private String contactPhone;
     private LocalDateTime desiredStartAt;
     private String note;
+    // Tên các dịch vụ khách chọn lúc đặt (thùng carton, tháo lắp...), để hỏi và chốt số lượng khi khảo sát
+    private List<String> requestedServices;
 }

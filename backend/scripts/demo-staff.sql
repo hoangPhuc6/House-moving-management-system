@@ -33,4 +33,10 @@ SELECT s."id", k.skill
 FROM demo_staff d JOIN "staff" s ON s."staff_code" = d.staff_code CROSS JOIN LATERAL unnest(d.skills) AS k(skill)
 WHERE NOT EXISTS (SELECT 1 FROM "staff_skills" x WHERE x."staff_id" = s."id" AND x."skill" = k.skill);
 
+-- Mức lương giống nhân viên mẫu (V8, V9), để lập bảng lương không bị thiếu người
+INSERT INTO "staff_salary_configs" ("staff_id", "effective_month", "base_salary", "included_trip_pay", "hourly_rate", "driver_trip_allowance", "created_at")
+SELECT s."id", DATE '2026-01-01', 7000000, 1000000, 50000, 50000, now()
+FROM demo_staff d JOIN "staff" s ON s."staff_code" = d.staff_code
+WHERE NOT EXISTS (SELECT 1 FROM "staff_salary_configs" x WHERE x."staff_id" = s."id");
+
 COMMIT;

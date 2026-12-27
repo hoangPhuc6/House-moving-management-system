@@ -91,7 +91,7 @@ const toOrder = (s: SurveySummary, f: FieldSurvey): Order => {
     status: STATUS[s.status],
     customerPhotos: Array.from({ length: s.attachmentCount }, (_, i) => ({ category: 'OTHER' as const, name: `Tệp khách gửi ${i + 1}` })),
     items: [],
-    requestedServices: [],
+    requestedServices: f.booking.requestedServices ?? [],
     referenceQuote: km > 0 ? distanceOnly(km) : null,
     surveyAssignment: s.staff ? { assignedAt: ms(s.assignedAt), note: f.assignNote ?? '', surveyorId } : null,
     surveyReport:

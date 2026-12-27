@@ -66,9 +66,9 @@ export const BentoFeatures = () => {
         >
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
             {[
-              ["Xe tải 2 tấn", "900.000 đ"],
-              ["3 nhân viên bốc xếp", "1.050.000 đ"],
-              ["Phụ phí hẻm sâu", "80.000 đ"],
+              ["Xe tải 2 tấn · 20 km", "500.000 đ"],
+              ["3 nhân viên bốc xếp", "480.000 đ"],
+              ["10 thùng carton", "250.000 đ"],
             ].map(([a, b]) => (
               <div key={a} className="flex justify-between">
                 <span className="text-slate-500">{a}</span>

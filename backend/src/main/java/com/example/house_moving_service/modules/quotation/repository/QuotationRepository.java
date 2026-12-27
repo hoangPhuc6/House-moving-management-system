@@ -66,6 +66,9 @@ public interface QuotationRepository extends JpaRepository<Quotation, Integer> {
                                 @Param("statuses") Collection<QuotationStatus> statuses,
                                 @Param("now") LocalDateTime now);
 
+    // Các bản lập sau cọc (không hạn), mới nhất trước
+    List<Quotation> findAllByBookingIdAndValidUntilIsNullOrderByVersionDesc(Integer bookingId);
+
     // Còn bản phát sinh chờ khách: SENT và không hạn (bản lập sau cọc)
     boolean existsByBookingIdAndStatusAndValidUntilIsNull(Integer bookingId, QuotationStatus status);
 

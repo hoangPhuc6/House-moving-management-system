@@ -24,7 +24,7 @@ export const LINKS = [
 
 /** Số liệu trong câu trả lời lấy từ quy định đang áp dụng. */
 export const faqsOf = (p: Policies): [string, string][] => [
-  ['Báo giá có thay đổi vào ngày chuyển không?', 'Không, trừ khi hiện trường khác với khảo sát (VD: hẻm sâu hơn, đồ cần tháo lắp). Khi đó đội xe gửi báo giá điều chỉnh và chỉ tiếp tục vận chuyển sau khi bạn xác nhận trên web.'],
+  ['Báo giá có thay đổi vào ngày chuyển không?', 'Không, trừ khi hiện trường khác với khảo sát (VD: nhiều đồ hơn, có món cần tháo lắp). Khi đó đội xe gửi báo giá điều chỉnh và chỉ tiếp tục vận chuyển sau khi bạn xác nhận trên web.'],
   ['Báo giá được giữ trong bao lâu?', `Báo giá có hiệu lực ${p.quoteValidHours} giờ. Bạn đồng ý và đặt cọc ${p.depositPercent}% qua VietQR để giữ lịch xe; quá hạn chưa cọc, đơn tự hết hạn. Xe đi trong ngày thì hạn ngắn hơn, dừng trước giờ đi 2 giờ.`],
   ['Tôi có thể dời lịch hoặc hủy đơn không?', `Bạn tự dời lịch miễn phí khi còn trên ${p.rescheduleLockHours} giờ trước giờ khởi hành. Hủy trước ${p.rescheduleLockHours} giờ được hoàn cọc 100%; dưới ${p.rescheduleLockHours} giờ có thể chọn bảo lưu cọc trong 3 tháng.`],
   ['Phí chờ được tính như thế nào?', `${p.waitFreeMinutes} phút chờ đầu tiên miễn phí.${p.waitFeePerHour ? ` Sau đó tính theo phút, ${formatVND(p.waitFeePerHour)} mỗi giờ, ghi rõ trong quyết toán.` : ''}`],

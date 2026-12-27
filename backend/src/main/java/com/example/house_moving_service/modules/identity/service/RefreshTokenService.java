@@ -55,6 +55,12 @@ public class RefreshTokenService {
         return refreshToken;
     }
 
+    /** Đăng xuất mọi thiết bị của một tài khoản. */
+    @Transactional
+    public void revokeAllOfUser(Long userId) {
+        refreshTokenRepository.revokeAllOfUser(userId);
+    }
+
     public void revokeToken(String token) {
         refreshTokenRepository.findByToken(token).ifPresent(rt -> {
             rt.setRevoked(true);

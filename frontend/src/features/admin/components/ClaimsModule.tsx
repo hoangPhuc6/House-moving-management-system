@@ -304,7 +304,7 @@ export const ClaimsModule = ({
               </Card>
               <Card>
                 <CardHeader title={role === 'ADMIN' ? 'Duyệt chi bồi thường' : 'Xử lý khiếu nại'} icon={Scale} />
-                <KeyValue label="Khách đề nghị" value={formatVND(claim.requestedAmount)} />
+                {claim.requestedAmount > 0 && <KeyValue label="Khách đề nghị" value={formatVND(claim.requestedAmount)} />}
                 {claim.status === 'APPROVED' ? (
                   <Alert tone="success" className="mt-3" title={`Đã duyệt chi ${formatVND(claim.approvedAmount ?? 0)}`}>
                     {revenueLocked ? 'Doanh thu gốc' : 'Tổng hóa đơn'} #{claim.orderId} vẫn là <b className="tabular-nums">{formatVND(orderRevenue)}</b>.

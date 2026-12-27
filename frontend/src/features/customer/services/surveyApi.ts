@@ -1,4 +1,5 @@
 import { http } from '@/services/httpClient';
+import { currentSurveyOf, type SurveyFindingsData } from '@/features/order/components/SurveyFindings';
 import type { CustomerSurvey, PhotoCategory, SurveyAttachment, SurveyMethod } from './types';
 
 const base = (bookingId: number) => `/api/v1/bookings/${bookingId}/surveys`;
@@ -12,6 +13,12 @@ export const surveyApi = {
 
   listAttachments: (bookingId: number, surveyId: number, signal?: AbortSignal) =>
     http.get<SurveyAttachment[]>(`${base(bookingId)}/${surveyId}/attachments`, { signal }),
+
+  /** Danh sách đồ và ảnh của lần khảo sát đang dùng cho báo giá. */
+  findings: async (bookingId: number, signal?: AbortSignal): Promise<SurveyFindingsData | null> => {
+    const s = currentSurveyOf(await surveyApi.list(bookingId, signal));
+    return s ? { items: s.items ?? [], files: await surveyApi.listAttachments(bookingId, s.id, signal) } : null;
+  },
 
   uploadAttachment: (bookingId: number, surveyId: number, file: File, info: { category?: PhotoCategory; subject?: string }) => {
     const form = new FormData();

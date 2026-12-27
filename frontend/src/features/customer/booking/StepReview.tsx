@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CalendarDays, ClipboardCheck, Layers, MessageSquareText, Phone, Route, ShieldCheck, Ticket, User } from 'lucide-react';
 import { Badge, Card, Field, Input, cx } from '@/components/ui';
 import { formatDateVN, formatVND } from '@/services/format';
@@ -5,6 +6,7 @@ import type { AddressDetail } from '@/types';
 import { PACKING_LABEL, SERVICE_MODES, SURVEY_METHODS, methodHasAppointment } from './constants';
 import { EditLink, FieldError, SectionCard } from './parts';
 import { slotText } from './StepSurvey';
+import { TermsModal } from './TermsModal';
 import type { BookingWizard, StepErrors } from './useBookingWizard';
 import { discountText } from './voucher';
 
@@ -35,6 +37,7 @@ const AddressRow = ({ marker, label, value, address }: { marker: string; label: 
 
 export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; errors: StepErrors; onEdit: (step: number) => void }) => {
   const { draft, update, selectedServices, serviceOptions, packingText, selectedVehicles, fromAddress, toAddress, routeInfo, surveySlots, voucher } = wizard;
+  const [termsOpen, setTermsOpen] = useState(false);
   const truckOnly = draft.serviceMode === 'TRUCK_ONLY';
   const mode = SERVICE_MODES[draft.serviceMode];
   const survey = SURVEY_METHODS[draft.surveyMethod];
@@ -208,11 +211,23 @@ export const StepReview = ({ wizard, errors, onEdit }: { wizard: BookingWizard; 
         <label className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
           <input type="checkbox" checked={draft.agreed} onChange={(e) => update('agreed', e.target.checked)} className="mt-0.5 size-4 shrink-0 rounded accent-[#FF5A1F]" />
           <span>
-            Tôi xác nhận thông tin trên là chính xác và đồng ý với <span className="font-semibold text-brand">Điều khoản dịch vụ</span> của MoveFlow.
+            Tôi xác nhận thông tin trên là chính xác và đồng ý với{' '}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                setTermsOpen(true);
+              }}
+              className="font-semibold text-brand underline underline-offset-2"
+            >
+              Điều khoản dịch vụ
+            </button>{' '}
+            của MoveFlow.
           </span>
         </label>
         <FieldError message={errors.agreed} />
       </Card>
+      <TermsModal open={termsOpen} onClose={() => setTermsOpen(false)} />
     </div>
   );
 };

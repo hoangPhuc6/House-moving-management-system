@@ -10,6 +10,7 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Lần khảo sát khách hàng được xem. Không có ghi chú nội bộ (ghi chú phân công), số điện thoại nhân viên; ảnh xem qua
@@ -44,6 +45,9 @@ public class CustomerSurveyResponse {
 
     // Khách tự gửi ảnh được không (qua ảnh / gọi video, khảo sát còn mở)
     private boolean canUploadPhotos;
+
+    // Danh sách đồ là căn cứ của báo giá; chỉ có khi người khảo sát đã nộp kết quả
+    private List<SurveyItemResponse> items;
 
     private LocalDateTime createdAt;
 }

@@ -1,10 +1,11 @@
+import { SurveyFindings } from '@/features/order/components/SurveyFindings';
 import { type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, History } from 'lucide-react';
 import { Badge, Button, cx, Drawer, KeyValue, StatusBadge } from '@/components/ui';
 import { MaterialLinesTable, MaterialStatusBadge } from '@/features/admin/components/MaterialSlip';
 import { dashboardApi } from '@/features/admin/services/dashboardApi';
-import { managementPaymentApi } from '@/features/coordinator/services/coordinatorApi';
+import { managementPaymentApi, managementSurveyApi } from '@/features/coordinator/services/coordinatorApi';
 import { formatDateTime } from '@/features/customer/bookings/status';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { auditDetail, auditTitle } from '@/features/order/auditText';
@@ -153,6 +154,12 @@ export const OrderLookupDrawer = ({ order, onClose }: { order: Order; onClose: (
         )}
       </Section>
 
+      {bookingId !== undefined && d?.serviceMode !== 'TRUCK_ONLY' && (
+        <Section title="Kết quả khảo sát">
+          <SurveyFindings loadKey={bookingId} load={(s) => managementSurveyApi.findings(bookingId, s)} />
+        </Section>
+      )}
+
       <Section title="Vật tư & dụng cụ" right={order.materials.lines.length > 0 && <MaterialStatusBadge slip={order.materials} />}>
         {order.materials.lines.length ? (
           <>
@@ -175,8 +182,7 @@ export const OrderLookupDrawer = ({ order, onClose }: { order: Order; onClose: (
               <span>
                 <b>{c.id}</b> · {c.title}
                 <span className="block text-xs text-slate-500">
-                  Yêu cầu {formatVND(c.requestedAmount)}
-                  {c.approvedAmount !== null && ` · duyệt ${formatVND(c.approvedAmount)}`}
+                  {[c.requestedAmount > 0 && `Yêu cầu ${formatVND(c.requestedAmount)}`, c.approvedAmount !== null && `Duyệt ${formatVND(c.approvedAmount)}`].filter(Boolean).join(' · ')}
                 </span>
               </span>
               <Badge tone={CLAIM_STATUS[c.status].tone}>{CLAIM_STATUS[c.status].label}</Badge>

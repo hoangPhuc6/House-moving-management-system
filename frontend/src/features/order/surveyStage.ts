@@ -26,17 +26,17 @@ export const PHOTO_CATEGORIES: { key: SitePhotoCategory; label: string; short: s
   },
   {
     key: 'ACCESS',
-    label: 'Lối đi, cầu thang, thang máy',
+    label: 'Lối đi, hẻm, cầu thang, thang máy',
     short: 'lối đi',
     customerHint: 'Hành lang, cửa ra vào, thang bộ / thang máy',
     siteHint: 'Độ rộng cửa, chiếu nghỉ, thang máy',
   },
   {
     key: 'PARKING',
-    label: 'Cổng, hẻm, chỗ đỗ xe',
+    label: 'Cổng, chỗ đỗ xe',
     short: 'chỗ đỗ xe',
-    customerHint: 'Giúp chọn loại xe & tính phí trung chuyển',
-    siteHint: 'Căn cứ chọn loại xe & phí trung chuyển',
+    customerHint: 'Giúp chọn loại xe phù hợp',
+    siteHint: 'Căn cứ chọn loại xe',
   },
 ];
 

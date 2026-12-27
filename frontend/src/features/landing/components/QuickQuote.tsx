@@ -209,7 +209,7 @@ export const QuickQuote = ({ onBook }: { onBook: () => void }) => {
               </span>
             ))}
           </div>
-          <p className="mt-3 text-[11px] text-white/40">Chưa gồm phụ phí tầng lầu, hẻm sâu, lối đi — được chốt sau khảo sát.</p>
+          <p className="mt-3 text-[11px] text-white/40">Chưa gồm vật tư, tháo lắp và giờ làm thêm, được chốt sau khảo sát.</p>
         </div>
       )}
       {!submitted && (

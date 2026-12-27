@@ -55,9 +55,6 @@ export const canCloseOrder = (s: SettlementLockState): boolean => s.remainingBal
 export const SURVEY_UNIT_PRICES = {
   tape: 15_000,
   peFilm: 120_000,
-  perFloor: 100_000,
-  perAlleySegment: 80_000,
-  alleySegmentMeters: 50,
 } as const;
 
 /**
@@ -90,29 +87,14 @@ export const buildSurveyQuote = (s: SurveyInput): QuoteItem[] => {
     { id: uid('qi'), name: 'Băng keo đóng gói', category: 'MATERIAL', unit: 'cuộn', unitPrice: p.tape, quantity: s.tapeRolls, note: 'Vật tư — đơn giá cố định' },
     { id: uid('qi'), name: 'Màng PE bọc đồ', category: 'MATERIAL', unit: 'cuộn', unitPrice: p.peFilm, quantity: s.peFilmRolls, note: 'Vật tư — đơn giá cố định' },
   ];
-  // Lầu & hẻm tính riêng từng đầu (điểm đi / điểm đến) — hẻm làm tròn đoạn 50m theo từng đầu.
-  const ends = [
-    { label: 'điểm đi', floors: s.floorsFrom, alley: s.alleyFrom },
-    { label: 'điểm đến', floors: s.floorsTo, alley: s.alleyTo },
-  ];
-  for (const e of ends) {
-    if (e.floors > 0) {
-      items.push({ id: uid('qi'), name: `Phụ phí lầu — ${e.label}`, category: 'SURCHARGE', unit: 'lầu', unitPrice: p.perFloor, quantity: e.floors, note: `Khiêng thang bộ ${e.floors} lầu ở ${e.label} × ${formatVND(p.perFloor)}/lầu` });
-    }
-  }
-  for (const e of ends) {
-    if (e.alley > 0) {
-      const seg = Math.ceil(e.alley / p.alleySegmentMeters);
-      items.push({ id: uid('qi'), name: `Phụ phí hẻm — ${e.label}`, category: 'SURCHARGE', unit: 'đoạn 50m', unitPrice: p.perAlleySegment, quantity: seg, note: `Hẻm ${e.alley} m ở ${e.label} ÷ ${p.alleySegmentMeters} m = ${seg} đoạn (làm tròn lên) × ${formatVND(p.perAlleySegment)}` });
-    }
-  }
+  // Không thu phí theo tầng lầu, hẻm: hai số này chỉ là căn cứ để chốt số người và số giờ làm.
   return items.filter((i) => i.quantity > 0);
 };
 
 /** Tên các dòng báo giá tự tính từ số liệu khảo sát — dịch vụ bảng giá trùng tên không cho thêm tay (tránh tính 2 lần). */
 const AUTO_LINE_NAMES = [...CARTON_ORDER.map((size) => `${CARTON_SIZES[size].label} ${CARTON_SIZES[size].dims}`), 'Băng keo đóng gói', 'Màng PE bọc đồ'];
 
-/** Nhóm dịch vụ được thêm tay vào báo giá: tháo lắp & đóng gói. Xe / bốc xếp / lầu / hẻm đã có ô số liệu riêng. */
+/** Nhóm dịch vụ được thêm tay vào báo giá: tháo lắp & đóng gói. Xe / bốc xếp đã có ô số liệu riêng. */
 export const QUOTE_EXTRA_GROUPS: ServiceItem['group'][] = ['ASSEMBLY', 'PACKING'];
 
 /** Thùng carton đã có ô số liệu theo cỡ — dịch vụ "Thùng carton 60x40x40" trong bảng giá cũng tính là trùng. */

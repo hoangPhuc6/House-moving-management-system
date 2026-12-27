@@ -3,6 +3,8 @@ package com.example.house_moving_service.modules.scheduling.service.impl;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.quotation.dto.response.RevisionSummary;
+import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
 import com.example.house_moving_service.modules.scheduling.dto.response.FieldMovingScheduleResponse;
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
 import com.example.house_moving_service.modules.scheduling.entity.ScheduleStaffAssignment;
@@ -16,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -27,6 +30,7 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
     private final ScheduleVehicleAssignmentRepository vehicleAssignmentRepository;
     private final BookingWorkflowService bookingWorkflowService;
     private final MovingScheduleMapper movingScheduleMapper;
+    private final QuotationLookupService quotationLookupService;
 
     @Override
     @Transactional(readOnly = true)
@@ -43,7 +47,16 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
                 bookingWorkflowService.getRoute(bookingId),
                 mine,
                 staffAssignmentRepository.findAllWithStaffByScheduleIds(ids),
-                vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(ids));
+                vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(ids),
+                mine.isLeader() ? fieldRevisions(schedule, bookingId) : null);
+    }
+
+    // Phát sinh chỉ lập được trước khi bắt đầu làm; bản không hạn lập sau đó là quyết toán, không hiện ở đây
+    private List<RevisionSummary> fieldRevisions(MovingSchedule schedule, Integer bookingId) {
+        LocalDateTime startedAt = schedule.getActualStartAt();
+        return quotationLookupService.findRevisions(bookingId).stream()
+                .filter(r -> startedAt == null || r.createdAt() == null || r.createdAt().isBefore(startedAt))
+                .toList();
     }
 
     @Override

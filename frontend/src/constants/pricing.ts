@@ -104,4 +104,4 @@ export const vehicleTripPrice = (v: { perTrip: number; perKm: number }, km: numb
   return { extraKm, total: v.perTrip + extraKm * v.perKm };
 };
 
-export const REFERENCE_DISCLAIMER = 'Bảng giá mang tính chất tham khảo dự kiến. Phụ phí (lầu, hẻm, lối đi…) và báo giá chính thức sẽ được xác nhận sau khi hoàn tất khảo sát.';
+export const REFERENCE_DISCLAIMER = 'Bảng giá mang tính chất tham khảo dự kiến. Số người, số giờ làm và báo giá chính thức sẽ được xác nhận sau khi hoàn tất khảo sát.';

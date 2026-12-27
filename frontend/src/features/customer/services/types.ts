@@ -1,3 +1,4 @@
+import type { SurveyItem } from '@/features/staff/services/types';
 /**
  * Kiểu dữ liệu theo DTO backend (develop-v3). Số tiền / km là BigDecimal nên JSON trả về number.
  * Ngày giờ là LocalDateTime / LocalDate dạng chuỗi ISO không múi giờ.
@@ -306,6 +307,8 @@ export interface CustomerSurvey {
   /** Chưa phân người thì khách tự đổi được hình thức. */
   canChangeMethod: boolean;
   canUploadPhotos: boolean;
+  /** Danh sách đồ, chỉ có khi người khảo sát đã nộp kết quả. */
+  items?: SurveyItem[] | null;
   createdAt: string;
 }
 

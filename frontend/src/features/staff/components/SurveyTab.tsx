@@ -8,6 +8,7 @@ import { assemblyLines } from '@/features/order/assembly';
 import { PhotoButton, PhotoStrip, SitePhotoGallery } from '@/features/order/components/SitePhotoGallery';
 import { SurveyItemList } from '@/features/order/components/SurveyItemList';
 import { SurveyMediaGallery } from '@/features/order/components/SurveyMediaGallery';
+import { StoredPhotos } from '@/features/order/components/SurveyFindings';
 import { proposalParts } from '@/features/order/proposal';
 import { cleanSurveyItems, COMMON_ITEM_NOTES, COMMON_SURVEY_ITEMS, emptySurveyItem, photosOutsideItems, surveyItemsTotal } from '@/features/order/surveyItems';
 import {
@@ -24,6 +25,9 @@ import {
   surveyStageOf,
   VIDEO_REQUIRED_CATEGORIES,
 } from '@/features/order/surveyStage';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { surveyorApi } from '@/features/staff/services/surveyorApi';
+import { surveyRefOf } from '@/services/store/staffBridge';
 import { AccessEditor, type AccessRow, accessNotes, accessPhotos, initialAccessRows } from '@/features/staff/components/AccessEditor';
 import { Block } from '@/features/staff/components/Block';
 import { CustomerInfo } from '@/features/staff/components/CustomerInfo';
@@ -519,6 +523,20 @@ const OrderPicker = ({ orders, selectedId, onSelect }: { orders: Order[]; select
   );
 };
 
+/** Ảnh / video khách gửi cho đơn đang khảo sát, đọc từ hệ thống. */
+const CustomerMedia = ({ order }: { order: Order }) => {
+  const ref = surveyRefOf(order.id);
+  const { data, error, reload } = useApiQuery((s) => surveyorApi.listAttachments(ref!.surveyId, s), [ref?.surveyId, order.customerPhotos.length], !!ref);
+  if (!ref) return <SurveyMediaGallery order={order} />;
+  if (error) {
+    return (
+      <Alert tone="warning" title="Chưa tải được ảnh khách gửi" action={<Button size="sm" variant="secondary" onClick={reload}>Tải lại</Button>} />
+    );
+  }
+  if (!data) return <p className="text-sm text-slate-500">Đang tải ảnh khách gửi…</p>;
+  return <StoredPhotos files={data.filter((a) => a.source === 'CUSTOMER')} />;
+};
+
 /** Khảo sát: các đơn Điều phối đã phân cho người khảo sát (video call, tận nơi hoặc kiểm tra ảnh khách gửi). */
 export const SurveyTab = () => {
   const { state } = useApp();
@@ -567,6 +585,12 @@ export const SurveyTab = () => {
             Chuyển {formatDateVN(target.scheduledDate)} · {target.timeSlot}
           </Badge>
         </div>
+        {target.requestedServices.length > 0 && (
+          <p className="mt-2.5 text-sm text-slate-700">
+            Khách muốn thêm: <b>{target.requestedServices.join(', ')}</b>
+          </p>
+        )}
+        {target.bookingDetails?.customerNote && <p className="mt-1 text-sm text-slate-700">Khách dặn: {target.bookingDetails.customerNote}</p>}
       </Block>
 
       <Block
@@ -584,12 +608,18 @@ export const SurveyTab = () => {
         {kind === 'PHOTOS' && (
           <div id="survey-media" className="mt-3">
             {isMediaSubmitted(target) ? (
-              <SurveyMediaGallery order={target} />
+              <CustomerMedia key={target.id} order={target} />
             ) : (
               <Alert tone="warning" title="Khách chưa gửi ảnh / video">
                 {target.customerPhotos.length > 0 ? `Khách đã tải ${target.customerPhotos.length} tệp nhưng chưa bấm gửi.` : 'Khách chưa tải tệp nào.'} Gọi nhắc khách nếu cần.
               </Alert>
             )}
+          </div>
+        )}
+
+        {kind === 'VIDEO_CALL' && target.customerPhotos.length > 0 && (
+          <div className="mt-3">
+            <CustomerMedia key={target.id} order={target} />
           </div>
         )}
 

@@ -107,10 +107,16 @@ public class SurveyMapper {
                         .contactPhone(booking.contactPhone())
                         .desiredStartAt(booking.desiredStartAt())
                         .note(booking.note())
+                        .requestedServices(requestedServices(survey.getBooking()))
                         .build())
                 .route(route)
                 .items(toItemResponses(items))
                 .build();
+    }
+
+    private static List<String> requestedServices(Booking booking) {
+        return booking.getServices() == null ? List.of()
+                : booking.getServices().stream().map(s -> s.getService().getName()).toList();
     }
 
     public SurveyDetailResponse toDetail(BookingSurvey survey,

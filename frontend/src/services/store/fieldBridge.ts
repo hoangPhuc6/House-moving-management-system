@@ -7,12 +7,14 @@
 import { FIELD_STAGE_LABEL } from '@/constants/order';
 import { tripLogTitle } from '@/features/order/auditText';
 import { SURCHARGE_TYPE_META } from '@/constants/surcharge';
+import { landingPriceApi, type PriceTable } from '@/features/landing/priceApi';
 import { catalogApi } from '@/features/customer/services/catalogApi';
 import type { BookingStatus, CatalogService, CatalogServiceType } from '@/features/customer/services/types';
 import {
   fieldApi,
   type CreateRevisionBody,
   type FieldItem,
+  type FieldRevision,
   type FieldSchedule,
   type RevisionOffCatalogLine,
   type RevisionServiceLine,
@@ -27,7 +29,7 @@ import { emptyMaterialSlip } from '@/services/materials';
 import { tokenStorage } from '@/services/httpClient';
 import { primaryRole } from '@/features/auth/session';
 import { toMaterialSlip } from '@/services/store/materialBridge';
-import type { AppAction, CrewAssignment, MaterialQuantities, Order, OrderStatus, StaffMember, Vehicle } from '@/types';
+import type { AppAction, CrewAssignment, EvidencePhoto, MaterialQuantities, Order, OrderStatus, StaffMember, Vehicle } from '@/types';
 
 // ---------- Tham chiếu chuyến thật ----------
 
@@ -41,6 +43,10 @@ export interface FieldRefs {
   /** null khi không phải Leader (API chờ chỉ cho Leader xem). */
   wait: WaitStatus | null;
   items: FieldItem[];
+  /** Bản phát sinh đã báo và phản hồi của khách, mới nhất trước. */
+  revisions: FieldRevision[];
+  /** Giá mỗi km thêm của xe tôi đi, theo bảng giá đang áp dụng; null khi chưa có bảng giá. */
+  kmPrice: number | null;
   /** Lúc bắt đầu làm (backend tính giờ hệ thống ghi từ mốc này tới lúc gửi quyết toán). */
   actualStartAt: string | null;
   /** Quyết toán Leader đã gửi trên máy này, chờ khách xác nhận (backend chưa trả trạng thái này cho Leader). */
@@ -49,6 +55,14 @@ export interface FieldRefs {
 const fieldRefs = new Map<string, FieldRefs>();
 let services: CatalogService[] = [];
 let serviceGroups: CatalogServiceType[] = [];
+let priceTable: PriceTable | null = null;
+
+/** Giá km nối tiếp quãng đường đã báo giá: lấy theo bậc giá của loại xe. */
+const kmPriceOf = (vehicleTypeId: number | null | undefined, quotedKm: number): number | null => {
+  const tiers = priceTable?.vehicles.find((v) => v.id === vehicleTypeId)?.tiers ?? [];
+  const tier = tiers.find((t) => quotedKm >= Number(t.fromKm) && (t.toKm === null || quotedKm < Number(t.toKm)));
+  return tier ? Number(tier.pricePerKm) : null;
+};
 
 /** Bảng giá (đã nạp cùng danh sách chuyến) cho form phát sinh / quyết toán. */
 export const fieldServiceGroups = (): CatalogServiceType[] => serviceGroups;
@@ -165,6 +179,8 @@ const toJob = ({ d, incident, slip, wait, items }: JobSources, sent: Record<stri
     slipStatus: slip?.status ?? null,
     wait,
     items,
+    revisions: d.revisions ?? [],
+    kmPrice: kmPriceOf(myVehicle?.vehicleTypeId, Number(route?.estimatedDistanceKm ?? 0)),
     actualStartAt: d.actualStartAt ?? null,
     settlementSent,
   });
@@ -253,7 +269,12 @@ export interface FieldJobsSnapshot {
 
 /** Lệnh việc vận chuyển của nhân viên đang đăng nhập (mọi chuyến được phân, kể cả đã bàn giao). */
 export const loadFieldJobs = async (): Promise<FieldJobsSnapshot> => {
-  const [list, groups] = await Promise.all([fieldApi.mySchedules(), catalogApi.services().catch(() => [])]);
+  const [list, groups, table] = await Promise.all([
+    fieldApi.mySchedules(),
+    catalogApi.services().catch(() => []),
+    landingPriceApi.table().catch(() => priceTable),
+  ]);
+  priceTable = table;
   if (groups.length) {
     serviceGroups = groups;
     services = groups.flatMap((g) => g.services);
@@ -326,6 +347,13 @@ const fileOf = async (url: string, name: string) => {
 
 /** Bản phát sinh chỉ lập được trước khi đội bắt đầu làm. */
 const REVISION_STAGES = ['NOT_STARTED', 'MATERIALS_PICKED'];
+export const canReportRevision = (order: Order): boolean => REVISION_STAGES.includes(order.fieldStage);
+
+/** Còn bản phát sinh chờ khách phản hồi thì chưa được bắt đầu làm. */
+export const hasPendingRevision = (orderId: string): boolean => !!liveFieldOf(orderId)?.revisions.some((r) => r.status === 'SENT');
+
+/** Món chưa ghi tình trạng lúc bốc (đơn trọn gói). */
+export const missingPickup = (orderId: string): FieldItem[] => (liveFieldOf(orderId)?.items ?? []).filter((i) => !(i.pickupCondition ?? '').trim());
 
 export const FIELD_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: Order[]) => Promise<string>>> = {
   ADVANCE_FIELD_STAGE: async (a: Extract<AppAction, { type: 'ADVANCE_FIELD_STAGE' }>) => {
@@ -474,6 +502,19 @@ export const sendSettlement = async (orderId: string, body?: SettlementBody, use
   writeSent(sent);
   if (used) writeUsage({ ...readUsage(), [String(r.scheduleId)]: used });
   return `Đã gửi quyết toán (báo giá v${q.version}, ${formatVND(Number(q.finalAmount))}) cho khách xác nhận. Chuyến chuyển "Đã bàn giao" khi khách xác nhận.`;
+};
+
+/** Ghi tình trạng và ảnh lúc bốc của từng món (căn cứ đối chiếu khi khách khiếu nại). */
+export const recordPickup = async (orderId: string, conditions: Record<number, string>, photos: Record<number, EvidencePhoto[]>): Promise<void> => {
+  const r = leaderOf(orderId);
+  for (const [itemId, condition] of Object.entries(conditions)) {
+    await fieldApi.recordCondition(r.scheduleId, Number(itemId), 'PICKUP', condition);
+  }
+  for (const item of r.items) {
+    for (const ph of photos[item.id] ?? []) {
+      await fieldApi.uploadPhoto(r.scheduleId, await fileOf(ph.url, ph.name), { stage: 'PICKUP', category: 'BIG', subject: item.itemName, surveyItemId: item.id });
+    }
+  }
 };
 
 /** Ghi tình trạng sau khi giao cho từng món và ảnh lúc giao (trước khi gửi quyết toán). */

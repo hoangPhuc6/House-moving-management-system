@@ -1,3 +1,5 @@
+import { currentSurveyOf, type SurveyFindingsData } from '@/features/order/components/SurveyFindings';
+import type { SurveyItem as ApiSurveyItem } from '@/features/staff/services/types';
 import { http, type PageResponse } from '@/services/httpClient';
 import type {
   BookingDetailResponse,
@@ -112,6 +114,19 @@ export const managementSurveyApi = {
   unassign: (surveyId: number) => http.patch<SurveySummary>(`${M}/surveys/${surveyId}/unassign`),
 
   timeSlots: (signal?: AbortSignal) => http.get<SurveyTimeSlot[]>(`${M}/survey-time-slots`, { signal }),
+
+  detail: (surveyId: number, signal?: AbortSignal) => http.get<{ id: number; items: ApiSurveyItem[] }>(`${M}/surveys/${surveyId}`, { signal }),
+
+  /** Danh sách đồ và ảnh của lần khảo sát đang dùng cho báo giá. */
+  findings: async (bookingId: number, signal?: AbortSignal): Promise<SurveyFindingsData | null> => {
+    const s = currentSurveyOf(await http.get<SurveySummary[]>(`${M}/bookings/${bookingId}/surveys`, { signal }));
+    if (!s) return null;
+    const [detail, files] = await Promise.all([
+      managementSurveyApi.detail(s.id, signal),
+      http.get<SurveyAttachment[]>(`${M}/surveys/${s.id}/attachments`, { signal }),
+    ]);
+    return { items: detail.items ?? [], files };
+  },
 
   /**
    * Ảnh / video đội chụp lúc bốc (PICKUP) và lúc giao (DROPOFF) của một đơn. Backend lưu chung với tệp khảo sát,

@@ -33,8 +33,8 @@ const toLocalInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-$
 
 const emptyForm = (): FormState => {
   const start = new Date();
-  start.setMinutes(0, 0, 0);
-  start.setHours(start.getHours() + 1);
+  // Bắt đầu từ lúc tạo để dùng được ngay
+  start.setSeconds(0, 0);
   const end = new Date(start);
   end.setDate(end.getDate() + 30);
   return {

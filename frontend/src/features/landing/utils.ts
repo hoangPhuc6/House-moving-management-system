@@ -13,7 +13,7 @@ export const priceRange = (base: number) => ({
 });
 
 /**
- * Tạm tính chỉ dựa trên quãng đường — phụ phí tầng lầu, hẻm, lối đi
+ * Tạm tính chỉ dựa trên quãng đường — vật tư, tháo lắp, giờ làm thêm
  * được chốt sau khảo sát nên không đưa vào đây.
  */
 export const estimate = (km: number) => {

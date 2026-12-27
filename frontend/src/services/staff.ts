@@ -82,8 +82,8 @@ export const pairDrivers = (
 };
 
 /** Mã nhân viên kế tiếp dạng NV-xxx. */
-export const nextStaffCode = (staff: StaffMember[]): string => {
-  const max = staff.reduce((m, s) => Math.max(m, Number(/\d+/.exec(s.code)?.[0] ?? 0)), 0);
+export const nextStaffCode = (codes: string[]): string => {
+  const max = codes.reduce((m, c) => Math.max(m, Number(/\d+/.exec(c)?.[0] ?? 0)), 0);
   return `NV-${String(max + 1).padStart(3, '0')}`;
 };
 

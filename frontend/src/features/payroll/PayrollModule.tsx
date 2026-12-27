@@ -8,12 +8,15 @@ import { errorMessage } from '@/services/httpClient';
 import { monthLabel, PAYROLL_STATUS } from './PayrollBreakdown';
 import { PayrollDrawer } from './PayrollDrawer';
 import { SalaryTab } from './SalaryTab';
-import { payrollApi } from './payrollApi';
+import { payrollApi, type PayrollSummary } from './payrollApi';
 
 type Tab = 'month' | 'salary';
 
 /** Tháng hiện tại theo giờ máy, dạng yyyy-MM. */
 const thisMonth = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+/** Điều phối hưởng lương tháng nên không có cột công, trừ tháng vừa chuyển vai trò còn chuyến. */
+const byTrips = (p: PayrollSummary) => p.role === 'STAFF' || p.tripCount > 0;
 
 /** Admin: bảng lương theo tháng và mức lương từng nhân viên. */
 export const PayrollModule = () => {
@@ -35,7 +38,7 @@ export const PayrollModule = () => {
       <PageHeader
         eyebrow="Tài chính"
         title="Lương nhân viên"
-        subtitle="Công tính theo giờ làm. Lương cơ bản đã gồm một phần công, vượt mức đó mới cộng thêm. Phụ cấp lái xe tính riêng."
+        subtitle="Nhân viên vận chuyển: công theo giờ làm, vượt phần đã gồm trong lương cơ bản mới cộng thêm, phụ cấp lái xe tính riêng. Điều phối: lương tháng cố định."
         actions={
           tab === 'month' && (
             <div className="flex items-center gap-2">
@@ -113,15 +116,24 @@ export const PayrollModule = () => {
                     <tr key={p.id} className="tabular-nums">
                       <td className="px-6 py-3.5">
                         <p className="font-semibold whitespace-nowrap text-slate-900">{p.fullName}</p>
-                        <p className="text-xs text-slate-500">{p.staffCode ?? '—'}</p>
+                        <p className="text-xs text-slate-500">
+                          {p.staffCode ?? '—'}
+                          {p.role === 'COORDINATOR' && ' • Điều phối'}
+                        </p>
                       </td>
                       <td className="px-3 py-3.5 text-right whitespace-nowrap">{formatVND(p.basePay)}</td>
                       <td className="px-3 py-3.5 text-right whitespace-nowrap">
-                        {formatVND(p.tripPayTotal)}
-                        <p className="text-xs text-slate-500">{p.totalHours.toLocaleString('vi-VN')} giờ, {p.tripCount} chuyến</p>
+                        {byTrips(p) ? (
+                          <>
+                            {formatVND(p.tripPayTotal)}
+                            <p className="text-xs text-slate-500">{p.totalHours.toLocaleString('vi-VN')} giờ, {p.tripCount} chuyến</p>
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </td>
-                      <td className="px-3 py-3.5 text-right whitespace-nowrap">{formatVND(p.tripExtraPay)}</td>
-                      <td className="px-3 py-3.5 text-right whitespace-nowrap">{formatVND(p.driverPay)}</td>
+                      <td className="px-3 py-3.5 text-right whitespace-nowrap">{byTrips(p) ? formatVND(p.tripExtraPay) : '—'}</td>
+                      <td className="px-3 py-3.5 text-right whitespace-nowrap">{byTrips(p) ? formatVND(p.driverPay) : '—'}</td>
                       <td className="px-3 py-3.5 text-right whitespace-nowrap">{formatVND(p.bonusTotal)}</td>
                       <td className="px-3 py-3.5 text-right whitespace-nowrap">
                         {p.deductionTotal > 0 && '−'}

@@ -3,7 +3,9 @@ package com.example.house_moving_service.modules.identity;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
+import com.example.house_moving_service.modules.identity.enums.RoleCode;
 import com.example.house_moving_service.modules.identity.event.PasswordLinkIssuedEvent;
+import com.example.house_moving_service.modules.identity.service.StaffLookupService;
 import com.example.house_moving_service.modules.survey.SurveyDbFixture;
 import com.example.house_moving_service.modules.survey.enums.SurveyMethod;
 import com.example.house_moving_service.modules.survey.enums.SurveyStatus;
@@ -56,6 +58,7 @@ class AccountAdminIntegrationTest {
     @Autowired private BookingRouteRepository bookingRouteRepository;
     @Autowired private BookingSurveyRepository bookingSurveyRepository;
     @Autowired private ApplicationEvents events;
+    @Autowired private StaffLookupService staffLookupService;
 
     private String adminToken;
     private SurveyDbFixture fixture;
@@ -115,7 +118,7 @@ class AccountAdminIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.email").value("tai.xe@moveflow.vn"))
                 .andExpect(jsonPath("$.data.role").value("STAFF"))
-                .andExpect(jsonPath("$.data.staff.staffCode").value("NV-017"))
+                .andExpect(jsonPath("$.data.staff.staffCode").value("NV-018"))
                 .andExpect(jsonPath("$.data.staff.skills[0]").value("DRIVE"))
                 .andExpect(jsonPath("$.data.emailVerified").value(false))
                 .andExpect(jsonPath("$.data.setupLink").value(containsString("/reset-password#token=")));
@@ -130,6 +133,26 @@ class AccountAdminIntegrationTest {
         // Dùng một lần
         anonymous("/api/auth/reset-password", "{\"token\":\"" + token + "\",\"newPassword\":\"khac12345\"}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(1009));
+    }
+
+    @Test
+    @DisplayName("Tạo Điều phối: có hồ sơ và mã NV để tính lương, không có kỹ năng; sửa được ngày vào làm; không nằm trong nhân viên xếp đội")
+    void createCoordinator() throws Exception {
+        String body = admin(post("/api/v1/admin/users"), """
+                {"email":"dp2@moveflow.vn","fullName":"Điều Phối Hai","role":"COORDINATOR","hireDate":"2026-03-02"}""")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.staff.staffCode").value("NV-018"))
+                .andExpect(jsonPath("$.data.staff.hireDate").value("2026-03-02"))
+                .andExpect(jsonPath("$.data.staff.skills.length()").value(0))
+                .andReturn().getResponse().getContentAsString();
+        Integer id = JsonPath.read(body, "$.data.id");
+        admin(put("/api/v1/admin/users/" + id), "{\"fullName\":\"Điều Phối Hai\",\"hireDate\":\"2026-04-01\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.staff.hireDate").value("2026-04-01"));
+        // Không gửi ngày thì giữ như cũ
+        admin(put("/api/v1/admin/users/" + id), "{\"fullName\":\"Điều Phối Hai\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.staff.hireDate").value("2026-04-01"));
+        assertThat(staffLookupService.findActiveByRole(RoleCode.STAFF)).extracting("userId")
+                .isNotEmpty().doesNotContain(id.longValue(), fixture.userId("chau.lm@moveflow.vn"));
     }
 
     @Test
@@ -173,7 +196,7 @@ class AccountAdminIntegrationTest {
     }
 
     @Test
-    @DisplayName("Đổi vai trò: nhân viên còn khảo sát thì chặn; hết việc thì đổi được, hồ sơ nghỉ việc; quay lại thì kích hoạt")
+    @DisplayName("Đổi vai trò: nhân viên còn khảo sát thì chặn; hết việc thì đổi được; sang Điều phối vẫn đang làm, sang Khách thì nghỉ việc; quay lại thì kích hoạt")
     void changeRole() throws Exception {
         Long hung = fixture.userId(SurveyDbFixture.HUNG);
         var survey = fixture.survey(fixture.booking("BK-ACC-01", LocalDateTime.of(2030, 3, 1, 8, 0)), SurveyMethod.PHOTO,
@@ -188,6 +211,8 @@ class AccountAdminIntegrationTest {
         jdbc.update("UPDATE booking_surveys SET status = 'CANCELLED' WHERE id = ?", survey.getId());
         admin(patch("/api/v1/admin/users/" + hung + "/role"), "{\"role\":\"COORDINATOR\"}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roles.length()").value(1))
+                .andExpect(jsonPath("$.data.staff.workStatus").value("ACTIVE"));
+        admin(patch("/api/v1/admin/users/" + hung + "/role"), "{\"role\":\"CUSTOMER\"}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.staff.workStatus").value("RESIGNED"));
         admin(patch("/api/v1/admin/users/" + hung + "/role"), "{\"role\":\"STAFF\"}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.staff.staffCode").value("NV-014"))

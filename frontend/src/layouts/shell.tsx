@@ -126,7 +126,7 @@ export interface UserMenuItem {
   danger?: boolean;
 }
 
-export const UserMenu = ({ user, dark = false, showName = false, items: customItems }: { user: AppUser; dark?: boolean; showName?: boolean; items?: UserMenuItem[] }) => {
+export const UserMenu = ({ user, dark = false, showName = false, items: customItems, extraItems = [] }: { user: AppUser; dark?: boolean; showName?: boolean; items?: UserMenuItem[]; /** Thêm vào giữa các mục mặc định. */ extraItems?: UserMenuItem[] }) => {
   const logout = useLogout();
   const { openProfile, profileModal } = useProfileModal();
   const [open, setOpen] = useState(false);
@@ -135,6 +135,7 @@ export const UserMenu = ({ user, dark = false, showName = false, items: customIt
 
   const items: UserMenuItem[] = customItems ?? [
     { label: 'Hồ sơ cá nhân', icon: UserRound, onClick: openProfile },
+    ...extraItems,
     { label: 'Đăng xuất', icon: LogOut, danger: true, onClick: logout },
   ];
 

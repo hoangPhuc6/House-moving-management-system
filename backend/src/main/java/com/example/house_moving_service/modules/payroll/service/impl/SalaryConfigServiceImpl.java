@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.payroll.service.impl;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.identity.dto.response.StaffRosterEntry;
+import com.example.house_moving_service.modules.identity.enums.RoleCode;
 import com.example.house_moving_service.modules.identity.service.StaffRosterService;
 import com.example.house_moving_service.modules.payroll.dto.request.SaveSalaryConfigRequest;
 import com.example.house_moving_service.modules.payroll.dto.response.SalaryConfigResponse;
@@ -19,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -50,7 +52,7 @@ public class SalaryConfigServiceImpl implements SalaryConfigService {
                     SalaryConfigResponse current = configs.stream()
                             .filter(c -> !c.getEffectiveMonth().isAfter(thisMonth)).findFirst()
                             .map(PayrollMapper::toConfig).orElse(null);
-                    return new StaffSalaryResponse(s.staffId(), s.staffCode(), s.fullName(), s.active(), current,
+                    return new StaffSalaryResponse(s.staffId(), s.staffCode(), s.fullName(), s.active(), s.role(), current,
                             configs.stream().map(PayrollMapper::toConfig).toList());
                 })
                 .toList();
@@ -74,9 +76,11 @@ public class SalaryConfigServiceImpl implements SalaryConfigService {
                 .orElseGet(() -> StaffSalaryConfig.builder().staff(staffRosterService.getReference(staffId))
                         .effectiveMonth(month).build());
         config.setBaseSalary(request.getBaseSalary());
-        config.setIncludedTripPay(request.getIncludedTripPay());
-        config.setHourlyRate(request.getHourlyRate());
-        config.setDriverTripAllowance(request.getDriverTripAllowance());
+        // Điều phối hưởng lương tháng cố định, không đi chuyến nên không có tiền công giờ và phụ cấp lái xe
+        boolean monthlyOnly = staff.role() == RoleCode.COORDINATOR;
+        config.setIncludedTripPay(monthlyOnly ? BigDecimal.ZERO : request.getIncludedTripPay());
+        config.setHourlyRate(monthlyOnly ? BigDecimal.ZERO : request.getHourlyRate());
+        config.setDriverTripAllowance(monthlyOnly ? BigDecimal.ZERO : request.getDriverTripAllowance());
         config.setCreatedBy(actorUserId);
         config = salaryConfigRepository.saveAndFlush(config);
         rebuildDrafts(staff, month);

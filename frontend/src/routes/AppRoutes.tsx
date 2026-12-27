@@ -22,6 +22,7 @@ import { RequireRole } from '@/routes/RequireRole';
 import { CoordinatorIncidentPage } from '@/pages/coordinator/CoordinatorIncidentPage';
 import { CoordinatorOrderDetailPage } from '@/pages/coordinator/CoordinatorOrderDetailPage';
 import { CoordinatorOrdersPage } from '@/pages/coordinator/CoordinatorOrdersPage';
+import { CoordinatorPayslipsPage } from '@/pages/coordinator/CoordinatorPayslipsPage';
 import { CoordinatorQueuePage } from '@/pages/coordinator/CoordinatorQueuePage';
 import { CoordinatorSchedulePage } from '@/pages/coordinator/CoordinatorSchedulePage';
 import { CustomerCreatePage } from '@/pages/customer/CustomerCreatePage';
@@ -81,6 +82,7 @@ export const AppRoutes = () => (
           <Route path="schedule" element={<CoordinatorSchedulePage />} />
           <Route path="incident" element={<CoordinatorIncidentPage />} />
           <Route path="claims" element={<CoordinatorClaimsPage />} />
+          <Route path="payslips" element={<CoordinatorPayslipsPage />} />
           {/* Đường dẫn cũ — chuyển về danh sách đơn. */}
           <Route path="editor" element={<Navigate to="../orders" replace />} />
           <Route path="dispatch" element={<Navigate to="../schedule" replace />} />

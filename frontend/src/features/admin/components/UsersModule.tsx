@@ -24,7 +24,7 @@ import {
   StaffSkillsCell,
 } from '@/features/admin/components/StaffProfile';
 import { EMAIL_REGEX, ROLE_LABEL } from '@/features/admin/constants';
-import { useUserAdmin } from '@/features/admin/useUserAdmin';
+import { isEmployee, useUserAdmin } from '@/features/admin/useUserAdmin';
 import { errorMessage } from '@/services/httpClient';
 import { licenseExpiringSoon, nextStaffCode, validateStaffProfile, WORK_STATUS_META } from '@/services/staff';
 import { useApp } from '@/services/store/AppStore';
@@ -33,6 +33,8 @@ import type { StaffMember, StaffWorkStatus, UserAccount, UserRole } from '@/type
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
 const emptyProfile = (code: string): StaffProfileDraft => ({ code, skills: ['LOAD'], licenseClass: '', licenseExpiresAt: '', status: 'ACTIVE' });
+
+const HIRE_DATE = { label: 'Ngày vào làm', hint: 'Vào làm giữa tháng thì lương tháng đó tính theo ngày công.' };
 
 const LIVE_STATUSES: StaffWorkStatus[] = ['ACTIVE', 'RESIGNED'];
 
@@ -61,9 +63,10 @@ const SetupLinkModal = ({ email, link, onClose }: { email: string; link: string;
 };
 
 /** Sửa họ tên, số điện thoại của một tài khoản. */
-const EditInfoModal = ({ user, onSave, onClose }: { user: UserAccount; onSave: (name: string, phone: string) => Promise<void>; onClose: () => void }) => {
+const EditInfoModal = ({ user, onSave, onClose }: { user: UserAccount; onSave: (name: string, phone: string, hireDate: string) => Promise<void>; onClose: () => void }) => {
   const [name, setName] = useState(user.name);
   const [phone, setPhone] = useState(user.phone);
+  const [hireDate, setHireDate] = useState(user.hireDate ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   return (
@@ -79,7 +82,7 @@ const EditInfoModal = ({ user, onSave, onClose }: { user: UserAccount; onSave: (
             onClick={() => {
               setSaving(true);
               setError(null);
-              onSave(name.trim(), phone.trim())
+              onSave(name.trim(), phone.trim(), hireDate)
                 .catch((e: unknown) => setError(errorMessage(e)))
                 .finally(() => setSaving(false));
             }}
@@ -92,6 +95,9 @@ const EditInfoModal = ({ user, onSave, onClose }: { user: UserAccount; onSave: (
       <div className="space-y-4">
         <Field label="Họ và tên"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Số điện thoại"><Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        {isEmployee(user.role) && (
+          <Field label={HIRE_DATE.label} hint={HIRE_DATE.hint}><Input type="date" value={hireDate} onChange={(e) => setHireDate(e.target.value)} /></Field>
+        )}
         {error && <Alert tone="danger" title={error} />}
       </div>
     </Modal>
@@ -103,10 +109,10 @@ type Confirm = { kind: 'role'; user: UserAccount; role: UserRole } | { kind: 'lo
 export const UsersModule = ({ query }: { query: string }) => {
   const { dispatch } = useApp();
   const admin = useUserAdmin();
-  const { live, users, staff } = admin;
+  const { live, users, staff, staffCodes } = admin;
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState({ name: '', email: '', phone: '', role: 'STAFF' as UserRole });
-  const [profileDraft, setProfileDraft] = useState<StaffProfileDraft>(() => emptyProfile(nextStaffCode(staff)));
+  const [draft, setDraft] = useState({ name: '', email: '', phone: '', role: 'STAFF' as UserRole, hireDate: todayISO() });
+  const [profileDraft, setProfileDraft] = useState<StaffProfileDraft>(() => emptyProfile(nextStaffCode(staffCodes)));
   const [editing, setEditing] = useState<string | null>(null);
   const [editingInfo, setEditingInfo] = useState<UserAccount | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -142,7 +148,8 @@ export const UsersModule = ({ query }: { query: string }) => {
     { id: '', code: '', name: draft.name.trim(), phone: draft.phone.trim(), userId: null, skills: [], license: null, status: 'ACTIVE' },
     profileDraft,
   );
-  const profileError = draft.role === 'STAFF' ? validateStaffProfile({ ...newProfile, name: draft.name.trim() || '—' }, staff) : null;
+  const codeTaken = staffCodes.includes(newProfile.code) ? `Mã ${newProfile.code} đã được dùng.` : null;
+  const profileError = draft.role === 'STAFF' ? (validateStaffProfile({ ...newProfile, name: draft.name.trim() || '—' }, staff) ?? codeTaken) : null;
   const valid = !!draft.name.trim() && EMAIL_REGEX.test(draft.email.trim()) && !dup && !profileError;
 
   const today = todayISO();
@@ -152,8 +159,8 @@ export const UsersModule = ({ query }: { query: string }) => {
 
   const openAdd = () => {
     setFormError(null);
-    setDraft({ name: '', email: '', phone: '', role: 'STAFF' });
-    setProfileDraft(emptyProfile(nextStaffCode(staff)));
+    setDraft({ name: '', email: '', phone: '', role: 'STAFF', hireDate: todayISO() });
+    setProfileDraft(emptyProfile(nextStaffCode(staffCodes)));
     setAdding(true);
   };
 
@@ -162,7 +169,7 @@ export const UsersModule = ({ query }: { query: string }) => {
     setFormError(null);
     void run(async () => {
       const email = draft.email.trim();
-      const r = await admin.create({ name: draft.name.trim(), email, phone: draft.phone.trim(), role: draft.role, profile: draft.role === 'STAFF' ? newProfile : null });
+      const r = await admin.create({ name: draft.name.trim(), email, phone: draft.phone.trim(), role: draft.role, profile: draft.role === 'STAFF' ? newProfile : null, hireDate: isEmployee(draft.role) ? draft.hireDate : undefined });
       ok(r.message);
       setAdding(false);
       if (r.setupLink) setLink({ email, link: r.setupLink });
@@ -246,7 +253,7 @@ export const UsersModule = ({ query }: { query: string }) => {
                   <tr key={u.id} className={cx(u.locked && 'bg-slate-50/60 text-slate-500')}>
                     <td className="px-6 py-3">
                       <p className="font-semibold text-slate-900">{u.name}</p>
-                      <p className="text-xs whitespace-nowrap text-slate-500">{u.email}{u.phone && <> · <span className="tabular-nums">{u.phone}</span></>}</p>
+                      <p className="text-xs whitespace-nowrap text-slate-500">{u.staffCode && <span className="tabular-nums">{u.staffCode} · </span>}{u.email}{u.phone && <> · <span className="tabular-nums">{u.phone}</span></>}</p>
                     </td>
                     <td className="px-3 py-3">
                       <select
@@ -335,6 +342,9 @@ export const UsersModule = ({ query }: { query: string }) => {
               </Select>
             </Field>
           </div>
+          {live && isEmployee(draft.role) && (
+            <Field label={HIRE_DATE.label} hint={HIRE_DATE.hint}><Input type="date" value={draft.hireDate} onChange={(e) => setDraft({ ...draft, hireDate: e.target.value })} /></Field>
+          )}
           {formError && <Alert tone="danger" title={formError} />}
           {draft.role === 'STAFF' && (
             <div className="rounded-xl border border-slate-200 p-4">
@@ -362,8 +372,8 @@ export const UsersModule = ({ query }: { query: string }) => {
       {editingInfo && (
         <EditInfoModal
           user={editingInfo}
-          onSave={async (name, phone) => {
-            ok(await admin.saveInfo(editingInfo, name, phone));
+          onSave={async (name, phone, hireDate) => {
+            ok(await admin.saveInfo(editingInfo, name, phone, hireDate));
             setEditingInfo(null);
           }}
           onClose={() => setEditingInfo(null)}
@@ -380,7 +390,7 @@ export const UsersModule = ({ query }: { query: string }) => {
         >
           <p>
             {confirm.kind === 'role'
-              ? `${ROLE_LABEL[confirm.user.role]} → ${ROLE_LABEL[confirm.role]}. Người này phải đăng nhập lại.${confirm.user.role === 'STAFF' ? ' Hồ sơ nhân viên chuyển sang nghỉ việc.' : ''}`
+              ? `${ROLE_LABEL[confirm.user.role]} → ${ROLE_LABEL[confirm.role]}. Người này phải đăng nhập lại.${isEmployee(confirm.user.role) && !isEmployee(confirm.role) ? ' Hồ sơ nhân viên chuyển sang nghỉ việc.' : ''}`
               : confirm.user.locked
                 ? 'Người này đăng nhập lại được ngay.'
                 : 'Người này bị đăng xuất và không đăng nhập được cho tới khi mở khóa.'}

@@ -8,7 +8,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Sửa họ tên, số điện thoại của một tài khoản. */
+import java.time.LocalDate;
+
+/** Sửa họ tên, số điện thoại, ngày vào làm của một tài khoản. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -21,4 +23,7 @@ public class UpdateUserRequest {
 
     @Pattern(regexp = "^$|^0\\d{9,10}$", message = "Số điện thoại không hợp lệ")
     private String phoneNumber;
+
+    // Ngày vào làm trên hồ sơ nhân viên; trống = giữ như cũ, tài khoản không có hồ sơ thì bỏ qua
+    private LocalDate hireDate;
 }

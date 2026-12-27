@@ -38,6 +38,6 @@ public class StaffRosterServiceImpl implements StaffRosterService {
 
     private static StaffRosterEntry toEntry(Staff staff) {
         return new StaffRosterEntry(staff.getId(), staff.getStaffCode(), staff.getFullName(), staff.getHireDate(),
-                staff.getWorkStatus() == StaffWorkStatus.ACTIVE);
+                staff.getWorkStatus() == StaffWorkStatus.ACTIVE, staff.jobRole());
     }
 }

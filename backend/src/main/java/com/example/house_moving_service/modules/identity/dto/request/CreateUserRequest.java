@@ -13,6 +13,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDate;
+
 /** Admin tạo tài khoản; không nhập mật khẩu, người dùng tự đặt qua liên kết. */
 @Getter
 @Setter
@@ -39,4 +41,7 @@ public class CreateUserRequest {
     // Bắt buộc khi vai trò là STAFF
     @Valid
     private StaffProfileRequest staffProfile;
+
+    // Chỉ dùng cho STAFF và COORDINATOR: vào làm giữa tháng thì lương tháng đó tính theo ngày công
+    private LocalDate hireDate;
 }

@@ -2,6 +2,7 @@ package com.example.house_moving_service.modules.payroll.service;
 
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
+import com.example.house_moving_service.modules.identity.enums.RoleCode;
 import com.example.house_moving_service.modules.payroll.dto.request.AddAdjustmentRequest;
 import com.example.house_moving_service.modules.payroll.dto.request.SaveSalaryConfigRequest;
 import com.example.house_moving_service.modules.payroll.dto.request.UpdatePayrollTripRequest;
@@ -12,6 +13,7 @@ import com.example.house_moving_service.modules.payroll.dto.response.PayrollSumm
 import com.example.house_moving_service.modules.payroll.enums.AdjustmentType;
 import com.example.house_moving_service.modules.payroll.enums.PayrollStatus;
 import com.example.house_moving_service.modules.survey.config.SurveyClockConfig;
+import com.example.house_moving_service.security.userdetails.CustomUserDetails;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Lập, sửa, duyệt, trả lương trên DB thật (Flyway + seed). Chuyến chèn bằng SQL. Rollback sau mỗi test. */
@@ -50,6 +54,7 @@ class PayrollIntegrationTest {
     @Autowired private EntityManager entityManager;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MockMvc mockMvc;
+    @Autowired private UserDetailsService userDetailsService;
 
     private Long adminId;
     private Long hung;
@@ -293,14 +298,70 @@ class PayrollIntegrationTest {
     }
 
     @Test
-    @DisplayName("Điều phối không vào được API lương")
+    @DisplayName("Điều phối không vào được API quản lý lương, chỉ xem phiếu của mình; Khách và Admin không có phiếu lương")
     void coordinator_Forbidden() throws Exception {
         mockMvc.perform(get("/api/v1/admin/payrolls").param("month", LAST_MONTH.toString())
                 .with(user("dp").roles("COORDINATOR"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/admin/salary-configs")
                 .with(user("dp").roles("COORDINATOR"))).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/v1/field/payslips")
-                .with(user("dp").roles("COORDINATOR"))).andExpect(status().isForbidden());
+        for (String role : new String[]{"CUSTOMER", "ADMIN"}) {
+            mockMvc.perform(get("/api/v1/payslips").with(user("x").roles(role))).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/v1/payslips/estimate").with(user("x").roles(role))).andExpect(status().isForbidden());
+        }
+        CustomUserDetails chau = (CustomUserDetails) userDetailsService.loadUserByUsername("chau.lm@moveflow.vn");
+        mockMvc.perform(get("/api/v1/payslips").with(user(chau))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/payslips/estimate").with(user(chau))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summary.role").value("COORDINATOR"));
+    }
+
+    @Test
+    @DisplayName("Điều phối: lương tháng cố định theo ngày công, có thưởng; đặt mức lương thì bỏ tiền công giờ; duyệt xong thấy phiếu")
+    void coordinator_MonthlySalary() {
+        Long chau = jdbc.queryForObject("SELECT s.id FROM staff s JOIN users u ON u.id = s.user_id WHERE u.email = 'chau.lm@moveflow.vn'", Long.class);
+        PayrollSummaryResponse row = generate(chau);
+        assertThat(row.role()).isEqualTo(RoleCode.COORDINATOR);
+        assertThat(row.staffCode()).isEqualTo("NV-017");
+        assertMoney(row.netPay(), 8_000_000);
+
+        salaryConfigService.save(chau, salary(LAST_MONTH, 9_000_000), adminId);
+        PayrollSummaryResponse raised = payrollService.addAdjustment(row.id(), adjustment(AdjustmentType.BONUS, 500_000), adminId).summary();
+        assertMoney(raised.netPay(), 9_500_000);
+        assertMoney(raised.hourlyRate(), 0);
+        assertMoney(raised.includedPay(), 0);
+
+        payrollService.approve(row.id(), adminId);
+        assertThat(payslipService.getMine(userOf(chau))).extracting(PayrollSummaryResponse::id).containsExactly(row.id());
+        assertError(() -> payslipService.getMyDetail(row.id(), userOf(hung)), ErrorCode.ERR_PAYROLL_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("Tạm tính tháng này: chỉ chuyến đã bàn giao của mình, không lưu, không lộ thưởng ở bảng nháp; chưa có mức lương thì rỗng")
+    void estimate_CurrentMonth() {
+        LocalDateTime first = THIS_MONTH.atDay(1).atTime(0, 30);
+        assign(trip(first, first.plusMinutes(1), "6.0"), hung, "DRIVER", true, "ASSIGNED", null);
+        assign(trip(first, null, "6.0"), hung, "DRIVER", true, "ASSIGNED", null);
+        assign(tripOf(LAST_MONTH, 10, "6.0"), hung, "DRIVER", true, "ASSIGNED", null);
+        entityManager.flush();
+        entityManager.clear();
+        Integer before = jdbc.queryForObject("SELECT COUNT(*) FROM payrolls", Integer.class);
+
+        PayrollDetailResponse estimate = payslipService.estimateMine(userOf(hung)).orElseThrow();
+        assertThat(estimate.summary().month()).isEqualTo(THIS_MONTH);
+        assertThat(estimate.trips()).hasSize(1);
+        assertThat(estimate.summary().totalHours()).isEqualByComparingTo("6");
+        assertMoney(estimate.summary().netPay(), 7_050_000);
+        entityManager.flush();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payrolls", Integer.class)).isEqualTo(before);
+
+        Integer draftId = rowOf(payrollService.generate(THIS_MONTH, adminId), hung).id();
+        payrollService.addAdjustment(draftId, adjustment(AdjustmentType.BONUS, 1_000_000), adminId);
+        entityManager.flush();
+        entityManager.clear();
+        assertMoney(payslipService.estimateMine(userOf(hung)).orElseThrow().summary().netPay(), 7_050_000);
+
+        jdbc.update("DELETE FROM staff_salary_configs WHERE staff_id = ?", thinh);
+        assertThat(payslipService.estimateMine(userOf(thinh))).isEmpty();
+        assertThat(payslipService.estimateMine(adminId)).isEmpty();
     }
 
     @Test

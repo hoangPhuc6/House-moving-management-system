@@ -18,7 +18,7 @@ const TripForm = ({ payrollId, trip, onClose, onSaved }: { payrollId: number; tr
   const [driverAllowance, setDriverAllowance] = useState(trip.driverAllowance);
   const [note, setNote] = useState(trip.note ?? '');
   const submit = async () => {
-    if (await run(() => payrollApi.saveTrip(payrollId, trip.id, { hours, driverAllowance, note }), `Đã sửa giờ công chuyến ${trip.bookingCode}`)) onSaved();
+    if (await run(() => payrollApi.saveTrip(payrollId, trip.id!, { hours, driverAllowance, note }), `Đã sửa giờ công chuyến ${trip.bookingCode}`)) onSaved();
   };
   return (
     <FormModal title={`Sửa giờ công chuyến ${trip.bookingCode}`} saving={saving} error={error} onClose={onClose} onSubmit={() => void submit()}>

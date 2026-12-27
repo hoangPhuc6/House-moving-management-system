@@ -91,8 +91,8 @@ class SurveyorMappingTest {
         assertThat(hung.getStaffCode()).isEqualTo("NV-014");
         assertThat(hung.getFullName()).isEqualTo("Trần Văn Hùng");
 
-        Long coordinator = jdbc.queryForObject("SELECT id FROM users WHERE email = 'chau.lm@moveflow.vn'", Long.class);
-        assertThat(bookingSurveyRepository.findSurveyorByUserId(coordinator)).isEmpty();
+        Long admin = jdbc.queryForObject("SELECT id FROM users WHERE email = 'trang.pt@moveflow.vn'", Long.class);
+        assertThat(bookingSurveyRepository.findSurveyorByUserId(admin)).isEmpty();
     }
 
     @Test

@@ -1,6 +1,8 @@
 import { ApiError, http } from '@/services/httpClient';
 
 export type PayrollStatus = 'DRAFT' | 'APPROVED' | 'PAID';
+/** STAFF = vận chuyển, tính công theo giờ; COORDINATOR = lương tháng cố định. */
+export type PayrollRole = 'STAFF' | 'COORDINATOR';
 export type AdjustmentType = 'BONUS' | 'ADVANCE' | 'DAMAGE' | 'INSURANCE' | 'TAX';
 
 /** Mức lương, tháng dạng yyyy-MM (payroll/dto/response/SalaryConfigResponse). */
@@ -18,6 +20,7 @@ export interface StaffSalary {
   staffCode: string | null;
   fullName: string;
   active: boolean;
+  role: PayrollRole;
   /** null = chưa có mức lương cho tháng này. */
   current: SalaryConfig | null;
   history: SalaryConfig[];
@@ -29,6 +32,7 @@ export interface PayrollSummary {
   staffId: number;
   staffCode: string | null;
   fullName: string;
+  role: PayrollRole;
   status: PayrollStatus;
   baseSalary: number;
   standardDays: number;
@@ -53,7 +57,8 @@ export interface PayrollSummary {
 }
 
 export interface PayrollTrip {
-  id: number;
+  /** null ở bản tạm tính (chưa lưu). */
+  id: number | null;
   bookingCode: string;
   handedOverAt: string;
   role: 'DRIVER' | 'LOADER';
@@ -115,6 +120,7 @@ const withFieldErrors = async <T>(request: Promise<T>): Promise<T> => {
 
 const BASE = '/api/v1/admin/payrolls';
 const CONFIG = '/api/v1/admin/salary-configs';
+const MINE = '/api/v1/payslips';
 
 export const payrollApi = {
   month: (month: string, signal?: AbortSignal) => http.get<PayrollMonth>(BASE, { params: { month }, signal }),
@@ -132,7 +138,9 @@ export const payrollApi = {
   salaries: (signal?: AbortSignal) => http.get<StaffSalary[]>(CONFIG, { signal }),
   saveSalary: (staffId: number, body: SaveSalaryConfig) => withFieldErrors(http.put<SalaryConfig>(`${CONFIG}/staff/${staffId}`, body)),
 
-  /** Nhân viên xem phiếu lương của mình: chỉ tháng đã duyệt hoặc đã trả. */
-  mine: (signal?: AbortSignal) => http.get<PayrollSummary[]>('/api/v1/field/payslips', { signal }),
-  myDetail: (id: number, signal?: AbortSignal) => http.get<PayrollDetail>(`/api/v1/field/payslips/${id}`, { signal }),
+  /** Nhân viên và Điều phối xem phiếu lương của mình: chỉ tháng đã duyệt hoặc đã trả. */
+  mine: (signal?: AbortSignal) => http.get<PayrollSummary[]>(MINE, { signal }),
+  myDetail: (id: number, signal?: AbortSignal) => http.get<PayrollDetail>(`${MINE}/${id}`, { signal }),
+  /** Tạm tính tháng đang chạy, chưa gồm thưởng / khấu trừ; null = chưa có mức lương. */
+  myEstimate: async (signal?: AbortSignal) => (await http.get<PayrollDetail | null>(`${MINE}/estimate`, { signal })) ?? null,
 };

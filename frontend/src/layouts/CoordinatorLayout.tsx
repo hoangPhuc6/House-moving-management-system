@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarRange, ClipboardList, FileWarning, ListTodo, Siren } from 'lucide-react';
+import { CalendarRange, ClipboardList, FileWarning, HandCoins, ListTodo, Siren } from 'lucide-react';
 import { Alert, Button } from '@/components/ui';
 import { claimsAwaiting } from '@/features/admin/components/ClaimsModule';
 import { defaultSectionOf } from '@/features/coordinator/orderSections';
@@ -8,6 +8,7 @@ import type { CoordinatorOutletContext, OrderSection } from '@/features/coordina
 import { surveyPhaseOf } from '@/features/order/surveyStage';
 import { useLiveServices } from '@/features/coordinator/useLiveServices';
 import { useCurrentUser } from '@/features/auth/hooks';
+import { currentRole } from '@/features/auth/session';
 import { AppShell, type NavItem } from '@/layouts/AppShell';
 import { ROUTES } from '@/routes/paths';
 import { useApp } from '@/services/store/AppStore';
@@ -21,6 +22,8 @@ export const CoordinatorLayout = () => {
   const user = useCurrentUser('COORDINATOR');
   useLiveServices();
   const navigate = useNavigate();
+  // Admin cũng vào được khu này nhưng không có phiếu lương
+  const isCoordinator = currentRole() === 'COORDINATOR';
   const { pathname } = useLocation();
   const [query, setQuery] = useState('');
   const incidents = state.orders.filter((o) => o.flags.isVehicleIncident).length;
@@ -51,6 +54,7 @@ export const CoordinatorLayout = () => {
       nav={nav}
       workspaceLabel="Trung tâm điều phối"
       user={user}
+      userMenuExtra={isCoordinator ? [{ label: 'Phiếu lương', icon: HandCoins, onClick: () => navigate(ROUTES.coordinator.payslips) }] : undefined}
       search={{
         value: query,
         onChange: (v) => {

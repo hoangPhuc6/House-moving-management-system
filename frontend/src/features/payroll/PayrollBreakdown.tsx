@@ -49,85 +49,102 @@ export const PayrollBreakdown = ({
   busy,
   onEditTrip,
   onRemove,
+  estimate,
 }: {
   detail: PayrollDetail;
+  /** Bản tạm tính tháng đang chạy: chưa có thưởng, khấu trừ. */
+  estimate?: boolean;
   busy?: boolean;
   onEditTrip?: (trip: PayrollTrip) => void;
   onRemove?: (adjustment: PayrollAdjustment) => void;
 }) => {
   const s = detail.summary;
+  // Điều phối hưởng lương tháng, không có công theo chuyến. Người vừa đổi vai trò giữa tháng vẫn còn chuyến thì vẫn hiện.
+  const byTrips = s.role === 'STAFF' || detail.trips.length > 0;
   const payableDays = Math.max(0, s.standardDays - s.preHireDays - s.unpaidDays);
   return (
     <>
       <div className="divide-y divide-slate-100">
         <Row label="Lương cơ bản" hint={`${formatVND(s.baseSalary)} × ${numberText(payableDays)}/${s.standardDays} ngày công`} amount={s.basePay} />
-        <Row
-          label="Công cộng thêm"
-          hint={`${numberText(s.totalHours)} giờ × ${formatVND(s.hourlyRate)} = ${formatVND(s.tripPayTotal)}, lương cơ bản đã gồm ${formatVND(s.includedPay)}`}
-          amount={s.tripExtraPay}
-        />
-        <Row label="Phụ cấp lái xe" amount={s.driverPay} />
-        <Row label="Thưởng" amount={s.bonusTotal} />
-        <Row label="Khấu trừ" amount={s.deductionTotal} minus />
-        <Row label="Thực nhận" amount={s.netPay} strong />
+        {byTrips && (
+          <>
+            <Row
+              label="Công cộng thêm"
+              hint={`${numberText(s.totalHours)} giờ × ${formatVND(s.hourlyRate)} = ${formatVND(s.tripPayTotal)}, lương cơ bản đã gồm ${formatVND(s.includedPay)}`}
+              amount={s.tripExtraPay}
+            />
+            <Row label="Phụ cấp lái xe" amount={s.driverPay} />
+          </>
+        )}
+        {!estimate && (
+          <>
+            <Row label="Thưởng" amount={s.bonusTotal} />
+            <Row label="Khấu trừ" amount={s.deductionTotal} minus />
+          </>
+        )}
+        <Row label={estimate ? 'Tạm tính' : 'Thực nhận'} amount={s.netPay} strong />
       </div>
 
-      <Section title="Các chuyến trong tháng">
-        {detail.trips.length === 0 ? (
-          <p className="text-sm text-slate-500">Không có chuyến nào bàn giao trong tháng.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {detail.trips.map((t) => (
-              <li key={t.id} className={cx('flex items-start justify-between gap-3 px-4 py-3', t.needsReview && 'bg-amber-50/70')}>
-                <div className="min-w-0 text-sm">
-                  <p className="font-mono font-semibold text-slate-900">{t.bookingCode}</p>
-                  <p className="text-xs text-slate-500">
-                    {t.handedOverAt.slice(0, 10).split('-').reverse().join('/')} • {t.role === 'DRIVER' ? 'Tài xế' : 'Bốc xếp'}
-                    {t.hours != null && ` • ${numberText(t.hours)} giờ`}
-                  </p>
-                  {t.needsReview && <p className="mt-1 text-xs font-medium text-amber-700">{t.replacedMidTrip ? 'Bị thay giữa chuyến, cần nhập giờ' : 'Chưa có giờ làm, cần nhập giờ'}</p>}
-                  {t.note && <p className="mt-1 text-xs text-slate-600">Đã sửa: {t.note}</p>}
-                </div>
-                <div className="flex shrink-0 items-start gap-2">
-                  <div className="text-right text-sm tabular-nums">
-                    <p className="font-medium text-slate-900">{formatVND(t.tripPay)}</p>
-                    {t.driverAllowance > 0 && <p className="text-xs text-slate-500">+ {formatVND(t.driverAllowance)} lái xe</p>}
+      {byTrips && (
+        <Section title="Các chuyến trong tháng">
+          {detail.trips.length === 0 ? (
+            <p className="text-sm text-slate-500">Không có chuyến nào bàn giao trong tháng.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {detail.trips.map((t) => (
+                <li key={t.id ?? t.bookingCode} className={cx('flex items-start justify-between gap-3 px-4 py-3', t.needsReview && 'bg-amber-50/70')}>
+                  <div className="min-w-0 text-sm">
+                    <p className="font-mono font-semibold text-slate-900">{t.bookingCode}</p>
+                    <p className="text-xs text-slate-500">
+                      {t.handedOverAt.slice(0, 10).split('-').reverse().join('/')} • {t.role === 'DRIVER' ? 'Tài xế' : 'Bốc xếp'}
+                      {t.hours != null && ` • ${numberText(t.hours)} giờ`}
+                    </p>
+                    {t.needsReview && <p className="mt-1 text-xs font-medium text-amber-700">{estimate ? 'Chờ Quản trị viên nhập giờ công' : t.replacedMidTrip ? 'Bị thay giữa chuyến, cần nhập giờ' : 'Chưa có giờ làm, cần nhập giờ'}</p>}
+                    {t.note && <p className="mt-1 text-xs text-slate-600">Đã sửa: {t.note}</p>}
                   </div>
-                  {onEditTrip && (
-                    <Button size="sm" variant="ghost" icon={Pencil} disabled={busy} aria-label={`Sửa giờ công chuyến ${t.bookingCode}`} onClick={() => onEditTrip(t)} />
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+                  <div className="flex shrink-0 items-start gap-2">
+                    <div className="text-right text-sm tabular-nums">
+                      <p className="font-medium text-slate-900">{formatVND(t.tripPay)}</p>
+                      {t.driverAllowance > 0 && <p className="text-xs text-slate-500">+ {formatVND(t.driverAllowance)} lái xe</p>}
+                    </div>
+                    {onEditTrip && (
+                      <Button size="sm" variant="ghost" icon={Pencil} disabled={busy} aria-label={`Sửa giờ công chuyến ${t.bookingCode}`} onClick={() => onEditTrip(t)} />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      )}
 
-      <Section title="Thưởng và khấu trừ">
-        {detail.adjustments.length === 0 ? (
-          <p className="text-sm text-slate-500">Chưa có khoản nào.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {detail.adjustments.map((a) => (
-              <li key={a.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <Badge tone={a.type === 'BONUS' ? 'success' : 'warning'}>{ADJUSTMENT_LABEL[a.type]}</Badge>
-                  <p className="mt-1 text-sm break-words text-slate-600">{a.reason}</p>
-                </div>
-                <div className="flex shrink-0 items-start gap-2">
-                  <p className="text-sm font-medium tabular-nums text-slate-900">
-                    {a.type === 'BONUS' ? '+' : '−'}
-                    {formatVND(a.amount)}
-                  </p>
-                  {onRemove && (
-                    <Button size="sm" variant="ghost" icon={Trash2} disabled={busy} aria-label={`Xóa khoản ${ADJUSTMENT_LABEL[a.type]}`} onClick={() => onRemove(a)} />
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+      {!estimate && (
+        <Section title="Thưởng và khấu trừ">
+          {detail.adjustments.length === 0 ? (
+            <p className="text-sm text-slate-500">Chưa có khoản nào.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {detail.adjustments.map((a) => (
+                <li key={a.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <Badge tone={a.type === 'BONUS' ? 'success' : 'warning'}>{ADJUSTMENT_LABEL[a.type]}</Badge>
+                    <p className="mt-1 text-sm break-words text-slate-600">{a.reason}</p>
+                  </div>
+                  <div className="flex shrink-0 items-start gap-2">
+                    <p className="text-sm font-medium tabular-nums text-slate-900">
+                      {a.type === 'BONUS' ? '+' : '−'}
+                      {formatVND(a.amount)}
+                    </p>
+                    {onRemove && (
+                      <Button size="sm" variant="ghost" icon={Trash2} disabled={busy} aria-label={`Xóa khoản ${ADJUSTMENT_LABEL[a.type]}`} onClick={() => onRemove(a)} />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      )}
     </>
   );
 };

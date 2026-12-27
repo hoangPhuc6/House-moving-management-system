@@ -20,6 +20,9 @@ export interface UserAccount {
   email: string;
   phone: string;
   role: UserRole;
+  /** Mã nhân viên và ngày vào làm (ISO), chỉ Nhân viên và Điều phối có. */
+  staffCode?: string | null;
+  hireDate?: string | null;
   locked: boolean;
   emailVerified: boolean;
 }

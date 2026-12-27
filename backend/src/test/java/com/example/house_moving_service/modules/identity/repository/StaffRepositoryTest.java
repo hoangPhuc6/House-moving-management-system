@@ -59,10 +59,10 @@ class StaffRepositoryTest {
     }
 
     @Test
-    @DisplayName("existsActiveByUserIdAndRole: Điều phối không có hồ sơ staff → false")
-    void testExistsActive_Coordinator_False() {
+    @DisplayName("existsActiveByUserIdAndRole: Điều phối có hồ sơ để tính lương nhưng không phải nhân viên vận chuyển")
+    void testExistsActive_Coordinator_NotStaffRole() {
         assertThat(staffRepository.existsActiveByUserIdAndRole(coordinatorUserId, RoleCode.STAFF)).isFalse();
-        assertThat(staffRepository.existsActiveByUserIdAndRole(coordinatorUserId, RoleCode.COORDINATOR)).isFalse();
+        assertThat(staffRepository.existsActiveByUserIdAndRole(coordinatorUserId, RoleCode.COORDINATOR)).isTrue();
     }
 
     @Test

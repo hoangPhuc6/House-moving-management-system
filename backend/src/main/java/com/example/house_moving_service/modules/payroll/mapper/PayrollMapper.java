@@ -26,6 +26,7 @@ public final class PayrollMapper {
                 .staffId(p.getStaff().getId())
                 .staffCode(p.getStaff().getStaffCode())
                 .fullName(p.getStaff().getFullName())
+                .role(p.getStaff().jobRole())
                 .status(p.getStatus())
                 .baseSalary(p.getBaseSalary())
                 .standardDays(p.getStandardDays())

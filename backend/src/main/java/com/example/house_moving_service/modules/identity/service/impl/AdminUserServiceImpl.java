@@ -95,7 +95,14 @@ public class AdminUserServiceImpl implements AdminUserService {
         user.getRoles().add(findRole(request.getRole()));
         user = userRepository.saveAndFlush(user);
         if (request.getRole() == RoleCode.STAFF) {
-            user.setStaff(applyProfile(newStaff(user), request.getStaffProfile()));
+            Staff staff = newStaff(user);
+            staff.setHireDate(request.getHireDate());
+            user.setStaff(applyProfile(staff, request.getStaffProfile()));
+        } else if (request.getRole() == RoleCode.COORDINATOR) {
+            // Điều phối cũng hưởng lương nên có hồ sơ nhân viên, không có kỹ năng và bằng lái
+            Staff staff = newStaff(user);
+            staff.setHireDate(request.getHireDate());
+            user.setStaff(staffRepository.saveAndFlush(staff));
         } else if (request.getRole() == RoleCode.CUSTOMER) {
             user.setCustomer(ensureCustomer(user));
         }
@@ -116,6 +123,9 @@ public class AdminUserServiceImpl implements AdminUserService {
         staffRepository.findByUserId(id).ifPresent(staff -> {
             staff.setFullName(user.getFullName());
             staff.setPhoneNumber(user.getPhoneNumber());
+            if (request.getHireDate() != null) {
+                staff.setHireDate(request.getHireDate());
+            }
             staffRepository.save(staff);
         });
         return toResponse(user);
@@ -140,6 +150,10 @@ public class AdminUserServiceImpl implements AdminUserService {
             if (staff.getSkills().isEmpty()) {
                 staff.getSkills().add(StaffSkill.LOAD);
             }
+            user.setStaff(staffRepository.saveAndFlush(staff));
+        } else if (role == RoleCode.COORDINATOR) {
+            Staff staff = profile.orElseGet(() -> newStaff(user));
+            staff.setWorkStatus(StaffWorkStatus.ACTIVE);
             user.setStaff(staffRepository.saveAndFlush(staff));
         } else {
             profile.ifPresent(staff -> {

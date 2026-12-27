@@ -1,10 +1,10 @@
-package com.example.house_moving_service.modules.payroll.controller.field;
+package com.example.house_moving_service.modules.payroll.controller;
 
 import com.example.house_moving_service.common.dto.ApiResponse;
 import com.example.house_moving_service.modules.payroll.dto.response.PayrollDetailResponse;
 import com.example.house_moving_service.modules.payroll.dto.response.PayrollSummaryResponse;
 import com.example.house_moving_service.modules.payroll.service.PayslipService;
-import com.example.house_moving_service.security.access.MoverOnly;
+import com.example.house_moving_service.security.access.EmployeeOnly;
 import com.example.house_moving_service.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -20,12 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/field/payslips")
-@MoverOnly
+@RequestMapping("/api/v1/payslips")
+@EmployeeOnly
 @RequiredArgsConstructor
-@Tag(name = "Field - Payslips", description = "Nhân viên xem phiếu lương của mình")
+@Tag(name = "Payslips", description = "Nhân viên vận chuyển và Điều phối xem phiếu lương của mình")
 @SecurityRequirement(name = "bearerAuth")
-public class FieldPayslipController {
+public class PayslipController {
 
     private final PayslipService payslipService;
 
@@ -34,6 +34,13 @@ public class FieldPayslipController {
     public ResponseEntity<ApiResponse<List<PayrollSummaryResponse>>> getMine(
             @AuthenticationPrincipal CustomUserDetails user) {
         return ResponseEntity.ok(ApiResponse.success(payslipService.getMine(user.getId())));
+    }
+
+    @GetMapping("/estimate")
+    @Operation(summary = "Lương tạm tính tháng này", description = "Các chuyến đã bàn giao tới hiện tại và lương cơ bản "
+            + "tính như làm đủ ngày công cả tháng. Chưa gồm thưởng, khấu trừ, ngày nghỉ không lương. Chưa có mức lương → data rỗng.")
+    public ResponseEntity<ApiResponse<PayrollDetailResponse>> estimate(@AuthenticationPrincipal CustomUserDetails user) {
+        return ResponseEntity.ok(ApiResponse.success(payslipService.estimateMine(user.getId()).orElse(null)));
     }
 
     @GetMapping("/{id}")

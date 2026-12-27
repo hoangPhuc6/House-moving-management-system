@@ -49,8 +49,8 @@ export const userApi = {
     }
     return out;
   },
-  create: (body: { email: string; fullName: string; phoneNumber?: string; role: UserRole; staffProfile?: StaffProfileBody }) => http.post<ApiUser>(A, body),
-  update: (id: number, body: { fullName: string; phoneNumber?: string }) => http.put<ApiUser>(`${A}/${id}`, body),
+  create: (body: { email: string; fullName: string; phoneNumber?: string; role: UserRole; staffProfile?: StaffProfileBody; hireDate?: string }) => http.post<ApiUser>(A, body),
+  update: (id: number, body: { fullName: string; phoneNumber?: string; hireDate?: string }) => http.put<ApiUser>(`${A}/${id}`, body),
   changeRole: (id: number, role: UserRole) => http.patch<ApiUser>(`${A}/${id}/role`, { role }),
   setActive: (id: number, isActive: boolean) => http.patch<ApiUser>(`${A}/${id}/active`, { isActive }),
   updateStaffProfile: (id: number, body: StaffProfileBody) => http.put<ApiUser>(`${A}/${id}/staff-profile`, body),

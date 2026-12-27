@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu, PanelLeftClose, PanelLeftOpen, Search, X, type LucideIcon } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { cx } from '@/components/ui';
-import { NotificationBell, UserMenu, type AppUser } from '@/layouts/shell';
+import { NotificationBell, UserMenu, type AppUser, type UserMenuItem } from '@/layouts/shell';
 import { ROUTES } from '@/routes/paths';
 
 export interface NavItem {
@@ -19,6 +19,8 @@ export interface AppShellProps {
   nav: NavItem[];
   workspaceLabel: string;
   user: AppUser;
+  /** Mục thêm trong menu tài khoản (VD: Phiếu lương). */
+  userMenuExtra?: UserMenuItem[];
   search?: {
     value: string;
     onChange: (v: string) => void;
@@ -69,7 +71,7 @@ const SidebarNav = ({ nav, collapsed = false, onNavigate }: { nav: NavItem[]; co
 );
 
 /** Shell cho không gian làm việc nội bộ (Điều phối, Admin) — ưu tiên desktop. */
-export const AppShell = ({ nav, workspaceLabel, user, search, children }: AppShellProps) => {
+export const AppShell = ({ nav, workspaceLabel, user, userMenuExtra, search, children }: AppShellProps) => {
   const { pathname } = useLocation();
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
@@ -176,7 +178,7 @@ export const AppShell = ({ nav, workspaceLabel, user, search, children }: AppShe
             )}
             <div className="ml-auto flex items-center gap-2">
               <NotificationBell />
-              <UserMenu user={user} showName />
+              <UserMenu user={user} showName extraItems={userMenuExtra} />
             </div>
           </header>
           <main key={pathname} className="anim-enter px-3 pb-10 sm:px-4 lg:px-0">

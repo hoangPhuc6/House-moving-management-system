@@ -103,7 +103,7 @@ class BookingSurveyRepositoryTest {
     @DisplayName("lockSurveyorRow: khóa được dòng staff của người có hồ sơ staff; người không có hồ sơ → rỗng")
     void testLockSurveyorRow() {
         assertThat(bookingSurveyRepository.lockSurveyorRow(hung)).isPresent();
-        assertThat(bookingSurveyRepository.lockSurveyorRow(fixture.userId(SurveyDbFixture.COORDINATOR))).isEmpty();
+        assertThat(bookingSurveyRepository.lockSurveyorRow(fixture.userId("trang.pt@moveflow.vn"))).isEmpty();
     }
 
     @Test

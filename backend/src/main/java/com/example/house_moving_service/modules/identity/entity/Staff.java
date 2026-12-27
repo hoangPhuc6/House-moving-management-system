@@ -1,6 +1,7 @@
 package com.example.house_moving_service.modules.identity.entity;
 
 import com.example.house_moving_service.modules.identity.enums.StaffWorkStatus;
+import com.example.house_moving_service.modules.identity.enums.RoleCode;
 import com.example.house_moving_service.modules.identity.enums.StaffSkill;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -94,4 +95,10 @@ public class Staff {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    /** Loại công việc để tính và hiển thị lương: COORDINATOR hưởng lương tháng cố định, còn lại là STAFF (vận chuyển). */
+    public RoleCode jobRole() {
+        return user != null && user.getRoles().stream().map(Role::getCode).anyMatch(RoleCode.COORDINATOR::equals)
+                ? RoleCode.COORDINATOR : RoleCode.STAFF;
+    }
 }

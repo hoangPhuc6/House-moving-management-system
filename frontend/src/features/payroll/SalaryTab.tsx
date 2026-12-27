@@ -15,15 +15,19 @@ const DEFAULTS: Omit<SaveSalaryConfig, 'effectiveMonth'> = {
   driverTripAllowance: 50_000,
 };
 
+/** Điều phối hưởng lương tháng cố định, không đi chuyến. */
+const COORDINATOR_DEFAULTS: typeof DEFAULTS = { baseSalary: 8_000_000, includedTripPay: 0, hourlyRate: 0, driverTripAllowance: 0 };
+
 const SalaryForm = ({ staff, month, onClose, onSaved }: { staff: StaffSalary; month: string; onClose: () => void; onSaved: () => void }) => {
   const { saving, error, run } = useSave();
-  const base = staff.current ?? staff.history[0] ?? DEFAULTS;
+  const monthlyOnly = staff.role === 'COORDINATOR';
+  const base = staff.current ?? staff.history[0] ?? (monthlyOnly ? COORDINATOR_DEFAULTS : DEFAULTS);
   const [form, setForm] = useState<SaveSalaryConfig>({
     effectiveMonth: month,
     baseSalary: base.baseSalary,
-    includedTripPay: base.includedTripPay,
-    hourlyRate: base.hourlyRate,
-    driverTripAllowance: base.driverTripAllowance,
+    includedTripPay: monthlyOnly ? 0 : base.includedTripPay,
+    hourlyRate: monthlyOnly ? 0 : base.hourlyRate,
+    driverTripAllowance: monthlyOnly ? 0 : base.driverTripAllowance,
   });
   const set = (key: keyof SaveSalaryConfig) => (v: number) => setForm((f) => ({ ...f, [key]: v }));
   const submit = async () => {
@@ -35,10 +39,21 @@ const SalaryForm = ({ staff, month, onClose, onSaved }: { staff: StaffSalary; mo
         <Input type="month" value={form.effectiveMonth} onChange={(e) => setForm((f) => ({ ...f, effectiveMonth: e.target.value }))} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField label="Lương cơ bản / tháng" value={form.baseSalary} onChange={set('baseSalary')} suffix="đ" step={100000} />
+        <NumberField
+          label="Lương cơ bản / tháng"
+          value={form.baseSalary}
+          onChange={set('baseSalary')}
+          suffix="đ"
+          step={100000}
+          hint={monthlyOnly ? 'Điều phối hưởng lương tháng, không tính theo chuyến.' : undefined}
+        />
+        {!monthlyOnly && (
+          <>
         <NumberField label="Công đã gồm" value={form.includedTripPay} onChange={set('includedTripPay')} suffix="đ" step={100000} hint="Vượt mức này mới cộng thêm." />
         <NumberField label="Tiền công / giờ" value={form.hourlyRate} onChange={set('hourlyRate')} suffix="đ" step={5000} />
         <NumberField label="Phụ cấp lái xe / chuyến" value={form.driverTripAllowance} onChange={set('driverTripAllowance')} suffix="đ" step={10000} />
+          </>
+        )}
       </div>
     </FormModal>
   );
@@ -72,6 +87,7 @@ export const SalaryTab = ({ month, onChanged }: { month: string; onChanged: () =
                     <p className="font-semibold text-slate-900">{st.fullName}</p>
                     <p className="text-xs text-slate-500">
                       {st.staffCode ?? '—'}
+                      {st.role === 'COORDINATOR' && ' • Điều phối'}
                       {st.current && ` • từ ${monthLabel(st.current.effectiveMonth)}`}
                       {!st.active && ' • đã nghỉ việc'}
                     </p>
@@ -79,9 +95,15 @@ export const SalaryTab = ({ month, onChanged }: { month: string; onChanged: () =
                   {st.current ? (
                     <>
                       <td className="px-3 py-3.5 text-right font-medium tabular-nums">{formatVND(st.current.baseSalary)}</td>
-                      <td className="px-3 py-3.5 text-right tabular-nums">{formatVND(st.current.includedTripPay)}</td>
-                      <td className="px-3 py-3.5 text-right tabular-nums">{formatVND(st.current.hourlyRate)}</td>
-                      <td className="px-3 py-3.5 text-right tabular-nums">{formatVND(st.current.driverTripAllowance)}</td>
+                      {st.role === 'COORDINATOR' ? (
+                        <td colSpan={3} className="px-3 py-3.5 text-right text-slate-500">Lương tháng cố định</td>
+                      ) : (
+                        <>
+                          <td className="px-3 py-3.5 text-right tabular-nums">{formatVND(st.current.includedTripPay)}</td>
+                          <td className="px-3 py-3.5 text-right tabular-nums">{formatVND(st.current.hourlyRate)}</td>
+                          <td className="px-3 py-3.5 text-right tabular-nums">{formatVND(st.current.driverTripAllowance)}</td>
+                        </>
+                      )}
                     </>
                   ) : (
                     <td colSpan={4} className="px-3 py-3.5">

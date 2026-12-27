@@ -72,7 +72,7 @@ Hiện trạng từng module:
 | survey | config, controller/{admin,client,field,management}, dto, entity, enums, mapper, repository(+specification), service(+impl) |
 | claim (M10) | controller/{admin,client,management}, dto, entity (`Claim`, `ClaimAttachment`), enums, repository(+specification), service(+impl: `ClaimServiceImpl` phía khách, `ClaimManagementServiceImpl` phía công ty, `ClaimLookupServiceImpl`; `ClaimAttachmentPolicy` / `ClaimAttachmentStorage` kiểm và lưu tệp), util |
 | feedback (M10) | controller/{admin,client}, dto, entity (`BookingFeedback`), enums, repository(+specification), service(+impl) |
-| payroll | controller/{admin,field}, dto, entity (`StaffSalaryConfig`, `Payroll`, `PayrollTrip`, `PayrollAdjustment`), enums, helper (`PayrollCalculator` công thức lương, hàm thuần; `WorkingDays`), mapper, repository, service(+impl: `PayrollBuilder` nạp chuyến và tính lại bảng nháp) |
+| payroll | controller (`PayslipController`) + controller/admin, dto, entity (`StaffSalaryConfig`, `Payroll`, `PayrollTrip`, `PayrollAdjustment`), enums, helper (`PayrollCalculator` công thức lương, hàm thuần; `WorkingDays`), mapper, repository, service(+impl: `PayrollBuilder` nạp chuyến và tính lại bảng nháp) |
 | report (M11) | controller/admin, dto, service(+impl): chỉ gọi service tra cứu của booking, payment, claim, feedback |
 | inventory (M8) | controller/{admin,field,management}, dto, entity (`InventoryItem`, `InventoryTransaction`, `MaterialSlip`, `MaterialSlipLine`), enums, event (`MaterialSlipReturnedEvent`), mapper, repository(+specification), service(+impl: `InventoryLedger` là nơi duy nhất đổi `inventory_items.stock`; `BookingCancelledInventoryListener`; `MaterialSlipServiceImpl`, `FieldMaterialSlipServiceImpl`, `MaterialSlipLookupServiceImpl`) |
 
@@ -154,7 +154,7 @@ Các controller hiện có:
 | `feedback/admin/AdminFeedbackController` | `/api/v1/admin/feedback` (danh sách, PATCH `/{id}/status`) | `@AdminOnly` |
 | `payroll/admin/AdminPayrollController` | `/api/v1/admin/payrolls` (GET `?month=yyyy-MM`, POST `/generate`, GET `/{id}`, PATCH `/{id}/unpaid-days`, PUT `/{id}/trips/{tripId}`, POST / DELETE `/{id}/adjustments`, PATCH `/{id}/approve`, `/{id}/reopen`, `/{id}/pay`) | `@AdminOnly` |
 | `payroll/admin/AdminSalaryConfigController` | `/api/v1/admin/salary-configs` (GET, PUT `/staff/{staffId}`) | `@AdminOnly` |
-| `payroll/field/FieldPayslipController` | `/api/v1/field/payslips` (GET, GET `/{id}`) | `@MoverOnly` + chỉ phiếu của mình, đã duyệt hoặc đã trả (kiểm ở service) |
+| `payroll/PayslipController` | `/api/v1/payslips` (GET, GET `/{id}`, GET `/estimate`: tạm tính tháng này) | `@EmployeeOnly` (STAFF, COORDINATOR) + chỉ phiếu của mình, đã duyệt hoặc đã trả (kiểm ở service) |
 | `report/admin/AdminDashboardController` | `/api/v1/admin/dashboard?from&to&top` | `@AdminOnly` |
 | `inventory/admin/AdminMaterialController` | `/api/v1/admin/materials` | `@AdminOnly` |
 | `inventory/management/ManagementInventoryController` | `/api/v1/management/materials` (+ `/{id}/transactions`), `/api/v1/management/inventory/{imports,damages,adjustments,low-stock,transactions}` | `@StaffOnly` |
@@ -182,7 +182,7 @@ booking ──► pricing ──► catalog
    └──────────────────► survey (chỉ đọc: SurveyRadiusPolicy lúc đặt đơn, SurveyLookupService khi Điều phối hủy CUSTOMER_FAULT)
 voucher ──► booking (enum ServiceMode), identity     (pricing không phụ thuộc voucher)
 claim ────► booking (BookingWorkflowService, BookingAuditLogger), scheduling (MovingScheduleLookupService.findClaimDeadline), payment (RefundService: phiếu chi bồi thường), identity, common.storage
-payroll ──► scheduling (StaffWorkLookupService), identity (StaffRosterService), pricing (NoteFormat)
+payroll ──► scheduling (StaffWorkLookupService), identity (StaffRosterService, StaffLookupService), pricing (NoteFormat)
 feedback ─► booking (BookingWorkflowService, BookingAuditLogger), identity
 report ───► booking (BookingStatisticsService), payment (PaymentStatisticsService), claim (ClaimLookupService), feedback (FeedbackLookupService)
 
@@ -198,7 +198,7 @@ security ◄──► identity        (ngoại lệ được chấp nhận)
 - **Báo giá lại đơn thuê xe:** bản đầu do hệ thống lập lúc duyệt; khách từ chối thì Điều phối / Admin lập bản mới qua cùng API báo giá, không cần khảo sát.
 - **Dời lịch:** khách và Điều phối dùng chung `CustomerRescheduleServiceImpl.move`. Khách bị chặn trong `reschedule_lock_hours`; Điều phối thì không, kể cả khi giờ cũ đã qua. Đội đã xếp bận ở giờ mới thì trả xe và người, đơn về chờ xếp.
 - **Khiếu nại (claim, T-05):** chỉ đơn FULL_PACKAGE, khách gửi sau khi xác nhận quyết toán và trước hạn `claim_window_hours`; mỗi đơn chỉ một khiếu nại chưa có kết quả. Điều phối nhận xử lý → đề xuất tiền đền (`agreed_amount` + căn cứ) → Admin duyệt (`approved_by`), trả lại hoặc từ chối. Tiền đền không trừ vào `final_amount` và không chặn đơn COMPLETED; duyệt đền thì lập luôn phiếu REFUND lý do CLAIM chờ Admin chuyển. Mọi bước ghi `booking_audit_logs` (`CLAIM_*`).
-- **Lương (payroll):** lương tháng = lương cơ bản theo ngày công + max(0, công − mức đã gồm) + phụ cấp lái xe + thưởng − khấu trừ, với công = giờ làm × đơn giá giờ. Chỉ tính chuyến khách xác nhận bàn giao trong tháng; giờ làm lấy từ báo giá đang có hiệu lực. Lập và tính lại chỉ đổi bảng DRAFT; APPROVED khóa số, duyệt được khi tháng đã hết. Người bị thay sau khi chuyến bắt đầu vẫn có dòng công, Admin phải nhập giờ mới duyệt được. Mức lương lưu theo tháng áp dụng, không sửa được tháng đã có bảng lương duyệt.
+- **Lương (payroll):** lương tháng = lương cơ bản theo ngày công + max(0, công − mức đã gồm) + phụ cấp lái xe + thưởng − khấu trừ, với công = giờ làm × đơn giá giờ. Chỉ tính chuyến khách xác nhận bàn giao trong tháng; giờ làm lấy từ báo giá đang có hiệu lực. Lập và tính lại chỉ đổi bảng DRAFT; APPROVED khóa số, duyệt được khi tháng đã hết. Người bị thay sau khi chuyến bắt đầu vẫn có dòng công, Admin phải nhập giờ mới duyệt được. Mức lương lưu theo tháng áp dụng, không sửa được tháng đã có bảng lương duyệt. Điều phối cũng có hồ sơ `staff` (mã NV, không có kỹ năng) và hưởng lương tháng cố định: công giờ và phụ cấp lái xe luôn bằng 0; mọi chỗ xếp đội, phân khảo sát lọc theo role STAFF nên không gồm Điều phối.
 - **Lịch vận chuyển (scheduling, schema v4):** mỗi đơn tối đa một chuyến; chuyến không có trạng thái riêng (trạng thái = `bookings.status` + `field_stage`). Mọi truy vấn trùng lịch dùng chung quy ước trong `helper/TripActivity`: chuyến còn giữ xe và người khi phân công ASSIGNED, đơn ở QUOTED_PENDING_SCHEDULE / ASSIGNED / IN_TRANSIT và `field_stage` chưa HANDED_OVER; lịch nghỉ (`resource_downtimes`) tính theo ngày. Thứ tự khóa: chuyến → đơn → xe → người (`ResourceLocks`, advisory lock theo id đã sắp). Đội đủ theo báo giá (`TeamRequirementEvaluator`: số xe từng loại, tổng số người, mỗi xe 1 tài xế, đúng 1 Leader) thì đơn QUOTED_PENDING_SCHEDULE → ASSIGNED; thiếu lại thì quay về. API nhận nhân viên theo `users.id` (`userId`, `staffUserId`), bảng phân công / lịch nghỉ lưu `staff.id`.
 
 ### Quy tắc
@@ -282,7 +282,7 @@ Code mới **không được** thêm vào danh sách này.
 - Migration hiện có (DB v3, làm lại từ đầu):
   - `V1__schema.sql`: toàn bộ schema, sinh từ file của leader `SE100_DB_Final.sql` bằng `scripts/convert-leader-schema.js`. Đừng sửa tay. Báo cáo so sánh và danh sách giá trị enum ở `scripts/convert-leader-schema.report.md`.
   - `V2__seed.sql`: dữ liệu mẫu.
-  - `V5__m9_deposit_credits.sql`: cọc bảo lưu; `V6__m2_password_reset_tokens.sql`: liên kết đặt lại mật khẩu; `V7__m9_refund_payee_and_reason.sql`: lý do hoàn, khiếu nại được đền, tài khoản khách nhận tiền; `V8__payroll.sql`: mức lương, bảng lương, công từng chuyến, khoản thưởng / khấu trừ (kèm mức lương khởi tạo cho nhân viên đang có); `V9__payroll_hourly.sql`: đổi sang tính công theo giờ, bỏ phụ cấp Leader.
+  - `V5__m9_deposit_credits.sql`: cọc bảo lưu; `V6__m2_password_reset_tokens.sql`: liên kết đặt lại mật khẩu; `V7__m9_refund_payee_and_reason.sql`: lý do hoàn, khiếu nại được đền, tài khoản khách nhận tiền; `V8__payroll.sql`: mức lương, bảng lương, công từng chuyến, khoản thưởng / khấu trừ (kèm mức lương khởi tạo cho nhân viên đang có); `V9__payroll_hourly.sql`: đổi sang tính công theo giờ, bỏ phụ cấp Leader; `V10__coordinator_payroll.sql`: hồ sơ nhân viên và mức lương khởi tạo cho Điều phối.
 - **Enum định nghĩa trong Java**, DB lưu `varchar(50)`, không có CHECK constraint. Đổi giá trị enum thì chỉ sửa enum Java, không cần migration.
 - **Không sửa migration đã chạy**, vì Flyway sẽ báo lỗi checksum trên mọi máy đã chạy migration đó. Muốn thay đổi thì tạo migration mới.
 - Migration mới đánh số tăng dần, tên kèm module: pull bản mới nhất, lấy số lớn nhất + 1, ví dụ `V3__m2_add_xxx.sql`. Merge mà trùng số thì đổi số file của mình lên số tiếp theo.

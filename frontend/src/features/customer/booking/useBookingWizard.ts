@@ -242,7 +242,12 @@ export const useBookingWizard = () => {
 
   const update = useCallback(<K extends keyof WizardDraft>(key: K, value: WizardDraft[K]) => setDraft((d) => ({ ...d, [key]: value })), []);
   const updateAddress = useCallback(
-    (side: 'from' | 'to', patch: Partial<AddressDetail>) => setDraft((d) => ({ ...d, [side]: { ...d[side], ...patch } })),
+    (side: 'from' | 'to', patch: Partial<AddressDetail>) =>
+      setDraft((d) => {
+        // Sửa tay phường hoặc số nhà thì tọa độ cũ không còn đúng
+        const moved = 'ward' in patch || 'street' in patch;
+        return { ...d, [side]: { ...d[side], ...(moved && { point: undefined }), ...patch } };
+      }),
     [],
   );
   const setServiceQty = useCallback(

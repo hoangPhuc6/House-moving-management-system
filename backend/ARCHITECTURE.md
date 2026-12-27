@@ -118,6 +118,7 @@ Các controller hiện có:
 | `catalog/admin/AdminServiceTypeController` | `/api/v1/admin/service-types` | `@AdminOnly` |
 | `catalog/client/ServiceCatalogController` | `/api/v1/services` | `@AuthenticatedUser` |
 | `pricing/PricingController` | `/api/v1/pricing` | `@AuthenticatedUser` (trên method) |
+| `pricing/PlaceController` | `/api/v1/places` (GET `/suggestions` gợi ý địa chỉ, GET `/location` tọa độ) | `@AuthenticatedUser` |
 | `booking/client/BookingController` | `/api/v1/bookings` | `@CustomerOnly` |
 | `booking/management/ManagementBookingController` | `/api/v1/management/bookings` | `@StaffOnly` |
 | `quotation/client/QuotationController` | `/api/v1/bookings/{bookingId}/quotations` | `@CustomerOnly` |

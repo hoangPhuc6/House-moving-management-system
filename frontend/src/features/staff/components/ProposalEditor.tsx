@@ -119,7 +119,7 @@ export const ProposalEditor = ({
       <Block title="Thời gian & nhân sự" icon={Clock} accent>
         <div className="divide-y divide-slate-100">
           <div id="survey-distance">
-            <Row label="Quãng đường" hint={systemKm ? `Hệ thống tính ${kmText(systemKm)} km theo tâm phường — sửa nếu thực tế khác` : 'Đơn chưa có quãng đường tự tính'}>
+            <Row label="Quãng đường" hint={systemKm ? `Hệ thống tính ${kmText(systemKm)} km từ địa chỉ khách đặt — sửa nếu thực tế khác` : 'Đơn chưa có quãng đường tự tính'}>
               <div className="relative">
                 <input
                   type="number"

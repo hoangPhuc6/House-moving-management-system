@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo, useState } from 'react';
-import { ArrowDown, Bookmark, CalendarDays, CheckCircle2, CircleDot, Home, Loader2, LocateFixed, MapPin, Plus, Route } from 'lucide-react';
+import { ArrowDown, Bookmark, CalendarDays, CheckCircle2, CircleDot, Loader2, LocateFixed, MapPin, Plus, Route } from 'lucide-react';
 import { Alert, Badge, Field, Input, Select, cx } from '@/components/ui';
 import { isValidStartTime } from '@/constants/resources';
 import { StartTimePicker } from '@/features/customer/components/StartTimePicker';
@@ -10,6 +10,7 @@ import type { AddressDetail } from '@/types';
 import { ADMIN_AREAS, FLOOR_OPTIONS, HCM, PROPERTY_TYPES } from './constants';
 import { currentWard, type RecentAddress, recentAddresses } from './geo';
 import { SectionCard } from './parts';
+import { StreetInput } from './StreetInput';
 import { type BookingWizard, type StepErrors, minMoveDate } from './useBookingWizard';
 
 /** Ghi chú tùy chọn — gập sau một nút "+ Thêm ghi chú", tự mở nếu đã có nội dung (VD: nháp khôi phục). */
@@ -128,19 +129,13 @@ const AddressSection = ({
           </Select>
         </Field>
       </div>
-      <Field label={isFrom ? 'Số nhà & Tên đường chi tiết *' : 'Số nhà & Tên toà nhà chi tiết *'} error={err('street')}>
-        <div className="relative">
-          <Home className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            invalid={Boolean(err('street'))}
-            value={value.street}
-            onChange={(e) => onChange({ street: e.target.value })}
-            placeholder={isFrom ? 'VD: 128/4 Ung Văn Khiêm' : 'VD: Căn hộ 14.08, Toà S2.03, KĐT Vinhomes Grand Park'}
-            className="pl-10 text-base sm:text-sm"
-            autoComplete="street-address"
-          />
-        </div>
-      </Field>
+      <StreetInput
+        label={isFrom ? 'Số nhà & Tên đường chi tiết *' : 'Số nhà & Tên toà nhà chi tiết *'}
+        placeholder={isFrom ? 'VD: 128/4 Ung Văn Khiêm' : 'VD: Căn hộ 14.08, Toà S2.03, KĐT Vinhomes Grand Park'}
+        error={err('street')}
+        value={value}
+        onChange={onChange}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={isFrom ? 'Loại bất động sản & Lối đi' : 'Loại bất động sản'}>
           <Select value={value.propertyType} onChange={(e) => onChange({ propertyType: e.target.value })}>
@@ -210,7 +205,8 @@ const RouteBanner = ({ wizard }: { wizard: BookingWizard }) => {
             Quãng đường: <span className="text-brand tabular-nums">{routeInfo.distanceKm} km</span>
           </p>
           <p className="mt-0.5 text-slate-600">
-            Tạm tính theo tâm phường đã chọn. {draft.serviceMode === 'FULL_PACKAGE' ? 'Người khảo sát chốt lại số km trước khi gửi báo giá.' : 'Gói thuê xe tính giá theo số km này.'}
+            {draft.from.point && draft.to.point ? 'Tính theo đúng hai địa chỉ đã chọn.' : 'Tạm tính theo tâm phường vì chưa định vị đủ hai địa chỉ.'}{' '}
+            {draft.serviceMode === 'FULL_PACKAGE' ? 'Người khảo sát chốt lại số km trước khi gửi báo giá.' : 'Gói thuê xe tính giá theo số km này.'}
           </p>
         </div>
         <Badge tone="brand" icon={CheckCircle2}>Đã định vị</Badge>

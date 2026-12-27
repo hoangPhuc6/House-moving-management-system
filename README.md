@@ -65,7 +65,7 @@ Các biến nằm ở `backend/.env`. Thiếu biến nào thì chỉ phần đó
 |---|---|---|
 | MinIO (ảnh, video) | `STORAGE_PROVIDER=MINIO`, `MINIO_*` | Không tải ảnh lên được. Khảo sát tận nơi và video call bắt buộc có ảnh nên **phải bật khi demo gói trọn gói** |
 | SePay (nhận chuyển khoản, QR) | `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_NAME`, `SEPAY_WEBHOOK_API_KEY` | Admin ghi nhận tiền bằng tay ở trang Thanh toán |
-| Goong (km đường bộ) | `MAP_API_KEY` | Tính theo đường chim bay nhân 1,3 |
+| Goong (km đường bộ, gợi ý địa chỉ) | `MAP_API_KEY` | Không có gợi ý địa chỉ; km tính từ tâm phường, theo đường chim bay nhân 1,3 |
 | SMTP (thư đặt lại mật khẩu) | `SMTP_*`, `MAIL_FROM` | Liên kết in ra console của backend |
 
 Webhook SePay gọi vào `POST /api/v1/webhooks/sepay`; chạy trên máy thì cần một đường hầm (ngrok, Cloudflare Tunnel) để SePay gọi tới.

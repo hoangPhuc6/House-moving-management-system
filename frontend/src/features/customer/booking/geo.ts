@@ -8,6 +8,22 @@ export const wardCenter = (province: string, ward: string): Coordinate | null =>
   return c ? { lat: c[0], lng: c[1] } : null;
 };
 
+const plain = (s: string): string =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+
+const WARD_BY_COMMUNE = new Map(Object.keys(HCM_WARDS).map((w) => [w.replace(/^(Phường|Xã) /, '').normalize('NFC').toLowerCase(), w]));
+
+/**
+ * Tên phường bản đồ trả về ("Đông Hòa") → phường trong danh sách nhận đơn ("Phường Đông Hòa"); null khi không nhận đơn ở đó.
+ * Không khớp nguyên văn thì so không dấu ("Hoà" / "Hòa"), chỉ nhận khi đúng một phường khớp.
+ */
+export const wardOfCommune = (commune: string): string | null => {
+  const exact = WARD_BY_COMMUNE.get(commune.normalize('NFC').toLowerCase().trim());
+  if (exact) return exact;
+  const similar = [...WARD_BY_COMMUNE].filter(([name]) => plain(name) === plain(commune));
+  return similar.length === 1 ? similar[0]![1] : null;
+};
+
 const distanceKm = (a: Coordinate, b: Coordinate): number => {
   const rad = Math.PI / 180;
   const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
@@ -52,7 +68,7 @@ export const currentWard = (): Promise<string> =>
     );
   });
 
-export type RecentAddress = Pick<AddressDetail, 'province' | 'ward' | 'street' | 'propertyType' | 'floor'>;
+export type RecentAddress = Pick<AddressDetail, 'province' | 'ward' | 'street' | 'propertyType' | 'floor' | 'point'>;
 
 /**
  * Địa chỉ khách đã dùng ở các đơn trước (mới nhất trước), để chọn lại khi đặt đơn mới.
@@ -63,6 +79,8 @@ export const recentAddresses = (orders: Pick<Order, 'bookingDetails'>[], max = 4
   for (const o of orders) {
     for (const a of [o.bookingDetails?.from, o.bookingDetails?.to]) {
       if (!a?.street || !wardCenter(a.province, a.ward)) continue;
+      const center = wardCenter(a.province, a.ward);
+      const atCenter = center && a.point && distanceKm(center, a.point) < 0.01;
       const key = `${a.street.toLowerCase()}|${a.ward}`;
       if (out.has(key)) continue;
       const parts = a.note.split(' • ');
@@ -72,6 +90,8 @@ export const recentAddresses = (orders: Pick<Order, 'bookingDetails'>[], max = 4
         street: a.street,
         propertyType: PROPERTY_TYPES.find((p) => parts.includes(p.label))?.label ?? PROPERTY_TYPES[0]!.label,
         floor: FLOOR_OPTIONS.find((f) => parts.includes(f)) ?? FLOOR_OPTIONS[0]!,
+        // Đơn đặt không qua gợi ý lưu tọa độ tâm phường: không coi là đã định vị
+        point: atCenter ? undefined : a.point,
       });
       if (out.size >= max) return [...out.values()];
     }
@@ -97,6 +117,7 @@ export const floorNumberOf = (floor: string): number => FLOOR_VALUES[floor] ?? 0
 export const toLocationRequest = (a: AddressDetail) => {
   const center = wardCenter(a.province, a.ward);
   if (!center || !a.street.trim()) return null;
+  const at = a.point ?? center;
   // houseType / floor chỉ giữ phần dùng tính giá; ghi lại nguyên văn lựa chọn của khách để Điều phối đọc
   const note = [a.propertyType, a.floor, a.note.trim()].filter(Boolean).join(' • ');
   return {
@@ -104,8 +125,8 @@ export const toLocationRequest = (a: AddressDetail) => {
     ward: a.ward,
     street: a.street.trim(),
     address: formatAddress(a),
-    lat: center.lat,
-    lng: center.lng,
+    lat: at.lat,
+    lng: at.lng,
     houseType: houseTypeOf(a.propertyType) as HouseType,
     floor: floorNumberOf(a.floor),
     note: note || undefined,

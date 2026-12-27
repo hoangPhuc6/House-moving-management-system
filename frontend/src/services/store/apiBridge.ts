@@ -421,7 +421,7 @@ export const loadSnapshot = async (): Promise<Snapshot> => {
   const mapped = orders.map((o) => {
     const order = toOrder(o);
     const slip = slips.get(o.booking.id);
-    return slip ? { ...order, materials: slip } : order;
+    return { ...order, materials: slip ?? order.materials, usesMaterials: !!slip?.lines.length };
   });
 
   // ---- Nguồn lực: gộp danh sách xe / người từ các nguồn có quyền đọc ----

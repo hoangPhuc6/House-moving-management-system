@@ -3,6 +3,7 @@ package com.example.house_moving_service.modules.scheduling.service.impl;
 import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
+import com.example.house_moving_service.modules.inventory.service.MaterialSlipLookupService;
 import com.example.house_moving_service.modules.quotation.dto.response.RevisionSummary;
 import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
 import com.example.house_moving_service.modules.scheduling.dto.response.FieldMovingScheduleResponse;
@@ -31,6 +32,7 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
     private final BookingWorkflowService bookingWorkflowService;
     private final MovingScheduleMapper movingScheduleMapper;
     private final QuotationLookupService quotationLookupService;
+    private final MaterialSlipLookupService materialSlipLookupService;
 
     @Override
     @Transactional(readOnly = true)
@@ -48,7 +50,8 @@ public class FieldMovingScheduleServiceImpl implements FieldMovingScheduleServic
                 mine,
                 staffAssignmentRepository.findAllWithStaffByScheduleIds(ids),
                 vehicleAssignmentRepository.findAllWithVehicleByScheduleIds(ids),
-                mine.isLeader() ? fieldRevisions(schedule, bookingId) : null);
+                mine.isLeader() ? fieldRevisions(schedule, bookingId) : null,
+                materialSlipLookupService.needsPickup(bookingId));
     }
 
     // Phát sinh chỉ lập được trước khi bắt đầu làm; bản không hạn lập sau đó là quyết toán, không hiện ở đây

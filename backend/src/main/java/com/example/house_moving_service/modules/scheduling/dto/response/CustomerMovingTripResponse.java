@@ -23,6 +23,8 @@ public record CustomerMovingTripResponse(
         BigDecimal waitFee,
         LocalDateTime handoverConfirmedAt,
         List<String> licensePlates,
-        LeaderContact leader
+        LeaderContact leader,
+        // false: đơn không lấy gì ở kho, bỏ bước nhận vật tư
+        Boolean materialsRequired
 ) {
 }

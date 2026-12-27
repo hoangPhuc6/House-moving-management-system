@@ -214,6 +214,7 @@ const toJob = ({ d, incident, slip, wait, items }: JobSources, sent: Record<stri
     depositPaid: 0,
     balancePaid: 0,
     materials: slip ? toMaterialSlip(slip) : emptyMaterialSlip(),
+    usesMaterials: d.materialsRequired,
     finalRevenue: null,
     flags: {
       isVehicleIncident: incident !== null,

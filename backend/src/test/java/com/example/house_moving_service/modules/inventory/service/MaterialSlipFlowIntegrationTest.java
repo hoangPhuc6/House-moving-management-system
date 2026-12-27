@@ -397,4 +397,44 @@ class MaterialSlipFlowIntegrationTest {
                 .extracting("bookingId").doesNotContain(booking.getId());
         assertThat(materialSlipService.getByBooking(booking.getId()).status()).isEqualTo(MaterialSlipStatus.PREPARED);
     }
+
+    private void quoteLines(EffectiveQuotation.Line... lines) {
+        when(quotationLookupService.findEffective(booking.getId())).thenReturn(Optional.of(
+                EffectiveQuotation.builder().id(1).bookingId(booking.getId()).lines(List.of(lines)).build()));
+    }
+
+    @Test
+    @DisplayName("needsPickup: báo giá có vật tư trong kho → đội chờ phiếu, kể cả khi Admin chưa lập")
+    void needsPickup_quotationHasStockedMaterial() {
+        assertThat(materialSlipLookupService.hasSlip(booking.getId())).isFalse();
+        assertThat(materialSlipLookupService.needsPickup(booking.getId())).isTrue();
+    }
+
+    @Test
+    @DisplayName("needsPickup: báo giá không có vật tư, hoặc chỉ có vật tư ngoài danh mục → bỏ bước nhận vật tư")
+    void needsPickup_nothingFromStock() {
+        quoteLines(EffectiveQuotation.Line.builder().category(QuoteItemCategory.LABOR).serviceId(boxServiceId)
+                .quantity(BigDecimal.ONE).build());
+        assertThat(materialSlipLookupService.needsPickup(booking.getId())).isFalse();
+
+        quoteLines(EffectiveQuotation.Line.builder().category(QuoteItemCategory.MATERIAL).itemName("Màng co khách tự chọn")
+                .quantity(BigDecimal.ONE).build());
+        assertThat(materialSlipLookupService.needsPickup(booking.getId())).isFalse();
+        // Khớp với màn hình Admin: không có dòng nào để lập phiếu
+        assertThat(materialSlipService.suggest(booking.getId()).lines()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("needsPickup: báo giá không có vật tư nhưng Admin đã lập phiếu dụng cụ → vẫn phải nhận")
+    void needsPickup_toolOnlySlip() {
+        quoteLines();
+        CreateMaterialSlipRequest request = new CreateMaterialSlipRequest();
+        MaterialSlipLineRequest line = new MaterialSlipLineRequest();
+        line.setInventoryItemId(trolleyId);
+        line.setQuantity(1);
+        request.setLines(List.of(line));
+        materialSlipService.create(booking.getId(), request, adminId);
+
+        assertThat(materialSlipLookupService.needsPickup(booking.getId())).isTrue();
+    }
 }

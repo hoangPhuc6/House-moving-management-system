@@ -7,6 +7,7 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.entity.Staff;
+import com.example.house_moving_service.modules.inventory.service.MaterialSlipLookupService;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerMovingHistoryResponse;
 import com.example.house_moving_service.modules.scheduling.dto.response.ManagementMovingHistoryResponse;
 import com.example.house_moving_service.modules.scheduling.entity.MovingSchedule;
@@ -58,6 +59,8 @@ class MovingHistoryServiceTest {
     private VehicleIncidentRepository incidentRepository;
     @Mock
     private BookingWorkflowService bookingWorkflowService;
+    @Mock
+    private MaterialSlipLookupService materialSlipLookupService;
 
     private MovingHistoryServiceImpl service;
     private MovingSchedule schedule;
@@ -66,7 +69,8 @@ class MovingHistoryServiceTest {
     @BeforeEach
     void setUp() {
         service = new MovingHistoryServiceImpl(movingScheduleRepository, staffAssignmentRepository,
-                vehicleAssignmentRepository, incidentRepository, bookingWorkflowService, new MovingScheduleMapper());
+                vehicleAssignmentRepository, incidentRepository, bookingWorkflowService, new MovingScheduleMapper(),
+                materialSlipLookupService);
         schedule = MovingSchedule.builder().id(SCHEDULE_ID)
                 .booking(Booking.builder().id(BOOKING_ID).build())
                 .scheduledStartAt(LocalDateTime.of(2026, 11, 20, 8, 0))

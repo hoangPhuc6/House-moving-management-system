@@ -62,7 +62,7 @@ export const FIELD_STAGES: { stage: FieldStage; label: string }[] = [
 
 export const FIELD_STAGE_ORDER: FieldStage[] = ['NOT_STARTED', 'MATERIALS_PICKED', 'WORKING', 'MOVING', 'ARRIVED', 'HANDED_OVER'];
 
-type StageOrder = { fieldStage: FieldStage; bookingDetails?: BookingDetails | null };
+type StageOrder = { fieldStage: FieldStage; bookingDetails?: BookingDetails | null; usesMaterials?: boolean };
 
 export const isTruckOnly = (o: { bookingDetails?: BookingDetails | null }) => o.bookingDetails?.serviceMode === 'TRUCK_ONLY';
 
@@ -70,8 +70,9 @@ export const isTruckOnly = (o: { bookingDetails?: BookingDetails | null }) => o.
 export const TRUCK_ONLY_CLAIM_SCOPE =
   'Gói chỉ thuê xe: bạn tự đóng gói, nên MoveFlow chỉ nhận khiếu nại hư hỏng do va chạm / sự cố trong lúc xe chạy, hoặc do nhân viên bốc vác MoveFlow (nếu có thuê). Đồ vỡ do đóng gói không kỹ không thuộc phạm vi bồi thường.';
 
-/** Các bước hiện trường của đơn — gói chỉ thuê xe không xuất vật tư nên bỏ bước "Nhận vật tư tại kho". */
-export const fieldStagesOf = (o: StageOrder) => (isTruckOnly(o) ? FIELD_STAGES.filter((s) => s.stage !== 'MATERIALS_PICKED') : FIELD_STAGES);
+/** Các bước hiện trường của đơn: gói chỉ thuê xe và đơn không lấy gì ở kho thì bỏ bước "Nhận vật tư tại kho". */
+export const fieldStagesOf = (o: StageOrder) =>
+  isTruckOnly(o) || (o.usesMaterials === false && o.fieldStage !== 'MATERIALS_PICKED') ? FIELD_STAGES.filter((s) => s.stage !== 'MATERIALS_PICKED') : FIELD_STAGES;
 
 const rank = (s: FieldStage) => FIELD_STAGE_ORDER.indexOf(s);
 

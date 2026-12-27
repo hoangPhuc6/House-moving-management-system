@@ -68,13 +68,14 @@ export const JobDetail = ({ order }: { order: Order }) => {
   // Bước "Nhận vật tư tại kho": nút chính xác nhận luôn phiếu vật tư (kiểm từng dòng + tick đã kiểm tra).
   const receipt = useMaterialReceipt(order);
   const materialsRef = useRef<HTMLDivElement>(null);
+  // Đơn cần vật tư mà kho chưa lập phiếu (chưa có dòng nào) thì Trưởng nhóm cũng phải chờ.
+  const live = liveFieldOf(order.id);
   const receivingStep =
-    !!next && next.stage === "MATERIALS_PICKED" && order.materials.lines.length > 0;
+    !!next && next.stage === "MATERIALS_PICKED" && (order.materials.lines.length > 0 || !!live?.leader);
   // Chỉ khóa khi kho chưa xuất phiếu; phiếu đã xuất thì nút luôn bấm được, thiếu điều kiện sẽ báo đỏ ở phiếu.
   const materialBlock = receivingStep && !receipt.active;
   const blocked = nextLocked || incidentBlock || materialBlock;
   // Dữ liệu thật: phí chờ do backend tính; bàn giao = ghi tình trạng lúc giao rồi gửi quyết toán cho khách.
-  const live = liveFieldOf(order.id);
   const [handoverOpen, setHandoverOpen] = useState(false);
   // "edit": Trưởng nhóm tự mở; "advance": mở vì còn món chưa ghi tình trạng mà xe sắp rời điểm đi
   const [pickupOpen, setPickupOpen] = useState<"edit" | "advance" | null>(null);

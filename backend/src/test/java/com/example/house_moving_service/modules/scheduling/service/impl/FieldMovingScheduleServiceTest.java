@@ -8,6 +8,7 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.identity.entity.Staff;
+import com.example.house_moving_service.modules.inventory.service.MaterialSlipLookupService;
 import com.example.house_moving_service.modules.quotation.dto.response.RevisionSummary;
 import com.example.house_moving_service.modules.quotation.enums.QuotationStatus;
 import com.example.house_moving_service.modules.quotation.service.QuotationLookupService;
@@ -59,6 +60,8 @@ class FieldMovingScheduleServiceTest {
 
     @Mock
     private QuotationLookupService quotationLookupService;
+    @Mock
+    private MaterialSlipLookupService materialSlipLookupService;
 
     private FieldMovingScheduleServiceImpl service;
     private MovingSchedule schedule;
@@ -67,7 +70,8 @@ class FieldMovingScheduleServiceTest {
     @BeforeEach
     void setUp() {
         service = new FieldMovingScheduleServiceImpl(movingScheduleRepository, staffAssignmentRepository,
-                vehicleAssignmentRepository, bookingWorkflowService, new MovingScheduleMapper(), quotationLookupService);
+                vehicleAssignmentRepository, bookingWorkflowService, new MovingScheduleMapper(), quotationLookupService,
+                materialSlipLookupService);
         Booking booking = Booking.builder().id(BOOKING_ID).bookingCode("BK-0007").status(BookingStatus.ASSIGNED).build();
         schedule = MovingSchedule.builder().id(SCHEDULE_ID).booking(booking)
                 .scheduledStartAt(LocalDateTime.of(2026, 11, 20, 8, 0))
@@ -130,12 +134,15 @@ class FieldMovingScheduleServiceTest {
                 RevisionSummary.builder().version(3).status(QuotationStatus.SENT).createdAt(startedAt.plusHours(3)).build(),
                 RevisionSummary.builder().version(2).status(QuotationStatus.ACCEPTED).createdAt(startedAt.minusMinutes(20)).build()));
 
+        when(materialSlipLookupService.needsPickup(BOOKING_ID)).thenReturn(true);
+
         FieldMovingScheduleResponse res = service.getDetail(SCHEDULE_ID, USER_ID);
 
         // Bản lập sau khi bắt đầu làm là quyết toán, không phải phát sinh
         assertEquals(List.of(2), res.revisions().stream().map(RevisionSummary::version).toList());
         assertEquals(StaffAssignmentRole.DRIVER, res.myRole());
         assertTrue(res.iAmLeader());
+        assertTrue(res.materialsRequired());
         assertEquals("51C-001", res.myLicensePlate());
         assertEquals(FieldStage.NOT_STARTED, res.fieldStage());
         assertEquals(2, res.staff().size());

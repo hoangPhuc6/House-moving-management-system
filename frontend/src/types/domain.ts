@@ -541,6 +541,8 @@ export interface Order {
   balancePaid: number;
   /** Phiếu vật tư & dụng cụ: xuất kho → đội nhận → khai đã dùng → kiểm nhận trả. */
   materials: MaterialSlip;
+  /** Dữ liệu thật: false = đơn không lấy gì ở kho nên bỏ bước nhận vật tư. Trống = theo gói dịch vụ. */
+  usesMaterials?: boolean;
   /** Bất biến sau khi COMPLETED — khiếu nại KHÔNG được ghi đè giá trị này. */
   finalRevenue: number | null;
   flags: ExceptionFlags;

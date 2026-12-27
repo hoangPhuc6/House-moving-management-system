@@ -227,10 +227,10 @@ export const QuoteSection = ({ order }: { order: Order }) => {
             <p className="text-sm font-semibold text-slate-900">Chờ báo giá mới</p>
             <p className="mt-1 text-xs text-slate-500">Bạn có thể đặt cọc sau khi nhận báo giá đã điều chỉnh.</p>
             <a
-              href="tel:19006868"
+              href="tel:"
               className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:border-slate-300"
             >
-              <Phone className="size-4" /> Gọi 1900 6868
+              <Phone className="size-4" /> Gọi 1900 xxxx
             </a>
           </Card>
         ) : canDeposit ? (
@@ -357,10 +357,10 @@ export const QuoteSection = ({ order }: { order: Order }) => {
         footer={
           <>
             <a
-              href="tel:19006868"
+              href="tel:"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800"
             >
-              <Phone className="size-4" /> Gọi 1900 6868
+              <Phone className="size-4" /> Gọi 1900 xxxx
             </a>
             {(canDeposit || !live) && (
             <Button
@@ -389,7 +389,7 @@ export const QuoteSection = ({ order }: { order: Order }) => {
           </p>
         )}
         {!canDeposit && live ? (
-          <p className="text-sm text-slate-600">Gọi tổng đài 1900 6868 (24/7) để được hỗ trợ về báo giá và đơn hàng.</p>
+          <p className="text-sm text-slate-600">Gọi tổng đài 1900 xxxx (24/7) để được hỗ trợ về báo giá và đơn hàng.</p>
         ) : (
         <Field label={canDeposit ? "Bạn muốn điều chỉnh điều gì?" : "Bạn muốn trao đổi điều gì?"}>
           <textarea

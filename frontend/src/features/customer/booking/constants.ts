@@ -137,7 +137,8 @@ export const RENTAL_HOURS = { min: 1, max: 24, step: 0.5, default: 2 };
 /** v4: nháp theo API thật (id dịch vụ / loại xe / khung giờ khảo sát) — nháp v3 khác cấu trúc nên không khôi phục. */
 export const DRAFT_STORAGE_KEY = 'moveflow.booking-draft.v4';
 
-export const HOTLINE = { display: '1900 6868', tel: 'tel:19006868' };
+/** Số mẫu: đồ án không có tổng đài thật, tránh ghi trúng số của đơn vị khác. */
+export const HOTLINE = { display: '1900 xxxx', tel: 'tel:' };
 
 /** Cùng quy tắc với CreateBookingRequest.contactPhone ở backend (so sau khi bỏ khoảng trắng, dấu chấm). */
 export const PHONE_REGEX = /^(0|\+84)[35789][0-9]{8}$/;

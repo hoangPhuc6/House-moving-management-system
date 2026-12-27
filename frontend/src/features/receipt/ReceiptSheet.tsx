@@ -59,7 +59,7 @@ export const ReceiptSheet = ({ data }: { data: ReceiptData }) => {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-300 pb-5">
         <div>
           <Logo />
-          <p className="mt-1 text-xs text-slate-500">Dịch vụ chuyển nhà · Hotline 1900 6868</p>
+          <p className="mt-1 text-xs text-slate-500">Dịch vụ chuyển nhà · Hotline 1900 xxxx</p>
         </div>
         <div className="sm:text-right">
           <h1 className="text-xl font-bold text-slate-900">{data.status === 'COMPLETED' ? 'Biên nhận thanh toán' : 'Bảng kê thanh toán'}</h1>

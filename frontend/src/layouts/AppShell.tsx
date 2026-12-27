@@ -102,7 +102,7 @@ export const AppShell = ({ nav, workspaceLabel, user, search, children }: AppShe
       <div className="mx-auto flex max-w-[1520px] gap-4 p-0 lg:p-3">
         <aside
           className={cx(
-            'fixed top-0 left-0 z-30 hidden h-screen flex-col bg-[#0F172A] p-4 text-white transition-[width] duration-200 lg:flex',
+            'fixed top-(--notice-h) left-0 z-30 hidden h-[calc(100vh-var(--notice-h))] flex-col bg-[#0F172A] p-4 text-white transition-[width] duration-200 lg:flex',
             collapsed ? 'w-[76px]' : 'w-64',
           )}
         >
@@ -151,7 +151,7 @@ export const AppShell = ({ nav, workspaceLabel, user, search, children }: AppShe
         )}
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-40 mb-4 flex items-center gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur lg:relative lg:rounded-2xl lg:border">
+          <header className="sticky top-(--notice-h) z-40 mb-4 flex items-center gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur lg:relative lg:top-0 lg:rounded-2xl lg:border">
             <button
               type="button"
               onClick={() => setDrawer(true)}

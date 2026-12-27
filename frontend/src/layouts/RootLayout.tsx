@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { DevToolbar } from '@/features/demo/components/DevToolbar';
+import { ProjectNotice, SHOW_PROJECT_NOTICE } from '@/layouts/ProjectNotice';
 import { Toaster } from '@/layouts/Toaster';
+import { cx } from '@/components/ui';
 import { ROUTES } from '@/routes/paths';
 
 /** Khi chuyển trang, cuộn về đầu; đường dẫn có #mục thì cuộn tới mục đó. */
@@ -22,7 +24,8 @@ const SHOW_DEMO_TOOLS = import.meta.env.VITE_DEMO_TOOLS === 'true';
 export const RootLayout = () => {
   const { pathname } = useLocation();
   return (
-    <div className={pathname === ROUTES.home ? 'bg-white' : 'min-h-screen bg-canvas'}>
+    <div className={cx(pathname === ROUTES.home ? 'bg-white' : 'min-h-screen bg-canvas', SHOW_PROJECT_NOTICE && 'has-notice pt-(--notice-h) print:pt-0')}>
+      {SHOW_PROJECT_NOTICE && <ProjectNotice />}
       <ScrollToTop />
       <Outlet />
       <div className="print:hidden">

@@ -90,3 +90,8 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* Chiều cao dải thông báo đồ án (ProjectNotice); không hiện dải thì bằng 0. */
+:root { --notice-h: 0px; }
+.has-notice { --notice-h: 2.25rem; }
+html:has(.has-notice) { scroll-padding-top: 2.25rem; }

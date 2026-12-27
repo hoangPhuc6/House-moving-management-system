@@ -461,6 +461,8 @@ export interface AddressDetail {
   /** Tầng / lầu bốc dỡ (nhãn hiển thị). */
   floor: string;
   note: string;
+  /** Tọa độ đúng địa chỉ, có khi khách chọn từ gợi ý bản đồ. Không có thì dùng tâm phường. */
+  point?: { lat: number; lng: number };
 }
 
 export interface BookingDetails {

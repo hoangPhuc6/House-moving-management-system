@@ -2,7 +2,7 @@
  * Phường / xã MoveFlow nhận đơn: toàn bộ TP.HCM trước sáp nhập (trừ xã đảo Thạnh An) và vài phường lân cận,
  * tên theo Nghị quyết 1685/NQ-UBTVQH15 (từ 01/07/2025), kèm tọa độ tâm gần đúng [vĩ độ, kinh độ].
  *
- * Backend cần tọa độ để tính km và phí ngoài vùng; form chưa có bản đồ nên lấy tâm phường, có thể lệch khoảng 1 km
+ * Backend cần tọa độ để tính km và phí ngoài vùng; khi khách không chọn địa chỉ từ gợi ý bản đồ thì lấy tâm phường, có thể lệch khoảng 1 km
  * (xã ngoại thành lệch hơn). Người khảo sát chốt lại số km thật trước khi gửi báo giá.
  */
 export const HCM_WARDS: Record<string, [number, number]> = {

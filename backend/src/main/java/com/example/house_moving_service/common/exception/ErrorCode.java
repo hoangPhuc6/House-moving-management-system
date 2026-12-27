@@ -47,6 +47,7 @@ public enum ErrorCode {
     ERR_PRICE_SYSTEM_SERVICE_NOT_ALLOWED(3020, HttpStatus.BAD_REQUEST, "\"%s\" do hệ thống tự tính (nhân công theo số người và số giờ, phí chờ theo đồng hồ chờ), không thêm tay được"),
     ERR_PRICE_HOURS_REASON_REQUIRED(3019, HttpStatus.BAD_REQUEST, "Phải ghi lý do khi sửa số giờ: %s"),
     ERR_VOUCHER_ID_NOT_FOUND(3020, HttpStatus.NOT_FOUND, "Không tìm thấy voucher id %s"),
+    ERR_PLACE_NOT_FOUND(3030, HttpStatus.NOT_FOUND, "Không tìm được vị trí của địa chỉ này"),
     ERR_VOUCHER_CODE_DUPLICATE(3021, HttpStatus.CONFLICT, "Mã voucher đã tồn tại: %s"),
     ERR_VOUCHER_INVALID(3022, HttpStatus.BAD_REQUEST, "Dữ liệu voucher không hợp lệ: %s"),
     ERR_VOUCHER_FIELDS_LOCKED(3023, HttpStatus.CONFLICT, "Voucher đã có %s lượt dùng, không sửa được: %s. Muốn đổi mức giảm hãy tạo voucher mới"),

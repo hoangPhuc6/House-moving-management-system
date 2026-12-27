@@ -111,7 +111,7 @@ const prefillBookingDraft = (from: QuickAddress, to: QuickAddress) => {
   try {
     const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
     const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-    const merge = (side: unknown, a: QuickAddress) => ({ ...emptyAddress(), ...(side as Partial<AddressDetail> | undefined), ...a });
+    const merge = (side: unknown, a: QuickAddress) => ({ ...emptyAddress(), ...(side as Partial<AddressDetail> | undefined), point: undefined, ...a });
     window.localStorage.setItem(
       DRAFT_STORAGE_KEY,
       JSON.stringify({ ...prev, from: merge(prev.from, from), to: merge(prev.to, to) }),

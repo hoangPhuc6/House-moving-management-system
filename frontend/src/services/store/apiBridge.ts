@@ -286,6 +286,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
         propertyType: '',
         floor: floorLabel(route?.pickupFloor ?? 0),
         note: route?.pickupNote ?? '',
+        point: route ? { lat: route.pickupLat, lng: route.pickupLng } : undefined,
       },
       to: {
         province: route?.dropoffProvince ?? '',
@@ -294,6 +295,7 @@ export const toOrder = ({ booking: b, survey, quotations, schedule, incident, co
         propertyType: '',
         floor: floorLabel(route?.dropoffFloor ?? 0),
         note: route?.dropoffNote ?? '',
+        point: route ? { lat: route.dropoffLat, lng: route.dropoffLng } : undefined,
       },
       serviceMode: b.serviceMode,
       surveyPreference: survey ? (PREF[survey.surveyMethod] ?? null) : null,

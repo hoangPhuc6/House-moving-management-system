@@ -21,6 +21,8 @@ public class StorageProperties {
     @Setter
     public static class Minio {
         private String endpoint;
+        // Địa chỉ MinIO nhìn từ trình duyệt, dùng để ký URL xem file. Trống = dùng endpoint.
+        private String publicEndpoint;
         private String accessKey;
         private String secretKey;
         private String bucket = "house-moving";

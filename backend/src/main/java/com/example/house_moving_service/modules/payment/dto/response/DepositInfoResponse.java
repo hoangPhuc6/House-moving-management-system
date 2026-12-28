@@ -32,6 +32,10 @@ public class DepositInfoResponse {
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private BigDecimal depositAmount;
 
+    /** Tiền khách đã chuyển mà chưa đủ cọc; depositAmount đã trừ khoản này nên QR đúng bằng số còn thiếu. */
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
+    private BigDecimal receivedAmount;
+
     /** Cọc bảo lưu khách đang chọn dùng cho đơn; depositAmount đã trừ khoản này. */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private BigDecimal creditApplied;

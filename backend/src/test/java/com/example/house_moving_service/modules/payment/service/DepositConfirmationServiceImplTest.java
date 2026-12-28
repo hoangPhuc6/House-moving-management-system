@@ -6,6 +6,7 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
 import com.example.house_moving_service.modules.payment.dto.response.PaymentResponse;
@@ -35,6 +36,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +62,7 @@ class DepositConfirmationServiceImplTest {
     @Mock private PaymentRepository paymentRepository;
     @Mock private PaymentMapper paymentMapper;
     @Mock private BookingWorkflowService bookingWorkflowService;
+    @Mock private BookingAuditLogger bookingAuditLogger;
     @Mock private QuoteDepositService quoteDepositService;
     @Mock private DepositCreditLedger creditLedger;
 
@@ -70,7 +73,7 @@ class DepositConfirmationServiceImplTest {
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-08T15:00:00Z"), ZONE);
         service = new DepositConfirmationServiceImpl(paymentRepository, paymentMapper, bookingWorkflowService,
-                quoteDepositService, creditLedger, clock);
+                bookingAuditLogger, quoteDepositService, creditLedger, clock);
         when(creditLedger.reserved(any(), any())).thenReturn(BigDecimal.ZERO);
         when(creditLedger.consume(any(), any(), any())).thenReturn(BigDecimal.ZERO);
 
@@ -123,16 +126,63 @@ class DepositConfirmationServiceImplTest {
     }
 
     @Test
-    @DisplayName("SePay chuyển thiếu: lưu phiếu PENDING kèm lý do, không đổi báo giá và đơn")
+    @DisplayName("SePay chuyển thiếu: lưu phiếu PENDING chờ chuyển nốt, không đổi báo giá và đơn")
     void webhook_underpaid_keepsPending() {
         service.confirmDeposit(webhook(300_000));
 
         Payment payment = savedPayment();
         assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PENDING);
-        assertThat(payment.getNote()).contains("chuyển thiếu");
+        assertThat(payment.getNote()).contains("Chờ khách chuyển nốt 100.000 đ");
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), isNull(), eq(PaymentAuditAction.DEPOSIT_PARTIAL), anyString());
         assertThat(payment.getConfirmedAt()).isNull();
         verify(quoteDepositService, never()).acceptOnDeposit(anyInt(), anyInt(), any());
         verify(bookingWorkflowService, never()).transitionStatus(anyInt(), any(), any(), anyString(), anyString());
+    }
+
+    private Payment held(long amount) {
+        Payment payment = Payment.builder().id(70).booking(Booking.builder().id(BOOKING_ID).build())
+                .paymentType(PaymentType.DEPOSIT).amount(BigDecimal.valueOf(amount)).status(PaymentStatus.PENDING)
+                .transactionCode("SEPAY-1").build();
+        when(paymentRepository.findHeldDeposits(BOOKING_ID)).thenReturn(List.of(payment));
+        return payment;
+    }
+
+    @Test
+    @DisplayName("Chuyển nốt phần thiếu: cộng dồn đủ cọc thì cả hai phiếu SUCCESS, đơn chốt")
+    void webhook_restOfDeposit_confirmsAll() {
+        Payment first = held(300_000);
+
+        service.confirmDeposit(webhook(100_000));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(first.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(first.getConfirmedAt()).isEqualTo(PAID_AT);
+        verify(creditLedger).consume(BOOKING_ID, BigDecimal.valueOf(1_600_000), PAID_AT);
+        verify(quoteDepositService).acceptOnDeposit(BOOKING_ID, 55, null);
+    }
+
+    @Test
+    @DisplayName("Chuyển lần hai vẫn thiếu: giữ cả hai phiếu chờ, ghi đúng số còn thiếu")
+    void webhook_stillShort_keepsWaiting() {
+        Payment first = held(200_000);
+
+        service.confirmDeposit(webhook(50_000));
+
+        assertThat(savedPayment().getNote()).contains("Chờ khách chuyển nốt 150.000 đ");
+        assertThat(first.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        verify(quoteDepositService, never()).acceptOnDeposit(anyInt(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("Báo giá mới cọc thấp hơn số đã chuyển: khách đồng ý thì chốt luôn; chưa đủ thì báo lỗi")
+    void confirmByCredit_usesReceivedMoney() {
+        held(300_000);
+        assertThatThrownBy(() -> service.confirmByCredit(BOOKING_ID, 9L)).isInstanceOf(AppException.class);
+
+        Payment enough = held(400_000);
+        service.confirmByCredit(BOOKING_ID, 9L);
+        assertThat(enough.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        verify(quoteDepositService).acceptOnDeposit(BOOKING_ID, 55, 9L);
     }
 
     @Test

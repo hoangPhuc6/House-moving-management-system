@@ -10,7 +10,8 @@ import java.math.BigDecimal;
 
 /**
  * Thanh toán cuối (P-07). Số phải trả = bookings.final_amount + moving_schedules.wait_fee − cọc đã thu. Chỉ mở khi
- * đơn PENDING_PAYMENT_OR_CLAIM và khách đã xác nhận quyết toán (handover_confirmed_at). Chỉ Admin xác nhận tiền.
+ * đơn PENDING_PAYMENT_OR_CLAIM và khách đã xác nhận quyết toán (handover_confirmed_at). SePay báo
+ * tiền về thì tự xác nhận; tiền mặt do Admin ghi thu.
  * Đơn → COMPLETED khi đã thu đủ và phiếu vật tư RETURNED (TRUCK_ONLY, hoặc đơn không xuất vật tư, thì không cần phiếu).
  * Mọi thao tác ghi khóa dòng đơn trước.
  */
@@ -32,7 +33,11 @@ public interface FinalPaymentService {
      */
     PaymentResponse approvePendingFinal(Payment payment, Long staffId);
 
-    /** Webhook: lưu phiếu FINAL PENDING chờ Admin; mã giao dịch đã có thì trả phiếu cũ. */
+    /**
+     * Webhook: đơn còn nợ thì phiếu FINAL SUCCESS và xét chuyển đơn COMPLETED. Chuyển thiếu thì khách chuyển tiếp số còn
+     * lại, chuyển dư thì lập phiếu hoàn phần dư. Đơn đã thu đủ (chuyển trùng) hoặc chưa mở thanh toán thì lưu PENDING kèm
+     * lý do chờ Admin. Mã giao dịch đã có thì trả phiếu cũ.
+     */
     PaymentResponse recordTransfer(FinalTransfer transfer);
 
     /**

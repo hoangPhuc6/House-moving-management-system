@@ -20,4 +20,7 @@ public interface DepositRefundService {
 
     /** @return các phiếu REFUND vừa tạo (rỗng nếu không có gì để hoàn) */
     List<PaymentResponse> settleOnCancel(Integer bookingId, CancelMode cancelMode, Long actorUserId, String reason);
+
+    /** Báo giá hết hạn mà khách mới chuyển một phần cọc: hủy các phiếu chờ, lập một phiếu REFUND trả lại đủ số đó. */
+    void returnOnExpire(Integer bookingId);
 }

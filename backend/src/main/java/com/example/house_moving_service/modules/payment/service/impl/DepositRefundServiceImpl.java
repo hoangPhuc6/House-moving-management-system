@@ -61,18 +61,7 @@ public class DepositRefundServiceImpl implements DepositRefundService {
         List<PaymentResponse> created = new ArrayList<>();
 
         // Phiếu cọc chưa xác nhận: khách khai đã chuyển thì hủy phiếu; SePay đã báo tiền vào thì hoàn đủ số đó
-        BigDecimal unacceptedTransfer = BigDecimal.ZERO;
-        for (Payment pending : payments) {
-            if (pending.getPaymentType() != PaymentType.DEPOSIT || pending.getStatus() != PaymentStatus.PENDING) {
-                continue;
-            }
-            pending.setStatus(PaymentStatus.CANCELLED);
-            pending.setNote(appendNote(pending.getNote(), cancelNote));
-            paymentRepository.save(pending);
-            if (isSePay(pending)) {
-                unacceptedTransfer = unacceptedTransfer.add(pending.getAmount());
-            }
-        }
+        BigDecimal unacceptedTransfer = cancelPendingDeposits(payments, cancelNote);
         if (unacceptedTransfer.signum() > 0) {
             created.add(createRefund(bookingId, unacceptedTransfer, RefundReason.TRANSFER_RETURNED,
                     "Hoàn tiền khách đã chuyển nhưng chưa được nhận làm cọc. " + cancelNote, actorUserId));
@@ -102,6 +91,34 @@ public class DepositRefundServiceImpl implements DepositRefundService {
             }
         }
         return created;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void returnOnExpire(Integer bookingId) {
+        String note = "Báo giá hết hạn khi chưa đủ cọc";
+        BigDecimal held = cancelPendingDeposits(paymentRepository.findAllByBookingId(bookingId), note);
+        if (held.signum() > 0) {
+            createRefund(bookingId, held, RefundReason.TRANSFER_RETURNED, "Hoàn tiền khách đã chuyển. " + note, null);
+            log.info("Booking id: {} expired, refund {} of partial deposit pending", bookingId, held);
+        }
+    }
+
+    /** Hủy mọi phiếu cọc còn chờ, trả tổng tiền SePay đã báo vào trong số đó. */
+    private BigDecimal cancelPendingDeposits(List<Payment> payments, String note) {
+        BigDecimal received = BigDecimal.ZERO;
+        for (Payment pending : payments) {
+            if (pending.getPaymentType() != PaymentType.DEPOSIT || pending.getStatus() != PaymentStatus.PENDING) {
+                continue;
+            }
+            pending.setStatus(PaymentStatus.CANCELLED);
+            pending.setNote(appendNote(pending.getNote(), note));
+            paymentRepository.save(pending);
+            if (isSePay(pending)) {
+                received = received.add(pending.getAmount());
+            }
+        }
+        return received;
     }
 
     /** Hủy sát giờ mà khách chọn bảo lưu. Mỗi khoản cọc chỉ bảo lưu một lần: phần trả bằng khoản bảo lưu cũ thì mất. */

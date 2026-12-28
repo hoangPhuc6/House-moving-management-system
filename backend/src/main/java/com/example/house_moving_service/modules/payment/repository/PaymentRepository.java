@@ -40,6 +40,16 @@ public interface PaymentRepository extends JpaRepository<Payment, Integer>, JpaS
 
     Optional<Payment> findByTransactionCode(String transactionCode);
 
+    /**
+     * Tiền cọc SePay đã báo vào mà đơn chưa chốt cọc (khách chuyển thiếu, chờ chuyển nốt), cũ trước. Người gọi muốn sửa
+     * thì khóa đơn trước.
+     */
+    @Query("SELECT p FROM Payment p WHERE p.booking.id = :bookingId "
+            + "AND p.paymentType = com.example.house_moving_service.modules.payment.enums.PaymentType.DEPOSIT "
+            + "AND p.status = com.example.house_moving_service.modules.payment.enums.PaymentStatus.PENDING "
+            + "AND p.transactionCode LIKE 'SEPAY-%' ORDER BY p.id")
+    List<Payment> findHeldDeposits(@Param("bookingId") Integer bookingId);
+
     /** Đơn của phiếu, đọc không nạp entity để người gọi khóa đơn trước rồi mới đọc phiếu. */
     @Query("SELECT p.booking.id FROM Payment p WHERE p.id = :id")
     Optional<Integer> findBookingIdById(@Param("id") Integer id);

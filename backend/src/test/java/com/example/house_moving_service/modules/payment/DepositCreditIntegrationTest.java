@@ -7,9 +7,11 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
 import com.example.house_moving_service.modules.booking.service.BookingService;
+import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.payment.dto.request.DepositReceipt;
 import com.example.house_moving_service.modules.payment.dto.response.ApplyDepositCreditResponse;
 import com.example.house_moving_service.modules.payment.dto.response.DepositCreditResponse;
+import com.example.house_moving_service.modules.payment.dto.response.DepositInfoResponse;
 import com.example.house_moving_service.modules.payment.enums.PaymentMethod;
 import com.example.house_moving_service.modules.payment.service.DepositConfirmationService;
 import com.example.house_moving_service.modules.payment.service.DepositCreditService;
@@ -42,12 +44,13 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Bảo lưu cọc cả vòng đời trên PostgreSQL thật: hủy sát giờ → bảo lưu → dùng cho đơn sau → hủy đơn sau. */
+/** Cọc trên PostgreSQL thật: bảo lưu cả vòng đời (hủy sát giờ → dùng cho đơn sau → hủy đơn sau), và chuyển thiếu nhiều lần. */
 @SpringBootTest
 @Transactional
 class DepositCreditIntegrationTest {
 
     @Autowired private BookingService bookingService;
+    @Autowired private BookingWorkflowService bookingWorkflowService;
     @Autowired private QuoteService quoteService;
     @Autowired private DepositConfirmationService depositConfirmationService;
     @Autowired private DepositCreditService depositCreditService;
@@ -209,6 +212,61 @@ class DepositCreditIntegrationTest {
         assertThat(col("status", second.bookingId())).isEqualTo("QUOTED_PENDING_SCHEDULE");
         assertThat(payments(second.bookingId(), "DEPOSIT")).isEqualByComparingTo(second.deposit());
         assertThat(depositCreditService.findUsable(owner)).isEmpty();
+    }
+
+    private void sepay(Integer bookingId, BigDecimal amount) {
+        depositConfirmationService.confirmDeposit(new DepositReceipt(bookingId, amount,
+                PaymentMethod.BANK_TRANSFER, "SEPAY-T" + bookingId + "-" + ++seq, null, null, null, false));
+        sync();
+    }
+
+    @Test
+    @DisplayName("Chuyển cọc thiếu → QR còn đúng phần thiếu; chuyển nốt → đơn chốt, tổng cọc bằng cả hai lần")
+    void partialTransfersAddUp() {
+        Quoted order = quotedBooking();
+        BigDecimal rest = new BigDecimal("50000");
+        BigDecimal part = order.deposit().subtract(rest);
+
+        sepay(order.bookingId(), part);
+        assertThat(col("status", order.bookingId())).isEqualTo("SURVEYED_PENDING_CONFIRM");
+        DepositInfoResponse info = paymentService.getDepositInfo(order.bookingId(), owner);
+        assertThat(info.getDepositAmount()).isEqualByComparingTo(rest);
+        assertThat(info.getReceivedAmount()).isEqualByComparingTo(part);
+        assertError(() -> depositCreditService.confirmReceived(order.bookingId(), owner), ErrorCode.ERR_DEPOSIT_NOT_ACCEPTABLE);
+
+        sepay(order.bookingId(), rest);
+        assertThat(col("status", order.bookingId())).isEqualTo("QUOTED_PENDING_SCHEDULE");
+        assertThat(jdbc.queryForObject("SELECT SUM(amount) FROM payments WHERE booking_id = ? AND payment_type = 'DEPOSIT' AND status = 'SUCCESS'",
+                BigDecimal.class, order.bookingId())).isEqualByComparingTo(order.deposit());
+    }
+
+    @Test
+    @DisplayName("Báo giá mới cọc thấp hơn số đã chuyển → không cần QR, khách bấm đồng ý là chốt")
+    void receivedMoneyCoversNewQuote() {
+        Quoted order = quotedBooking();
+        sepay(order.bookingId(), order.deposit().subtract(BigDecimal.ONE));
+        jdbc.update("UPDATE quotations SET deposit_required = deposit_required - 1000 WHERE booking_id = ?", order.bookingId());
+        entityManager.clear();
+
+        assertThat(paymentService.getDepositInfo(order.bookingId(), owner).getDepositAmount()).isZero();
+        depositCreditService.confirmReceived(order.bookingId(), owner);
+        sync();
+        assertThat(col("status", order.bookingId())).isEqualTo("QUOTED_PENDING_SCHEDULE");
+    }
+
+    @Test
+    @DisplayName("Chuyển thiếu rồi báo giá hết hạn → tự lập một phiếu hoàn đủ số đã chuyển")
+    void expiredReturnsPartialDeposit() {
+        Quoted order = quotedBooking();
+        sepay(order.bookingId(), new BigDecimal("30000"));
+        sepay(order.bookingId(), new BigDecimal("20000"));
+
+        bookingWorkflowService.expire(order.bookingId(), "Quá hạn");
+        sync();
+
+        assertThat(col("status", order.bookingId())).isEqualTo("EXPIRED");
+        assertThat(payments(order.bookingId(), "DEPOSIT")).isZero();
+        assertThat(payments(order.bookingId(), "REFUND")).isEqualByComparingTo("50000");
     }
 
     @Test

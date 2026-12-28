@@ -63,6 +63,8 @@ class BookingWorkflowServiceTest {
 
     @Mock
     private jakarta.persistence.EntityManager entityManager;
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @BeforeEach
     void setUp() {
@@ -75,7 +77,8 @@ class BookingWorkflowServiceTest {
                 bookingAuditLogger,
                 bookingMapper,
                 bookingPeopleLookup,
-                entityManager);
+                entityManager,
+                eventPublisher);
 
         Customer customer = Customer.builder().id(7L).userId(7L).build();
         booking = Booking.builder()

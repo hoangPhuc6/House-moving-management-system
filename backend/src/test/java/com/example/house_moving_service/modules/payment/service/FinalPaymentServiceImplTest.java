@@ -42,7 +42,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -283,18 +285,72 @@ class FinalPaymentServiceImplTest {
     }
 
     @Test
-    @DisplayName("SePay báo tiền vào: phiếu FINAL PENDING chờ Admin, không tự COMPLETED")
-    void recordTransfer_keepsPending() {
+    @DisplayName("SePay báo đúng số còn phải trả: phiếu FINAL SUCCESS không người xác nhận, đơn COMPLETED")
+    void recordTransfer_exactAmount_confirms() {
+        givenFinalPaid(0, 1_700_000);
         LocalDateTime paidAt = LocalDateTime.of(2026, 12, 15, 9, 0);
 
         service.recordTransfer(new FinalTransfer(BOOKING_ID, DUE, "SEPAY-1", paidAt, "SePay MBBank"));
 
         Payment payment = savedPayment();
         assertThat(payment.getPaymentType()).isEqualTo(PaymentType.FINAL);
-        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
         assertThat(payment.getTransactionCode()).isEqualTo("SEPAY-1");
         assertThat(payment.getConfirmedBy()).isNull();
+        assertThat(payment.getConfirmedAt()).isEqualTo(paidAt);
         assertThat(payment.getNote()).isEqualTo("SePay MBBank");
+        verify(bookingAuditLogger).log(eq(BOOKING_ID), isNull(), eq(PaymentAuditAction.FINAL_PAYMENT_CONFIRMED),
+                contains("SePay tự xác nhận"));
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.COMPLETED), isNull(),
+                eq(PaymentAuditAction.BOOKING_COMPLETED), anyString());
+    }
+
+    @Test
+    @DisplayName("SePay báo đủ tiền nhưng vật tư chưa trả kho: phiếu SUCCESS, đơn chưa COMPLETED")
+    void recordTransfer_exactAmount_slipNotReturned_waits() {
+        givenFullPackageSlip(false);
+        givenFinalPaid(0, 1_700_000);
+
+        service.recordTransfer(new FinalTransfer(BOOKING_ID, DUE, "SEPAY-1", null, null));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(savedPayment().getConfirmedAt()).isEqualTo(LocalDateTime.of(2026, 12, 15, 10, 0));
+        verifyNotCompleted();
+    }
+
+    @Test
+    @DisplayName("SePay báo thiếu: ghi nhận luôn, đơn chưa COMPLETED, chờ khách chuyển nốt")
+    void recordTransfer_underpaid_confirmsPart() {
+        givenFinalPaid(0, 1_000_000);
+
+        service.recordTransfer(new FinalTransfer(BOOKING_ID, BigDecimal.valueOf(1_000_000), "SEPAY-1", null, null));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        verifyNotCompleted();
+    }
+
+    @Test
+    @DisplayName("SePay báo dư: ghi nhận, lập phiếu hoàn phần dư, đơn COMPLETED")
+    void recordTransfer_overpaid_refundsExcess() {
+        givenFinalPaid(0, 1_800_000);
+
+        service.recordTransfer(new FinalTransfer(BOOKING_ID, BigDecimal.valueOf(1_800_000), "SEPAY-1", null, null));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        verify(refundService).settleOverpaid(BOOKING_ID, BigDecimal.valueOf(100_000), null);
+        verify(bookingWorkflowService).transitionStatus(eq(BOOKING_ID), eq(BookingStatus.COMPLETED), isNull(),
+                eq(PaymentAuditAction.BOOKING_COMPLETED), anyString());
+    }
+
+    @Test
+    @DisplayName("SePay báo đúng số tiền nhưng khách chưa xác nhận quyết toán: phiếu PENDING chờ Admin")
+    void recordTransfer_notOpen_keepsPending() {
+        when(movingScheduleLookupService.isHandoverConfirmed(BOOKING_ID)).thenReturn(false);
+
+        service.recordTransfer(new FinalTransfer(BOOKING_ID, DUE, "SEPAY-1", null, null));
+
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(savedPayment().getNote()).contains("chưa xác nhận quyết toán");
         verifyNotCompleted();
     }
 
@@ -317,6 +373,7 @@ class FinalPaymentServiceImplTest {
 
         service.recordTransfer(new FinalTransfer(BOOKING_ID, DUE, "SEPAY-2", null, null));
 
+        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.PENDING);
         assertThat(savedPayment().getNote()).contains("Chờ Admin xử lý").contains("thu đủ");
     }
 

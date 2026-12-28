@@ -196,12 +196,34 @@ class RefundIntegrationTest {
     }
 
     @Test
-    @DisplayName("Nợ 1.600.000, chuyển 1.700.000: xác nhận xong đơn hoàn thành và có phiếu trả lại 100.000, chỉ một phiếu")
+    @DisplayName("Nợ 1.600.000, SePay báo đúng 1.600.000: tự xác nhận, đơn hoàn thành, gửi lại webhook không ghi thêm")
+    void exactTransferConfirmsItself() {
+        handedOver();
+        FinalTransfer transfer = new FinalTransfer(bookingId, new BigDecimal("1600000"), "SEPAY-T3", LocalDateTime.now(), null);
+        PaymentResponse first = finalPaymentService.recordTransfer(transfer);
+        assertThat(first.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(status()).isEqualTo("COMPLETED");
+        assertThat(finalPaymentService.recordTransfer(transfer).getId()).isEqualTo(first.getId());
+        assertThat(refunds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Nợ 1.600.000, chuyển 1.000.000 rồi 600.000: lần đầu giảm nợ còn 600.000, lần sau hoàn thành đơn")
+    void transfersInParts() {
+        handedOver();
+        finalPaymentService.recordTransfer(new FinalTransfer(bookingId, new BigDecimal("1000000"), "SEPAY-T4", LocalDateTime.now(), null));
+        assertThat(status()).isEqualTo("PENDING_PAYMENT_OR_CLAIM");
+        assertThat(finalPaymentService.getInfo(bookingId).getRemaining()).isEqualByComparingTo("600000");
+        finalPaymentService.recordTransfer(new FinalTransfer(bookingId, new BigDecimal("600000"), "SEPAY-T5", LocalDateTime.now(), null));
+        assertThat(status()).isEqualTo("COMPLETED");
+        assertThat(refunds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Nợ 1.600.000, chuyển 1.700.000: tự xác nhận, đơn hoàn thành và có phiếu trả lại 100.000, chỉ một phiếu")
     void overpaid() {
         handedOver();
-        PaymentResponse transfer = finalPaymentService.recordTransfer(new FinalTransfer(bookingId, new BigDecimal("1700000"), "SEPAY-T2", LocalDateTime.now(), null));
-        sync();
-        paymentManagementService.confirmPayment(transfer.getId(), new ConfirmPaymentRequest(), staff);
+        finalPaymentService.recordTransfer(new FinalTransfer(bookingId, new BigDecimal("1700000"), "SEPAY-T2", LocalDateTime.now(), null));
 
         assertThat(status()).isEqualTo("COMPLETED");
         assertThat(refunds()).singleElement().satisfies(p -> {

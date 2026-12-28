@@ -8,7 +8,9 @@ import com.example.house_moving_service.modules.booking.service.BookingWorkflowS
 import com.example.house_moving_service.modules.payment.dto.response.ApplyDepositCreditResponse;
 import com.example.house_moving_service.modules.payment.dto.response.DepositCreditResponse;
 import com.example.house_moving_service.modules.payment.entity.DepositCredit;
+import com.example.house_moving_service.modules.payment.entity.Payment;
 import com.example.house_moving_service.modules.payment.repository.DepositCreditRepository;
+import com.example.house_moving_service.modules.payment.repository.PaymentRepository;
 import com.example.house_moving_service.modules.payment.service.DepositConfirmationService;
 import com.example.house_moving_service.modules.payment.service.DepositCreditService;
 import com.example.house_moving_service.modules.quotation.dto.response.DepositQuote;
@@ -29,6 +31,7 @@ import java.util.List;
 public class DepositCreditServiceImpl implements DepositCreditService {
 
     private final DepositCreditRepository creditRepository;
+    private final PaymentRepository paymentRepository;
     private final BookingWorkflowService bookingWorkflowService;
     private final QuoteDepositService quoteDepositService;
     private final DepositConfirmationService depositConfirmationService;
@@ -64,7 +67,11 @@ public class DepositCreditServiceImpl implements DepositCreditService {
         credits.forEach(c -> c.setReservedBookingId(bookingId));
         creditRepository.saveAllAndFlush(credits);
         BigDecimal total = credits.stream().map(DepositCredit::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        boolean enough = total.compareTo(quote.depositRequired()) >= 0;
+        // Khách có thể đã chuyển một phần trước khi chọn dùng cọc bảo lưu
+        BigDecimal received = paymentRepository.findHeldDeposits(bookingId).stream().map(Payment::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal missing = quote.depositRequired().subtract(received).subtract(total);
+        boolean enough = missing.signum() <= 0;
         if (enough) {
             depositConfirmationService.confirmByCredit(bookingId, customerUserId);
         }
@@ -72,9 +79,17 @@ public class DepositCreditServiceImpl implements DepositCreditService {
                 bookingId, enough);
         return ApplyDepositCreditResponse.builder()
                 .confirmed(enough)
-                .creditApplied(enough ? total.min(quote.finalAmount()) : total)
-                .remaining(enough ? BigDecimal.ZERO : quote.depositRequired().subtract(total))
+                .creditApplied(enough ? total.min(quote.finalAmount().subtract(received).max(BigDecimal.ZERO)) : total)
+                .remaining(missing.max(BigDecimal.ZERO))
                 .build();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void confirmReceived(Integer bookingId, Long customerUserId) {
+        lockOwned(bookingId, customerUserId);
+        quoteDepositService.ensureSlotFree(bookingId);
+        depositConfirmationService.confirmByCredit(bookingId, customerUserId);
     }
 
     @Override

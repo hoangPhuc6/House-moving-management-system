@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * Tiền chuyển khoản vào ở giai đoạn thanh toán cuối (webhook SePay). Được lưu phiếu FINAL PENDING để Admin xác nhận.
+ * Tiền chuyển khoản vào ở giai đoạn thanh toán cuối (webhook SePay). Đơn còn nợ thì tự xác nhận.
  *
  * @param transactionCode "SEPAY-&lt;id&gt;"; trùng mã đã có thì không ghi lại
  * @param paidAt          lúc tiền vào; null = bây giờ

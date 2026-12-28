@@ -74,10 +74,10 @@ Webhook SePay gọi vào `POST /api/v1/webhooks/sepay`; chạy trên máy thì c
 
 1. **Đặt lịch.** Trọn gói thì hẹn khảo sát (tận nơi, video call, gửi ảnh); chỉ thuê xe thì chọn xe, số giờ, số người.
 2. **Khảo sát và báo giá.** Điều phối phân người khảo sát. Người khảo sát ghi đồ đạc, chốt km, xem ngày còn xe, xem giá rồi gửi báo giá cho khách. Đơn thuê xe: Điều phối duyệt khi khung giờ còn đủ xe và người, hệ thống tự lập báo giá.
-3. **Đặt cọc.** Chuyển cọc là đồng ý báo giá. Báo giá hết hạn sau 24 giờ hoặc trước giờ đi 2 giờ, tùy mốc nào tới trước. Khách thương lượng thì Điều phối báo giá lại.
+3. **Đặt cọc.** Chuyển cọc là đồng ý báo giá; chuyển thiếu thì QR đổi sang số còn thiếu, cộng dồn đủ là chốt, hết hạn mà chưa đủ thì hoàn lại. Báo giá hết hạn sau 24 giờ hoặc trước giờ đi 2 giờ, tùy mốc nào tới trước. Khách thương lượng thì Điều phối báo giá lại.
 4. **Xếp xe và người.** Hệ thống chặn trùng lịch theo khung giờ. Khách hoặc Điều phối đổi được giờ đi.
 5. **Vận chuyển.** Trưởng nhóm nhận vật tư, cập nhật từng mốc, báo phát sinh, bật đồng hồ chờ, báo sự cố xe.
-6. **Quyết toán.** Trưởng nhóm gửi quyết toán, khách xác nhận (Admin xác nhận thay được, có ghi lý do), khách trả phần còn lại, Admin kiểm nhận vật tư, đơn hoàn tất.
+6. **Quyết toán.** Trưởng nhóm gửi quyết toán, khách xác nhận (Admin xác nhận thay được, có ghi lý do), khách trả phần còn lại (chuyển khoản thì SePay tự xác nhận: thiếu thì QR đổi sang số còn lại, dư thì lập phiếu hoàn; tiền mặt do Admin ghi thu), Admin kiểm nhận vật tư, đơn hoàn tất.
 7. **Sau chuyển.** Khiếu nại trong 48 giờ kể từ lúc xác nhận quyết toán, đánh giá, tính lương nhân viên.
 
 ## Kiểm tra

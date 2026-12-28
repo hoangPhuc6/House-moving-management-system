@@ -26,7 +26,7 @@ export const LINKS = [
 export const faqsOf = (p: Policies): [string, string][] => [
   ['Báo giá có thay đổi vào ngày chuyển không?', 'Không, trừ khi hiện trường khác với khảo sát (VD: nhiều đồ hơn, có món cần tháo lắp). Khi đó đội xe gửi báo giá điều chỉnh và chỉ tiếp tục vận chuyển sau khi bạn xác nhận trên web.'],
   ['Báo giá được giữ trong bao lâu?', `Báo giá có hiệu lực ${p.quoteValidHours} giờ. Bạn đồng ý và đặt cọc ${p.depositPercent}% qua VietQR để giữ lịch xe; quá hạn chưa cọc, đơn tự hết hạn. Xe đi trong ngày thì hạn ngắn hơn, dừng trước giờ đi 2 giờ.`],
-  ['Tôi có thể dời lịch hoặc hủy đơn không?', `Bạn tự dời lịch miễn phí khi còn trên ${p.rescheduleLockHours} giờ trước giờ khởi hành. Hủy trước ${p.rescheduleLockHours} giờ được hoàn cọc 100%; dưới ${p.rescheduleLockHours} giờ có thể chọn bảo lưu cọc trong 3 tháng.`],
+  ['Tôi có thể dời lịch hoặc hủy đơn không?', `Bạn gửi yêu cầu dời lịch miễn phí ngay trên đơn, điều phối kiểm tra xe rồi duyệt. Hủy trước ${p.rescheduleLockHours} giờ được hoàn cọc 100%; dưới ${p.rescheduleLockHours} giờ có thể chọn bảo lưu cọc trong 3 tháng.`],
   ['Phí chờ được tính như thế nào?', `${p.waitFreeMinutes} phút chờ đầu tiên miễn phí.${p.waitFeePerHour ? ` Sau đó tính theo phút, ${formatVND(p.waitFeePerHour)} mỗi giờ, ghi rõ trong quyết toán.` : ''}`],
   ['Nếu đồ đạc bị hư hỏng thì sao?', `Trong ${p.claimWindowHours} giờ kể từ lúc bạn xác nhận quyết toán, bạn mở đơn và gửi khiếu nại kèm mô tả, ảnh hoặc video. Điều phối đối chiếu với ảnh đội chụp lúc bốc hàng và lúc giao, Admin duyệt số tiền bồi thường rồi chuyển khoản cho bạn.`],
 ];
@@ -49,7 +49,7 @@ export const ROLE_FLOWS: { id: string; role: string; app: string; icon: LucideIc
       { title: 'Đặt lịch 3 bước', desc: 'Địa điểm & thời gian → chọn gói trọn gói hoặc chỉ thuê xe → xác nhận & gửi. Nhận ngay báo giá tham khảo.' },
       { title: 'Chọn hình thức khảo sát', desc: 'Video call ~10 phút, khảo sát trực tiếp tận nơi, hoặc tự tải ảnh / video đồ đạc. Miễn phí.' },
       { title: 'Đồng ý báo giá & đặt cọc', desc: 'Xem báo giá chi tiết từng dòng, đặt cọc qua VietQR để giữ lịch xe.' },
-      { title: 'Theo dõi tiến độ trực tiếp', desc: 'Xem đội xe ở mốc nào, xác nhận báo giá điều chỉnh khi có phát sinh hiện trường, tự dời lịch khi còn sớm.' },
+      { title: 'Theo dõi tiến độ trực tiếp', desc: 'Xem đội xe ở mốc nào, xác nhận báo giá điều chỉnh khi có phát sinh hiện trường, xin dời lịch ngay trên đơn.' },
       { title: 'Thanh toán & hỗ trợ sau chuyển', desc: 'Thanh toán phần còn lại qua QR, gửi khiếu nại kèm ảnh nếu có hư hỏng.' },
     ],
   },

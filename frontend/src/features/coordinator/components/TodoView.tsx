@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarClock,
   CalendarRange,
   CheckCircle2,
   ClipboardCheck,
@@ -17,7 +18,9 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Card, cx, StatusBadge } from '@/components/ui';
 import { AUTO_CANCEL_MS, TELESALES_THRESHOLD_MS } from '@/constants/pricing';
+import { usePendingRescheduleRequests } from '@/features/coordinator/components/RescheduleRequestPanel';
 import type { CoordTab } from '@/features/coordinator/types';
+import { wantedLabel } from '@/services/rescheduleRequestApi';
 import { AutoCancelCountdown } from '@/features/order/components/AutoCancelCountdown';
 import { coordinatorSurveyBadge, shortDate, SURVEY_STAGE_META, surveyPhaseOf, surveyStageOf, weekdayOf } from '@/features/order/surveyStage';
 import { formatVND } from '@/services/format';
@@ -200,6 +203,9 @@ export const TodoView = ({ onOpen, query }: { onOpen: (id: string, t: CoordTab) 
         .sort((a, b) => a.rank - b.rank),
     [orders, now],
   );
+  // Chỉ hiện yêu cầu của đơn đang có trong danh sách (đã lọc theo ô tìm kiếm)
+  const orderIds = new Set(orders.map((o) => o.id));
+  const requests = (usePendingRescheduleRequests().data ?? []).filter((r) => orderIds.has(r.bookingCode));
   const urgentIds = new Set(urgent.map((u) => u.order.id));
 
   const buckets = BUCKETS.map((b) => ({ ...b, orders: sortBucket(b.id, orders.filter(b.match)) }));
@@ -270,6 +276,33 @@ export const TodoView = ({ onOpen, query }: { onOpen: (id: string, t: CoordTab) 
               {showAllUrgent ? 'Thu gọn' : `Xem thêm ${urgent.length - URGENT_PREVIEW} việc khẩn cấp`}
             </button>
           )}
+        </Card>
+      )}
+
+      {requests.length > 0 && (
+        <Card padded={false} className="overflow-hidden border-amber-200">
+          <div className="flex items-center gap-2 border-b border-amber-100 bg-amber-50/70 px-4 py-3">
+            <CalendarClock className="size-4 text-amber-700" />
+            <p className="text-sm font-semibold text-amber-900">Khách xin đổi lịch</p>
+            <span className="rounded-full bg-amber-600 px-2 text-xs font-semibold text-white tabular-nums">{requests.length}</span>
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-900">
+                    <span className="tabular-nums">#{shortId(r.bookingCode)}</span> · {r.contactName}
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    {r.target === 'MOVING' ? 'Dời giờ chuyển sang' : 'Đổi khảo sát sang'} {wantedLabel(r)}
+                  </p>
+                </div>
+                <Button size="sm" variant="dark" onClick={() => onOpen(r.bookingCode, 'overview')}>
+                  Xử lý <ArrowRight className="size-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 

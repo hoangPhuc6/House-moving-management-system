@@ -53,7 +53,7 @@ export const Hero = ({ onBook }: { onBook: () => void }) => {
           {[
             ["3 bước", "Đặt lịch trực tuyến"],
             [`${policies.quoteValidHours}h`, "Giữ báo giá để chốt"],
-            [`${policies.rescheduleLockHours}h`, "Dời lịch miễn phí trước giờ đi"],
+            [`${policies.rescheduleLockHours}h`, "Hủy trước giờ đi, hoàn đủ cọc"],
           ].map(([v, l]) => (
             <div key={l}>
               <dt className="text-2xl font-bold tracking-tight tabular-nums">

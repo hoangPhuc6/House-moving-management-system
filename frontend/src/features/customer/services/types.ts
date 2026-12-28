@@ -304,7 +304,7 @@ export interface CustomerSurvey {
   staffName: string | null;
   attachmentCount: number;
   canReschedule: boolean;
-  /** Chưa phân người thì khách tự đổi được hình thức. */
+  /** Chưa nộp kết quả thì khách xin đổi được hình thức. */
   canChangeMethod: boolean;
   canUploadPhotos: boolean;
   /** Danh sách đồ, chỉ có khi người khảo sát đã nộp kết quả. */

@@ -7,6 +7,7 @@ import { todayISO } from '@/features/customer/booking/useBookingWizard';
 import { errorMessage } from '@/services/httpClient';
 import type { CustomerSurvey, PhotoCategory, SurveyAttachment, SurveyMethod } from '@/features/customer/services/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { rescheduleRequestApi } from '@/services/rescheduleRequestApi';
 import { useApp } from '@/services/store/AppStore';
 import { SURVEY_METHOD_LABEL, SURVEY_STATUS, formatDate } from './status';
 import { catalogApi } from '@/features/customer/services/catalogApi';
@@ -176,6 +177,7 @@ export const RescheduleModal = ({ bookingId, survey, maxDate, initialMethod, ope
   const [method, setMethod] = useState<SurveyMethod>(initialMethod ?? survey.surveyMethod);
   const [date, setDate] = useState(survey.surveyDate ?? '');
   const [slotId, setSlotId] = useState<number | null>(null);
+  const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const today = todayISO();
@@ -193,10 +195,11 @@ export const RescheduleModal = ({ bookingId, survey, maxDate, initialMethod, ope
     setSaving(true);
     setError(null);
     try {
-      await surveyApi.reschedule(bookingId, survey.id, {
+      await rescheduleRequestApi.requestSurvey(bookingId, survey.id, {
         surveyMethod: method,
         surveyDate: appointment ? date : undefined,
         timeSlotId: appointment ? slotId! : undefined,
+        reason: reason.trim() || undefined,
       });
       onDone();
       onClose();
@@ -218,7 +221,7 @@ export const RescheduleModal = ({ bookingId, survey, maxDate, initialMethod, ope
             Đóng
           </Button>
           <Button onClick={() => void save()} disabled={saving}>
-            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+            {saving ? 'Đang gửi…' : 'Gửi yêu cầu'}
           </Button>
         </>
       }
@@ -271,6 +274,10 @@ export const RescheduleModal = ({ bookingId, survey, maxDate, initialMethod, ope
         ) : (
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">Không cần hẹn lịch. Bạn tải ảnh / video ngay trên trang đơn hàng.</p>
         )}
+        <Field label="Lý do" hint="Không bắt buộc">
+          <Input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="VD: Buổi sáng tôi bận" />
+        </Field>
+        <p className="text-xs text-slate-500">Điều phối sẽ xem và duyệt yêu cầu. Lịch hiện tại giữ nguyên tới khi được duyệt.</p>
         {error && <Alert tone="danger" title={error} />}
       </div>
     </Modal>

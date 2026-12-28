@@ -21,7 +21,7 @@ const GROUPS: { title: string; rules: Rule[] }[] = [
     title: 'Cọc và hủy đơn',
     rules: [
       { key: 'depositPercent', label: 'Mức cọc', suffix: '%', check: 'percent', hint: 'Tính trên tổng báo giá' },
-      { key: 'rescheduleLockHours', label: 'Mốc hủy và dời lịch', suffix: 'giờ', check: 'integer', hint: 'Trước giờ đi ít nhất chừng này thì dời được và hủy được hoàn đủ cọc' },
+      { key: 'rescheduleLockHours', label: 'Mốc hủy đơn', suffix: 'giờ', check: 'integer', hint: 'Trước giờ đi ít nhất chừng này thì hủy được hoàn đủ cọc' },
       { key: 'customerFaultForfeitPercent', label: 'Giữ cọc khi khách khai sai', suffix: '%', check: 'percent', hint: 'Phần còn lại hoàn cho khách' },
       { key: 'quoteValidHours', label: 'Hạn báo giá', suffix: 'giờ', check: 'integer', hint: 'Quá hạn chưa cọc thì đơn tự hủy' },
     ],

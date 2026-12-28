@@ -100,7 +100,7 @@ export const WizardSidebar = ({ wizard, step, onEdit }: { wizard: BookingWizard;
         <div className="grid grid-cols-3 gap-2">
           {[
             { icon: ShieldCheck, t: 'Có bồi thường', d: 'Theo ảnh lúc bốc và giao' },
-            { icon: Clock, t: 'Dời lịch miễn phí', d: 'Khi còn sớm trước giờ đi' },
+            { icon: Clock, t: 'Dời lịch miễn phí', d: 'Gửi yêu cầu, điều phối duyệt' },
             { icon: Wallet, t: 'Minh bạch giá', d: 'Không phí ẩn' },
           ].map((x) => (
             <Card key={x.t} padded={false} className="px-2 py-3 text-center">

@@ -43,6 +43,9 @@ const ACTION_LABEL: Record<string, string> = {
   // Vận chuyển
   SCHEDULE_CREATED: 'Đã lập lịch vận chuyển',
   SCHEDULE_RESCHEDULED: 'Đã dời lịch vận chuyển',
+  RESCHEDULE_REQUESTED: 'Khách xin đổi lịch, chờ duyệt',
+  RESCHEDULE_WITHDRAWN: 'Khách đã rút yêu cầu đổi lịch',
+  RESCHEDULE_REJECTED: 'Yêu cầu đổi lịch không được duyệt',
   ROUTE_DISTANCE_CONFIRMED: 'Đã chốt lại quãng đường',
   TEAM_CHANGED: 'Đã thay đổi xe hoặc đội',
   TEAM_ASSIGNED: 'Đã xếp đủ xe và đội',

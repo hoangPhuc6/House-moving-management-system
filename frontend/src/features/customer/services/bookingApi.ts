@@ -36,8 +36,4 @@ export const bookingApi = {
   /** holdDeposit: hủy sát giờ thì bảo lưu cọc 3 tháng thay vì mất cọc. */
   cancel: (id: number, reason: string, holdDeposit = false) =>
     http.patch<BookingDetailResponse>(`/api/v1/bookings/${id}/cancel`, { reason, holdDeposit }),
-
-  /** Khách dời giờ xe đi; startAt dạng yyyy-MM-ddTHH:mm:ss. */
-  reschedule: (id: number, startAt: string) =>
-    http.patch<{ startAt: string; teamReleased: boolean }>(`/api/v1/bookings/${id}/reschedule`, { startAt }),
 };

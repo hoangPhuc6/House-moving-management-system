@@ -208,7 +208,7 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
   if (info.error instanceof ApiError && info.error.code === SLOT_FULL_CODE) {
     return (
       <Alert tone="danger" title="Khung giờ này vừa hết xe, bạn khoan chuyển cọc">
-        Có khách khác đặt cọc trước cho đúng giờ của bạn. Đóng cửa sổ này, bấm <b>Dời lịch</b> để chọn giờ khác rồi mở lại để đặt cọc. Báo giá giữ nguyên. Nếu đã lỡ chuyển tiền, MoveFlow sẽ gọi bạn để chốt giờ khác.
+        Có khách khác đặt cọc trước cho đúng giờ của bạn. Đóng cửa sổ này, bấm <b>Xin dời lịch</b> để chọn giờ khác, điều phối duyệt xong thì mở lại để đặt cọc. Báo giá giữ nguyên. Nếu đã lỡ chuyển tiền, MoveFlow sẽ gọi bạn để chốt giờ khác.
       </Alert>
     );
   }

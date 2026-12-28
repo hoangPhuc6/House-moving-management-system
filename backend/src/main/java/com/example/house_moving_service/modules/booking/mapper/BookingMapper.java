@@ -198,7 +198,8 @@ public class BookingMapper {
             BookingAuditAction.CANCELLED,
             BookingAuditAction.REVIEW_REJECTED,
             BookingAuditAction.QUOTE_EXPIRED,
-            BookingAuditAction.FINAL_AMOUNT_SET);
+            BookingAuditAction.FINAL_AMOUNT_SET,
+            "RESCHEDULE_REQUESTED", "RESCHEDULE_REJECTED");
 
     // Việc khách cần được báo dù đơn chưa đổi trạng thái. Ghi chú của các dòng này là nội bộ nên vẫn ẩn (null), giao
     // diện hiện câu theo mã. Mã của module khác viết chuỗi: booking không phụ thuộc các module đó.
@@ -206,7 +207,7 @@ public class BookingMapper {
             BookingAuditAction.FINAL_AMOUNT_SET,
             "SURVEYOR_ASSIGNED", "SURVEYOR_UNASSIGNED", "SURVEY_RESCHEDULED", "SURVEY_CANCELLED", "SURVEY_FAILED", "SURVEY_RESURVEY",
             "QUOTE_SENT", "QUOTE_REVISED",
-            "SCHEDULE_RESCHEDULED", "WAIT_STARTED", "SETTLEMENT_SENT", "DEPOSIT_HELD",
+            "SCHEDULE_RESCHEDULED", "RESCHEDULE_REQUESTED", "RESCHEDULE_REJECTED", "WAIT_STARTED", "SETTLEMENT_SENT", "DEPOSIT_HELD",
             "DEPOSIT_REFUND_CREATED", "REFUND_CREATED", "REFUND_PAID");
 
     private static boolean isCustomerVisible(BookingAuditLog entry) {

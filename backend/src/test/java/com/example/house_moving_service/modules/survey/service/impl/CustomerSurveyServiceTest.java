@@ -4,9 +4,7 @@ import com.example.house_moving_service.modules.survey.service.SurveyRadiusPolic
 import com.example.house_moving_service.modules.survey.repository.SurveyAttachmentRepository;
 import java.util.Optional;
 import java.time.LocalDateTime;
-import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import com.example.house_moving_service.modules.survey.dto.request.CustomerRescheduleSurveyRequest;
-import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.common.exception.AppException;
@@ -38,6 +36,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -55,8 +54,6 @@ class CustomerSurveyServiceTest {
     @Mock
     private SurveyScheduleValidator surveyScheduleValidator;
     @Mock
-    private BookingAuditLogger bookingAuditLogger;
-    @Mock
     private SurveyAttachmentRepository surveyAttachmentRepository;
     @Mock
     private SurveyRadiusPolicy surveyRadiusPolicy;
@@ -69,7 +66,7 @@ class CustomerSurveyServiceTest {
     @BeforeEach
     void setUp() {
         service = new CustomerSurveyServiceImpl(bookingWorkflowService, bookingSurveyRepository, new SurveyMapper(),
-                surveyScheduleValidator, bookingAuditLogger, surveyAttachmentRepository, surveyRadiusPolicy,
+                surveyScheduleValidator, surveyAttachmentRepository, surveyRadiusPolicy,
                 surveyItemRepository);
     }
 
@@ -107,12 +104,12 @@ class CustomerSurveyServiceTest {
         assertThat(notScheduled.getSurveyDate()).isNull();
         assertThat(notScheduled.getTimeSlotLabel()).isNull();
         assertThat(notScheduled.getStaffName()).isNull();
-        // Số ảnh; cờ thao tác theo quy tắc: gọi video PENDING → đổi lịch, gửi ảnh được; tận nơi ASSIGNED → không
+        // Số ảnh; cờ thao tác theo quy tắc: gọi video PENDING → đổi lịch, gửi ảnh được; tận nơi ASSIGNED → xin đổi lịch được
         assertThat(notScheduled.getAttachmentCount()).isEqualTo(3);
         assertThat(notScheduled.isCanReschedule()).isTrue();
         assertThat(notScheduled.isCanUploadPhotos()).isTrue();
         assertThat(confirmed.getAttachmentCount()).isZero();
-        assertThat(confirmed.isCanReschedule()).isFalse();
+        assertThat(confirmed.isCanReschedule()).isTrue();
         assertThat(confirmed.isCanUploadPhotos()).isFalse();
     }
 
@@ -167,7 +164,7 @@ class CustomerSurveyServiceTest {
         assertThat(fields).contains("staffName", "timeSlotLabel", "status");
     }
 
-    // ---------- Khách đổi lịch ----------
+    // ---------- Kiểm yêu cầu đổi lịch của khách ----------
 
     private static final int SURVEY_ID = 40;
     private static final LocalDate OLD_DAY = LocalDate.of(2026, 11, 3);
@@ -175,8 +172,6 @@ class CustomerSurveyServiceTest {
     private static final LocalDateTime DESIRED_START = LocalDateTime.of(2026, 11, 10, 8, 0);
     private static final SurveyTimeSlot MORNING = SurveyTimeSlot.builder().id(1).label("Sáng")
             .startTime(LocalTime.of(8, 30)).endTime(LocalTime.of(11, 30)).isActive(true).build();
-    private static final SurveyTimeSlot AFTERNOON = SurveyTimeSlot.builder().id(2).label("Chiều")
-            .startTime(LocalTime.of(13, 30)).endTime(LocalTime.of(16, 30)).isActive(true).build();
 
     private void givenOpenBookingOwnedBy(Long customerUserId, BookingStatus status) {
         when(bookingWorkflowService.getSnapshot(BOOKING_ID)).thenReturn(BookingSnapshot.builder().id(BOOKING_ID)
@@ -186,7 +181,7 @@ class CustomerSurveyServiceTest {
     private BookingSurvey givenSurvey(SurveyStatus status, SurveyMethod method, int bookingId) {
         BookingSurvey survey = BookingSurvey.builder().id(SURVEY_ID).booking(Booking.builder().id(bookingId).build())
                 .surveyMethod(method).status(status).surveyDate(OLD_DAY).timeSlot(MORNING).build();
-        when(bookingSurveyRepository.findByIdForUpdate(SURVEY_ID)).thenReturn(Optional.of(survey));
+        when(bookingSurveyRepository.findById(SURVEY_ID)).thenReturn(Optional.of(survey));
         return survey;
     }
 
@@ -199,91 +194,84 @@ class CustomerSurveyServiceTest {
     }
 
     @Test
-    @DisplayName("reschedule: khảo sát PENDING, gọi video → đổi ngày + khung giờ, kiểm lịch theo giờ chuyển nhà, ghi nhật ký đơn")
-    void testReschedule_Pending_Success() {
-        givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.NEW_PENDING_SURVEY);
-        BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, SurveyMethod.VIDEO_CALL, BOOKING_ID);
-        when(surveyScheduleValidator.validate(any())).thenReturn(AFTERNOON);
+    @DisplayName("checkReschedule: PENDING hay đã phân người đều xin được; kiểm lịch theo giờ chuyển nhà, chưa đổi gì")
+    void testReschedule_Open_Allowed() {
+        for (SurveyStatus status : List.of(SurveyStatus.PENDING, SurveyStatus.ASSIGNED)) {
+            givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.NEW_PENDING_SURVEY);
+            BookingSurvey survey = givenSurvey(status, SurveyMethod.VIDEO_CALL, BOOKING_ID);
 
-        CustomerSurveyResponse result = service.reschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, "  Bận buổi sáng  "), OWNER_ID);
+            assertThat(service.checkReschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID)).isEqualTo(SurveyMethod.VIDEO_CALL);
 
-        verify(surveyScheduleValidator).validate(new ScheduleCheck(NEW_DAY, 2, null, DESIRED_START, SURVEY_ID));
-        assertThat(survey.getSurveyDate()).isEqualTo(NEW_DAY);
-        assertThat(survey.getTimeSlot()).isSameAs(AFTERNOON);
-        assertThat(survey.getStatus()).isEqualTo(SurveyStatus.PENDING);
-        assertThat(survey.getSurveyMethod()).isEqualTo(SurveyMethod.VIDEO_CALL);
-        verify(bookingSurveyRepository).saveAndFlush(survey);
-        verify(bookingAuditLogger).log(BOOKING_ID, OWNER_ID, SurveyAuditAction.SURVEY_RESCHEDULED,
-                "Khách đổi lịch khảo sát #40: 2026-11-03 Sáng 08:30-11:30 → 2026-11-05 Chiều 13:30-16:30. Lý do: Bận buổi sáng");
-        assertThat(result.getTimeSlotLabel()).isEqualTo("Chiều (13:30 - 16:30)");
-        assertThat(result.getSurveyDate()).isEqualTo(NEW_DAY);
-    }
-
-    @Test
-    @DisplayName("reschedule: đã phân người (ASSIGNED) → ERR_SURVEY_INVALID_STATUS, không kiểm lịch, không lưu")
-    void testReschedule_Assigned_Rejected() {
-        givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.NEW_PENDING_SURVEY);
-        givenSurvey(SurveyStatus.ASSIGNED, SurveyMethod.ON_SITE, BOOKING_ID);
-
-        assertError(() -> service.reschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
-                ErrorCode.ERR_SURVEY_INVALID_STATUS);
-        verifyNoInteractions(surveyScheduleValidator, bookingAuditLogger);
+            assertThat(survey.getSurveyDate()).isEqualTo(OLD_DAY);
+            assertThat(survey.getTimeSlot()).isSameAs(MORNING);
+        }
+        verify(surveyScheduleValidator, times(2)).validate(new ScheduleCheck(NEW_DAY, 2, null, DESIRED_START, SURVEY_ID));
         verify(bookingSurveyRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    @DisplayName("reschedule: khảo sát qua ảnh (không có lịch hẹn) → ERR_SURVEY_INVALID_STATUS")
-    void testReschedule_Photo_Rejected() {
-        givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.NEW_PENDING_SURVEY);
-        givenSurvey(SurveyStatus.PENDING, SurveyMethod.PHOTO, BOOKING_ID);
+    @DisplayName("checkReschedule: đã nộp kết quả → ERR_SURVEY_INVALID_STATUS")
+    void testReschedule_Submitted_Rejected() {
+        givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.SURVEYED_PENDING_CONFIRM);
+        givenSurvey(SurveyStatus.SUBMITTED, SurveyMethod.ON_SITE, BOOKING_ID);
 
-        assertError(() -> service.reschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
+        assertError(() -> service.checkReschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
                 ErrorCode.ERR_SURVEY_INVALID_STATUS);
         verifyNoInteractions(surveyScheduleValidator);
     }
 
     @Test
-    @DisplayName("reschedule: đơn của khách khác → ERR_BOOKING_FORBIDDEN, không đọc khảo sát")
+    @DisplayName("checkReschedule: khảo sát qua ảnh (không có lịch hẹn) → ERR_SURVEY_INVALID_STATUS")
+    void testReschedule_Photo_Rejected() {
+        givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.NEW_PENDING_SURVEY);
+        givenSurvey(SurveyStatus.PENDING, SurveyMethod.PHOTO, BOOKING_ID);
+
+        assertError(() -> service.checkReschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
+                ErrorCode.ERR_SURVEY_INVALID_STATUS);
+        verifyNoInteractions(surveyScheduleValidator);
+    }
+
+    @Test
+    @DisplayName("checkReschedule: đơn của khách khác → ERR_BOOKING_FORBIDDEN, không đọc khảo sát")
     void testReschedule_NotOwner() {
         givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.NEW_PENDING_SURVEY);
 
-        assertError(() -> service.reschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OTHER_CUSTOMER_ID),
+        assertError(() -> service.checkReschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OTHER_CUSTOMER_ID),
                 ErrorCode.ERR_BOOKING_FORBIDDEN);
         verifyNoInteractions(bookingSurveyRepository, surveyScheduleValidator);
     }
 
     @Test
-    @DisplayName("reschedule: khảo sát của đơn khác / không tồn tại → ERR_SURVEY_NOT_FOUND")
+    @DisplayName("checkReschedule: khảo sát của đơn khác / không tồn tại → ERR_SURVEY_NOT_FOUND")
     void testReschedule_SurveyOfOtherBooking() {
         givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.NEW_PENDING_SURVEY);
         givenSurvey(SurveyStatus.PENDING, SurveyMethod.VIDEO_CALL, 99);
 
-        assertError(() -> service.reschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
+        assertError(() -> service.checkReschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
                 ErrorCode.ERR_SURVEY_NOT_FOUND);
         verifyNoInteractions(surveyScheduleValidator);
     }
 
     @Test
-    @DisplayName("reschedule: đơn đã hủy → ERR_SURVEY_BOOKING_INVALID_STATUS")
+    @DisplayName("checkReschedule: đơn đã hủy → ERR_SURVEY_BOOKING_INVALID_STATUS")
     void testReschedule_BookingClosed() {
         givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.CANCELLED);
         givenSurvey(SurveyStatus.PENDING, SurveyMethod.VIDEO_CALL, BOOKING_ID);
 
-        assertError(() -> service.reschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
+        assertError(() -> service.checkReschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
                 ErrorCode.ERR_SURVEY_BOOKING_INVALID_STATUS);
     }
 
     @Test
-    @DisplayName("reschedule: lịch không hợp lệ (ngày đã qua...) → lỗi của phần kiểm lịch, lịch cũ giữ nguyên")
+    @DisplayName("checkReschedule: lịch không hợp lệ (ngày đã qua...) → lỗi của phần kiểm lịch, lịch cũ giữ nguyên")
     void testReschedule_InvalidSchedule() {
         givenOpenBookingOwnedBy(OWNER_ID, BookingStatus.NEW_PENDING_SURVEY);
         BookingSurvey survey = givenSurvey(SurveyStatus.PENDING, SurveyMethod.ON_SITE, BOOKING_ID);
         when(surveyScheduleValidator.validate(any())).thenThrow(new AppException(ErrorCode.ERR_SURVEY_INVALID_DATE, "ngày khảo sát đã qua"));
 
-        assertError(() -> service.reschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
+        assertError(() -> service.checkReschedule(BOOKING_ID, SURVEY_ID, moveTo(NEW_DAY, 2, null), OWNER_ID),
                 ErrorCode.ERR_SURVEY_INVALID_DATE);
         assertThat(survey.getSurveyDate()).isEqualTo(OLD_DAY);
         assertThat(survey.getTimeSlot()).isSameAs(MORNING);
-        verifyNoInteractions(bookingAuditLogger);
     }
 }

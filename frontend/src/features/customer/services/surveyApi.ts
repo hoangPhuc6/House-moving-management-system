@@ -1,15 +1,12 @@
 import { http } from '@/services/httpClient';
 import { currentSurveyOf, type SurveyFindingsData } from '@/features/order/components/SurveyFindings';
-import type { CustomerSurvey, PhotoCategory, SurveyAttachment, SurveyMethod } from './types';
+import type { CustomerSurvey, PhotoCategory, SurveyAttachment } from './types';
 
 const base = (bookingId: number) => `/api/v1/bookings/${bookingId}/surveys`;
 
-/** Khảo sát của đơn phía khách: xem, đổi lịch, gửi / xóa ảnh. */
+/** Khảo sát của đơn phía khách: xem, gửi / xóa ảnh. */
 export const surveyApi = {
   list: (bookingId: number, signal?: AbortSignal) => http.get<CustomerSurvey[]>(base(bookingId), { signal }),
-
-  reschedule: (bookingId: number, surveyId: number, body: { surveyMethod?: SurveyMethod; surveyDate?: string; timeSlotId?: number; reason?: string }) =>
-    http.patch<CustomerSurvey>(`${base(bookingId)}/${surveyId}/reschedule`, body),
 
   listAttachments: (bookingId: number, surveyId: number, signal?: AbortSignal) =>
     http.get<SurveyAttachment[]>(`${base(bookingId)}/${surveyId}/attachments`, { signal }),

@@ -5,7 +5,7 @@ import { CalendarClock, Clock, Headset, QrCode, ShieldCheck } from 'lucide-react
 const commitmentsOf = (p: Policies) => [
   { icon: Headset, label: 'Khảo sát miễn phí' },
   { icon: QrCode, label: `Cọc ${p.depositPercent}% qua VietQR` },
-  { icon: CalendarClock, label: `Dời lịch miễn phí trước ${p.rescheduleLockHours}h` },
+  { icon: CalendarClock, label: `Hủy trước ${p.rescheduleLockHours}h hoàn đủ cọc` },
   { icon: Clock, label: `${p.waitFreeMinutes} phút chờ đầu miễn phí` },
   { icon: ShieldCheck, label: 'Bồi thường theo biên bản' },
 ];

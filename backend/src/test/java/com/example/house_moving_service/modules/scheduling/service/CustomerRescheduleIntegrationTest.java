@@ -5,7 +5,6 @@ import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
-import com.example.house_moving_service.modules.scheduling.dto.request.CustomerRescheduleMovingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.ManagementRescheduleBookingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.response.CustomerRescheduleMovingResponse;
 import com.example.house_moving_service.modules.survey.SurveyDbFixture;
@@ -27,7 +26,7 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Khách tự dời lịch chuyển trên PostgreSQL thật; rollback sau mỗi test. */
+/** Điều phối dời giờ đi trên PostgreSQL thật; rollback sau mỗi test. */
 @SpringBootTest
 @Transactional
 class CustomerRescheduleIntegrationTest {
@@ -43,16 +42,16 @@ class CustomerRescheduleIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
 
     private SurveyDbFixture fixture;
-    private Long owner;
+    private Long coordinator;
 
     @BeforeEach
     void setUp() {
         fixture = new SurveyDbFixture(jdbc, entityManager, bookingRepository, bookingRouteRepository, bookingSurveyRepository);
-        owner = fixture.userId(SurveyDbFixture.CUSTOMER_EMAIL);
+        coordinator = fixture.userId(SurveyDbFixture.COORDINATOR);
     }
 
     private CustomerRescheduleMovingResponse move(Integer bookingId, LocalDateTime to) {
-        CustomerRescheduleMovingResponse r = service.reschedule(bookingId, new CustomerRescheduleMovingRequest(to, "Chưa nhận nhà"), owner);
+        CustomerRescheduleMovingResponse r = service.rescheduleByManagement(bookingId, new ManagementRescheduleBookingRequest(to, "Chưa nhận nhà"), coordinator);
         entityManager.flush();
         entityManager.clear();
         return r;
@@ -84,7 +83,7 @@ class CustomerRescheduleIntegrationTest {
         assertThat(move(id, NEW).teamReleased()).isFalse();
         assertThat(jdbc.queryForObject("SELECT desired_start_at FROM bookings WHERE id = ?", LocalDateTime.class, id)).isEqualTo(NEW);
         assertThat(jdbc.queryForObject("SELECT detail FROM booking_audit_logs WHERE booking_id = ? AND action = 'SCHEDULE_RESCHEDULED'",
-                String.class, id)).isEqualTo("Khách dời lịch: 08:00 01/03/2028 → 13:30 03/03/2028. Lý do: Chưa nhận nhà");
+                String.class, id)).isEqualTo("Điều phối dời lịch: 08:00 01/03/2028 → 13:30 03/03/2028. Lý do: Chưa nhận nhà");
     }
 
     @Test
@@ -114,15 +113,11 @@ class CustomerRescheduleIntegrationTest {
     }
 
     @Test
-    @DisplayName("Chặn: sát giờ, giờ mới quá gần, trước ngày khảo sát, đơn đang chạy, đơn của người khác")
+    @DisplayName("Chặn: giờ mới đã qua hoặc trùng giờ cũ, trước ngày khảo sát, đơn đang chạy")
     void rejected() {
-        Integer near = fixture.booking("BK-MOVE-05", LocalDateTime.now().plusHours(6)).getId();
-        assertError(() -> move(near, NEW), ErrorCode.ERR_MOVING_RESCHEDULE_TOO_LATE);
-
         var booking = fixture.booking("BK-MOVE-06", OLD);
-        assertError(() -> move(booking.getId(), LocalDateTime.now().plusHours(3)), ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME);
-        assertError(() -> service.reschedule(booking.getId(), new CustomerRescheduleMovingRequest(NEW, null),
-                fixture.userId(SurveyDbFixture.HUNG)), ErrorCode.ERR_BOOKING_FORBIDDEN);
+        assertError(() -> move(booking.getId(), LocalDateTime.now().minusMinutes(5)), ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME);
+        assertError(() -> move(booking.getId(), OLD), ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME);
         fixture.survey(booking, SurveyMethod.VIDEO_CALL, SurveyStatus.PENDING, LocalDate.of(2028, 2, 20), null, null);
         assertError(() -> move(booking.getId(), LocalDateTime.of(2028, 2, 20, 18, 0)), ErrorCode.ERR_MOVING_SCHEDULE_INVALID_TIME);
 
@@ -133,7 +128,6 @@ class CustomerRescheduleIntegrationTest {
     @Test
     @DisplayName("Điều phối đổi giờ: được cả khi sát giờ hoặc giờ cũ đã qua, ghi rõ người đổi; giờ mới phải ở tương lai")
     void byCoordinator() {
-        Long coordinator = jdbc.queryForObject("SELECT id FROM users WHERE email = 'chau.lm@moveflow.vn'", Long.class);
         Integer id = fixture.booking("BK-MOVE-08", LocalDateTime.now().minusHours(3), BookingStatus.ASSIGNED).getId();
         Integer tripId = trip(id, LocalDateTime.now().minusHours(3));
         service.rescheduleByManagement(id, new ManagementRescheduleBookingRequest(NEW, "Khách kẹt thang máy"), coordinator);

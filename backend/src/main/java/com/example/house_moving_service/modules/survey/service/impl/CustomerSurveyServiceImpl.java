@@ -10,33 +10,25 @@ import com.example.house_moving_service.common.exception.AppException;
 import com.example.house_moving_service.common.exception.ErrorCode;
 import com.example.house_moving_service.modules.booking.dto.response.BookingSnapshot;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
-import com.example.house_moving_service.modules.booking.service.BookingAuditLogger;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import com.example.house_moving_service.modules.survey.dto.request.CustomerRescheduleSurveyRequest;
 import com.example.house_moving_service.modules.survey.dto.response.CustomerSurveyResponse;
 import com.example.house_moving_service.modules.survey.entity.BookingSurvey;
-import com.example.house_moving_service.modules.survey.entity.SurveyTimeSlot;
 import com.example.house_moving_service.modules.survey.mapper.SurveyMapper;
 import com.example.house_moving_service.modules.survey.repository.BookingSurveyRepository;
 import com.example.house_moving_service.modules.survey.service.CustomerSurveyService;
-import com.example.house_moving_service.modules.survey.util.SurveyAuditAction;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
 public class CustomerSurveyServiceImpl implements CustomerSurveyService {
 
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
     private static final Set<BookingStatus> CLOSED_BOOKING_STATUSES =
             EnumSet.of(BookingStatus.CANCELLED, BookingStatus.PENDING_PAYMENT_OR_CLAIM, BookingStatus.COMPLETED);
 
@@ -44,7 +36,6 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
     private final BookingSurveyRepository bookingSurveyRepository;
     private final SurveyMapper surveyMapper;
     private final SurveyScheduleValidator surveyScheduleValidator;
-    private final BookingAuditLogger bookingAuditLogger;
     private final SurveyAttachmentRepository surveyAttachmentRepository;
     private final SurveyRadiusPolicy surveyRadiusPolicy;
     private final SurveyItemRepository surveyItemRepository;
@@ -59,14 +50,12 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public CustomerSurveyResponse reschedule(Integer bookingId, Integer surveyId, CustomerRescheduleSurveyRequest request,
-                                             Long currentUserId) {
+    @Transactional(readOnly = true)
+    public SurveyMethod checkReschedule(Integer bookingId, Integer surveyId, CustomerRescheduleSurveyRequest request,
+                                        Long currentUserId) {
         BookingSnapshot booking = bookingWorkflowService.getSnapshot(bookingId);
         requireOwner(booking, currentUserId);
-
-        // Khóa dòng: Điều phối có thể đang phân người cùng lúc
-        BookingSurvey survey = bookingSurveyRepository.findByIdForUpdate(surveyId)
+        BookingSurvey survey = bookingSurveyRepository.findById(surveyId)
                 .filter(s -> s.getBooking().getId().equals(bookingId))
                 .orElseThrow(() -> new AppException(ErrorCode.ERR_SURVEY_NOT_FOUND, surveyId));
         if (CLOSED_BOOKING_STATUSES.contains(booking.status())) {
@@ -74,7 +63,7 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
         }
         SurveyMethod oldMethod = survey.getSurveyMethod();
         SurveyMethod method = request.getSurveyMethod() != null ? request.getSurveyMethod() : oldMethod;
-        // Đã phân người thì phải qua Điều phối; giữ nguyên khảo sát qua ảnh thì không có lịch hẹn để đổi
+        // Giữ nguyên khảo sát qua ảnh thì không có lịch hẹn để đổi
         boolean allowed = method != oldMethod
                 ? CustomerSurveyRules.canChangeMethod(survey) : CustomerSurveyRules.canReschedule(survey);
         if (!allowed) {
@@ -83,34 +72,15 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
         if (method == SurveyMethod.ON_SITE && oldMethod != SurveyMethod.ON_SITE) {
             requireOnSiteInRadius(bookingId);
         }
-        if (method.hasAppointment() && (request.getSurveyDate() == null || request.getTimeSlotId() == null)) {
-            throw new AppException(ErrorCode.ERR_SURVEY_INVALID_DATE, "cần chọn ngày và khung giờ khảo sát");
+        if (method.hasAppointment()) {
+            if (request.getSurveyDate() == null || request.getTimeSlotId() == null) {
+                throw new AppException(ErrorCode.ERR_SURVEY_INVALID_DATE, "cần chọn ngày và khung giờ khảo sát");
+            }
+            // Chưa kiểm người khảo sát: Điều phối chọn người khi duyệt
+            surveyScheduleValidator.validate(new ScheduleCheck(
+                    request.getSurveyDate(), request.getTimeSlotId(), null, booking.desiredStartAt(), surveyId));
         }
-        LocalDate date = method.hasAppointment() ? request.getSurveyDate() : null;
-        Integer slotId = method.hasAppointment() ? request.getTimeSlotId() : null;
-
-        // excludeSurveyId = surveyId: chọn lại đúng khung giờ đang có không bị tính là trùng
-        SurveyTimeSlot slot = surveyScheduleValidator.validate(new ScheduleCheck(
-                date, slotId, null, booking.desiredStartAt(), surveyId));
-
-        // Chỉ nhắc hình thức khi khách đổi hình thức
-        boolean methodChanged = method != oldMethod;
-        String before = methodChanged ? describe(oldMethod, survey.getSurveyDate(), survey.getTimeSlot())
-                : describeAppointment(survey.getSurveyDate(), survey.getTimeSlot());
-        survey.setSurveyMethod(method);
-        survey.setSurveyDate(date);
-        survey.setTimeSlot(slot);
-        bookingSurveyRepository.saveAndFlush(survey);
-
-        String reason = request.getReason() != null && !request.getReason().isBlank()
-                ? ". Lý do: " + request.getReason().trim()
-                : "";
-        bookingAuditLogger.log(bookingId, currentUserId, SurveyAuditAction.SURVEY_RESCHEDULED,
-                "Khách đổi lịch khảo sát #" + surveyId + ": " + before + " → " + (methodChanged ? describe(method, date, slot) : describeAppointment(date, slot)) + reason);
-
-        log.info("Customer user id: {} rescheduled survey id: {} of booking id: {} to {} slot {}",
-                currentUserId, surveyId, bookingId, date, slot != null ? slot.getId() : null);
-        return toResponse(survey);
+        return method;
     }
 
     private CustomerSurveyResponse toResponse(BookingSurvey survey) {
@@ -138,23 +108,5 @@ public class CustomerSurveyServiceImpl implements CustomerSurveyService {
         if (!surveyRadiusPolicy.isOnSiteAllowed(km)) {
             throw new AppException(ErrorCode.ERR_BOOKING_SURVEY_METHOD_NOT_ALLOWED, km, surveyRadiusPolicy.freeSurveyRadiusKm());
         }
-    }
-
-    // Ví dụ "tận nơi 2026-11-03 Sáng 08:30-11:30"
-    private static String describe(SurveyMethod method, LocalDate date, SurveyTimeSlot slot) {
-        String name = switch (method) {
-            case PHOTO -> "qua ảnh";
-            case VIDEO_CALL -> "gọi video";
-            case ON_SITE -> "tận nơi";
-        };
-        return method.hasAppointment() ? name + " " + describeAppointment(date, slot) : name;
-    }
-
-    private static String describeAppointment(LocalDate date, SurveyTimeSlot slot) {
-        String day = date != null ? date.toString() : "(chưa có ngày)";
-        String time = slot != null
-                ? slot.getLabel() + " " + slot.getStartTime().format(TIME_FORMAT) + "-" + slot.getEndTime().format(TIME_FORMAT)
-                : "(chưa có khung giờ)";
-        return day + " " + time;
     }
 }

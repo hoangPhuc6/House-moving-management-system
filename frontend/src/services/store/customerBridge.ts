@@ -12,6 +12,7 @@ import type { BookingDetailResponse, BookingStatus, CustomerPayment, CustomerSur
 import type { BookingCollection } from '@/features/coordinator/services/coordinatorApi';
 import type { SurveySummary } from '@/features/coordinator/services/types';
 import type { PageResponse } from '@/services/httpClient';
+import { rescheduleRequestApi } from '@/services/rescheduleRequestApi';
 import type { AppAction, Order, StaffMember, Vehicle } from '@/types';
 import { bridgeRole, orderRefs, toOrder, type Snapshot } from '@/services/store/apiBridge';
 
@@ -250,8 +251,8 @@ export const CUSTOMER_ACTIONS: Partial<Record<AppAction['type'], (a: never, orde
     }
   },
   RESCHEDULE: async (a: Extract<AppAction, { type: 'RESCHEDULE' }>) => {
-    const r = await bookingApi.reschedule(bookingIdOf(a.orderId), `${a.newDate}T${a.newSlot}:00`);
+    await rescheduleRequestApi.requestMoving(bookingIdOf(a.orderId), `${a.newDate}T${a.newSlot}:00`, a.reason);
     const when = `${a.newSlot} ngày ${a.newDate.split('-').reverse().join('/')}`;
-    return r.teamReleased ? `Đã dời lịch sang ${when}. MoveFlow đang xếp lại xe và người cho giờ mới.` : `Đã dời lịch sang ${when}.`;
+    return `Đã gửi yêu cầu dời lịch sang ${when}. Lịch cũ giữ nguyên tới khi điều phối duyệt.`;
   },
 };

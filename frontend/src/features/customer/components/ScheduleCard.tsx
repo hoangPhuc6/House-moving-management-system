@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CalendarClock, Lock, ShieldCheck, XCircle } from 'lucide-react';
 import { Button, Card, cx, Field, Input, Modal } from '@/components/ui';
 import { isValidStartTime, toStartTime } from '@/constants/resources';
+import { RescheduleRequestNotice, useLatestRescheduleRequest } from '@/features/customer/components/RescheduleRequestNotice';
 import { StartTimePicker } from '@/features/customer/components/StartTimePicker';
 import { minMoveDate } from '@/features/customer/booking/useBookingWizard';
 import { paymentApi } from '@/features/customer/services/paymentApi';
@@ -24,7 +25,11 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
   const reasonOk = cancelReason.trim().length >= 5;
   const [newDate, setNewDate] = useState(order.scheduledDate);
   const [newSlot, setNewSlot] = useState(() => toStartTime(order.timeSlot));
+  const [moveReason, setMoveReason] = useState('');
+  const request = useLatestRescheduleRequest(order.id, 'MOVING');
   const late = order.flags.hoursUntilDeparture < lockHours;
+  // Đơn thật: sát giờ vẫn gửi yêu cầu được, Điều phối quyết định
+  const locked = late && liveRefsOf(order.id) === null;
   // Chưa cọc thì hủy lúc nào cũng miễn phí, không có gì để mất hay bảo lưu.
   const losesDeposit = late && order.depositPaid > 0;
   // Có tiền hoàn thì hỏi luôn tài khoản nhận; bỏ trống vẫn hủy được, nhập sau ở trang đơn.
@@ -91,11 +96,11 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Button
           variant="secondary"
-          icon={late ? Lock : CalendarClock}
-          disabled={late}
+          icon={locked ? Lock : CalendarClock}
+          disabled={locked || request.pending}
           onClick={() => setRescheduleOpen(true)}
         >
-          Dời lịch
+          Xin dời lịch
         </Button>
         <Button
           variant="secondary"
@@ -109,15 +114,20 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
       {late && (
         <p className="mt-3 flex gap-2 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
           <Lock className="mt-0.5 size-3.5 shrink-0" />
-          Dưới {lockHours} giờ trước giờ khởi hành, vui lòng gọi Hotline để điều phối viên
-          đổi giờ giúp bạn.
+          Còn dưới {lockHours} giờ là tới giờ khởi hành. Nếu cần dời lịch, vui lòng gọi thêm Hotline để điều phối viên xử lý
+          kịp.
         </p>
+      )}
+      {request.latest && (
+        <div className="mt-3">
+          <RescheduleRequestNotice request={request.latest} onChanged={request.reload} />
+        </div>
       )}
 
       <Modal
         open={rescheduleOpen}
         onClose={() => setRescheduleOpen(false)}
-        title="Dời lịch chuyển nhà"
+        title="Xin dời lịch chuyển nhà"
         footer={
           <>
             <Button
@@ -134,17 +144,19 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
                   orderId: order.id,
                   newDate,
                   newSlot,
+                  reason: moveReason.trim() || undefined,
                 });
+                setMoveReason('');
                 setRescheduleOpen(false);
               }}
             >
-              Xác nhận dời lịch
+              Gửi yêu cầu
             </Button>
           </>
         }
       >
         <p className="mb-4">
-          Miễn phí đổi lịch khi còn trên {lockHours} giờ trước giờ khởi hành. Nếu xe hoặc người đã xếp bận ở giờ mới, MoveFlow sẽ xếp đội khác cho bạn.
+          Dời lịch miễn phí. Điều phối viên kiểm tra xe và người ở giờ mới rồi duyệt; lịch hiện tại giữ nguyên tới khi được duyệt.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Ngày mới">
@@ -159,6 +171,9 @@ export const ScheduleCard = ({ order }: { order: Order }) => {
             <p className="mb-1.5 text-[13px] font-semibold text-slate-700">Giờ bắt đầu đi</p>
             <StartTimePicker value={newSlot} onChange={setNewSlot} />
           </div>
+          <Field label="Lý do" hint="Không bắt buộc" className="sm:col-span-2">
+            <Input value={moveReason} maxLength={500} onChange={(e) => setMoveReason(e.target.value)} placeholder="VD: Chưa nhận được nhà mới" />
+          </Field>
         </div>
         {newTimeError && <p className="mt-3 text-xs font-medium text-slate-500">{newTimeError}</p>}
       </Modal>

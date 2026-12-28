@@ -17,6 +17,7 @@ import { formatDateVN, formatTime } from '@/services/format';
 import { useApp } from '@/services/store/AppStore';
 import { liveRefsOf } from '@/services/store/customerBridge';
 import { Attachments, RescheduleModal } from '@/features/customer/bookings/SurveyPanel';
+import { RescheduleRequestNotice, useLatestRescheduleRequest } from '@/features/customer/components/RescheduleRequestNotice';
 import { surveyApi } from '@/features/customer/services/surveyApi';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import type { SurveyMethod } from '@/features/customer/services/types';
@@ -199,16 +200,21 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
   const surveys = useApiQuery((sig) => surveyApi.list(live!.bookingId, sig), [live?.bookingId, order.surveyMediaSubmittedAt], Boolean(live));
   const liveSurvey = live ? (surveys.data?.[0] ?? null) : null;
   const [rescheduling, setRescheduling] = useState<{ method?: SurveyMethod } | null>(null);
+  const request = useLatestRescheduleRequest(order.id, 'SURVEY');
   const liveChanged = () => {
     surveys.reload();
+    request.reload();
     void reload?.();
   };
   const liveAttachments =
     live && liveSurvey && (liveSurvey.canUploadPhotos || liveSurvey.attachmentCount > 0) ? (
       <Attachments bookingId={live.bookingId} survey={liveSurvey} onChanged={liveChanged} />
     ) : null;
+  // Mỗi lúc chỉ một yêu cầu đổi khảo sát được chờ duyệt
+  const canRequest = Boolean(liveSurvey?.canChangeMethod) && !request.pending;
+  const notice = liveSurvey?.canChangeMethod ? <RescheduleRequestNotice request={request.latest} onChanged={liveChanged} /> : null;
   const liveModal =
-    live && liveSurvey?.canChangeMethod && rescheduling ? (
+    live && liveSurvey && canRequest && rescheduling ? (
       <RescheduleModal
         bookingId={live.bookingId}
         survey={liveSurvey}
@@ -306,7 +312,8 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
 
         {live ? (
           <>
-          {liveSurvey?.canChangeMethod && (
+          {notice}
+          {canRequest && (
             <button type="button" onClick={() => setRescheduling({ method: 'VIDEO_CALL' })} className="text-sm font-semibold text-brand hover:underline">
               Khó chụp? Đổi sang gọi video hoặc khảo sát tận nơi →
             </button>
@@ -391,10 +398,11 @@ export const SurveyStageCard = ({ order }: { order: Order }) => {
       </div>
 
       {liveAttachments}
+      {notice}
 
       <div className="flex flex-wrap gap-2">
         {live ? (
-          liveSurvey?.canChangeMethod ? (
+          canRequest ? (
             <>
               <Button variant="secondary" icon={CalendarClock} onClick={() => setRescheduling({})}>
                 Đổi lịch hẹn

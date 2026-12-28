@@ -301,7 +301,7 @@ Table pricing_settings {
   labor_included_hours decimal(4,1) [not null, default: 4, note: 'Giá nhân công/người/chuyến đã gồm số giờ này']
   overtime_block_minutes int [not null, default: 30, note: 'Ngoài giờ làm tròn lên theo block']
   wait_free_minutes int [not null, default: 30]
-  reschedule_lock_hours int [not null, default: 12, note: '< 12h trước giờ đi: khóa dời lịch, hủy mất cọc']
+  reschedule_lock_hours int [not null, default: 12, note: '< 12h trước giờ đi: hủy mất cọc']
   customer_fault_forfeit_percent decimal(5,2) [not null, default: 50, note: 'Hủy do khách khai sai: % cọc bị giữ lại']
   quote_valid_hours int [not null, default: 24, note: 'Quá hạn chưa chốt & cọc → EXPIRED']
   claim_window_hours int [not null, default: 48, note: 'Khiếu nại được tới moving_schedules.handover_confirmed_at + số giờ này; chỉ FULL_PACKAGE']
@@ -379,6 +379,27 @@ Table resource_downtimes {
   note text
   created_by int [ref: > users.id]
   created_at timestamp [not null]
+}
+
+Table reschedule_requests {
+  id int [pk, increment]
+  booking_id int [not null, ref: > bookings.id]
+  target varchar(50) [not null, note: 'MOVING: giờ xe đi; SURVEY: lịch hoặc hình thức khảo sát']
+  new_start_at timestamp [note: 'Chỉ có khi target = MOVING']
+  survey_id int [ref: > booking_surveys.id, note: 'Chỉ có khi target = SURVEY']
+  new_survey_method varchar(50)
+  new_survey_date date [note: 'Trống khi đổi sang khảo sát qua ảnh']
+  new_time_slot_id int [ref: > survey_time_slots.id]
+  reason varchar(500)
+  status varchar(50) [not null, default: 'PENDING', note: 'PENDING → APPROVED / REJECTED / CANCELLED; mỗi đơn một PENDING cho từng target']
+  created_at timestamp [not null]
+  resolved_by int [ref: > users.id]
+  resolved_at timestamp
+  reject_reason varchar(500)
+
+  indexes {
+    booking_id
+  }
 }
 
 Table inventory_items {

@@ -17,6 +17,12 @@ public final class MovingAuditAction {
     public static final String SCHEDULE_CREATED = "SCHEDULE_CREATED";
     /** Điều phối đổi giờ chuyến. */
     public static final String SCHEDULE_RESCHEDULED = "SCHEDULE_RESCHEDULED";
+    /** Khách xin đổi giờ chuyển hoặc lịch khảo sát, chờ Điều phối duyệt. */
+    public static final String RESCHEDULE_REQUESTED = "RESCHEDULE_REQUESTED";
+    /** Khách rút yêu cầu đổi lịch. */
+    public static final String RESCHEDULE_WITHDRAWN = "RESCHEDULE_WITHDRAWN";
+    /** Điều phối từ chối yêu cầu đổi lịch, lịch cũ giữ nguyên. */
+    public static final String RESCHEDULE_REJECTED = "RESCHEDULE_REJECTED";
     /** Điều phối thay đổi xe hoặc người của chuyến (chưa đổi trạng thái đơn). */
     public static final String TEAM_CHANGED = "TEAM_CHANGED";
     /** Đã xếp đủ xe và người theo báo giá: đơn QUOTED_PENDING_SCHEDULE → ASSIGNED. */

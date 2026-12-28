@@ -15,6 +15,7 @@ import com.example.house_moving_service.modules.quotation.service.QuoteService;
 import com.example.house_moving_service.modules.scheduling.dto.request.CustomerRescheduleMovingRequest;
 import com.example.house_moving_service.modules.scheduling.dto.request.ManagementRescheduleBookingRequest;
 import com.example.house_moving_service.modules.scheduling.service.CustomerRescheduleService;
+import com.example.house_moving_service.modules.scheduling.service.RescheduleRequestService;
 import com.example.house_moving_service.modules.survey.SurveyDbFixture;
 import com.example.house_moving_service.modules.survey.dto.response.ResourceAvailabilityResponse;
 import com.example.house_moving_service.modules.survey.dto.response.SurveySlotCheckResponse;
@@ -56,6 +57,7 @@ class SlotConflictIntegrationTest {
     @Autowired private QuoteDepositService quoteDepositService;
     @Autowired private PaymentService paymentService;
     @Autowired private CustomerRescheduleService rescheduleService;
+    @Autowired private RescheduleRequestService rescheduleRequestService;
     @Autowired private BookingRepository bookingRepository;
     @Autowired private BookingRouteRepository bookingRouteRepository;
     @Autowired private BookingSurveyRepository bookingSurveyRepository;
@@ -168,18 +170,21 @@ class SlotConflictIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM booking_audit_logs WHERE booking_id = ? AND action = 'SLOT_FULL'",
                 Integer.class, b.getId())).isEqualTo(1);
 
-        rescheduleService.reschedule(b.getId(), new CustomerRescheduleMovingRequest(EIGHT.withHour(13), null), customer);
+        rescheduleService.rescheduleByManagement(b.getId(), new ManagementRescheduleBookingRequest(EIGHT.withHour(13), "Khách xin dời"),
+                fixture.userId(SurveyDbFixture.COORDINATOR));
         clear();
         assertThat(paymentService.getDepositInfo(b.getId(), customer).getDepositAmount()).isPositive();
     }
 
     @Test
-    @DisplayName("Khách đã cọc dời sang giờ hết xe → 4011; Điều phối dời được nhưng xem trước thấy thiếu")
+    @DisplayName("Khách đã cọc xin dời sang giờ hết xe: gửi được yêu cầu, duyệt thì báo thiếu → 4010, lịch giữ nguyên")
     void depositedCustomerCannotMoveOntoFullSlot() {
         Integer a = depositedOrder("BK-SLOT-A", EIGHT, "3");
         Integer c = depositedOrder("BK-SLOT-C", EIGHT.withHour(14), "3");
-        assertError(() -> rescheduleService.reschedule(c, new CustomerRescheduleMovingRequest(EIGHT.plusHours(2), null), customer),
-                ErrorCode.ERR_BOOKING_SLOT_FULL);
+        Integer requestId = rescheduleRequestService.requestMoving(c, new CustomerRescheduleMovingRequest(EIGHT.plusHours(2), null), customer).id();
+        assertError(() -> rescheduleRequestService.approve(requestId, null, fixture.userId(SurveyDbFixture.COORDINATOR)),
+                ErrorCode.ERR_BOOKING_CAPACITY_SHORTAGE);
+        assertThat(jdbc.queryForObject("SELECT desired_start_at FROM bookings WHERE id = ?", LocalDateTime.class, c)).isEqualTo(EIGHT.withHour(14));
         assertThat(rescheduleService.findShortagesAt(c, EIGHT.plusHours(2))).isNotEmpty();
         // Nối giờ nhau thì dùng chung xe; phần xe của chính đơn không tính là bận
         assertThat(rescheduleService.findShortagesAt(c, EIGHT.withHour(11))).isEmpty();

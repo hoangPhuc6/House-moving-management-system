@@ -19,14 +19,14 @@ final class CustomerSurveyRules {
     private CustomerSurveyRules() {
     }
 
-    /** Tự đổi ngày + khung giờ: chưa phân người và hình thức có lịch hẹn. */
+    /** Xin đổi ngày và khung giờ: chưa nộp kết quả và hình thức có lịch hẹn. */
     static boolean canReschedule(BookingSurvey survey) {
-        return survey.getStatus() == SurveyStatus.PENDING && survey.getSurveyMethod().hasAppointment();
+        return OPEN.contains(survey.getStatus()) && survey.getSurveyMethod().hasAppointment();
     }
 
-    /** Tự đổi hình thức khảo sát: chưa phân người. */
+    /** Xin đổi hình thức khảo sát: chưa nộp kết quả. */
     static boolean canChangeMethod(BookingSurvey survey) {
-        return survey.getStatus() == SurveyStatus.PENDING;
+        return OPEN.contains(survey.getStatus());
     }
 
     /** Tự gửi / xóa ảnh của mình: khảo sát qua ảnh hoặc gọi video, còn PENDING / ASSIGNED. */

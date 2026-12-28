@@ -9,7 +9,7 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/** Khách tự dời giờ xe bắt đầu đi. */
+/** Khách xin dời giờ xe bắt đầu đi. */
 @Getter
 @Setter
 @NoArgsConstructor

@@ -61,7 +61,7 @@ public class PricingSettings {
     @Column(name = "wait_free_minutes", nullable = false)
     private Integer waitFreeMinutes;
 
-    // Còn ít hơn số giờ này trước giờ đi: khóa dời lịch, hủy mất cọc
+    // Còn ít hơn số giờ này trước giờ đi: hủy mất cọc
     @Column(name = "reschedule_lock_hours", nullable = false)
     private Integer rescheduleLockHours;
 

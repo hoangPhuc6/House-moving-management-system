@@ -66,8 +66,8 @@ public class UpdatePricingSettingsRequest {
     @Min(value = 1, message = "Số phút chờ miễn phí phải lớn hơn 0")
     private Integer waitFreeMinutes;
 
-    @NotNull(message = "Số giờ khóa dời lịch không được để trống")
-    @Min(value = 1, message = "Số giờ khóa dời lịch phải lớn hơn 0")
+    @NotNull(message = "Mốc hủy đơn không được để trống")
+    @Min(value = 1, message = "Mốc hủy đơn phải lớn hơn 0")
     private Integer rescheduleLockHours;
 
     @NotNull(message = "Phần trăm cọc bị giữ khi khách khai sai không được để trống")

@@ -10,7 +10,7 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 
-/** Khách đổi hình thức, ngày và khung giờ khảo sát (chỉ khi chưa phân người). */
+/** Khách xin đổi hình thức, ngày và khung giờ khảo sát. */
 @Getter
 @Setter
 @NoArgsConstructor

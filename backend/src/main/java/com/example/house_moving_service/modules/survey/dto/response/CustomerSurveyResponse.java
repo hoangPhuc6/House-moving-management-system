@@ -37,10 +37,10 @@ public class CustomerSurveyResponse {
     // Số ảnh, video của lần khảo sát (khách gửi và người khảo sát chụp)
     private long attachmentCount;
 
-    // Khách tự đổi ngày + khung giờ được không (chưa phân người, hình thức có lịch hẹn)
+    // Khách xin đổi ngày và khung giờ được không (chưa nộp kết quả, hình thức có lịch hẹn)
     private boolean canReschedule;
 
-    // Khách tự đổi hình thức khảo sát được không (chưa phân người)
+    // Khách xin đổi hình thức khảo sát được không (chưa nộp kết quả)
     private boolean canChangeMethod;
 
     // Khách tự gửi ảnh được không (qua ảnh / gọi video, khảo sát còn mở)

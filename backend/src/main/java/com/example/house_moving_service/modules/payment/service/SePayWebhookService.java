@@ -22,7 +22,7 @@ import java.util.Optional;
 
 /**
  * Nhận webhook SePay: tiền vào có mã BK... trong nội dung thì ghi cọc qua DepositConfirmationService; đơn đã bàn giao
- * (PENDING_PAYMENT_OR_CLAIM, COMPLETED) thì là thanh toán cuối, lưu phiếu FINAL chờ Admin xác nhận.
+ * (PENDING_PAYMENT_OR_CLAIM, COMPLETED) thì là thanh toán cuối, ghi qua FinalPaymentService.
  * Giao dịch không liên quan (tiền ra, không có mã, mã không khớp đơn nào) chỉ ghi log và vẫn trả thành công, để
  * SePay không gửi lại.
  */

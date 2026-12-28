@@ -161,15 +161,19 @@ public class FinalPaymentServiceImpl implements FinalPaymentService {
                 .paymentType(PaymentType.FINAL)
                 .paymentMethod(PaymentMethod.BANK_TRANSFER)
                 .amount(transfer.amount())
-                .status(PaymentStatus.PENDING)
+                .status(problem == null ? PaymentStatus.SUCCESS : PaymentStatus.PENDING)
                 .transactionCode(transactionCode)
-                // Lúc tiền vào; người xác nhận ghi khi Admin duyệt
-                .confirmedAt(transfer.paidAt())
+                // Lúc tiền vào; SePay tự xác nhận thì không có người xác nhận
+                .confirmedAt(transfer.paidAt() != null || problem != null ? transfer.paidAt() : LocalDateTime.now(clock))
                 .note(note)
                 .build();
         Payment saved = paymentRepository.save(payment);
-        log.info("Final transfer {} of booking id: {} kept PENDING for Admin (payment id: {}){}", transactionCode,
-                transfer.bookingId(), saved.getId(), problem != null ? ": " + problem : "");
+        if (problem != null) {
+            log.warn("Final transfer {} of booking id: {} kept PENDING for Admin (payment id: {}): {}", transactionCode,
+                    transfer.bookingId(), saved.getId(), problem);
+            return paymentMapper.toResponse(saved);
+        }
+        afterConfirmed(transfer.bookingId(), saved, null);
         return paymentMapper.toResponse(saved);
     }
 
@@ -183,7 +187,7 @@ public class FinalPaymentServiceImpl implements FinalPaymentService {
     private void afterConfirmed(Integer bookingId, Payment payment, Long staffId) {
         bookingAuditLogger.log(bookingId, staffId, PaymentAuditAction.FINAL_PAYMENT_CONFIRMED,
                 "Thu thanh toán cuối " + NoteFormat.money(payment.getAmount()) + " đ ("
-                        + payment.getPaymentMethod() + ")"
+                        + payment.getPaymentMethod() + (staffId == null ? ", SePay tự xác nhận" : "") + ")"
                         + (payment.getTransactionCode() != null ? ", mã giao dịch " + payment.getTransactionCode() : ""));
         log.info("Final payment id: {} of booking id: {} confirmed by user {}", payment.getId(), bookingId, staffId);
         completeIfReady(bookingWorkflowService.getSnapshot(bookingId), staffId);

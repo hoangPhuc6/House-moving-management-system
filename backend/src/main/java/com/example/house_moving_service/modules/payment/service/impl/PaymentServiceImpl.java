@@ -215,7 +215,9 @@ public class PaymentServiceImpl implements PaymentService {
 
         String paymentCode = PaymentCode.fromBookingCode(booking.getBookingCode());
         BigDecimal credit = creditLedger.reserved(bookingId, LocalDateTime.now());
-        BigDecimal toPay = quote.depositRequired().subtract(credit).max(BigDecimal.ZERO);
+        BigDecimal received = paymentRepository.findHeldDeposits(bookingId).stream().map(Payment::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal toPay = quote.depositRequired().subtract(credit).subtract(received).max(BigDecimal.ZERO);
         return DepositInfoResponse.builder()
                 .bookingId(booking.getId())
                 .bookingCode(booking.getBookingCode())
@@ -223,6 +225,7 @@ public class PaymentServiceImpl implements PaymentService {
                 .quotationVersion(quote.version())
                 .finalAmount(quote.finalAmount())
                 .depositAmount(toPay)
+                .receivedAmount(received)
                 .creditApplied(credit)
                 .paymentCode(paymentCode)
                 .bankCode(paymentQrService.bankCode())

@@ -90,7 +90,7 @@ class SePayWebhookServiceTest {
     }
 
     @Test
-    @DisplayName("handle: đơn đã bàn giao (PENDING_PAYMENT_OR_CLAIM) → phiếu thanh toán cuối chờ Admin, không ghi cọc")
+    @DisplayName("handle: đơn đã bàn giao (PENDING_PAYMENT_OR_CLAIM) → ghi thanh toán cuối, không ghi cọc")
     void handle_afterHandover_recordsFinalTransfer() {
         when(bookingRepository.findByBookingCode("BK-2026-0007")).thenReturn(Optional.of(Booking.builder().id(7)
                 .bookingCode("BK-2026-0007").status(BookingStatus.PENDING_PAYMENT_OR_CLAIM).build()));

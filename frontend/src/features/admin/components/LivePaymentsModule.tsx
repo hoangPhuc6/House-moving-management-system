@@ -59,8 +59,13 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
 
   const ledgerAll = (ledgerQ.data?.items ?? []).map((p) => ({ ...p, amount: Number(p.amount) }));
   const ledger = ledgerAll.filter((p) => inPeriodTs(ts(p.createdAt)) && matches(query, p.bookingCode, nameOf.get(p.bookingCode)));
-  const pendingAll = ledgerAll.filter((p) => p.status === 'PENDING' && matches(query, p.bookingCode));
-  const pendingDepositCodes = new Set(ledgerAll.filter((p) => p.status === 'PENDING' && p.paymentType === 'DEPOSIT').map((p) => p.bookingCode));
+  // Đơn chờ cọc mà khách mới chuyển một phần: hệ thống tự cộng dồn, Admin không phải làm gì
+  const awaitingCodes = new Set(awaitingDeposit.map(({ o }) => o.id));
+  const isPartialDeposit = (p: (typeof ledgerAll)[number]) =>
+    p.status === 'PENDING' && p.paymentType === 'DEPOSIT' && !!p.transactionCode?.startsWith('SEPAY-') && awaitingCodes.has(p.bookingCode);
+  const received = new Map<string, number>();
+  for (const p of ledgerAll.filter(isPartialDeposit)) received.set(p.bookingCode, (received.get(p.bookingCode) ?? 0) + p.amount);
+  const pendingAll = ledgerAll.filter((p) => p.status === 'PENDING' && !isPartialDeposit(p) && matches(query, p.bookingCode));
   const collected = ledger.filter((p) => p.status === 'SUCCESS' && p.paymentType !== 'REFUND').reduce((s, p) => s + p.amount, 0);
 
   const debtors = (debtQ.data?.items ?? [])
@@ -105,7 +110,7 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
         {/* Đơn đã gửi báo giá mà chưa nhận cọc: SePay báo tiền về thì tự rời danh sách, Admin chỉ ghi tay khi cần */}
         <Card padded={false}>
           <div className="p-6 pb-4">
-            <CardHeader title="Đơn đã báo giá, khách chưa cọc" icon={QrCode} subtitle="Danh sách để theo dõi, chưa có tiền vào. Khách chuyển đúng QR thì SePay tự xác nhận và đơn rời khỏi đây. Chỉ ghi nhận bằng tay khi thu tiền mặt hoặc SePay không báo về." />
+            <CardHeader title="Đơn đã báo giá, khách chưa cọc" icon={QrCode} subtitle="Danh sách để theo dõi, chưa có tiền vào. Khách chuyển đủ cọc thì SePay tự xác nhận và đơn rời khỏi đây; chuyển thiếu thì chờ khách chuyển nốt. Chỉ ghi nhận bằng tay khi thu tiền mặt hoặc SePay không báo về." />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
@@ -125,6 +130,7 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
                 )}
                 {awaitingDeposit.map(({ o, ref }) => {
                   const q = ref!.quotation;
+                  const got = received.get(o.id) ?? 0;
                   const expired = q?.validUntil ? ts(q.validUntil) <= Date.now() : false;
                   return (
                     <tr key={o.id}>
@@ -140,15 +146,15 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
                         ) : '—'}
                       </td>
                       <td className="px-3 py-3.5">
-                        {pendingDepositCodes.has(o.id) ? <Badge tone="warning" dot>Có phiếu cần duyệt bên dưới</Badge> : <Badge tone="neutral" dot>Chưa có</Badge>}
+                        {got > 0 ? <Badge tone="warning" dot>Đã nhận {formatVND(got)}, chờ chuyển nốt</Badge> : <Badge tone="neutral" dot>Chưa có</Badge>}
                       </td>
                       <td className="px-6 py-3.5 text-right">
                         <Button
                           size="sm"
                           variant="secondary"
                           icon={Wallet}
-                          disabled={expired || o.depositRequired <= 0}
-                          onClick={() => setTarget({ bookingId: ref!.bookingId, bookingCode: o.id, customerName: o.customerName, type: 'DEPOSIT', amount: o.depositRequired })}
+                          disabled={expired || o.depositRequired - got <= 0}
+                          onClick={() => setTarget({ bookingId: ref!.bookingId, bookingCode: o.id, customerName: o.customerName, type: 'DEPOSIT', amount: o.depositRequired - got })}
                         >
                           Ghi nhận bằng tay
                         </Button>
@@ -221,7 +227,7 @@ export const LivePaymentsModule = ({ query }: { query: string }) => {
 
         {/* Công nợ: đơn đã bàn giao còn phải thu */}
         <Card padded={false}>
-          <div className="p-6 pb-4"><CardHeader title="Công nợ theo đơn" icon={CircleDollarSign} subtitle="Giá chốt + phí chờ − cọc − thanh toán cuối đã thu" /></div>
+          <div className="p-6 pb-4"><CardHeader title="Công nợ theo đơn" icon={CircleDollarSign} subtitle="Giá chốt + phí chờ − cọc − thanh toán cuối đã thu. Khách chuyển khoản thì SePay tự xác nhận; chỉ ghi nhận bằng tay khi thu tiền mặt hoặc SePay không báo về." /></div>
           {debtQ.error ? (
             <div className="px-6 pb-6"><Alert tone="danger" title="Không tải được công nợ">{errorMessage(debtQ.error)}</Alert></div>
           ) : (
@@ -353,7 +359,7 @@ const RecordModal = ({ target, onClose, onDone }: { target: RecordTarget | null;
             ? 'Xác nhận nghĩa là khách đồng ý báo giá: báo giá được chốt và đơn chuyển sang chờ xếp xe.'
             : 'Thu đủ công nợ thì đơn được xét hoàn tất.'}
         </p>
-        <Field label="Số tiền đã nhận" hint={formatVND(amount)} error={short ? `Tối thiểu ${formatVND(target.amount)} (tiền cọc của báo giá).` : null}>
+        <Field label="Số tiền đã nhận" hint={formatVND(amount)} error={short ? `Tối thiểu ${formatVND(target.amount)} (số còn thiếu để đủ cọc).` : null}>
           <Input type="number" min={0} step={50_000} value={amount} onChange={(e) => setAmount(Math.max(0, Number(e.target.value)))} />
         </Field>
         <Field label="Hình thức">

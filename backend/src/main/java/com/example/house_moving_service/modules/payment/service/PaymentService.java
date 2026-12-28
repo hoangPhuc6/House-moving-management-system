@@ -57,7 +57,7 @@ public interface PaymentService {
 
     /**
      * Thanh toán cuối của chủ đơn (P-07): số còn phải trả = final_amount + wait_fee − cọc đã thu − đã thanh toán cuối,
-     * kèm QR khi đã mở (khách đã xác nhận quyết toán). Tiền SePay báo về được ghi chờ Admin xác nhận.
+     * kèm QR khi đã mở (khách đã xác nhận quyết toán). Tiền SePay báo về thì tự xác nhận.
      */
     FinalPaymentInfoResponse getFinalPaymentInfo(Integer bookingId, Long userId);
 }

@@ -33,7 +33,9 @@ public class SePayWebhookController {
     @PostMapping
     @Operation(summary = "SePay báo có giao dịch",
             description = "Header Authorization: Apikey <key>. Tiền vào có mã BK... trong nội dung thì ghi cọc: đủ điều kiện "
-                    + "thì xác nhận luôn (báo giá ACCEPTED, đơn QUOTED_PENDING_SCHEDULE), không thì lưu phiếu PENDING chờ Admin.")
+                    + "thì xác nhận luôn (báo giá ACCEPTED, đơn QUOTED_PENDING_SCHEDULE), thiếu thì cộng dồn chờ khách chuyển nốt, "
+                    + "đơn không nhận cọc được thì lưu phiếu PENDING chờ Admin. "
+                    + "Đơn đã bàn giao thì xác nhận luôn thanh toán cuối; đã thu đủ hoặc chưa mở thanh toán thì PENDING.")
     public ResponseEntity<Map<String, Object>> receive(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestBody SePayWebhookRequest request) {

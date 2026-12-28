@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, Loader2, PackageCheck, RefreshCw, Timer, Wallet, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, Divider, KeyValue, Modal } from '@/components/ui';
 import { errorMessage } from '@/services/httpClient';
@@ -77,8 +77,12 @@ const ConfirmModal = ({ bookingId, s, open, onClose, onDone }: { bookingId: numb
   );
 };
 
+/** Chu kỳ tự hỏi lại xem tiền đã về chưa, trong lúc khách còn nợ. */
+const FINAL_POLL_MS = 4_000;
+
 /** Thanh toán phần còn lại sau khi khách xác nhận quyết toán (P-07). */
-const FinalPayment = ({ bookingId, version }: { bookingId: number; version: number }) => {
+const FinalPayment = ({ bookingId, version, onPaid }: { bookingId: number; version: number; onPaid: () => void }) => {
+  const { dispatch } = useApp();
   const info = useApiQuery((s) => paymentApi.finalInfo(bookingId, s), [bookingId, version]);
   const payments = useApiQuery((s) => paymentApi.listByBooking(bookingId, s), [bookingId, version]);
   const pending = payments.data?.filter((p) => p.paymentType === 'FINAL' && p.status === 'PENDING') ?? [];
@@ -86,6 +90,35 @@ const FinalPayment = ({ bookingId, version }: { bookingId: number; version: numb
     info.reload();
     payments.reload();
   };
+
+  const waiting = info.data !== null && info.data.open && info.data.remaining > 0;
+  // Số đã báo cho khách: tránh báo hai lần khi trang đang tải lại
+  const seenPaid = useRef(0);
+  seenPaid.current = Math.max(seenPaid.current, info.data?.finalPaid ?? 0);
+  const poll = async () => {
+    try {
+      const finals = (await paymentApi.listByBooking(bookingId)).filter((p) => p.paymentType === 'FINAL');
+      const paid = finals.filter((p) => p.status === 'SUCCESS').reduce((sum, p) => sum + p.amount, 0);
+      if (paid > seenPaid.current) {
+        dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã nhận thanh toán ${formatVND(paid - seenPaid.current)}.` });
+        seenPaid.current = paid;
+        onPaid();
+      } else if (finals.filter((p) => p.status === 'PENDING').length !== pending.length) {
+        payments.reload();
+      }
+    } catch {
+      // Mất mạng thoáng qua: lần hỏi sau thử lại
+    }
+  };
+  const pollRef = useRef(poll);
+  pollRef.current = poll;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const t = window.setInterval(() => {
+      if (!document.hidden) void pollRef.current();
+    }, FINAL_POLL_MS);
+    return () => window.clearInterval(t);
+  }, [waiting]);
 
   if (info.error) {
     return (
@@ -139,7 +172,7 @@ const FinalPayment = ({ bookingId, version }: { bookingId: number; version: numb
             accountName={f.accountName}
             qrUrl={f.qrUrl}
           />
-          <p className="text-xs text-slate-600">Bạn cũng có thể trả tiền mặt cho đội ngũ. MoveFlow xác nhận khoản thu rồi cập nhật số còn lại.</p>
+          <p className="text-xs text-slate-600">Ghi đúng nội dung thì hệ thống tự xác nhận, trang này tự cập nhật. Chuyển thiếu thì mã QR đổi sang số còn lại, chuyển dư thì MoveFlow hoàn phần dư. Bạn cũng có thể trả tiền mặt cho đội ngũ, MoveFlow ghi nhận rồi cập nhật số còn lại.</p>
         </div>
       )}
       {pending.length > 0 && (
@@ -253,7 +286,7 @@ export const SettlementPanel = ({
       {s.confirmed && (
         <>
           <Divider />
-          <FinalPayment bookingId={bookingId} version={version} />
+          <FinalPayment bookingId={bookingId} version={version} onPaid={onChanged} />
         </>
       )}
 

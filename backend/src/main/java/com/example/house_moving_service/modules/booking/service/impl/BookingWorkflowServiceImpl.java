@@ -10,6 +10,7 @@ import com.example.house_moving_service.modules.booking.entity.Booking;
 import com.example.house_moving_service.modules.booking.entity.BookingRoute;
 import com.example.house_moving_service.modules.booking.entity.BookingAuditLog;
 import com.example.house_moving_service.modules.booking.enums.BookingStatus;
+import com.example.house_moving_service.modules.booking.event.BookingExpiredEvent;
 import com.example.house_moving_service.modules.booking.mapper.BookingMapper;
 import com.example.house_moving_service.modules.booking.repository.BookingRepository;
 import com.example.house_moving_service.modules.booking.repository.BookingRouteRepository;
@@ -22,6 +23,7 @@ import com.example.house_moving_service.modules.pricing.engine.NoteFormat;
 import com.example.house_moving_service.modules.booking.service.BookingWorkflowService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +46,7 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
     private final BookingMapper bookingMapper;
     private final BookingPeopleLookup bookingPeopleLookup;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher eventPublisher;
 
     // Đơn đã có báo giá và chưa kết thúc: báo giá đầu, bản sửa tại điểm đi, bản quyết toán đều chốt lại giá được
     private static final Set<BookingStatus> QUOTE_ACCEPTABLE_STATUSES = EnumSet.of(
@@ -156,6 +159,7 @@ public class BookingWorkflowServiceImpl implements BookingWorkflowService {
         bookingAuditLogger.logStatusChange(bookingId, null, BookingAuditAction.QUOTE_EXPIRED,
                 reason != null && !reason.isBlank() ? reason.trim() : "Báo giá quá hạn, khách chưa cọc",
                 oldStatus, BookingStatus.EXPIRED);
+        eventPublisher.publishEvent(new BookingExpiredEvent(bookingId));
         log.info("Booking id: {} expired", bookingId);
         return true;
     }

@@ -18,6 +18,12 @@ public interface DepositCreditService {
      */
     ApplyDepositCreditResponse apply(Integer bookingId, Long customerUserId);
 
+    /**
+     * Khách đồng ý báo giá mới khi tiền đã chuyển trước đó (cộng cọc bảo lưu đang dùng) đủ cọc: chốt đơn, không phải
+     * chuyển thêm. Chưa đủ → 7005 kèm số còn thiếu.
+     */
+    void confirmReceived(Integer bookingId, Long customerUserId);
+
     /** Thôi dùng khoản bảo lưu cho đơn (chỉ khi đơn chưa chốt cọc). */
     void release(Integer bookingId, Long customerUserId);
 }

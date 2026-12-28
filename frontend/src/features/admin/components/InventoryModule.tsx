@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpFromLine, ChevronRight, ClipboardList, History, PackagePlus } from 'lucide-react';
+import { ArrowUpFromLine, ChevronRight, ClipboardList, History, PackagePlus, Pencil, Power } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -23,6 +23,7 @@ import {
   ReturnMaterialsModal,
   slipSummary,
 } from '@/features/admin/components/MaterialSlip';
+import { EditMaterialModal } from '@/features/admin/components/EditMaterialModal';
 import { LiveTxnHistory, MaterialHistoryModal } from '@/features/admin/components/InventoryHistory';
 import { useLiveInventory } from '@/features/admin/useLiveInventory';
 import { matches } from '@/features/admin/utils';
@@ -50,6 +51,8 @@ export const InventoryModule = ({ query }: { query: string }) => {
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<InventoryItem | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Omit<InventoryItem, 'id'>>({ name: '', unit: '', kind: 'CONSUMABLE', stock: 0, minStock: 0 });
   const [issuing, setIssuing] = useState<string | null>(null);
   const [returning, setReturning] = useState<string | null>(null);
@@ -66,6 +69,8 @@ export const InventoryModule = ({ query }: { query: string }) => {
   const items = catalog.inventory.filter((i) => !query.trim() || i.name.toLowerCase().includes(query.trim().toLowerCase()));
   const low = catalog.inventory.filter(isLow);
   const itemName = (id: string) => catalog.inventory.find((i) => i.id === id)?.name ?? id;
+  // Backend chỉ nhận hàng trả qua phiếu vật tư của đơn, không có hoàn kho lẻ nên không hiện nút này.
+  const txnTypes = (Object.keys(TXN_META) as InventoryTxnType[]).filter((t) => !live || t !== 'RETURN');
   // Xuất / hoàn kho theo đơn đi qua phiếu vật tư; ở đây chỉ còn giao dịch nội bộ, bắt buộc ghi lý do.
   // Backend bắt buộc lý do khi xuất hủy và kiểm kê.
   const needsReason = txn?.type === 'OUT' || txn?.type === 'RETURN' || (live && txn?.type === 'ADJUST');
@@ -89,6 +94,11 @@ export const InventoryModule = ({ query }: { query: string }) => {
     setTxn({ item, type });
     setQty(type === 'ADJUST' ? item.stock : 1);
     setNote('');
+  };
+
+  const toggleActive = (item: InventoryItem) => {
+    setTogglingId(item.id);
+    void run({ type: 'SET_INVENTORY_ACTIVE', id: item.id, active: item.active === false }).finally(() => setTogglingId(null));
   };
 
   const submit = () => {
@@ -134,16 +144,16 @@ export const InventoryModule = ({ query }: { query: string }) => {
       {tab === 'stock' && (
         <Card padded={false}>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
+            <table className="w-full min-w-[860px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/60 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                  <th className="px-6 py-3">Vật tư</th><th className="px-3 py-3">Loại</th><th className="px-3 py-3 text-right">Tồn</th><th className="px-3 py-3 text-right">Mức tối thiểu</th><th className="px-3 py-3">Tình trạng</th><th className="px-6 py-3 text-right">Giao dịch</th>
+                  <th className="px-6 py-3">Vật tư</th><th className="px-3 py-3">Loại</th><th className="px-3 py-3 text-right">Tồn</th><th className="px-3 py-3 text-right">Mức tối thiểu</th><th className="px-3 py-3">Tình trạng</th><th className="px-6 py-3 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {items.length === 0 && <tr><td colSpan={6} className="p-6"><EmptyState icon={PackagePlus} title="Không có vật tư phù hợp" /></td></tr>}
                 {items.map((i) => (
-                  <tr key={i.id}>
+                  <tr key={i.id} className={cx(i.active === false && 'bg-slate-50/50 text-slate-400')}>
                     <td className="px-6 py-3.5 font-semibold">
                       <button type="button" className="text-left hover:text-brand hover:underline" title="Xem lịch sử nhập xuất" onClick={() => setHistoryOf(i)}>
                         {i.name}
@@ -152,12 +162,16 @@ export const InventoryModule = ({ query }: { query: string }) => {
                     <td className="px-3 py-3.5"><Badge tone={i.kind === 'TOOL' ? 'info' : 'neutral'}>{KIND_LABEL[i.kind]}</Badge></td>
                     <td className="px-3 py-3.5 text-right font-semibold tabular-nums">{i.stock} <span className="text-xs font-normal text-slate-400">{i.unit}</span></td>
                     <td className="px-3 py-3.5 text-right tabular-nums text-slate-500">{i.minStock}</td>
-                    <td className="px-3 py-3.5">{isLow(i) ? <Badge tone="warning" dot>Sắp hết</Badge> : <Badge tone="success" dot>Đủ hàng</Badge>}</td>
+                    <td className="px-3 py-3.5">{i.active === false ? <Badge dot>Đã ngừng</Badge> : isLow(i) ? <Badge tone="warning" dot>Sắp hết</Badge> : <Badge tone="success" dot>Đủ hàng</Badge>}</td>
                     <td className="px-6 py-3.5">
                       <div className="flex justify-end gap-1.5">
-                        {(Object.keys(TXN_META) as InventoryTxnType[]).map((t) => (
+                        {i.active !== false && txnTypes.map((t) => (
                           <Button key={t} size="sm" variant="secondary" icon={TXN_META[t].icon} onClick={() => open(i, t)} title={TXN_META[t].label}><span className="hidden xl:inline">{TXN_META[t].label}</span></Button>
                         ))}
+                        <Button size="sm" variant="secondary" icon={Pencil} onClick={() => setEditing(i)} title="Sửa thông tin hàng">Sửa</Button>
+                        <Button size="sm" variant="ghost" icon={Power} disabled={togglingId === i.id} onClick={() => toggleActive(i)} title={i.active === false ? 'Cho nhập / xuất lại' : 'Không cho nhập / xuất nữa, tồn giữ nguyên'}>
+                          {i.active === false ? 'Dùng lại' : 'Ngừng'}
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -352,6 +366,7 @@ export const InventoryModule = ({ query }: { query: string }) => {
           </div>
         </div>
       </Modal>
+      {editing && <EditMaterialModal item={editing} live={live} packing={packing} inventory={catalog.inventory} run={run} onClose={() => setEditing(null)} />}
       {historyOf && <MaterialHistoryModal item={historyOf} live={live} onClose={() => setHistoryOf(null)} />}
     </>
   );

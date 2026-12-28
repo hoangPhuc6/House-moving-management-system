@@ -1,5 +1,5 @@
 import { http, type PageResponse } from '@/services/httpClient';
-import type { CatalogService, SurveyTimeSlot, VehiclePriceTier } from '@/features/customer/services/types';
+import type { CatalogService, ServiceTypeCode, SurveyTimeSlot, VehiclePriceTier } from '@/features/customer/services/types';
 
 const A = '/api/v1/admin';
 
@@ -20,11 +20,16 @@ export interface PricingSettings {
   claimWindowHours: number;
 }
 
-export interface ServiceTypeOption {
+/** Nhóm dịch vụ (catalog/dto/response/ServiceTypeResponse). Mã cố định, không đổi được sau khi tạo. */
+export interface AdminServiceType {
   id: number;
-  code: string;
+  code: ServiceTypeCode;
   name: string;
+  description: string | null;
+  isActive: boolean;
 }
+
+export type SaveServiceTypeRequest = Omit<AdminServiceType, 'id' | 'code'>;
 
 export interface SaveServiceRequest {
   serviceTypeId: number;
@@ -72,7 +77,12 @@ export const configApi = {
   settings: (signal?: AbortSignal) => http.get<PricingSettings & { updatedAt: string | null }>(`${A}/pricing-settings`, { signal }),
   saveSettings: (body: PricingSettings) => http.put<PricingSettings>(`${A}/pricing-settings`, body),
 
-  serviceTypes: (signal?: AbortSignal) => http.get<ServiceTypeOption[]>(`${A}/service-types`, { signal }),
+  serviceTypes: (signal?: AbortSignal) => http.get<AdminServiceType[]>(`${A}/service-types`, { signal }),
+  /** Mỗi mã chỉ tạo được một nhóm. */
+  createServiceType: (body: SaveServiceTypeRequest & { code: ServiceTypeCode }) => http.post<AdminServiceType>(`${A}/service-types`, body),
+  updateServiceType: (id: number, body: SaveServiceTypeRequest) => http.put<AdminServiceType>(`${A}/service-types/${id}`, body),
+  /** Nhóm có dịch vụ hệ thống (nhân công, phụ phí) không tắt được. */
+  toggleServiceType: (id: number) => http.patch<AdminServiceType>(`${A}/service-types/${id}/toggle-active`),
   services: (signal?: AbortSignal) => http.get<CatalogService[]>(`${A}/services`, { signal }),
   createService: (body: SaveServiceRequest) => http.post<CatalogService>(`${A}/services`, body),
   updateService: (id: number, body: SaveServiceRequest) => http.put<CatalogService>(`${A}/services/${id}`, body),

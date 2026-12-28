@@ -69,7 +69,7 @@ export const useLiveInventory = () => {
   );
 
   /** Dưới mức tối thiểu: dữ liệu thật theo backend (stock < minStock), demo như bản cũ. */
-  const isLow = useCallback((i: InventoryItem) => (lowIds ? lowIds.has(i.id) : i.stock <= i.minStock), [lowIds]);
+  const isLow = useCallback((i: InventoryItem) => (lowIds ? lowIds.has(i.id) : i.active !== false && i.stock <= i.minStock), [lowIds]);
 
   return { live, run, isLow, packing };
 };

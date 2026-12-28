@@ -101,13 +101,23 @@ export interface DashboardResponse {
   };
 }
 
+export type FeedbackStatus = 'VISIBLE' | 'HIDDEN';
+
+export interface FeedbackFilter {
+  status?: FeedbackStatus;
+  rating?: number;
+  /** Bắt đầu từ 0. */
+  page: number;
+  size: number;
+}
+
 export interface AdminFeedback {
   id: number;
   bookingId: number;
   bookingCode: string;
   rating: number;
   comment: string | null;
-  status: 'VISIBLE' | 'HIDDEN';
+  status: FeedbackStatus;
   customerId: number | null;
   customerName: string | null;
   customerDisplayName: string | null;

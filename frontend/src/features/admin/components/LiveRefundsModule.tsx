@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Banknote, CheckCircle2, Loader2, Pencil, Receipt, RefreshCw, ShieldCheck, Wallet, XCircle } from 'lucide-react';
+import { Banknote, CheckCircle2, Loader2, Pencil, Plus, Receipt, RefreshCw, ShieldCheck, Wallet, XCircle } from 'lucide-react';
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Stat, Tabs } from '@/components/ui';
+import { CreateRefundModal } from '@/features/admin/components/CreateRefundModal';
 import { AdminPeriodPicker } from '@/features/admin/components/PeriodPicker';
 import { useAdminPeriod, useAdminQuery } from '@/features/admin/hooks';
 import { dashboardApi } from '@/features/admin/services/dashboardApi';
@@ -25,6 +26,7 @@ export const LiveRefundsModule = () => {
   const { inPeriodTs, range } = useAdminPeriod();
   const [tab, setTab] = useState<'PENDING' | 'DONE'>('PENDING');
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [creating, setCreating] = useState(false);
   const list = useApiQuery((s) => managementPaymentApi.search({ paymentType: 'REFUND', size: 500 }, s), []);
   const totals = useApiQuery((s) => dashboardApi.get({ from: range.start, to: range.end }, s), [range.start, range.end]);
   const revenue = totals.data?.revenue;
@@ -43,6 +45,7 @@ export const LiveRefundsModule = () => {
   );
   const close = (message?: string) => {
     setDialog(null);
+    setCreating(false);
     if (message) {
       dispatch({ type: 'PUSH_TOAST', tone: 'success', message });
       refresh();
@@ -56,9 +59,12 @@ export const LiveRefundsModule = () => {
         title="Hoàn tiền"
         subtitle="Các khoản phải trả lại khách. Chuyển khoản xong thì bấm xác nhận để đóng phiếu."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" icon={RefreshCw} onClick={refresh} disabled={list.loading}>
               Tải lại
+            </Button>
+            <Button size="sm" icon={Plus} onClick={() => setCreating(true)}>
+              Lập phiếu hoàn
             </Button>
             <AdminPeriodPicker />
           </div>
@@ -164,6 +170,7 @@ export const LiveRefundsModule = () => {
           </table>
         </div>
       </Card>
+      {creating && <CreateRefundModal pending={pending} onClose={close} />}
       {dialog && <RefundDialog key={`${dialog.kind}-${dialog.refund.id}`} {...dialog} onClose={close} />}
     </>
   );

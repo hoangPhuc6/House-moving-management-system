@@ -275,6 +275,10 @@ export const managementPaymentApi = {
   /** Nhập tài khoản nhận tiền giúp khách. */
   updatePayee: (id: number, payee: RefundPayee) => http.put<CustomerPayment>(`${M}/payments/${id}/payee`, payee),
 
+  /** Ghi nhận khoản đã trả lại khách ngoài các phiếu hệ thống tự lập. Phiếu là đã chuyển (SUCCESS) ngay, không qua chờ chuyển. */
+  createRefund: (body: { bookingId: number; paymentMethod: PaymentMethod; amount: number; note: string }) =>
+    http.post<CustomerPayment>(`${M}/payments/refund`, { ...body, paymentType: 'REFUND', note: body.note.trim() }),
+
   /** Hủy đơn bây giờ thì cọc xử lý thế nào, theo từng nguyên nhân. */
   cancelPreview: (bookingId: number, signal?: AbortSignal) => http.get<CancelPreview>(`${M}/payments/bookings/${bookingId}/cancel-preview`, { signal }),
 

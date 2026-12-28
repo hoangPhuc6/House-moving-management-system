@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Lock, Pencil, Plus, Power, SlidersHorizontal } from 'lucide-react';
+import { Layers, Lock, Pencil, Plus, Power, SlidersHorizontal } from 'lucide-react';
 import { Badge, Button, Card, cx, EmptyState, Field, Input, Select } from '@/components/ui';
-import { configApi, type SaveServiceRequest, type ServiceTypeOption } from '@/features/admin/services/configApi';
+import { type AdminServiceType, configApi, type SaveServiceRequest } from '@/features/admin/services/configApi';
 import type { CatalogService } from '@/features/customer/services/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { formatVND } from '@/services/format';
+import { ServiceTypesDialog } from './ServiceTypesDialog';
 import { FormModal, Loading, LoadError, NumberField, thCls, useSave } from './shared';
 
 /** Dịch vụ hệ thống tự cộng khi tính giá: sửa giá được, không tắt được. */
@@ -23,9 +24,11 @@ const NAME_RULES: [RegExp, string][] = [
   [/màng pe/i, 'Giữ chữ "màng PE" trong tên, màn khảo sát tìm theo chữ này.'],
 ];
 
-const ServiceForm = ({ service, types, onClose, onSaved }: { service: CatalogService | null; types: ServiceTypeOption[]; onClose: () => void; onSaved: () => void }) => {
+const ServiceForm = ({ service, types, onClose, onSaved }: { service: CatalogService | null; types: AdminServiceType[]; onClose: () => void; onSaved: () => void }) => {
+  // Nhóm đã ngừng không nhận dịch vụ mới; dịch vụ đang sửa thì giữ nhóm cũ trong danh sách.
+  const options = types.filter((t) => t.isActive || t.id === service?.serviceTypeId);
   const [v, setV] = useState<SaveServiceRequest>({
-    serviceTypeId: service?.serviceTypeId ?? types.find((t) => t.code === 'PACKING')?.id ?? types[0]?.id ?? 0,
+    serviceTypeId: service?.serviceTypeId ?? options.find((t) => t.code === 'PACKING')?.id ?? options[0]?.id ?? 0,
     name: service?.name ?? '',
     description: service?.description ?? '',
     unit: service?.unit ?? '',
@@ -56,7 +59,7 @@ const ServiceForm = ({ service, types, onClose, onSaved }: { service: CatalogSer
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nhóm">
           <Select value={v.serviceTypeId} disabled={system} onChange={(e) => setV({ ...v, serviceTypeId: Number(e.target.value) })}>
-            {types.map((t) => (
+            {options.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
@@ -90,10 +93,12 @@ export const ServicesTab = ({ query }: { query: string }) => {
   const list = useApiQuery((s) => configApi.services(s), []);
   const [type, setType] = useState(0);
   const [form, setForm] = useState<{ service: CatalogService | null } | null>(null);
+  const [managingTypes, setManagingTypes] = useState(false);
   const { saving, runToast } = useSave();
 
   if (list.error || types.error) return <LoadError error={list.error ?? types.error} onRetry={() => { list.reload(); types.reload(); }} />;
   if (!list.data || !types.data) return <Loading />;
+  const stoppedTypes = new Set(types.data.filter((t) => !t.isActive).map((t) => t.id));
   const k = query.trim().toLowerCase();
   const rows = list.data.filter((s) => (type === 0 || s.serviceTypeId === type) && (!k || s.name.toLowerCase().includes(k)));
 
@@ -110,9 +115,14 @@ export const ServicesTab = ({ query }: { query: string }) => {
           ))}
         </Select>
         </div>
-        <Button icon={Plus} onClick={() => setForm({ service: null })}>
-          Thêm dịch vụ
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" icon={Layers} onClick={() => setManagingTypes(true)}>
+            Nhóm dịch vụ
+          </Button>
+          <Button icon={Plus} onClick={() => setForm({ service: null })}>
+            Thêm dịch vụ
+          </Button>
+        </div>
       </div>
       <Card padded={false}>
         <div className="overflow-x-auto">
@@ -145,7 +155,11 @@ export const ServicesTab = ({ query }: { query: string }) => {
                     {formatVND(Number(s.basePrice))} <span className="text-xs text-slate-400">/ {s.unit}</span>
                   </td>
                   <td className="px-3 py-3.5">
-                    <Badge tone={s.isActive ? 'success' : 'neutral'}>{s.isActive ? 'Đang dùng' : 'Đã ngừng'}</Badge>
+                    {s.isActive && stoppedTypes.has(s.serviceTypeId) ? (
+                      <Badge tone="warning">Nhóm đã ngừng</Badge>
+                    ) : (
+                      <Badge tone={s.isActive ? 'success' : 'neutral'}>{s.isActive ? 'Đang dùng' : 'Đã ngừng'}</Badge>
+                    )}
                   </td>
                   <td className="px-6 py-3.5">
                     <div className="flex items-center justify-end gap-1.5">
@@ -175,6 +189,7 @@ export const ServicesTab = ({ query }: { query: string }) => {
           </table>
         </div>
       </Card>
+      {managingTypes && <ServiceTypesDialog types={types.data} services={list.data} onClose={() => setManagingTypes(false)} onChanged={() => { types.reload(); list.reload(); }} />}
       {form && <ServiceForm service={form.service} types={types.data} onClose={() => setForm(null)} onSaved={() => { setForm(null); list.reload(); }} />}
     </>
   );

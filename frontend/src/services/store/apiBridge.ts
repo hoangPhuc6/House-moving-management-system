@@ -766,6 +766,12 @@ export const API_ACTIONS: Partial<Record<AppAction['type'], (a: never, orders: O
     });
     return 'Đã ghi lịch nghỉ.';
   },
+  UPDATE_DOWNTIME: async (a: Extract<AppAction, { type: 'UPDATE_DOWNTIME' }>) => {
+    const id = downtimeRefs.get(a.id);
+    if (!id) throw new Error('Không tìm thấy lịch nghỉ.');
+    await downtimeApi.update(id, { reason: a.reason, fromDate: a.from, toDate: a.to, note: a.note.trim() || undefined });
+    return 'Đã lưu lịch nghỉ.';
+  },
   END_DOWNTIME: async (a: Extract<AppAction, { type: 'END_DOWNTIME' }>) => {
     const id = downtimeRefs.get(a.id);
     if (!id) throw new Error('Không tìm thấy lịch nghỉ.');

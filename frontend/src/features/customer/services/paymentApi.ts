@@ -14,7 +14,10 @@ const toNumbers = <T extends object>(obj: T, keys: (keyof T)[]): T => {
 /** Thanh toán của khách: thông tin cọc qua QR, thanh toán cuối, lịch sử thanh toán của đơn. */
 export const paymentApi = {
   depositInfo: async (bookingId: number, signal?: AbortSignal) =>
-    toNumbers(await http.get<DepositInfo>(`/api/v1/payments/bookings/${bookingId}/deposit-info`, { signal }), ['finalAmount', 'depositAmount', 'creditApplied']),
+    toNumbers(await http.get<DepositInfo>(`/api/v1/payments/bookings/${bookingId}/deposit-info`, { signal }), ['finalAmount', 'depositAmount', 'receivedAmount', 'creditApplied']),
+
+  /** Tiền đã chuyển trước đủ cọc của báo giá mới: khách đồng ý là chốt đơn. */
+  confirmReceived: (bookingId: number) => http.post<void>(`/api/v1/payments/bookings/${bookingId}/deposit/confirm-received`),
 
   /** Cọc bảo lưu còn hạn của khách. */
   depositCredits: async (signal?: AbortSignal) =>

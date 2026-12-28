@@ -431,8 +431,10 @@ export interface DepositInfo {
   quotationId: number;
   quotationVersion: number;
   finalAmount: number;
-  /** Số còn phải chuyển, đã trừ cọc bảo lưu đang dùng. */
+  /** Số còn phải chuyển, đã trừ tiền đã nhận và cọc bảo lưu đang dùng. */
   depositAmount: number;
+  /** Tiền đã chuyển mà chưa đủ cọc. */
+  receivedAmount: number;
   creditApplied: number;
   /** Nội dung chuyển khoản bắt buộc, ví dụ BK20260001. */
   paymentCode: string;

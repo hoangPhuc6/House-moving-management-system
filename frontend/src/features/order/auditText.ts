@@ -31,6 +31,7 @@ const ACTION_LABEL: Record<string, string> = {
   FINAL_AMOUNT_SET: 'Đã chốt giá',
   // Thanh toán
   DEPOSIT_CONFIRMED: 'Đã nhận tiền cọc',
+  DEPOSIT_PARTIAL: 'Đã nhận một phần tiền cọc',
   FINAL_PAYMENT_CONFIRMED: 'Đã nhận thanh toán',
   BOOKING_COMPLETED: 'Đơn đã hoàn tất',
   DEPOSIT_REFUND_CREATED: 'Đã lập phiếu hoàn cọc',

@@ -112,7 +112,7 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
   const [creditBusy, setCreditBusy] = useState(false);
   const [creditError, setCreditError] = useState<string | null>(null);
   const { dispatch } = useApp();
-  const pendingDeposit = payments.data?.find((p) => p.paymentType === 'DEPOSIT' && p.status === 'PENDING');
+  const pendingDeposits = payments.data?.filter((p) => p.paymentType === 'DEPOSIT' && p.status === 'PENDING') ?? [];
 
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<{ tone: 'warning' | 'danger'; text: string } | null>(null);
@@ -129,16 +129,20 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
     }
     try {
       const deposits = (await paymentApi.listByBooking(bookingId)).filter((p) => p.paymentType === 'DEPOSIT');
-      const paid = deposits.find((p) => p.status === 'SUCCESS');
+      // Khách có thể chuyển làm nhiều lần: đủ cọc thì mọi phiếu cùng thành SUCCESS
+      const paid = deposits.filter((p) => p.status === 'SUCCESS').reduce((sum, p) => sum + p.amount, 0);
+      const waiting = deposits.filter((p) => p.status === 'PENDING').length;
       if (confirmed.current) return;
-      if (paid) {
+      if (paid > 0) {
         confirmed.current = true;
-        setPaidAmount(paid.amount);
-        dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã nhận cọc ${formatVND(paid.amount)}, đơn chuyển sang chờ xếp xe.` });
+        setPaidAmount(paid);
+        dispatch({ type: 'PUSH_TOAST', tone: 'success', message: `Đã nhận cọc ${formatVND(paid)}, đơn chuyển sang chờ xếp xe.` });
         onRefresh();
-      } else if (deposits.some((p) => p.status === 'PENDING')) {
+      } else if (waiting !== pendingDeposits.length) {
+        // Vừa nhận thêm một lần chuyển chưa đủ: đổi QR sang số còn thiếu
         setCheckResult(null);
-        if (!pendingDeposit) payments.reload();
+        payments.reload();
+        info.reload();
       } else if (manual) {
         setCheckResult({ tone: 'warning', text: 'Tiền thường về sau vài giây đến vài phút, trang này tự cập nhật khi nhận được. Nếu đã bị trừ tiền mà chờ lâu, hãy kiểm tra lại số tiền và nội dung chuyển khoản.' });
       }
@@ -186,6 +190,20 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
       }
       info.reload();
       credits.reload();
+    } catch (e) {
+      setCreditError(errorMessage(e));
+    } finally {
+      setCreditBusy(false);
+    }
+  };
+
+  /** Tiền đã chuyển trước đủ cọc của báo giá mới: khách bấm là đồng ý báo giá. */
+  const confirmReceived = async () => {
+    setCreditBusy(true);
+    setCreditError(null);
+    try {
+      await paymentApi.confirmReceived(bookingId);
+      await check(false);
     } catch (e) {
       setCreditError(errorMessage(e));
     } finally {
@@ -250,27 +268,42 @@ export const DepositBox = ({ bookingId, onRefresh }: { bookingId: number; onRefr
         </div>
       )}
       {creditError && <Alert tone="danger" title={creditError} />}
-      <TransferDetails
-        amount={d.depositAmount}
-        amountLabel="Số tiền cọc"
-        amountHint={<>trên tổng {formatVND(d.finalAmount)}</>}
-        paymentCode={d.paymentCode}
-        bankCode={d.bankCode}
-        accountNumber={d.accountNumber}
-        accountName={d.accountName}
-        qrUrl={d.qrUrl}
-        extra={d.validUntil && <Deadline validUntil={d.validUntil} />}
-      />
+      {d.receivedAmount > 0 && d.depositAmount > 0 && (
+        <Alert tone="info" title={`Đã nhận ${formatVND(d.receivedAmount)}, còn thiếu ${formatVND(d.depositAmount)}`}>
+          Mã QR bên dưới đã đổi sang đúng số còn thiếu, chuyển nốt là đơn tự chốt. Quá hạn mà chưa đủ thì MoveFlow hoàn lại số đã nhận.
+        </Alert>
+      )}
+      {d.receivedAmount > 0 && d.depositAmount <= 0 ? (
+        <Alert
+          tone="success"
+          title={`Số tiền ${formatVND(d.receivedAmount)} bạn đã chuyển đủ cọc cho báo giá này`}
+          action={
+            <Button size="sm" disabled={creditBusy} onClick={() => void confirmReceived()}>
+              {creditBusy ? 'Đang xử lý…' : 'Đồng ý báo giá'}
+            </Button>
+          }
+        >
+          Bạn không cần chuyển thêm, bấm đồng ý để chốt đơn.
+        </Alert>
+      ) : (
+        <TransferDetails
+          amount={d.depositAmount}
+          amountLabel={d.receivedAmount > 0 ? 'Số tiền còn thiếu' : 'Số tiền cọc'}
+          amountHint={<>trên tổng {formatVND(d.finalAmount)}</>}
+          paymentCode={d.paymentCode}
+          bankCode={d.bankCode}
+          accountNumber={d.accountNumber}
+          accountName={d.accountName}
+          qrUrl={d.qrUrl}
+          extra={d.validUntil && <Deadline validUntil={d.validUntil} />}
+        />
+      )}
       <ul className="list-disc space-y-1 pl-5 text-xs text-slate-600">
         <li>Quét QR bằng ứng dụng ngân hàng; số tiền và nội dung đã điền sẵn.</li>
         <li>Chuyển cọc là đồng ý báo giá này, không cần bấm chấp nhận. MoveFlow xác nhận xong, đơn chuyển sang chờ xếp xe.</li>
-        <li>Quá hạn mà chưa cọc thì đơn tự hết hạn.</li>
+        <li>Chuyển thiếu thì mã QR đổi sang số còn thiếu để bạn chuyển nốt; chuyển dư thì phần dư trừ vào tiền trả sau.</li>
+        <li>Quá hạn mà chưa đủ cọc thì đơn tự hết hạn.</li>
       </ul>
-      {pendingDeposit && (
-        <Alert tone="info" title={`Đã ghi nhận khoản chuyển ${formatVND(pendingDeposit.amount)}`}>
-          Đang chờ MoveFlow xác nhận. Bạn không cần chuyển thêm.
-        </Alert>
-      )}
       {checkResult && (
         <Alert tone={checkResult.tone} title={checkResult.tone === 'warning' ? 'Chưa thấy tiền cọc về' : 'Chưa kiểm tra được'}>
           {checkResult.text}

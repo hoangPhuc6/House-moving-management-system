@@ -1194,8 +1194,12 @@ export const appReducer = (state: AppState, action: AppAction): AppState => {
       return toast({ ...state, resources: { ...state.resources, vehicles } }, 'success', `Đã cập nhật xe ${plate}.`);
     }
 
-    case 'ADD_DOWNTIME': {
-      const { target, resourceId, from, to } = action;
+    case 'ADD_DOWNTIME':
+    case 'UPDATE_DOWNTIME': {
+      const current = action.type === 'UPDATE_DOWNTIME' ? state.resources.downtimes.find((d) => d.id === action.id) : undefined;
+      if (action.type === 'UPDATE_DOWNTIME' && !current) return state;
+      const { target, resourceId } = action.type === 'ADD_DOWNTIME' ? action : current!;
+      const { from, to } = action;
       const today = todayLocalISO();
       const name =
         target === 'VEHICLE'
@@ -1205,7 +1209,7 @@ export const appReducer = (state: AppState, action: AppAction): AppState => {
       if (!from || !to) return toast(state, 'warning', 'Chọn đủ ngày bắt đầu và ngày kết thúc.');
       if (to < from) return toast(state, 'warning', 'Ngày kết thúc phải từ ngày bắt đầu trở đi.');
       if (to < today) return toast(state, 'warning', 'Khoảng nghỉ đã qua — chỉ ghi lịch từ hôm nay trở đi.');
-      const overlap = state.resources.downtimes.find((d) => d.target === target && d.resourceId === resourceId && d.from <= to && d.to >= from);
+      const overlap = state.resources.downtimes.find((d) => d.id !== current?.id && d.target === target && d.resourceId === resourceId && d.from <= to && d.to >= from);
       if (overlap) return toast(state, 'warning', `${name} đã có lịch ${downtimeLabel(overlap).toLowerCase()} trùng khoảng này.`);
       // Đã nhận việc trong khoảng đó thì không cho nghỉ — Điều phối đổi người / xe cho đơn trước.
       const inRange = (d?: string | null) => !!d && from <= d && d <= to;
@@ -1218,9 +1222,9 @@ export const appReducer = (state: AppState, action: AppAction): AppState => {
         return moving || surveying;
       });
       if (clashes.length) return toast(state, 'danger', `${name} đã có lịch ở đơn ${clashes.map((o) => o.id).join(', ')} trong khoảng này — đổi người / xe cho đơn trước.`);
-      const downtime = { id: uid('dt'), target, resourceId, reason: action.reason, from, to, note: action.note.trim(), createdAt: Date.now() };
+      const downtime = { id: current?.id ?? uid('dt'), target, resourceId, reason: action.reason, from, to, note: action.note.trim(), createdAt: current?.createdAt ?? Date.now() };
       return toast(
-        { ...state, resources: { ...state.resources, downtimes: [...state.resources.downtimes, downtime] } },
+        { ...state, resources: { ...state.resources, downtimes: [...state.resources.downtimes.filter((d) => d.id !== downtime.id), downtime] } },
         'success',
         `${name}: ${DOWNTIME_REASON_META[action.reason].label.toLowerCase()} ${downtimeRangeLabel(downtime)}.`,
       );

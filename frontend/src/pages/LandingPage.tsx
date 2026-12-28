@@ -5,6 +5,7 @@ import { Faq } from '@/features/landing/components/Faq';
 import { Hero } from '@/features/landing/components/Hero';
 import { Pricing } from '@/features/landing/components/Pricing';
 import { ProcessTimeline } from '@/features/landing/components/ProcessTimeline';
+import { Reviews } from '@/features/landing/components/Reviews';
 import { RoleFlows } from '@/features/landing/components/RoleFlows';
 import { SiteFooter } from '@/features/landing/components/SiteFooter';
 import { SiteHeader } from '@/features/landing/components/SiteHeader';
@@ -25,6 +26,7 @@ export const LandingPage = () => {
       <ProcessTimeline />
       <RoleFlows />
       <Pricing onBook={book} />
+      <Reviews />
       <Faq />
       <CtaBand onBook={book} />
       <SiteFooter />

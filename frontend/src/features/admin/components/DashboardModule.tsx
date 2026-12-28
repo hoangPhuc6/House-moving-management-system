@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowDownRight,
@@ -24,20 +24,20 @@ import {
   PageHeader,
   Stat,
 } from '@/components/ui';
+import { FeedbackPanel } from '@/features/admin/components/FeedbackPanel';
 import { AdminPeriodPicker } from '@/features/admin/components/PeriodPicker';
 import { useAdminPeriod } from '@/features/admin/hooks';
 import { bucketOf, chartBuckets, periodKey } from '@/features/admin/period';
 import { dashboardApi } from '@/features/admin/services/dashboardApi';
 import type { DashboardResponse } from '@/features/admin/services/types';
 import { managementPaymentApi } from '@/features/coordinator/services/coordinatorApi';
-import { BOOKING_STATUS, formatDateTime } from '@/features/customer/bookings/status';
+import { BOOKING_STATUS } from '@/features/customer/bookings/status';
 import type { BookingStatus } from '@/features/customer/services/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { ROUTES } from '@/routes/paths';
 import { formatVND } from '@/services/format';
 import { errorMessage } from '@/services/httpClient';
 
-const RECENT_FEEDBACKS = 8;
 const TOP_SERVICES = 6;
 const STATUS_ROWS = Object.keys(BOOKING_STATUS) as BookingStatus[];
 
@@ -90,11 +90,11 @@ export const DashboardModule = () => {
   );
   // Số tại thời điểm hiện tại, không theo kỳ.
   const pending = useApiQuery((s) => managementPaymentApi.search({ status: 'PENDING', size: 100 }, s), []);
-  const feedback = useApiQuery((s) => dashboardApi.recentFeedback(RECENT_FEEDBACKS, s), []);
+  const [feedbackKey, setFeedbackKey] = useState(0);
   const reload = () => {
     report.reload();
     pending.reload();
-    feedback.reload();
+    setFeedbackKey((k) => k + 1);
   };
 
   const data = report.data?.key === periodKey(period) ? report.data : null;
@@ -247,26 +247,7 @@ export const DashboardModule = () => {
             </Card>
           </div>
 
-          <Card padded={false}>
-            <div className="p-6 pb-4">
-              <CardHeader title="Đánh giá gần đây" icon={Star} subtitle={`${RECENT_FEEDBACKS} đánh giá mới nhất, không theo kỳ đang chọn`} />
-            </div>
-            <ul className="divide-y divide-slate-100 border-t border-slate-100">
-              {feedback.error != null && <li className="p-6 text-sm text-rose-600">{errorMessage(feedback.error)}</li>}
-              {feedback.data?.items.length === 0 && <li className="p-6"><EmptyState icon={Star} title="Chưa có đánh giá" /></li>}
-              {feedback.data?.items.map((f) => (
-                <li key={f.id} className="flex flex-wrap items-start gap-3 px-6 py-3.5 text-sm">
-                  <div className="flex gap-0.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} className={cx('size-4', n <= f.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300')} />)}</div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-slate-800">
-                      {f.customerName ?? 'Khách hàng'} <span className="font-normal text-slate-400 tabular-nums">· #{f.bookingCode} · {formatDateTime(f.createdAt)}</span>
-                    </p>
-                    <p className="text-slate-500">{f.comment || 'Không có nhận xét'}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Card>
+          <FeedbackPanel refreshKey={feedbackKey} />
         </div>
       )}
     </>

@@ -806,6 +806,8 @@ export type AppAction =
   | { type: 'ADD_VEHICLE'; plateNumber: string; capacityTons: number }
   | { type: 'UPDATE_VEHICLE'; id: string; plateNumber: string; capacityTons: number }
   | { type: 'ADD_DOWNTIME'; target: DowntimeTarget; resourceId: string; reason: DowntimeReason; from: string; to: string; note: string }
+  /** Đổi lý do, khoảng ngày, ghi chú; xe / nhân sự giữ nguyên. */
+  | { type: 'UPDATE_DOWNTIME'; id: string; reason: DowntimeReason; from: string; to: string; note: string }
   | { type: 'END_DOWNTIME'; id: string }
   | { type: 'REMOVE_VEHICLE'; id: string }
   | { type: 'RESET_DEMO' }

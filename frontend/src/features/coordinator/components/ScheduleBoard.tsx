@@ -405,7 +405,7 @@ export const ScheduleBoard = ({ onOpen }: { onOpen: (id: string, s?: OrderSectio
               <button
                 key={d.id}
                 type="button"
-                onClick={() => setSubject({ target: d.target, id: d.resourceId, name })}
+                onClick={() => setSubject({ target: d.target, id: d.resourceId, name, downtimeId: d.id })}
                 className={cx(
                   'flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm hover:border-slate-400',
                   d.from <= date && date <= d.to ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200',
@@ -501,7 +501,7 @@ export const ScheduleBoard = ({ onOpen }: { onOpen: (id: string, s?: OrderSectio
         <CalendarRange className="size-3.5" /> Mỗi chuyến giữ chỗ theo thời gian dự kiến lúc khảo sát (chưa có thì mặc định 4 giờ); lịch khảo sát theo khung giờ khách hẹn.
       </p>
 
-      <DowntimeModal key={subject ? `${subject.target}-${subject.id}` : 'none'} subject={subject} defaultFrom={date} onClose={() => setSubject(null)} />
+      <DowntimeModal key={subject ? `${subject.target}-${subject.id}-${subject.downtimeId ?? ''}` : 'none'} subject={subject} defaultFrom={date} onClose={() => setSubject(null)} />
     </>
   );
 };

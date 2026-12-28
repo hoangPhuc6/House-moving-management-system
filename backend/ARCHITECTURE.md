@@ -150,7 +150,7 @@ Các controller hiện có:
 | `pricing/PublicPolicyController` | `/api/v1/public/policies` (GET mức cọc, mốc giờ, hạn), `/api/v1/public/policies/price-table` (GET bảng giá xe, nhân công) | công khai |
 | `claim/admin/AdminClaimController` | `/api/v1/admin/claims/{id}` (PATCH `/approve`, `/return`, `/reject`) | `@AdminOnly` |
 | `feedback/client/CustomerFeedbackController` | `/api/v1/bookings/{bookingId}/feedback` (POST, GET) | `@CustomerOnly` + chủ đơn |
-| `feedback/client/FeedbackController` | `/api/v1/feedback` (danh sách công khai, `/summary`) | `@AuthenticatedUser` |
+| `feedback/client/FeedbackController` | `/api/v1/feedback` (danh sách công khai, `/summary`) | công khai |
 | `feedback/admin/AdminFeedbackController` | `/api/v1/admin/feedback` (danh sách, PATCH `/{id}/status`) | `@AdminOnly` |
 | `payroll/admin/AdminPayrollController` | `/api/v1/admin/payrolls` (GET `?month=yyyy-MM`, POST `/generate`, GET `/{id}`, PATCH `/{id}/unpaid-days`, PUT `/{id}/trips/{tripId}`, POST / DELETE `/{id}/adjustments`, PATCH `/{id}/approve`, `/{id}/reopen`, `/{id}/pay`) | `@AdminOnly` |
 | `payroll/admin/AdminSalaryConfigController` | `/api/v1/admin/salary-configs` (GET, PUT `/staff/{staffId}`) | `@AdminOnly` |

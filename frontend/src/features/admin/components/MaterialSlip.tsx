@@ -134,7 +134,7 @@ export const IssueMaterialsModal = ({ order, onClose }: { order: Order; onClose:
   const [issued, setIssued] = useState<MaterialQuantities>(() =>
     Object.fromEntries(order.materials.lines.map((l) => [l.id, mode === 'create' ? l.planned : mode === 'edit' ? l.issued : 0])),
   );
-  const addable = catalog.inventory.filter((i) => !slip.lines.some((l) => l.inventoryItemId === i.id));
+  const addable = catalog.inventory.filter((i) => i.active !== false && !slip.lines.some((l) => l.inventoryItemId === i.id));
   const isAdded = (l: MaterialLine) => added.some((a) => a.id === l.id);
   /** Sửa phiếu chỉ trừ tồn phần tăng thêm so với số đã xuất. */
   const editStockError = (): string | null => {

@@ -1,7 +1,7 @@
 /**
  * Cầu nối API cho kho & phiếu vật tư (F-04, phía Admin):
  * - Nạp phiếu vật tư thật của từng đơn thành MaterialSlip của giao diện cũ (đơn chờ lập phiếu = phiếu nháp theo gợi ý báo giá).
- * - Thao tác phiếu (lập / sửa / xuất thêm / kiểm nhận trả) và kho (thêm hàng, nhập, hủy, kiểm kê) gọi API thật rồi nạp lại.
+ * - Thao tác phiếu (lập / sửa / xuất thêm / kiểm nhận trả) và kho (thêm / sửa / ngừng hàng, nhập, hủy, kiểm kê) gọi API thật rồi nạp lại.
  * Tồn kho do backend trừ / cộng; giao diện không tự sửa tồn khi đang dùng dữ liệu thật.
  */
 import {
@@ -206,7 +206,17 @@ export const MATERIAL_ACTIONS: Partial<Record<AppAction['type'], (a: never, orde
 
 // ---------- Kho (Admin) ----------
 
-const toItem = (m: Material): InventoryItem => ({ id: itemKey(m.id), name: m.name, unit: m.unit, kind: m.kind, stock: m.stock, minStock: m.minStock });
+const toItem = (m: Material): InventoryItem => ({
+  id: itemKey(m.id),
+  name: m.name,
+  unit: m.unit,
+  kind: m.kind,
+  stock: m.stock,
+  minStock: m.minStock,
+  serviceId: m.serviceId,
+  serviceName: m.serviceName,
+  active: m.isActive,
+});
 
 const toTxn = (t: InventoryTransaction): InventoryTxn => ({
   id: `tx${t.id}`,
@@ -262,6 +272,14 @@ export const INVENTORY_ACTIONS: Partial<Record<CatalogAction['type'], (a: never)
       }
     }
     return `Đã thêm "${created.name}" vào kho.`;
+  },
+  UPDATE_INVENTORY_ITEM: async (a: Extract<CatalogAction, { type: 'UPDATE_INVENTORY_ITEM' }>) => {
+    const saved = await adminMaterialApi.update(numOf(a.id), { name: a.name, unit: a.unit, minStock: a.minStock, serviceId: a.serviceId });
+    return `Đã lưu "${saved.name}".`;
+  },
+  SET_INVENTORY_ACTIVE: async (a: Extract<CatalogAction, { type: 'SET_INVENTORY_ACTIVE' }>) => {
+    const saved = await adminMaterialApi.setActive(numOf(a.id), a.active);
+    return a.active ? `Đã dùng lại "${saved.name}".` : `Đã ngừng dùng "${saved.name}", tồn kho giữ nguyên.`;
   },
   INVENTORY_TXN: async (a: Extract<CatalogAction, { type: 'INVENTORY_TXN' }>) => {
     const id = numOf(a.itemId);

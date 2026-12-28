@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { CalendarOff, X } from 'lucide-react';
-import { Badge, Button, Field, Input, Modal, Select } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { CalendarOff, Pencil, X } from 'lucide-react';
+import { Badge, Button, cx, Field, Input, Modal, Select } from '@/components/ui';
 import {
   addDaysISO,
   DOWNTIME_REASON_META,
@@ -11,38 +11,72 @@ import {
   VEHICLE_DOWNTIME_REASONS,
 } from '@/services/downtime';
 import { useApp } from '@/services/store/AppStore';
-import type { DowntimeReason, DowntimeTarget } from '@/types';
+import type { DowntimeReason, DowntimeTarget, ResourceDowntime } from '@/types';
 
 export interface DowntimeSubject {
   target: DowntimeTarget;
   id: string;
   name: string;
+  /** Mở thẳng lần nghỉ này để sửa. */
+  downtimeId?: string;
 }
 
 /**
  * Ghi lịch nghỉ cho một xe (bảo dưỡng, sửa chữa, đăng kiểm) hoặc nhân sự (nghỉ phép, ốm…):
- * bắt buộc có từ ngày → đến ngày để lịch xếp xe / khảo sát tự chặn đúng những ngày đó.
+ * thêm mới, sửa hoặc kết thúc; bắt buộc có từ ngày → đến ngày để lịch xếp xe / khảo sát tự chặn đúng những ngày đó.
  */
 export const DowntimeModal = ({ subject, defaultFrom, onClose }: { subject: DowntimeSubject | null; defaultFrom: string; onClose: () => void }) => {
   const { state, dispatch } = useApp();
   const today = todayLocalISO();
   const start = defaultFrom < today ? today : defaultFrom;
-  const reasons = subject?.target === 'VEHICLE' ? VEHICLE_DOWNTIME_REASONS : STAFF_DOWNTIME_REASONS;
-  const [reason, setReason] = useState<DowntimeReason>(reasons[0]!);
-  const [from, setFrom] = useState(start);
-  const [to, setTo] = useState(subject?.target === 'VEHICLE' ? addDaysISO(start, 1) : start);
-  const [note, setNote] = useState('');
+  const reasons: DowntimeReason[] = subject?.target === 'VEHICLE' ? VEHICLE_DOWNTIME_REASONS : STAFF_DOWNTIME_REASONS;
+  const defaultTo = subject?.target === 'VEHICLE' ? addDaysISO(start, 1) : start;
+  const opened = state.resources.downtimes.find((d) => d.id === subject?.downtimeId);
+  const [editId, setEditId] = useState<string | null>(opened?.id ?? null);
+  const [reason, setReason] = useState<DowntimeReason>(opened?.reason ?? reasons[0]!);
+  const [from, setFrom] = useState(opened?.from ?? start);
+  const [to, setTo] = useState(opened?.to ?? defaultTo);
+  const [note, setNote] = useState(opened?.note ?? '');
   const [tried, setTried] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  // Lần nghỉ đang sửa; null = đang thêm mới (hoặc lần đó vừa bị hủy).
+  const editing = state.resources.downtimes.find((d) => d.id === editId) ?? null;
+
+  const fill = (d: ResourceDowntime | null) => {
+    setEditId(d?.id ?? null);
+    setReason(d?.reason ?? reasons[0]!);
+    setFrom(d?.from ?? start);
+    setTo(d?.to ?? defaultTo);
+    setNote(d?.note ?? '');
+    setTried(false);
+    setSent(false);
+  };
+
+  // Lưu xong khi dữ liệu nạp lại khớp form: về chế độ thêm mới. Bị từ chối thì form giữ nguyên để sửa tiếp.
+  const saved = sent && !!editing && editing.reason === reason && editing.from === from && editing.to === to && editing.note.trim() === note.trim();
+  const gone = editId !== null && !editing;
+  useEffect(() => {
+    if (saved || gone) fill(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, gone]);
 
   if (!subject) return null;
   const existing = upcomingDowntimes(state.resources.downtimes, subject.target, subject.id, today);
-  const fromErr = !from ? 'Chọn ngày bắt đầu' : from < today ? 'Không được trước hôm nay' : null;
-  const toErr = !to ? 'Chọn ngày kết thúc' : to < from ? 'Phải từ ngày bắt đầu trở đi' : null;
+  // Lần nghỉ đã bắt đầu thì giữ được ngày bắt đầu cũ.
+  const minFrom = editing && editing.from < today ? editing.from : today;
+  const fromErr = !from ? 'Chọn ngày bắt đầu' : from < today && from !== editing?.from ? 'Không được trước hôm nay' : null;
+  const toErr = !to ? 'Chọn ngày kết thúc' : to < from ? 'Phải từ ngày bắt đầu trở đi' : to < today ? 'Không được trước hôm nay' : null;
   const days = from && to && to >= from ? Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1 : 0;
 
   const save = () => {
     setTried(true);
     if (fromErr || toErr) return;
+    if (editing) {
+      dispatch({ type: 'UPDATE_DOWNTIME', id: editing.id, reason, from, to, note });
+      setSent(true);
+      return;
+    }
     // Modal vẫn mở: lưu được thì lịch hiện ngay ở danh sách trên; bị từ chối (trùng lịch / đã nhận việc) thì toast báo lý do để sửa.
     dispatch({ type: 'ADD_DOWNTIME', target: subject.target, resourceId: subject.id, reason, from, to, note });
     setTried(false);
@@ -64,7 +98,7 @@ export const DowntimeModal = ({ subject, defaultFrom, onClose }: { subject: Down
             Đóng
           </Button>
           <Button icon={CalendarOff} onClick={save}>
-            Lưu lịch nghỉ{days > 0 ? ` (${days} ngày)` : ''}
+            {editing ? 'Lưu thay đổi' : 'Lưu lịch nghỉ'}{days > 0 ? ` (${days} ngày)` : ''}
           </Button>
         </>
       }
@@ -76,12 +110,15 @@ export const DowntimeModal = ({ subject, defaultFrom, onClose }: { subject: Down
             {existing.map((d) => {
               const ongoing = d.from <= today;
               return (
-                <li key={d.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <li key={d.id} className={cx('flex items-center gap-2 px-3 py-2 text-sm', d.id === editing?.id && 'bg-orange-50/60')}>
                   <Badge tone={DOWNTIME_REASON_META[d.reason].tone}>{DOWNTIME_REASON_META[d.reason].label}</Badge>
                   <span className="min-w-0 flex-1">
                     <span className="font-semibold tabular-nums">{downtimeRangeLabel(d)}</span>
                     {d.note && <span className="block truncate text-xs text-slate-500">{d.note}</span>}
                   </span>
+                  <Button size="sm" variant="ghost" icon={Pencil} disabled={d.id === editing?.id} onClick={() => fill(d)}>
+                    {d.id === editing?.id ? 'Đang sửa' : 'Sửa'}
+                  </Button>
                   <Button size="sm" variant="ghost" icon={X} onClick={() => dispatch({ type: 'END_DOWNTIME', id: d.id })}>
                     {ongoing ? 'Kết thúc sớm' : 'Hủy'}
                   </Button>
@@ -93,9 +130,17 @@ export const DowntimeModal = ({ subject, defaultFrom, onClose }: { subject: Down
       )}
 
       <div className="space-y-3">
+        {editing && (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <p className="font-semibold text-slate-900">Sửa lịch nghỉ {downtimeRangeLabel(editing)}</p>
+            <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => fill(null)}>
+              Bỏ sửa, thêm lịch mới
+            </button>
+          </div>
+        )}
         <Field label="Lý do *">
           <Select value={reason} onChange={(e) => setReason(e.target.value as DowntimeReason)}>
-            {reasons.map((r) => (
+            {(reasons.includes(reason) ? reasons : [...reasons, reason]).map((r) => (
               <option key={r} value={r}>
                 {DOWNTIME_REASON_META[r].label}
               </option>
@@ -106,7 +151,7 @@ export const DowntimeModal = ({ subject, defaultFrom, onClose }: { subject: Down
           <Field label="Từ ngày *" error={tried ? fromErr : null}>
             <Input
               type="date"
-              min={today}
+              min={minFrom}
               value={from}
               invalid={tried && !!fromErr}
               onChange={(e) => {

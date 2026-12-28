@@ -61,6 +61,10 @@ const ACTION_LABEL: Record<string, string> = {
   CLAIM_RETURNED: 'Admin trả lại đề xuất bồi thường',
   CLAIM_APPROVED: 'Đã duyệt bồi thường',
   CLAIM_REJECTED: 'Khiếu nại bị từ chối',
+  // Đánh giá
+  FEEDBACK_CREATED: 'Khách đã đánh giá đơn',
+  FEEDBACK_HIDDEN: 'Đánh giá đã được ẩn khỏi trang chủ',
+  FEEDBACK_SHOWN: 'Đánh giá đã hiện lại trên trang chủ',
 };
 
 /** Nhật ký riêng của chuyến (API của đội xe) dùng bộ tag khác, CREATE ở đây là lập chuyến chứ không phải tạo đơn. */
@@ -87,7 +91,7 @@ export const auditTitle = (action: string): string => {
 
 export const tripLogTitle = (tag: string | null | undefined): string => TRIP_TAG_LABEL[tag ?? ''] ?? 'Chuyến có cập nhật mới';
 
-const WORDS: Record<string, string> = { ...FIELD_STAGE_LABEL, DRIVER: 'tài xế', LOADER: 'bốc xếp', PHOTO: 'qua ảnh', VIDEO_CALL: 'video call', ON_SITE: 'tận nơi' };
+const WORDS: Record<string, string> = { ...FIELD_STAGE_LABEL, DRIVER: 'tài xế', LOADER: 'bốc xếp', PHOTO: 'qua ảnh', VIDEO_CALL: 'video call', ON_SITE: 'tận nơi', VISIBLE: 'đang hiện', HIDDEN: 'đang ẩn' };
 const WORDS_RE = new RegExp(`\\b(${Object.keys(WORDS).join('|')})\\b`, 'g');
 
 /** Phần chi tiết: thay mã còn sót (bước chuyến, vai trò, hình thức khảo sát) và "user#7" bằng tên nhân viên. */

@@ -40,6 +40,11 @@ export interface InventoryItem {
   kind: MaterialKind;
   stock: number;
   minStock: number;
+  /** Dịch vụ đóng gói lấy giá bán (chỉ có ở dữ liệu thật); dụng cụ = null. */
+  serviceId?: number | null;
+  serviceName?: string | null;
+  /** false = đã ngừng dùng: không nhập / xuất được, tồn giữ nguyên. Bỏ trống = đang dùng. */
+  active?: boolean;
 }
 
 export type InventoryTxnType = 'IN' | 'OUT' | 'RETURN' | 'ADJUST';
@@ -123,6 +128,9 @@ export type CatalogAction =
   | { type: 'ADD_USER'; user: Omit<UserAccount, 'id' | 'locked' | 'emailVerified'> & { id?: string } }
   /** serviceId: dịch vụ đóng gói (PACKING) gắn với vật tư tiêu hao — chỉ dùng khi chạy dữ liệu thật. */
   | { type: 'ADD_INVENTORY_ITEM'; item: Omit<InventoryItem, 'id'>; serviceId?: number }
+  /** Không đổi được loại và tồn; tồn đổi qua giao dịch kho. */
+  | { type: 'UPDATE_INVENTORY_ITEM'; id: string; name: string; unit: string; minStock: number; serviceId?: number }
+  | { type: 'SET_INVENTORY_ACTIVE'; id: string; active: boolean }
   /** Nạp tồn kho & giao dịch thật từ backend (thay dữ liệu demo). */
   | { type: 'HYDRATE_INVENTORY'; inventory: InventoryItem[]; txns: InventoryTxn[] }
   | { type: 'INVENTORY_TXN'; itemId: string; txnType: InventoryTxnType; quantity: number; orderId: string | null; note: string }
